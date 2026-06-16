@@ -1,0 +1,326 @@
+---
+version: alpha
+name: Logbook
+description: A warm paperlike study log — cream pages by day, cozy dark desk by night.
+colors:
+  # Light mode — paper
+  paper-base: "#F5F0E8"
+  paper-surface: "#F0EBE0"
+  paper-elevated: "#EBE5D8"
+  paper-border: "#E0D8C8"
+  ink-primary: "#2C2416"
+  ink-secondary: "#6B5E4A"
+  ink-muted: "#9C8E7A"
+
+  # Dark mode — warm Everforest-inspired
+  desk-base: "#232A2E"
+  desk-surface: "#2D353B"
+  desk-elevated: "#343F44"
+  desk-border: "#3A464C"
+  lamp-primary: "#D3C6AA"
+  lamp-secondary: "#A5AFA8"
+  lamp-muted: "#5B6B66"
+
+  # Accents — shared across modes
+  accent-green: "#A7C080"
+  accent-amber: "#D4A574"
+  accent-red: "#E67E80"
+  accent-blue: "#7FBBB3"
+
+  # Semantic
+  primary: "{colors.ink-primary}"
+  success: "{colors.accent-green}"
+  warning: "{colors.accent-amber}"
+  danger: "{colors.accent-red}"
+  info: "{colors.accent-blue}"
+
+typography:
+  h1:
+    fontFamily: IBM Plex Serif
+    fontSize: 2rem
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.01em"
+  h2:
+    fontFamily: IBM Plex Serif
+    fontSize: 1.5rem
+    fontWeight: 600
+    lineHeight: 1.3
+  h3:
+    fontFamily: IBM Plex Serif
+    fontSize: 1.125rem
+    fontWeight: 600
+    lineHeight: 1.35
+  body-lg:
+    fontFamily: IBM Plex Serif
+    fontSize: 1.125rem
+    lineHeight: 1.7
+  body-md:
+    fontFamily: IBM Plex Serif
+    fontSize: 0.9375rem
+    lineHeight: 1.65
+  body-sm:
+    fontFamily: IBM Plex Serif
+    fontSize: 0.8125rem
+    lineHeight: 1.5
+  code-md:
+    fontFamily: JetBrains Mono
+    fontSize: 0.875rem
+    lineHeight: 1.6
+  label-caps:
+    fontFamily: IBM Plex Serif
+    fontSize: 0.6875rem
+    fontWeight: 600
+    letterSpacing: "0.08em"
+    textTransform: uppercase
+
+rounded:
+  sm: 4px
+  md: 6px
+  lg: 8px
+
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 32px
+  xxl: 48px
+
+components:
+  card-note:
+    backgroundColor: "{colors.paper-surface}"
+    textColor: "{colors.ink-primary}"
+    rounded: "{rounded.sm}"
+    padding: 16px
+  card-note-desktop:
+    backgroundColor: "{colors.desk-surface}"
+    textColor: "{colors.lamp-primary}"
+    rounded: "{rounded.sm}"
+    padding: 16px
+  sidebar-icon:
+    backgroundColor: "{colors.paper-base}"
+    textColor: "{colors.ink-secondary}"
+    size: 56px
+  sidebar-icon-desktop:
+    backgroundColor: "{colors.desk-base}"
+    textColor: "{colors.lamp-secondary}"
+    size: 56px
+  button-primary:
+    backgroundColor: "{colors.ink-primary}"
+    textColor: "{colors.paper-base}"
+    rounded: "{rounded.sm}"
+    padding: 12px
+  button-primary-desktop:
+    backgroundColor: "{colors.accent-green}"
+    textColor: "{colors.desk-base}"
+    rounded: "{rounded.sm}"
+    padding: 12px
+  button-primary-hover:
+    backgroundColor: "{colors.accent-amber}"
+    textColor: "{colors.ink-primary}"
+    rounded: "{rounded.sm}"
+    padding: 12px
+  chip-tag:
+    backgroundColor: "{colors.paper-elevated}"
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.sm}"
+    padding: 6px
+  chip-tag-desktop:
+    backgroundColor: "{colors.desk-elevated}"
+    textColor: "{colors.lamp-secondary}"
+    rounded: "{rounded.sm}"
+    padding: 6px
+  ai-panel:
+    backgroundColor: "{colors.paper-surface}"
+    textColor: "{colors.ink-primary}"
+    rounded: "{rounded.lg}"
+    padding: 24px
+  ai-panel-desktop:
+    backgroundColor: "{colors.desk-surface}"
+    textColor: "{colors.lamp-primary}"
+    rounded: "{rounded.lg}"
+    padding: 24px
+  divider:
+    backgroundColor: "{colors.paper-border}"
+    size: 1px
+  divider-desktop:
+    backgroundColor: "{colors.desk-border}"
+    size: 1px
+  status-dot-online:
+    backgroundColor: "{colors.accent-green}"
+    size: 8px
+  status-dot-offline:
+    backgroundColor: "{colors.accent-red}"
+    size: 8px
+  link:
+    textColor: "{colors.info}"
+  input-placeholder:
+    textColor: "{colors.ink-muted}"
+  input-placeholder-desktop:
+    textColor: "{colors.lamp-muted}"
+---
+
+## Overview
+
+Logbook feels like a physical desk — warm and inviting, never clinical. The light
+mode renders cream paper pages with soft depth; the dark mode shifts to a cozy
+evening desk lit by a warm lamp. Everything evokes analog study tools: index
+cards, typewriter text, faint pencil lines. It is a **consumer study app**, not
+a developer IDE.
+
+The voice is quiet, calm, and unpretentious. It does not demand attention — it
+creates a space where the user can focus. Interaction is gentle: soft shadows,
+subtle transitions, no harsh pops.
+
+All tokens use warm undertones. Pure white (`#FFFFFF`) and pure black
+(`#000000`) are never used. The palette is anchored on cream in light mode and
+warm charcoal with olive-green undertones in dark mode (Everforest-inspired).
+
+## Colors
+
+### Light Mode — Paper
+
+- **Paper base (`{colors.paper-base}`):** Page background. The primary canvas.
+- **Paper surface (`{colors.paper-surface}`):** Card surfaces, sidebar, panels.
+  Slightly darker than base to create layered depth.
+- **Paper elevated (`{colors.paper-elevated}`):** Hover states, modals, the AI
+  drawer. The deepest paper layer before shadow takes over.
+- **Paper border (`{colors.paper-border}`):** Subtle separators — like faint
+  pencil lines. Use for card edges, input borders, dividers.
+- **Ink primary (`{colors.ink-primary}`):** Headlines, body text, icons. A warm
+  brown-black — never pure black.
+- **Ink secondary (`{colors.ink-secondary}`):** Supporting text, sidebar labels,
+  metadata. Lighter warm gray.
+- **Ink muted (`{colors.ink-muted}`):** Placeholder text, disabled states. Use
+  sparingly — must remain readable.
+
+### Dark Mode — Desk
+
+- **Desk base (`{colors.desk-base}`):** Page background. Warm dark charcoal with
+  olive undertone.
+- **Desk surface (`{colors.desk-surface}`):** Card surfaces, sidebar, AI panel.
+- **Desk elevated (`{colors.desk-elevated}`):** Hover states, modals.
+- **Desk border (`{colors.desk-border}`):** Separators in dark mode.
+- **Lamp primary (`{colors.lamp-primary}`):** Headlines, body text. A warm beige
+  — like a lamp's glow on paper. Never pure white.
+- **Lamp secondary (`{colors.lamp-secondary}`):** Supporting text, muted labels.
+  Slightly lighter than Everforest's grey2 to pass WCAG AA on desk surfaces.
+- **Lamp muted (`{colors.lamp-muted}`):** Placeholder text. Very low contrast —
+  barely visible until focus.
+
+### Accents — Shared
+
+- **Accent green (`{colors.accent-green}`):** Success states, active Ollama
+  indicator, study-complete badges. Muted moss green — never neon.
+- **Accent amber (`{colors.accent-amber}`):** Links, hover backgrounds, highlight
+  markers, flashcard progress. Warm gold — the interaction signal.
+- **Accent red (`{colors.accent-red}`):** Errors, delete confirmations, offline
+  indicator. Soft brick red — urgent without alarm.
+- **Accent blue (`{colors.accent-blue}`):** Info states, link text, BYOK status.
+  Muted teal-blue.
+
+### Semantic Aliases
+
+- `primary` → `{colors.ink-primary}` (the default text foreground)
+- `success` → `{colors.accent-green}`
+- `warning` → `{colors.accent-amber}`
+- `danger` → `{colors.accent-red}`
+- `info` → `{colors.accent-blue}`
+
+## Typography
+
+Two typefaces. One voice.
+
+- **IBM Plex Serif** for everything that is read: headings, body, labels,
+  metadata. A warm, literary serif that mimics printed pages.
+- **JetBrains Mono** for code blocks, AI output, file paths, JSON snippets.
+
+Scale is restrained — no display sizes. The largest heading is 2rem. This is a
+study tool, not a marketing site. Weight carries hierarchy (`600` for headings,
+`400` for body). Letter spacing is slightly tightened on headings to enhance the
+typeset feel.
+
+Small-caps labels (`label-caps`) are used for metadata, timestamps, and filter
+chips — compact and scannable without competing with body text.
+
+## Layout
+
+4-region fixed layout — always visible, never reflowing:
+
+| Region       | Width     | Content                                          |
+|--------------|-----------|--------------------------------------------------|
+| Titlebar     | 44px      | Logo, nav tabs (Notes / Sync), Ollama status dot |
+| Icon sidebar | 56px      | Vertical icon nav — Notes, Sync, Settings        |
+| Note list    | 260px     | Search field, filter chips, scrollable note cards |
+| Main area    | flex      | Note editor, Sync dashboard, or Settings screen  |
+| AI panel     | 340px     | Lateral drawer, opens on "Study with AI" click   |
+
+Spacing uses a 4px baseline. `md` (16px) for intra-component gaps, `lg` (24px)
+for inter-component gaps, `xxl` (48px) for section breaks. Sidebar and
+titlebar are fixed; main area flexes. AI panel overlays from the right as a
+drawer — it does not push the layout.
+
+## Elevation & Depth
+
+Depth is conveyed through soft, offset shadows — mimicking paper stacked on a
+desk, not floating UI cards. No hard drop shadows. No blur-based glass effects.
+
+Light mode shadows have a warm brown tint. Dark mode shadows use a deeper
+charcoal tint. Shadow spread is wider in dark mode to compensate for lower
+perceived contrast.
+
+Three depth levels:
+1. **Flat** — base background, sidebar. No shadow.
+2. **Raised** — note cards, filter chips, tooltips. Subtle paper layer.
+3. **Overlay** — AI panel drawer, modals, dropdowns. Strongest paper depth.
+
+## Shapes
+
+Corners are slightly rounded (`{rounded.sm}` = 4px) — not sharp like a code
+editor, not pill-shaped like a social app. Cards use `sm`. Buttons use `sm`.
+The AI panel drawer uses `lg` (8px) on its exposed edge.
+
+No circular avatars. No pill badges. Everything rectangular with soft corners —
+like index cards and paper sheets.
+
+## Components
+
+- `card-note` / `card-note-desktop` — the primary surface for each note in the
+  list. Light paper by day, warm card by night.
+- `button-primary` / `button-primary-desktop` — the only high-emphasis action
+  per screen. In light mode, dark ink on cream paper. In dark mode, moss green
+  on warm charcoal.
+- `button-primary-hover` — shared hover state. Amber background with dark ink
+  text. The amber signals interaction without blowing out contrast.
+- `chip-tag` / `chip-tag-desktop` — small labels for source filters and tags.
+  Compact, not pill-shaped.
+- `ai-panel` / `ai-panel-desktop` — the lateral drawer for AI interactions.
+  Warm surface, slightly elevated.
+- `divider` / `divider-desktop` — 1px hairline separators using border colors.
+- `status-dot-online` / `status-dot-offline` — 8px dots in the titlebar showing
+  Ollama connection state. Green = running, red = stopped.
+- `link` — inline links use the info accent (teal-blue).
+- `input-placeholder` / `input-placeholder-desktop` — low-contrast placeholder
+  text for search fields and inputs.
+
+Every interactive component has an explicit light and dark variant suffixed
+`-desktop`. This keeps the single-mode render path simple while making the mode
+switch explicit in the token file.
+
+## Do's and Don'ts
+
+- **Do** use token references (`{colors.paper-base}`) instead of literal hex in
+  component implementations.
+- **Do** use warm undertones everywhere. The palette prohibits pure white and
+  pure black.
+- **Do** prefer soft shadows over hard borders for depth.
+- **Do** keep the AI panel as a drawer — it should never push or reflow the main
+  content.
+- **Don't** introduce colors outside this palette without extending it here first.
+- **Don't** nest component variants. `button-primary-desktop` is a sibling, not
+  a child of `button-primary`.
+- **Don't** use pure `#FFFFFF` text in dark mode — always `lamp-primary`
+  (`#D3C6AA`).
+- **Don't** use Material-style shadow tokens. Logbook shadows are paper-inspired
+  — warm-tinted, soft-spread, subtle.
