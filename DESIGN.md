@@ -308,6 +308,127 @@ Every interactive component has an explicit light and dark variant suffixed
 `-desktop`. This keeps the single-mode render path simple while making the mode
 switch explicit in the token file.
 
+## Quiz Feedback States
+
+The quiz uses a two-step answering pattern to prevent accidental submits and to
+give clear, color-coded feedback:
+
+1. **Selection state** — options are hoverable; the active radio uses the accent
+   amber (`{colors.accent-amber}`) accent color.
+2. **Confirm action** — a "Confirm" button appears below the question box only
+   after the user selects an option. It uses the same primary button style as
+   `button-primary` / `button-primary-desktop`.
+3. **Correct answer** — the selected option turns green using
+   `{colors.accent-green}` (subtle 18% tint background + solid border).
+4. **Wrong answer** — the selected option turns red using
+   `{colors.accent-red}` (subtle 18% tint background + solid border).
+5. **Correct reveal** — when the user answers incorrectly, the correct option
+   is highlighted in amber (`{colors.accent-amber}`, 22% tint background + solid
+   border) so the right answer is unmistakable.
+
+After confirming, all inputs in that question are disabled and options become
+non-interactive (`locked` state). The Confirm button is hidden again once
+feedback is shown.
+
+## Quiz Summary & Focus Mode
+
+When every question in a quiz has been confirmed, a summary panel appears below
+the question list:
+
+- **Score** — displays `"X / Y correct"` using the heading scale and the default
+  text color (`{colors.ink-primary}` / `{colors.lamp-primary}`).
+- **Redo** — ghost-style primary button that resets the entire quiz: clears
+  selections, removes `correct`/`incorrect`/`reveal`/`locked` states, hides the
+  summary, and removes any focus-mode highlights.
+- **Focus on the wrongs** — high-emphasis primary button that activates a guided
+  review based only on missed questions.
+
+### Focus-on-the-wrongs flow
+
+1. The app collects the `data-focus` identifiers from every incorrectly
+   answered question.
+2. In the **Note** view, any element (paragraph, phrase, list item, code block)
+   sharing one of those identifiers receives the existing `.highlight` class,
+   marking it in amber (`{colors.accent-amber}`).
+3. In the **Flashcards** view, all cards stay visible, but those whose
+   `data-focus` matches a missed question receive a small red badge with a white
+   exclamation mark (`{colors.accent-red}`) in the lower-right corner. A short
+   explanatory hint appears above the grid.
+4. A **Clear marks** button appears at the bottom of the flashcard grid when
+   focus mode is active. Clicking it removes all red badges, the explanatory
+   hint, and the yellow highlights from the **Note** view.
+5. The active view switches to **Note** so the user immediately re-reads the
+   relevant source material, while the marked flashcards remain flagged for a
+   follow-up review session.
+
+This keeps the feedback loop tight: answer, see the score, and jump straight
+back to the content that needs more attention.
+
+## Resizable Panels
+
+The divider between the subject tree and the main reading area is a draggable
+resizer (`panel-resizer`). Hovering or dragging it highlights the handle in
+amber (`{colors.accent-amber}`). As the user drags:
+
+- The subject tree width changes between a minimum and maximum range.
+- The main area automatically adjusts to fill the remaining space.
+
+## Font Scaling
+
+Font size is controlled by a slider in **Settings**, defaulting to the middle
+(50%) of its range (`--content-scale: 1.1`). The scale is applied to:
+
+- The **study content** area (note, flashcards, quiz) via `transform: scale`.
+- The **subject tree** panel, so cards and labels in the subjects list also
+  scale proportionally.
+- A preview box in Settings labeled *"this is what you gonna see"* — only this
+  preview text changes size while the rest of the Settings UI remains at a
+  fixed size.
+
+## Settings Panel
+
+Clicking the settings icon in the icon sidebar opens a dedicated **Settings**
+view in the main area. It uses the same card-row pattern as the quiz summary,
+with each setting presented as a clean horizontal row:
+
+- **Theme** — a ghost button toggles between light and dark modes.
+- **Font size** — a full-width slider adjusts `--content-scale` for the reading
+  area, with a live preview box below it.
+- **Notifications** — a toggle switch enables or disables review reminders.
+- **Close notes** — a ghost button clears the current note and returns the main
+  area to the empty state.
+
+Toggle switches use `{colors.accent-green}` for the active state and
+`{colors.border}` for the inactive state, with a circular knob in
+`{colors.paper-base}` / `{colors.desk-base}`.
+
+The settings icon sits at the bottom of the icon sidebar, pushed down by
+`margin-top: auto` to keep it visually separated from the primary navigation
+icons.
+
+## Recent Filter
+
+The subject tree has filter chips: **All**, **Has cards**, and **Recent**.
+Clicking **Recent** hides the default subject tree and shows a flat list of
+recently opened notes inside the same `tree-scroll` container, following the
+same visual pattern as the **All** view. Notes are grouped by when they were
+last opened:
+
+- `opened less than an hour ago`
+- `opened less than two hours ago`
+- `opened today`
+- `opened this week`
+
+Each group shows note cards with the same style as the subject tree. Opening a
+note from any view updates its position in the recent list.
+
+## Settings Panel Behavior
+
+When the settings icon is clicked, the subject tree panel and its resizer are
+completely hidden so the settings view can use the full main area. The sidebar
+also exits focused mode. Returning via the subjects icon or the back button
+restores the subject tree and the resizer.
+
 ## Do's and Don'ts
 
 - **Do** use token references (`{colors.paper-base}`) instead of literal hex in
