@@ -79,6 +79,12 @@ rounded:
   md: 6px
   lg: 8px
 
+layout:
+  titlebar: 44px
+  sidebar: 56px
+  note-list: 260px
+  ai-panel: 340px
+
 spacing:
   xs: 4px
   sm: 8px
@@ -261,6 +267,10 @@ for inter-component gaps, `xxl` (48px) for section breaks. Sidebar and
 titlebar are fixed; main area flexes. AI panel overlays from the right as a
 drawer — it does not push the layout.
 
+When the user selects a note, the note-list (folder) panel is hidden so the
+note editor, flashcards, and quiz can use the full main area. The back button
+in the document header restores the folder panel.
+
 ## Elevation & Depth
 
 Depth is conveyed through soft, offset shadows — mimicking paper stacked on a
@@ -277,9 +287,11 @@ Three depth levels:
 
 ## Shapes
 
-Corners are slightly rounded (`{rounded.sm}` = 4px) — not sharp like a code
-editor, not pill-shaped like a social app. Cards use `sm`. Buttons use `sm`.
-The AI panel drawer uses `lg` (8px) on its exposed edge.
+Corners use the rounded tokens above: `{rounded.sm}` (4px) for cards, chips,
+buttons, and badges; `{rounded.md}` (6px) for larger inputs and tab bars;
+`{rounded.lg}` (8px) for overlays, the AI panel drawer, and the app chrome.
+Keep corners soft — never sharp like a code editor and never pill-shaped
+(`border-radius: 999px`) like a social app.
 
 No circular avatars. No pill badges. Everything rectangular with soft corners —
 like index cards and paper sheets.
@@ -287,7 +299,9 @@ like index cards and paper sheets.
 ## Components
 
 - `card-note` / `card-note-desktop` — the primary surface for each note in the
-  list. Light paper by day, warm card by night.
+  list. Light paper by day, warm card by night. The selected note is highlighted
+  with an amber (`{colors.accent-amber}`) border and a soft paper shadow — not
+  a full fill — so it stays readable and quiet.
 - `button-primary` / `button-primary-desktop` — the only high-emphasis action
   per screen. In light mode, dark ink on cream paper. In dark mode, moss green
   on warm charcoal.
@@ -373,14 +387,25 @@ amber (`{colors.accent-amber}`). As the user drags:
 - The subject tree width changes between a minimum and maximum range.
 - The main area automatically adjusts to fill the remaining space.
 
+## Folder Tree Interaction
+
+Folder and subject rows are clickable. A click shows a brief press feedback
+(for example a slight scale and an elevated background) but does **not** keep
+a persistent selection color on the row. Persistent selection is shown on the
+active note card instead. Branch rows expand and collapse on click without
+entering a selected state.
+
 ## Font Scaling
 
 Font size is controlled by a slider in **Settings**, defaulting to the middle
-(50%) of its range (`--content-scale: 1.1`). The scale is applied to:
+(50%) of its range (`--content-scale: 1.1`). The scale is applied via
+`transform: scale` with width/height compensation so the layout does not
+reflow:
 
-- The **study content** area (note, flashcards, quiz) via `transform: scale`.
+- The **study content** area (note body, flashcards grid, quiz list).
 - The **subject tree** panel, so cards and labels in the subjects list also
-  scale proportionally.
+  scale proportionally; the panel width is recalculated to match the scaled
+  size.
 - A preview box in Settings labeled *"this is what you gonna see"* — only this
   preview text changes size while the rest of the Settings UI remains at a
   fixed size.

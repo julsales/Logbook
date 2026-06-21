@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Logbook Wireframe</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+</head>
+<body>
+
+<!-- Background texture -->
+<div class="page-noise"></div>
+<div class="desk-mat"></div>
+
+<div class="app">
+
+  <!-- TITLEBAR / COMMAND BAR -->
+  <header class="titlebar">
+    <div class="titlebar-left">
+      <button class="icon-btn" title="Menu"><i data-lucide="menu" class="icon"></i></button>
+      <span class="app-logo">Logbook</span>
+      <span class="titlebar-meta" id="mainMeta">Select a note to read</span>
+    </div>
+
+    <div class="titlebar-search">
+      <input type="text" placeholder="Search notes, tags, or ask a question&hellip;">
+    </div>
+
+    <div class="titlebar-right">
+      <span class="badge-status" title="AI backend status">
+        <span class="status-dot online" id="statusDot"></span>
+        <span id="statusLabel">Ollama running</span>
+      </span>
+      <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">
+        <span class="theme-knob">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path></svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <!-- WORKSPACE -->
+  <div class="workspace">
+
+    <!-- SIDEBAR -->
+    <nav class="sidebar">
+      <button class="nav-item active" title="Notes" onclick="showPanels()"><i data-lucide="book-text" class="icon"></i></button>
+      <button class="nav-item" title="General Chat" onclick="switchToGeneralChat()"><i data-lucide="message-circle" class="icon"></i></button>
+      <button class="nav-item" title="Sync" onclick="switchToSyncView()"><i data-lucide="refresh-cw" class="icon"></i></button>
+      <div class="nav-spacer"></div>
+      <button class="nav-item" title="Settings" onclick="openSettings()"><i data-lucide="settings" class="icon"></i></button>
+    </nav>
+
+    <!-- MAIN AREA -->
+    <main class="main-area" id="mainArea">
+
+      <!-- IMPORT/EXPORT PROGRESS STRIP -->
+      <div class="progress-strip" id="progressStrip">
+        <span class="progress-label" id="progressLabel">Importing 0 / 0</span>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <button class="progress-cancel" onclick="cancelProgress()">Cancel</button>
+      </div>
+
+      <!-- EMPTY STATE -->
+      <div class="empty-state" id="emptyState">
+        <div class="empty-state-icon"><i data-lucide="book-open" class="icon-lg"></i></div>
+        <p>Pick a subject, then click a note to read.</p>
+      </div>
+
+      <!-- STUDY AREA (note / flashcards / quiz) -->
+      <div class="study-area" id="studyContent" style="display:none">
+
+        <header class="document-header">
+          <div class="document-header-left">
+            <button class="back-btn" id="backBtn" onclick="showPanels()"><i data-lucide="arrow-left" class="icon-sm"></i> Back</button>
+            <div class="view-tabs" id="viewTabs">
+              <button class="view-tab active" data-view="note" onclick="switchView('note')">Note</button>
+              <button class="view-tab" data-view="flashcards" onclick="switchView('flashcards')">Flashcards <span style="font-size:0.7rem;opacity:0.7;margin-left:4px;">5</span></button>
+              <button class="view-tab" data-view="quiz" onclick="switchView('quiz')">Quiz</button>
+            </div>
+          </div>
+          <div class="document-header-right">
+            <button class="btn btn-ghost btn-sm" id="askAiBtn" style="display:none;" onclick="openNoteChat()">
+              <svg class="ai-sparkle" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.2h7.6l-6 4.8 2.4 7.2-6-4.8-6 4.8 2.4-7.2-6-4.8h7.6z"></path></svg>
+              Ask AI
+            </button>
+            <div class="dropdown-wrap">
+              <button class="btn btn-secondary btn-sm" onclick="toggleDropdown('exportMenu')">Export</button>
+              <div class="dropdown-menu" id="exportMenu">
+                <button class="dropdown-item" onclick="exportNote('markdown')">Markdown (.md)</button>
+                <button class="dropdown-item" onclick="exportNote('txt')">Plain text (.txt)</button>
+                <button class="dropdown-item" onclick="exportNote('json')">JSON (.json)</button>
+                <button class="dropdown-item" onclick="exportNote('anki')">Anki (.apkg)</button>
+                <button class="dropdown-item" onclick="exportNote('pdf')">PDF (.pdf)</button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- NOTE -->
+        <div class="document-scroll" id="noteContent" style="display:none">
+          <article class="document">
+            <h1 id="noteTitle">Mitochondria &amp; Cellular Respiration</h1>
+            <p class="document-path" id="notePath">Biology / Cell Biology &mdash; imported from Obsidian</p>
+            <div class="tag-editor" id="tagEditor">
+              <span class="tag-chip">biology <span class="tag-remove" onclick="this.parentElement.remove()">&#x2715;</span></span>
+              <span class="tag-chip">cell-bio <span class="tag-remove" onclick="this.parentElement.remove()">&#x2715;</span></span>
+              <span class="tag-chip">respiration <span class="tag-remove" onclick="this.parentElement.remove()">&#x2715;</span></span>
+              <button class="tag-add-btn" onclick="addTag()">+ tag</button>
+            </div>
+
+            <p>The <span class="highlight">mitochondrion</span> is a double-membrane organelle found in most eukaryotic cells. It generates most of the cell's supply of adenosine triphosphate (ATP), used as a source of chemical energy.</p>
+            <h2>Electron Transport Chain</h2>
+            <p data-focus="etc-location">The electron transport chain (ETC) is a series of protein complexes embedded in the inner mitochondrial membrane. Electrons from NADH and FADH<sub>2</sub> pass through these complexes, releasing energy used to pump protons into the intermembrane space &mdash; creating an electrochemical gradient.</p>
+
+            <div class="code-block" data-focus="atp-yield">
+              <span class="comment"># Simplified ATP yield per glucose</span><br>
+              <span style="color:var(--info)">NADH</span> &rarr; ~2.5 ATP<br>
+              <span style="color:var(--info)">FADH&#x2082;</span> &rarr; ~1.5 ATP<br>
+              <span style="color:var(--info)">Total</span> &rarr; ~30&ndash;32 ATP
+            </div>
+
+            <h3>Key Complexes</h3>
+            <p>
+              <strong>Complex I</strong> (NADH dehydrogenase) &mdash; accepts electrons from NADH.<br>
+              <strong>Complex II</strong> (succinate dehydrogenase) &mdash; accepts electrons from FADH&#x2082;.<br>
+              <strong>Complex III</strong> (cytochrome bc1) &mdash; transfers electrons to cytochrome c.<br>
+              <strong data-focus="final-acceptor">Complex IV</strong> (cytochrome c oxidase) &mdash; <span data-focus="final-acceptor">reduces O&#x2082; to H&#x2082;O</span>.<br>
+              <strong>ATP synthase</strong> &mdash; uses the proton gradient to synthesize ATP.
+            </p>
+            <p><a href="#">View source in vault</a></p>
+          </article>
+        </div>
+
+        <!-- FLASHCARDS -->
+        <div class="flashcards-view" id="flashcardsContent" style="display:none">
+          <div class="flashcards-header">
+            <h2>Flashcards</h2>
+            <p class="setting-desc">5 cards generated from this note. Click a card to flip.</p>
+          </div>
+          <p class="flashcard-focus-hint">Cards marked with <span class="inline-mark">!</span> relate to questions you missed.</p>
+          <div class="flashcard-grid">
+            <div class="flashcard" onclick="this.classList.toggle('flipped')">
+              <div class="flashcard-q">Primary function of mitochondria?</div>
+              <div class="flashcard-a">ATP production via oxidative phosphorylation</div>
+              <div class="reveal-hint">Click to flip</div>
+            </div>
+            <div class="flashcard" data-focus="etc-location" onclick="this.classList.toggle('flipped')">
+              <div class="flashcard-q">Where does the ETC occur?</div>
+              <div class="flashcard-a">Inner mitochondrial membrane</div>
+              <div class="reveal-hint">Click to flip</div>
+            </div>
+            <div class="flashcard" onclick="this.classList.toggle('flipped')">
+              <div class="flashcard-q">What drives ATP synthase?</div>
+              <div class="flashcard-a">Proton gradient (chemiosmosis)</div>
+              <div class="reveal-hint">Click to flip</div>
+            </div>
+            <div class="flashcard" data-focus="final-acceptor" onclick="this.classList.toggle('flipped')">
+              <div class="flashcard-q">Final electron acceptor?</div>
+              <div class="flashcard-a">O&#x2082; (oxygen), reduced to water</div>
+              <div class="reveal-hint">Click to flip</div>
+            </div>
+            <div class="flashcard" data-focus="atp-yield" onclick="this.classList.toggle('flipped')">
+              <div class="flashcard-q">ATP yield per glucose?</div>
+              <div class="flashcard-a">~30&ndash;32 ATP</div>
+              <div class="reveal-hint">Click to flip</div>
+            </div>
+          </div>
+          <div class="flashcard-clear-wrapper">
+            <button class="btn btn-ghost" id="flashcardClear" onclick="clearFlashcardMarks()">Clear marks</button>
+          </div>
+        </div>
+
+        <!-- QUIZ -->
+        <div class="quiz-view" id="quizContent" style="display:none">
+          <div class="quiz-list">
+            <div class="quiz-question" data-question="q1" data-focus="etc-location">
+              <div class="quiz-q">Where does the electron transport chain occur?</div>
+              <div class="quiz-options">
+                <label class="quiz-option" data-correct="false"><input type="radio" name="q1"> Cytoplasm</label>
+                <label class="quiz-option" data-correct="false"><input type="radio" name="q1"> Outer mitochondrial membrane</label>
+                <label class="quiz-option" data-correct="true"><input type="radio" name="q1"> Inner mitochondrial membrane</label>
+              </div>
+              <button class="btn btn-primary quiz-confirm" onclick="confirmAnswer(this)">Confirm</button>
+            </div>
+            <div class="quiz-question" data-question="q2" data-focus="final-acceptor">
+              <div class="quiz-q">What is the final electron acceptor in the electron transport chain?</div>
+              <div class="quiz-options">
+                <label class="quiz-option" data-correct="false"><input type="radio" name="q2"> NADH</label>
+                <label class="quiz-option" data-correct="true"><input type="radio" name="q2"> O&#x2082;</label>
+                <label class="quiz-option" data-correct="false"><input type="radio" name="q2"> FADH&#x2082;</label>
+              </div>
+              <button class="btn btn-primary quiz-confirm" onclick="confirmAnswer(this)">Confirm</button>
+            </div>
+            <div class="quiz-question" data-question="q3" data-focus="atp-yield">
+              <div class="quiz-q">Approximately how many ATP molecules are produced per glucose?</div>
+              <div class="quiz-options">
+                <label class="quiz-option" data-correct="false"><input type="radio" name="q3"> 2 ATP</label>
+                <label class="quiz-option" data-correct="false"><input type="radio" name="q3"> 10 ATP</label>
+                <label class="quiz-option" data-correct="true"><input type="radio" name="q3"> 30&ndash;32 ATP</label>
+              </div>
+              <button class="btn btn-primary quiz-confirm" onclick="confirmAnswer(this)">Confirm</button>
+            </div>
+          </div>
+          <div class="quiz-summary" id="quizSummary">
+            <div class="quiz-score" id="quizScore">0 / 0 correct</div>
+            <div class="quiz-actions">
+              <button class="btn btn-secondary" onclick="focusOnWrongs()">Focus on the wrongs</button>
+              <button class="btn btn-ghost" onclick="redoQuiz()">Redo</button>
+              <a href="#" class="text-sm" style="align-self:center;" onclick="event.preventDefault(); regenerateQuiz()">Regenerate</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SETTINGS PAGE -->
+      <div class="page-view" id="settingsContent" style="display:none">
+        <div class="page-content">
+          <div class="page-header">
+            <h2>Settings</h2>
+            <p>Preferences for your study space.</p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Basics</div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Theme</span>
+                <span class="setting-desc">Switch between dark desk and light paper.</span>
+              </div>
+              <button class="btn btn-secondary" onclick="toggleTheme()">Toggle theme</button>
+            </div>
+            <div class="setting-row setting-row-vertical">
+              <div class="setting-info">
+                <span class="setting-label">Font size</span>
+                <span class="setting-desc">Scale the reading area up or down.</span>
+              </div>
+              <input class="setting-slider" id="fontSizeSlider" type="range" min="0.8" max="1.4" step="0.05" value="1.1" oninput="setContentScale(this.value)">
+              <div class="font-preview-box">
+                <span class="font-preview-label">this is what you gonna see</span>
+                <p class="font-preview-text" id="fontPreview">The mitochondrion is a double-membrane organelle found in most eukaryotic cells.</p>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Notifications</span>
+                <span class="setting-desc">Remind me to review due flashcards.</span>
+              </div>
+              <input type="checkbox" class="toggle" checked>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Close notes</span>
+                <span class="setting-desc">Return to the empty state.</span>
+              </div>
+              <button class="btn btn-ghost" onclick="closeNotes()">Close notes</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">AI Backends</div>
+            <div class="backend-row">
+              <span class="backend-handle">&#x2630;</span>
+              <span class="backend-rank">1</span>
+              <span class="backend-name">Ollama (embedded)</span>
+              <span class="status-dot online" style="width:7px;height:7px;display:inline-flex;"></span>
+              <span class="backend-state">Running &mdash; llama3.2:3b</span>
+              <button class="btn btn-ghost btn-xs" onclick="disconnectBackend('ollama')">Stop</button>
+            </div>
+            <div class="backend-row">
+              <span class="backend-handle">&#x2630;</span>
+              <span class="backend-rank">2</span>
+              <span class="backend-name">BYOK cloud</span>
+              <span class="status-dot" style="width:7px;height:7px;display:inline-flex;background:var(--success);"></span>
+              <span class="backend-state">Active &mdash; OpenAI (gpt-4o-mini)</span>
+              <button class="btn btn-ghost btn-xs" onclick="disconnectBackend('byok')">Disconnect</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Active Model</div>
+            <div class="model-list-item">
+              <span class="model-name">llama3.2:3b</span>
+              <span class="model-size">2.0 GB</span>
+              <span class="model-badge active">Active</span>
+              <button class="btn btn-ghost btn-xs" onclick="toggleModelBrowser()">Change</button>
+              <button class="btn btn-ghost btn-xs" style="color:var(--danger);" onclick="deleteModel('llama3.2:3b')">Delete</button>
+            </div>
+            <div class="model-list-item">
+              <span class="model-name">mistral:7b</span>
+              <span class="model-size">4.1 GB</span>
+              <span class="model-badge cached">Cached</span>
+              <button class="btn btn-ghost btn-xs" onclick="activateModel('mistral:7b')">Use</button>
+            </div>
+            <div class="model-list-item">
+              <a href="#" class="text-sm" onclick="event.preventDefault(); toggleModelBrowser()">+ Browse available models</a>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">BYOK Cloud</div>
+            <div class="setting-row">
+              <div class="setting-info"><span class="setting-label">Provider</span></div>
+              <select class="setting-select" style="width:160px;">
+                <option>OpenAI</option>
+                <option>Anthropic</option>
+                <option>Gemini</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">API Key</span>
+                <span class="setting-desc">Stored locally &mdash; never sent to Logbook servers.</span>
+              </div>
+              <input class="setting-input" type="password" value="sk-••••••••••••••••" style="width:280px;">
+            </div>
+            <div class="setting-row">
+              <span class="text-sm" style="color:var(--text-secondary);font-style:italic;">Logbook falls back to BYOK when Ollama is unavailable.</span>
+              <button class="btn btn-secondary btn-sm" onclick="saveByokConfig()">Save</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Supplemental Knowledge Base</div>
+            <p class="setting-hint">Chat-only references &mdash; not added to your note list. Used by General Chat.</p>
+            <div class="kb-ref-list" id="kbRefList">
+              <div class="kb-ref-item">
+                <span class="kb-ref-name">textbook-chapter-5.md</span>
+                <span class="kb-ref-type">MD</span>
+                <span class="kb-ref-remove" onclick="removeKbRef(this)" title="Remove">&#x2715;</span>
+              </div>
+              <div class="kb-ref-item">
+                <span class="kb-ref-name">lecture-slides.pdf</span>
+                <span class="kb-ref-type">PDF</span>
+                <span class="kb-ref-remove" onclick="removeKbRef(this)" title="Remove">&#x2715;</span>
+              </div>
+            </div>
+            <div class="setting-row" style="border-top:1px solid var(--border); border-bottom:none;">
+              <button class="btn btn-secondary btn-sm" onclick="addKbRef()">+ Add reference</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Chat Pre-Prompt</div>
+            <p class="setting-hint">Applies to chat only &mdash; does not affect summaries, flashcards, or quizzes.</p>
+            <div class="setting-row setting-row-vertical" style="border:none;">
+              <textarea class="setting-textarea" placeholder="You are a helpful study assistant. Answer concisely and reference specific notes when possible.">You are a helpful study assistant. Answer concisely and reference specific notes when possible.</textarea>
+              <button class="btn btn-secondary btn-sm" style="align-self:flex-start;" onclick="savePrePrompt()">Save</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Account &amp; License</div>
+            <div class="setting-row">
+              <div class="setting-info"><span class="setting-label">Status</span></div>
+              <span class="trial-countdown">Pro trial &mdash; 12 days left</span>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Activate license</span>
+                <span class="setting-desc">Enter your email to activate a Pro license key.</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="activateLicense()">Activate</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Devices</span>
+                <span class="setting-desc">1 of 2 activations used.</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:var(--sp-sm);align-items:flex-end;">
+                <span class="device-info">Desktop-PC <span class="device-tag">This device</span></span>
+                <button class="btn btn-ghost btn-xs" onclick="deactivateDevice()">Deactivate remote device</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Workspace</div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Current workspace</span>
+                <span class="setting-desc text-mono">C:\Users\Ju\Logbook</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="showOnboarding()">Switch workspace</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Database</span>
+                <span class="setting-desc text-mono">C:\Users\Ju\AppData\Local\Logbook\logbook.db</span>
+              </div>
+              <a href="#" class="text-sm" onclick="event.preventDefault(); revealInExplorer()">Reveal in Explorer</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SYNC PAGE -->
+      <div class="page-view" id="syncContent" style="display:none">
+        <div class="page-content">
+          <div class="page-header">
+            <h2>Sync</h2>
+            <p>Peer-to-peer sync between your devices. Your data never touches Logbook servers.</p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Devices</div>
+            <div class="sync-device-list">
+              <div class="sync-device-row">
+                <div>
+                  <div style="font-weight:600;font-size:var(--body-sm-fs);">Desktop-PC</div>
+                  <div class="text-sm text-muted">Currently online</div>
+                </div>
+                <span class="device-tag">This device</span>
+              </div>
+              <div class="sync-device-row">
+                <div>
+                  <div style="font-weight:600;font-size:var(--body-sm-fs);">Laptop</div>
+                  <div class="text-sm text-muted">Last synced 2 hours ago</div>
+                </div>
+              </div>
+            </div>
+            <div class="setting-row" style="border-top:1px solid var(--border);border-bottom:none;">
+              <button class="btn btn-secondary btn-sm" onclick="pairNewDevice()">+ Pair new device</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Folder sync</div>
+            <div class="sync-folder-list">
+              <div class="sync-folder-row">
+                <div>
+                  <div class="sync-folder-name">Biology</div>
+                  <div class="sync-folder-path">12 notes, 45 cards</div>
+                </div>
+                <input type="checkbox" class="toggle" checked>
+              </div>
+              <div class="sync-folder-row">
+                <div>
+                  <div class="sync-folder-name">Mathematics</div>
+                  <div class="sync-folder-path">6 notes, 18 cards</div>
+                </div>
+                <input type="checkbox" class="toggle" checked>
+              </div>
+              <div class="sync-folder-row">
+                <div>
+                  <div class="sync-folder-name">History</div>
+                  <div class="sync-folder-path">8 notes, 12 cards</div>
+                </div>
+                <input type="checkbox" class="toggle">
+              </div>
+            </div>
+          </div>
+
+          <div class="flex gap-sm items-center mt-lg">
+            <button class="btn btn-primary" onclick="syncNow()">Sync now</button>
+            <span class="text-sm text-muted">Last sync: 2 hours ago</span>
+          </div>
+
+          <div class="privacy-note">
+            <span><i data-lucide="shield-check" class="icon-sm"></i></span>
+            <span>Your data travels directly between your devices via P2P transport. Logbook servers never see, store, or route your study material.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- GENERAL CHAT PAGE -->
+      <div class="chat-page" id="generalChatContent" style="display:none">
+        <div class="chat-messages">
+          <div class="chat-inner" id="generalChatMessages">
+            <div class="ai-drawer-empty">Ask anything about your study material. Citations show which notes and references informed each answer.</div>
+          </div>
+        </div>
+        <div class="chat-input-area">
+          <div class="chat-input-wrap">
+            <input type="text" id="generalChatInput" placeholder="Search across your library&hellip;" onkeydown="if(event.key==='Enter')sendGeneralChat()">
+            <button class="btn btn-primary" onclick="sendGeneralChat()">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- NOTE LIST BACKDROP (dims main content when panel is open) -->
+      <div class="note-list-backdrop" id="noteListBackdrop" onclick="closeNoteList()"></div>
+
+      <!-- NOTE LIST PANEL — Right overlay -->
+      <aside class="note-list" id="panelGroup">
+        <div class="note-list-header">
+          <h2>Notes</h2>
+          <div style="display:flex;align-items:center;gap:var(--sp-xs);">
+            <button class="icon-btn" title="New note" onclick="newNote()"><i data-lucide="plus" class="icon"></i></button>
+            <button class="note-list-close" title="Close notes panel" onclick="closeNoteList()"><i data-lucide="x" class="icon-sm"></i></button>
+          </div>
+        </div>
+
+        <div class="note-list-search">
+          <input type="text" placeholder="Filter notes&hellip;">
+        </div>
+
+        <div class="note-list-filters">
+          <span class="chip active" id="chipAll" onclick="setFilter('all')">All</span>
+          <span class="chip" id="chipCards" onclick="setFilter('cards')">Has cards</span>
+          <span class="chip" id="chipRecent" onclick="setFilter('recent')">Recent</span>
+        </div>
+
+        <div class="note-list-scroll" id="treeScroll">
+
+          <div class="tree-default" id="treeDefault">
+            <div class="tree-branch expanded">
+              <div class="tree-item" onclick="toggleBranch(this)">
+                <span class="tree-chevron open">&#9654;</span>
+                <span class="tree-icon"><i data-lucide="leaf" class="icon-xs"></i></span>
+                <span class="tree-label">Biology</span>
+                <span class="tree-count">12</span>
+              </div>
+              <div class="branch-content">
+                <div class="tree-item child" onclick="selectChildSubject('Biochemistry', this)">
+                  <span class="tree-chevron" style="visibility:hidden"></span>
+                  <span class="tree-label">Biochemistry</span>
+                </div>
+                <div class="tree-branch expanded">
+                  <div class="tree-item child" id="cellBioItem" onclick="toggleBranch(this)">
+                    <span class="tree-chevron open">&#9654;</span>
+                    <span class="tree-label">Cell Biology</span>
+                    <span class="tree-count">4</span>
+                  </div>
+                  <div class="branch-content">
+                    <div class="tree-note-cards">
+                      <div class="note-card active" onclick="selectNote('Mitochondria &amp; Cellular Respiration', this)">
+                        <div class="note-card-title">Mitochondria &amp; Cellular Respiration</div>
+                        <div class="note-card-preview">The electron transport chain creates a proton gradient across the inner membrane&hellip;</div>
+                        <div class="note-card-meta"><span>Jun 13</span><span>&#183;</span><span>3 cards</span></div>
+                      </div>
+                      <div class="note-card" onclick="selectNote('Plasma Membrane Structure', this)">
+                        <div class="note-card-title">Plasma Membrane Structure</div>
+                        <div class="note-card-preview">Phospholipid bilayer with embedded proteins, cholesterol, and glycocalyx&hellip;</div>
+                        <div class="note-card-meta"><span>Jun 10</span><span>&#183;</span><span>5 cards</span></div>
+                      </div>
+                      <div class="note-card" onclick="selectNote('Endoplasmic Reticulum &amp; Golgi', this)">
+                        <div class="note-card-title">Endoplasmic Reticulum &amp; Golgi</div>
+                        <div class="note-card-preview">Protein folding, modification, and vesicular transport between ER and Golgi&hellip;</div>
+                        <div class="note-card-meta"><span>Jun 8</span><span>&#183;</span><span>2 cards</span></div>
+                      </div>
+                      <div class="note-card" onclick="selectNote('Lysosomes &amp; Autophagy', this)">
+                        <div class="note-card-title">Lysosomes &amp; Autophagy</div>
+                        <div class="note-card-preview">Cellular degradation pathways: endocytosis, phagocytosis, and autophagy&hellip;</div>
+                        <div class="note-card-meta"><span>Jun 5</span><span>&#183;</span><span>4 cards</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="tree-item child" onclick="selectChildSubject('Genetics', this)">
+                  <span class="tree-chevron" style="visibility:hidden"></span>
+                  <span class="tree-label">Genetics</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tree-branch">
+              <div class="tree-item" onclick="toggleBranch(this)">
+                <span class="tree-chevron">&#9654;</span>
+                <span class="tree-icon"><i data-lucide="landmark" class="icon-xs"></i></span>
+                <span class="tree-label">History</span>
+                <span class="tree-count">8</span>
+              </div>
+              <div class="branch-content"></div>
+            </div>
+
+            <div class="tree-branch expanded">
+              <div class="tree-item" onclick="toggleBranch(this)">
+                <span class="tree-chevron open">&#9654;</span>
+                <span class="tree-icon"><i data-lucide="sigma" class="icon-xs"></i></span>
+                <span class="tree-label">Mathematics</span>
+                <span class="tree-count">6</span>
+              </div>
+              <div class="branch-content">
+                <div class="tree-item child" onclick="selectChildSubject('Linear Algebra', this)">
+                  <span class="tree-chevron" style="visibility:hidden"></span>
+                  <span class="tree-label">Linear Algebra</span>
+                </div>
+                <div class="tree-item child" onclick="selectChildSubject('Calculus', this)">
+                  <span class="tree-chevron" style="visibility:hidden"></span>
+                  <span class="tree-label">Calculus</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="tree-branch">
+              <div class="tree-item" onclick="toggleBranch(this)">
+                <span class="tree-chevron">&#9654;</span>
+                <span class="tree-icon"><i data-lucide="lightbulb" class="icon-xs"></i></span>
+                <span class="tree-label">Philosophy</span>
+                <span class="tree-count">4</span>
+              </div>
+              <div class="branch-content"></div>
+            </div>
+          </div>
+
+          <div class="tree-recent" id="treeRecent" style="display:none"></div>
+        </div>
+      </aside>
+
+      <!-- Note list toggle button removed — sidebar Notes button handles this -->
+
+      <!-- AI DRAWER: note chat only -->
+      <aside class="ai-drawer" id="aiDrawer">
+        <div class="ai-drawer-header">
+          <h3>Ask AI about this note</h3>
+          <button class="ai-drawer-close" onclick="closeAIDrawer()"><i data-lucide="x" class="icon-sm"></i></button>
+        </div>
+        <div class="ai-drawer-body" id="aiDrawerBody">
+          <div class="ai-drawer-empty" id="aiDrawerEmpty">Ask a question about the note you&rsquo;re reading.</div>
+          <div id="aiDrawerMessages"></div>
+        </div>
+        <div class="ai-drawer-prompt">
+          <input type="text" id="aiDrawerInput" placeholder="Ask about this note&hellip;" onkeydown="if(event.key==='Enter')sendNoteChat()">
+          <button class="btn btn-primary" onclick="sendNoteChat()">Send</button>
+        </div>
+      </aside>
+
+    </main>
+
+  </div>
+</div>
+
+<!-- WORKSPACE ONBOARDING OVERLAY -->
+<div class="overlay-backdrop" id="onboardingOverlay">
+  <div class="onboarding-card">
+    <h2>Welcome to Logbook</h2>
+    <p>Create a workspace, open an existing one, or import your study material to get started.</p>
+    <div class="onboarding-actions">
+      <button class="btn btn-primary" onclick="createWorkspace()">+ Create new workspace</button>
+      <button class="btn btn-secondary" onclick="openExistingWorkspace()">Open existing workspace</button>
+      <button class="btn btn-secondary" onclick="openImportMenu('obsidian'); hideOnboarding()">Import Obsidian vault</button>
+      <button class="btn btn-secondary" onclick="openImportMenu('pdf'); hideOnboarding()">Import PDF</button>
+      <button class="btn btn-secondary" onclick="openImportMenu('txt'); hideOnboarding()">Import TXT</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+<script>lucide.createIcons();</script>
+</body>
+</html>
