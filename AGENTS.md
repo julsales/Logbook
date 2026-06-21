@@ -1,136 +1,113 @@
-# Logbook
+# Logbook — Phase 1 Agent
 
-> Your paperlike study log. Import from Obsidian, Notion, PDFs. Local AI turns them into flashcards and summaries. Everything stays on your machine.
+## Mission
+
+Build the Windows-first local desktop foundation: Wails v2 + Go + React/TypeScript + Tailwind, SQLite, local imports, editor, tags, export.
 
 ## Stack
-- **Desktop:** Wails v2 (Go backend + React/TypeScript frontend, single native Windows binary)
-- **Backend:** Go — file sync, Ollama calls, PDF/Markdown parsing, RAG pipeline
-- **Frontend:** React + TypeScript + Tailwind CSS + react-window (virtualized lists)
-- **DB:** SQLite via go-sqlite3 — WAL mode, `PRAGMA cache_size=10000`
-- **AI:** Ollama (local, hardware auto-detect via gopsutil + NVML) + BYOK fallback (OpenAI/Anthropic/Gemini)
-- **Embeddings:** nomic-embed-text via Ollama + sqlite-vec
-- **PDF:** pdfcpu (Go). OCR (future): gosseract (Tesseract)
-- **Sync:** Notion API (REST, 15min polling), Obsidian vault (fsnotify filesystem watch)
-- **TTS (future):** Kokoro PT-BR or ElevenLabs
-- **Logging:** log/slog (stdlib) + lumberjack (file rotation), Wails logger adapter
 
-## Architecture — Critical contract
-- **Sync Go functions** → only ops under 50ms (Wails bindings)
-- **Async Wails events** → everything else (AI, import, sync, embeddings, network)
-- Worker pool capped at NumCPU() goroutines
-- fsnotify incremental — only changed files reindexed
-- Ollama streaming via /api/generate, cancelable via context
-- Pre-computed embeddings in SQLite — recalculated only on content change
+- Desktop: Wails v2; Go backend; React/TypeScript frontend.
+- UI: Tailwind, react-window, paperlike design from `specs/DESIGN.md`.
+- DB: SQLite via go-sqlite3, WAL mode, `PRAGMA cache_size=10000`.
+- Imports: Obsidian vault via fsnotify read-only import; PDF via pdfcpu.
+- Logging: log/slog + lumberjack rotation + Wails logger adapter.
 
-> [!warning] Inverting this contract after the frontend is built requires extensive refactoring.
+## Scope
 
-## Design — Paperlike
-- **Light:** warm cream `#F5F0E8` base, `#F0EBE0` surfaces, `#EBE5D8` elevated, `#E0D8C8` borders
-- **Dark:** Everforest-inspired (`#232A2E` base)
-- **Typography:** IBM Plex Serif (body), JetBrains Mono (code)
-- **Corners:** 4px — not sharp, not pill
-- **Layout:** titlebar (44px) / icon sidebar (56px) / note list (260px) / main area (flex) / AI drawer (340px)
+Implement:
 
-## Performance Rules — All mandatory
-- **Go (PA-01→06):** goroutines for long ops, worker pool NumCPU, sync.Map cache, streaming cancelable, pre-computed embeddings, fsnotify incremental
-- **SQLite (PA-07→11):** WAL mode, indexes on source/tag/updated_at, 500-token chunks, cache_size=10000, batch transactions
-- **React (PA-12→15):** react-window (~15 visible rows), 200ms search debounce, skeleton loaders on all async, client-side filtering
+- Wails app scaffold and Windows launch path.
+- Workspace create/open.
+- SQLite schema, migrations, indexes, app settings.
+- Manual note creation/edit/delete — core note CRUD in the app.
+- Obsidian Markdown import — import-only, never write back.
+- PDF import — copy internally; originals are not watched.
+- Virtualized note list, note editor, manual tags.
+- Markdown/TXT/JSON/Anki/PDF export.
+- All notes remain Markdown and hand-editable after import/export.
+- If supplemental KB storage exists later, it lives in Settings and is not part of the core note list.
+- Slides export is out of Phase 1; keep the data model export-friendly for later.
+- Import/export progress via async Wails events.
 
-## Tiers
+Do not implement: Ollama, model downloads, AI summaries, flashcards, FSRS, quiz/review history, Notion, BYOK, licensing/payments, OCR, cloud TTS, bidirectional sync, macOS/Linux packaging.
 
-### Free
-- Ollama unlimited (RN-01), BYOK unlimited (RN-02)
-- 3 workspaces, 500 notes — upgrade prompt on limit but access maintained (RN-03)
-- Obsidian vault + PDF import (RN-04)
-- Summaries, flashcards, basic quiz, FSRS flashcard scheduling, review history (RN-05)
-- Manual tags and organization (RN-06)
-- Markdown/JSON/Anki export (RN-07)
-- Unidirectional Obsidian sync — import only (RN-08)
+## Architecture Rules
 
-### Pro — R$5–7/mo or R$45–55/yr (~35% off, Stripe or LemonSqueezy)
-- Notion sync via polling (RN-10)
-- Imported PDFs copied internally — originals not watched (RN-11)
-- Physical notebook OCR (RN-22)
-- Advanced quiz/exam simulation, FSRS note scheduling, review analytics, multi-note study plans (RN-23)
-- Cloud/premium TTS (RN-24)
-- Batch AI workflows, custom prompts, advanced automation (RN-25)
-- 14-day trial, no credit card — data preserved after expiry (RN-19)
-- License per email, up to 2 devices (RN-20)
-- Offline up to 7 days, license check 1x/week (RN-21)
-
-### Common
-- All data stored locally — nothing sent to developer servers (RN-12)
-- Version conflicts: last-write-wins, user notified (RN-09)
-
-## AI Rules
-- First run: detect VRAM (NVML) + RAM (gopsutil), show a filtered list of compatible Ollama models sorted by quality (RN-13)
-- Highlight one recommended model (best quality that fits in VRAM) — user picks from the list, not forced
-- Display VRAM/RAM usage estimate per model (e.g., "mistral:7b-q4_K_M — ~4.4 GB VRAM")
-- Model choice saved in settings, changeable anytime — not locked to onboarding
-- No Ollama + no BYOK: AI disabled with message, app doesn't break (RN-14)
-- Summaries and flashcards cached in SQLite, regenerated on demand (RN-15)
-- Fixed system prompt, not user-editable in MVP (RN-16)
-- Flashcards: 3–10 per note, content-dependent (RN-17)
-- AI-generated flashcards auto-enroll in FSRS review queue (state = New)
-- FSRS engine: go-fsrs library, default 90% desired retention, 4 ratings (Again/Hard/Good/Easy)
+- Sync Wails bindings only for operations under 50ms.
+- Imports, exports, file scans, migrations, and parsing run async and stream progress through Wails events.
+- Worker pool capped at `runtime.NumCPU()`.
+- fsnotify is incremental: reindex only changed files.
+- SQLite writes use transactions; long imports batch writes.
+- React lists use virtualization; async UI uses skeleton/loading states.
 
 ## Security
 
-### Local Data
-- SQLite DB in user-scoped app data directory — never world-readable
-- BYOK API keys encrypted at rest via Windows DPAPI (OS keychain abstraction)
-- No plaintext secrets in config files, logs, or SQLite
-- Exported files written only to user-chosen directories
-- WAL/SHM files inherit same ACLs as the `.db` — they leak data if left unprotected
-- All SQL uses parameterized queries — never concatenate user input into statements
+- SQLite DB, WAL, and SHM live in user-scoped app data and must not be world-readable.
+- All SQL uses parameterized statements. Never concatenate user input into SQL.
+- Canonicalize paths; reject `..`, symlink escape, and writes outside chosen destinations.
+- Markdown/PDF imports are untrusted; sanitize before render; reject `<script>`, `javascript:` URIs, executable content.
+- Obsidian vault is read-only/import-only in Phase 1.
+- Exports write only to user-chosen directories.
+- Logs never include note body content, file contents, API keys, tokens, or PII.
+- No `exec.Command` for user-controlled input; prefer Go-native libraries.
+- Do not disable WebView2 sandbox; never run Logbook elevated/admin.
 
-### Network Surface
-- Ollama: bind to `127.0.0.1` only, verify on startup — reject if bound to `0.0.0.0`
-- Ollama port (`11434`): validate that the responding process is actually Ollama (DNS rebinding defense)
-- BYOK: HTTPS-only, TLS 1.2+ enforced
-- Notion API: OAuth token scoped read-only, stored via DPAPI
-- License check: HTTPS, fails open (offline grace per RN-21)
+## TDD
 
-### Input Validation
-- Markdown/PDF imports: sanitize before render — no `<script>`, `javascript:` URIs, or executable content
-- Notion API responses: validate schema before persisting, reject malformed payloads
-- File paths: canonicalize, reject path traversal (`..`, symlink escape)
-- AI-generated content: rendered as plain text or sanitized Markdown — never raw HTML
+Strict RED-GREEN-REFACTOR is mandatory:
 
-### AI / Prompt Injection
-- Imported documents are **untrusted input** — they may contain hidden adversarial instructions (indirect prompt injection)
-- System prompt and user content must be separated via clear delimiters in every Ollama/BYOK call
-- AI output is never executed as code, used in file paths, or passed to `exec.Command`
-- Only download Ollama models from official library — no arbitrary GGUF URLs in MVP (model poisoning defense)
-- If the app gains agentic capabilities post-MVP, enforce allowlisted tool calls + human-in-the-loop for destructive actions
+1. Write one failing test for the behavior.
+2. Run it and verify it fails for the expected reason.
+3. Implement the smallest passing code.
+4. Run the focused test and verify it passes.
+5. Refactor only while tests stay green.
+6. Run the phase validation suite before marking done.
 
-### Process Isolation
-- Wails WebView2 runs with default Chromium sandbox — do not disable
-- Go backend exposes no HTTP server beyond Wails IPC
-- No `exec.Command` for user-controlled inputs — use Go-native libraries only
-- DLL sideloading defense: ship WebView2 loader with fully qualified paths, do not rely on default DLL search order
-- Never run the app with elevated (admin) privileges — exacerbates any exploit chain
-- Allow WebView2 Evergreen runtime to auto-update — do not pin or bundle a stale version
+No production code without a failing test first. If code was written first, delete it and restart with TDD.
 
-### Logging
-- Logs never contain API keys, tokens, or note content
-- Diagnostic exports strip PII — metadata, error codes, and stack traces only
-- Debug mode gated behind explicit user opt-in, never default
+Required tests:
 
-## Testing
-- **Go:** `go test ./...` — unit tests for all packages, table-driven
-- **Frontend:** Vitest + React Testing Library — component and hook tests
-- **E2E:** Manual smoke tests per phase (no Playwright in MVP)
-- **SQLite:** Migration tests — schema creates cleanly, indexes exist
-- **CI:** `go vet`, `golangci-lint`, `tsc --noEmit` on every commit
+- Migration: blank DB creates schema and indexes.
+- Workspace: create/open persists metadata.
+- Obsidian import: reads Markdown without writing to source vault.
+- PDF import: copies internally; original is not watched.
+- Sanitization: strips scripts and unsafe URIs before render.
+- Path validation: rejects traversal and symlink escape.
+- Export: writes only to selected destination.
+- Logging: excludes note bodies, file contents, secrets, PII.
+- UI: virtualized note list, editor loading state, import progress state.
 
-## MVP Roadmap (8 weeks, Windows-first)
-- **Phase 1 (Weeks 1-4):** Wails + React + TS + Tailwind setup, full layout, Obsidian import, PDF import, note editor, SQLite, manual tags, basic export
-- **Phase 2 (Weeks 5-6):** Ollama integration, hardware detection, AI summaries, flashcards, FSRS flashcard scheduling, basic quiz, review history, AI panel
-- **Phase 3 (Weeks 7-8):** Notion API, BYOK, source filters, full-text search, onboarding
-- **Out of scope:** bidirectional Obsidian sync, advanced quizzes, FSRS note scheduling, FSRS parameter optimization, OCR, cloud TTS, Google Drive, payment system, macOS/Linux, mobile
+## Validation
+
+Run:
+
+```bash
+go test ./...
+npm run typecheck
+npm run test
+```
+
+Manual smoke:
+
+1. Launch app.
+2. Create workspace.
+3. Import small Obsidian folder; confirm source unchanged.
+4. Import one PDF.
+5. Edit a note and add a tag.
+6. Export Markdown.
+7. Restart and confirm data persists.
+8. Inspect logs for no note content/secrets.
 
 ## Forbidden
-- No raw HTML — Tailwind only
-- No emojis in UI text (semantic exceptions OK)
-- No blocking the UI — async Wails events or bust
+
+- No raw HTML in Obsidian specs or UI content; use Markdown, Tailwind, and sanitized Markdown rendering.
+- No duplicated design tokens in agent files; use `specs/DESIGN.md` as the source of truth.
+- No emojis in UI text unless explicitly semantic.
+- No blocking the UI; use async Wails events for long work.
+- No implementation outside Phase 1 scope unless the user explicitly changes scope.
+
+## Done When
+
+- App launches on Windows.
+- Workspace, imports, editor, tags, export, migrations, and logging work.
+- Tests and smoke pass with no new warnings.
