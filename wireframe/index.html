@@ -49,7 +49,6 @@
     <nav class="sidebar">
       <button class="nav-item active" title="Notes" onclick="showPanels()"><i data-lucide="book-text" class="icon"></i></button>
       <button class="nav-item" title="General Chat" onclick="switchToGeneralChat()"><i data-lucide="message-circle" class="icon"></i></button>
-      <button class="nav-item" title="Sync" onclick="switchToSyncView()"><i data-lucide="refresh-cw" class="icon"></i></button>
       <div class="nav-spacer"></div>
       <button class="nav-item" title="Settings" onclick="openSettings()"><i data-lucide="settings" class="icon"></i></button>
     </nav>
@@ -88,8 +87,9 @@
               Ask AI
             </button>
             <div class="dropdown-wrap">
-              <button class="btn btn-secondary btn-sm" onclick="toggleDropdown('exportMenu')">Export</button>
+              <button class="share-btn" title="Share / Export" aria-label="Share / Export" onclick="toggleDropdown('exportMenu')"><i data-lucide="share-2" class="icon-sm"></i></button>
               <div class="dropdown-menu" id="exportMenu">
+                <button class="dropdown-item" onclick="copyAsMarkdown()">Copy as Markdown</button>
                 <button class="dropdown-item" onclick="exportNote('markdown')">Markdown (.md)</button>
                 <button class="dropdown-item" onclick="exportNote('txt')">Plain text (.txt)</button>
                 <button class="dropdown-item" onclick="exportNote('json')">JSON (.json)</button>
@@ -138,8 +138,11 @@
         <!-- FLASHCARDS -->
         <div class="flashcards-view" id="flashcardsContent" style="display:none">
           <div class="flashcards-header">
-            <h2>Flashcards</h2>
-            <p class="setting-desc">5 cards generated from this note. Click a card to flip.</p>
+            <div>
+              <h2>Flashcards</h2>
+              <p class="setting-desc">5 cards generated from this note. Click a card to flip.</p>
+            </div>
+            <button class="btn btn-primary" onclick="startFlashcardReview()">Start review</button>
           </div>
           <p class="flashcard-focus-hint">Cards marked with <span class="inline-mark">!</span> relate to questions you missed.</p>
           <div class="flashcard-grid">
@@ -176,6 +179,13 @@
 
         <!-- QUIZ -->
         <div class="quiz-view" id="quizContent" style="display:none">
+          <div class="quiz-header">
+            <div>
+              <h2>Quiz</h2>
+              <p class="setting-desc">Answer 3 quick questions, then review what you missed in the note.</p>
+            </div>
+            <button class="btn btn-primary" onclick="startQuizSession()">Start quiz</button>
+          </div>
           <div class="quiz-list">
             <div class="quiz-question" data-question="q1" data-focus="etc-location">
               <div class="quiz-q">Where does the electron transport chain occur?</div>
@@ -218,12 +228,25 @@
 
       <!-- SETTINGS PAGE -->
       <div class="page-view" id="settingsContent" style="display:none">
-        <div class="page-content">
+        <div class="page-content settings-page-content">
           <div class="page-header">
             <h2>Settings</h2>
-            <p>Preferences for your study space.</p>
+            <p>Preferences, workspace, sync, integrations, AI, and account controls.</p>
           </div>
 
+          <div class="settings-shell">
+            <nav class="settings-nav" aria-label="Settings sections">
+              <button class="settings-nav-item active" data-settings-section="personalization" onclick="switchSettingsSection('personalization')">Personalization<span>Theme, font, notifications</span></button>
+              <button class="settings-nav-item" data-settings-section="workspace" onclick="switchSettingsSection('workspace')">Workspace<span>Storage and database</span></button>
+              <button class="settings-nav-item" data-settings-section="sync" onclick="switchSettingsSection('sync')">Sync<span>Devices and folders</span></button>
+              <button class="settings-nav-item" data-settings-section="integrations" onclick="switchSettingsSection('integrations')">Integrations<span>Obsidian, Notion, Drive</span></button>
+              <button class="settings-nav-item" data-settings-section="ai" onclick="switchSettingsSection('ai')">AI and Chat<span>Models and prompts</span></button>
+              <button class="settings-nav-item" data-settings-section="account" onclick="switchSettingsSection('account')">Account<span>License and devices</span></button>
+            </nav>
+
+            <div class="settings-panels">
+              <section class="settings-panel active" id="settings-personalization">
+          <div class="settings-section-title">Personalization</div>
           <div class="settings-card">
             <div class="settings-card-header">Basics</div>
             <div class="setting-row">
@@ -260,6 +283,154 @@
             </div>
           </div>
 
+              </section>
+              <section class="settings-panel" id="settings-workspace">
+          <div class="settings-section-title">Workspace</div>
+          <div class="settings-card">
+            <div class="settings-card-header">Storage</div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Current workspace</span>
+                <span class="setting-desc text-mono">C:\Users\Ju\Logbook</span>
+              </div>
+              <button class="btn btn-secondary btn-sm" onclick="showOnboarding()">Switch workspace</button>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-label">Database</span>
+                <span class="setting-desc text-mono">C:\Users\Ju\AppData\Local\Logbook\logbook.db</span>
+              </div>
+              <a href="#" class="text-sm" onclick="event.preventDefault(); revealInExplorer()">Reveal in Explorer</a>
+            </div>
+          </div>
+
+              </section>
+              <section class="settings-panel" id="settings-sync">
+          <div class="settings-section-title">Sync</div>
+          <div class="settings-card">
+            <div class="settings-card-header">Devices</div>
+            <div class="sync-device-list">
+              <div class="sync-device-row">
+                <div>
+                  <div style="font-weight:600;font-size:var(--body-sm-fs);">Desktop-PC</div>
+                  <div class="text-sm text-muted">Currently online</div>
+                </div>
+                <span class="device-tag">This device</span>
+              </div>
+              <div class="sync-device-row">
+                <div>
+                  <div style="font-weight:600;font-size:var(--body-sm-fs);">Laptop</div>
+                  <div class="text-sm text-muted">Last synced 2 hours ago</div>
+                </div>
+              </div>
+            </div>
+            <div class="setting-row" style="border-top:1px solid var(--border);border-bottom:none;">
+              <button class="btn btn-secondary btn-sm" onclick="pairNewDevice()">+ Pair new device</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Folder sync</div>
+            <div class="sync-folder-list">
+              <div class="sync-folder-row">
+                <div>
+                  <div class="sync-folder-name">Biology</div>
+                  <div class="sync-folder-path">12 notes, 45 cards</div>
+                </div>
+                <input type="checkbox" class="toggle" checked>
+              </div>
+              <div class="sync-folder-row">
+                <div>
+                  <div class="sync-folder-name">Mathematics</div>
+                  <div class="sync-folder-path">6 notes, 18 cards</div>
+                </div>
+                <input type="checkbox" class="toggle" checked>
+              </div>
+              <div class="sync-folder-row">
+                <div>
+                  <div class="sync-folder-name">History</div>
+                  <div class="sync-folder-path">8 notes, 12 cards</div>
+                </div>
+                <input type="checkbox" class="toggle">
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-inline-actions">
+            <button class="btn btn-primary" onclick="syncNow()">Sync now</button>
+            <span class="text-sm text-muted">Last sync: 2 hours ago</span>
+          </div>
+
+          <div class="privacy-note settings-privacy-note">
+            <span><i data-lucide="shield-check" class="icon-sm"></i></span>
+            <span>Your data travels directly between your devices via P2P transport. Logbook servers never see, store, or route your study material.</span>
+          </div>
+
+              </section>
+              <section class="settings-panel" id="settings-integrations">
+          <div class="settings-section-title">Integrations</div>
+          <div class="settings-card">
+            <div class="settings-card-header">Connected sources</div>
+            <div class="integration-list">
+              <div class="integration-row">
+                <div class="integration-icon"><i data-lucide="folder-open" class="icon-sm"></i></div>
+                <div class="integration-info">
+                  <div class="integration-title">Obsidian vault</div>
+                  <div class="integration-desc">C:\Users\Ju\Notes\Biology - imported 2 hours ago</div>
+                </div>
+                <span class="integration-status read-only">Read-only</span>
+                <button class="btn btn-secondary btn-sm" onclick="reimportObsidian()">Reimport</button>
+              </div>
+              <div class="integration-option-row">
+                <div>
+                  <div class="setting-label">Bidirectional Obsidian sync</div>
+                  <div class="setting-desc">Keep Logbook edits and vault files in sync with conflict notifications.</div>
+                </div>
+                <span class="model-badge active">Pro</span>
+                <input type="checkbox" class="toggle" checked>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-card-header">Cloud workspaces</div>
+            <div class="integration-list">
+              <div class="integration-row">
+                <div class="integration-icon"><i data-lucide="database" class="icon-sm"></i></div>
+                <div class="integration-info">
+                  <div class="integration-title">Notion</div>
+                  <div class="integration-desc">Import pages and databases through OAuth, then refresh on a schedule.</div>
+                </div>
+                <span class="integration-status connected">Connected</span>
+                <button class="btn btn-secondary btn-sm" onclick="connectNotion()">Manage</button>
+              </div>
+              <div class="integration-option-row">
+                <div>
+                  <div class="setting-label">Biology workspace</div>
+                  <div class="setting-desc">12 pages, 3 databases - polling every 30 minutes</div>
+                </div>
+                <input type="checkbox" class="toggle" checked>
+              </div>
+              <div class="integration-row">
+                <div class="integration-icon"><i data-lucide="hard-drive" class="icon-sm"></i></div>
+                <div class="integration-info">
+                  <div class="integration-title">Google Drive</div>
+                  <div class="integration-desc">Bring in Docs, PDFs, and slides from selected folders.</div>
+                </div>
+                <span class="integration-status idle">Not connected</span>
+                <button class="btn btn-secondary btn-sm" onclick="connectGoogleDrive()">Connect</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="privacy-note integration-note">
+            <span><i data-lucide="shield-check" class="icon-sm"></i></span>
+            <span>Integrations connect directly from this device to the provider you choose. Logbook servers are not a cloud sync store for your study data.</span>
+          </div>
+
+              </section>
+              <section class="settings-panel" id="settings-ai">
+          <div class="settings-section-title">AI and Chat</div>
           <div class="settings-card">
             <div class="settings-card-header">AI Backends</div>
             <div class="backend-row">
@@ -315,7 +486,7 @@
                 <span class="setting-label">API Key</span>
                 <span class="setting-desc">Stored locally &mdash; never sent to Logbook servers.</span>
               </div>
-              <input class="setting-input" type="password" value="sk-••••••••••••••••" style="width:280px;">
+              <input class="setting-input" type="password" value="sk-************" style="width:280px;">
             </div>
             <div class="setting-row">
               <span class="text-sm" style="color:var(--text-secondary);font-style:italic;">Logbook falls back to BYOK when Ollama is unavailable.</span>
@@ -352,6 +523,9 @@
             </div>
           </div>
 
+              </section>
+              <section class="settings-panel" id="settings-account">
+          <div class="settings-section-title">Account</div>
           <div class="settings-card">
             <div class="settings-card-header">Account &amp; License</div>
             <div class="setting-row">
@@ -376,92 +550,8 @@
               </div>
             </div>
           </div>
-
-          <div class="settings-card">
-            <div class="settings-card-header">Workspace</div>
-            <div class="setting-row">
-              <div class="setting-info">
-                <span class="setting-label">Current workspace</span>
-                <span class="setting-desc text-mono">C:\Users\Ju\Logbook</span>
-              </div>
-              <button class="btn btn-secondary btn-sm" onclick="showOnboarding()">Switch workspace</button>
+              </section>
             </div>
-            <div class="setting-row">
-              <div class="setting-info">
-                <span class="setting-label">Database</span>
-                <span class="setting-desc text-mono">C:\Users\Ju\AppData\Local\Logbook\logbook.db</span>
-              </div>
-              <a href="#" class="text-sm" onclick="event.preventDefault(); revealInExplorer()">Reveal in Explorer</a>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- SYNC PAGE -->
-      <div class="page-view" id="syncContent" style="display:none">
-        <div class="page-content">
-          <div class="page-header">
-            <h2>Sync</h2>
-            <p>Peer-to-peer sync between your devices. Your data never touches Logbook servers.</p>
-          </div>
-
-          <div class="settings-card">
-            <div class="settings-card-header">Devices</div>
-            <div class="sync-device-list">
-              <div class="sync-device-row">
-                <div>
-                  <div style="font-weight:600;font-size:var(--body-sm-fs);">Desktop-PC</div>
-                  <div class="text-sm text-muted">Currently online</div>
-                </div>
-                <span class="device-tag">This device</span>
-              </div>
-              <div class="sync-device-row">
-                <div>
-                  <div style="font-weight:600;font-size:var(--body-sm-fs);">Laptop</div>
-                  <div class="text-sm text-muted">Last synced 2 hours ago</div>
-                </div>
-              </div>
-            </div>
-            <div class="setting-row" style="border-top:1px solid var(--border);border-bottom:none;">
-              <button class="btn btn-secondary btn-sm" onclick="pairNewDevice()">+ Pair new device</button>
-            </div>
-          </div>
-
-          <div class="settings-card">
-            <div class="settings-card-header">Folder sync</div>
-            <div class="sync-folder-list">
-              <div class="sync-folder-row">
-                <div>
-                  <div class="sync-folder-name">Biology</div>
-                  <div class="sync-folder-path">12 notes, 45 cards</div>
-                </div>
-                <input type="checkbox" class="toggle" checked>
-              </div>
-              <div class="sync-folder-row">
-                <div>
-                  <div class="sync-folder-name">Mathematics</div>
-                  <div class="sync-folder-path">6 notes, 18 cards</div>
-                </div>
-                <input type="checkbox" class="toggle" checked>
-              </div>
-              <div class="sync-folder-row">
-                <div>
-                  <div class="sync-folder-name">History</div>
-                  <div class="sync-folder-path">8 notes, 12 cards</div>
-                </div>
-                <input type="checkbox" class="toggle">
-              </div>
-            </div>
-          </div>
-
-          <div class="flex gap-sm items-center mt-lg">
-            <button class="btn btn-primary" onclick="syncNow()">Sync now</button>
-            <span class="text-sm text-muted">Last sync: 2 hours ago</span>
-          </div>
-
-          <div class="privacy-note">
-            <span><i data-lucide="shield-check" class="icon-sm"></i></span>
-            <span>Your data travels directly between your devices via P2P transport. Logbook servers never see, store, or route your study material.</span>
           </div>
         </div>
       </div>
