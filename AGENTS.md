@@ -2,14 +2,15 @@
 
 ## Mission
 
-Build the Windows-first local desktop foundation: Wails v2 + Go + React/TypeScript + Tailwind, SQLite, local imports, editor, tags, export.
+Build the Windows-first local note foundation: Wails v2 + Go + React/TypeScript + Tailwind, SQLite, local imports, editor, tags, export, and future-ready review schema.
 
 ## Stack
 
 - Desktop: Wails v2; Go backend; React/TypeScript frontend.
-- UI: Tailwind, react-window, paperlike design from `specs/DESIGN.md`.
+- UI: Tailwind, react-window, paperlike design from `DESIGN.md`.
 - DB: SQLite via go-sqlite3, WAL mode, `PRAGMA cache_size=10000`.
 - Imports: Obsidian vault via fsnotify read-only import; PDF via pdfcpu.
+- API docs: Swaggo (`swag` + `http-swagger`) for backend contract inspection when local API surfaces are exposed.
 - Logging: log/slog + lumberjack rotation + Wails logger adapter.
 
 ## Scope
@@ -19,6 +20,7 @@ Implement:
 - Wails app scaffold and Windows launch path.
 - Workspace create/open.
 - SQLite schema, migrations, indexes, app settings.
+- Create generic review tables (`review_items`, `review_logs`) now so future flashcard and note scheduling can reuse one backend without schema churn.
 - Manual note creation/edit/delete — core note CRUD in the app.
 - Obsidian Markdown import — import-only, never write back.
 - PDF import — copy internally; originals are not watched.
@@ -29,7 +31,7 @@ Implement:
 - Slides export is out of Phase 1; keep the data model export-friendly for later.
 - Import/export progress via async Wails events.
 
-Do not implement: Ollama, model downloads, AI summaries, flashcards, FSRS, quiz/review history, Notion, BYOK, licensing/payments, OCR, cloud TTS, bidirectional sync, macOS/Linux packaging.
+Do not implement: Ollama, model downloads, AI summaries, flashcards, user-facing FSRS behavior, quiz/review history, Notion, BYOK, licensing/payments, OCR, cloud TTS, bidirectional sync, macOS/Linux packaging.
 
 ## Architecture Rules
 
@@ -67,7 +69,7 @@ No production code without a failing test first. If code was written first, dele
 
 Required tests:
 
-- Migration: blank DB creates schema and indexes.
+- Migration: blank DB creates schema and indexes, including future-ready review tables.
 - Workspace: create/open persists metadata.
 - Obsidian import: reads Markdown without writing to source vault.
 - PDF import: copies internally; original is not watched.

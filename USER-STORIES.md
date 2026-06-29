@@ -50,15 +50,15 @@ This file converts business rules and product use cases into user stories. Busin
 - As a free user, I can change the local model in Settings at any time so I can switch between smaller/faster models and larger/smarter ones without reinstalling.
   - Rules: RN-14, RN-16
   - Use cases: model selector persisted to SQLite, regeneration on demand when model changes, previous cached outputs preserved until regenerated
-- As a free user, I can provide my own cloud API key so I can use cloud AI without Logbook billing me for tokens.
+- As a future expansion user, I can provide my own cloud API key so I can use cloud AI without Logbook billing me for tokens if BYOK is ever enabled.
   - Rules: RN-02, RN-15
-  - Use cases: BYOK fallback, API key stored locally, provider selector (OpenAI / Anthropic / Gemini)
+  - Use cases: optional BYOK provider setup, API key stored locally, explicit opt-in cloud backend
 - As a free user, I can see which AI backend is currently active so I know where my requests are being processed.
   - Rules: RN-01, RN-14
   - Use cases: backend status indicator in titlebar, Ollama green/red dot, backend label in Settings
-- As a free user, I can reorder my AI backends by priority so Logbook falls back through my preferred providers automatically.
+- As a future expansion user, I can choose whether a cloud backend is enabled after the local backend so optional BYOK never overrides the local-first default silently.
   - Rules: RN-01, RN-02, RN-14, RN-15
-  - Use cases: backend priority list (1: Ollama embedded, 2: BYOK cloud), automatic fallback when primary is unreachable
+  - Use cases: local-first backend default, explicit BYOK opt-in, clear active-backend indicator
 - As a free user, I can see all downloaded models with their names and disk sizes so I know what is cached locally.
   - Rules: RN-14
   - Use cases: model list in Settings, model name, size on disk, currently-active indicator
@@ -96,6 +96,12 @@ This file converts business rules and product use cases into user stories. Busin
 - As a free user, I can take a basic quiz from a note so I can test myself.
   - Rules: RN-05, RN-16, RN-17, RN-29
   - Use cases: basic quiz/practice mode, generated questions
+- As a free user, I can review a note in Socratic tutor mode so I can discover gaps by answering guided questions instead of only reading explanations.
+  - Rules: RN-05, RN-16, RN-19, RN-20, RN-31
+  - Use cases: one-question-at-a-time tutoring, source-grounded follow-up questions, misconception probing, concise rescue explanation when stuck
+- As a free user, I can start Socratic review from a note, failed quiz, or weak flashcard so Logbook can turn mistakes into guided practice.
+  - Rules: RN-05, RN-19, RN-20, RN-29
+  - Use cases: study-this action, post-quiz guided review, weak-card remediation
 - As a free user, I can retake or regenerate quizzes so quiz output remains generated practice rather than hand-edited note content.
   - Rules: RN-29
   - Use cases: quiz attempts, regeneration, retake flow
@@ -105,22 +111,42 @@ This file converts business rules and product use cases into user stories. Busin
 - As a free user, I can ask a side chat about the note I am currently reading so I get context-aware answers from that note.
   - Rules: RN-19
   - Use cases: CAG side chat, active document context
-- As a free user, I can ask a general chat across my Logbook notes so I can find connections across my study material.
+- As a free user, I can switch the study chat into Ask, Explain, or Socratic modes so I can choose between direct answers and guided questioning.
+  - Rules: RN-19, RN-20, RN-31, RN-39
+  - Use cases: mode toggle, note-scoped tutor, general helper, direct explanation mode
+- As a user in the later cross-note chat phase, I can ask a general chat across my Logbook notes so I can find connections across my study material.
   - Rules: RN-20
-  - Use cases: RAG over indexed note chunks, vector search
-- As a free user, I can add supplemental Markdown, TXT, or PDF references in Settings so general chat can use extra knowledge without turning it into regular notes.
+  - Use cases: RAG over indexed note chunks, vector search, general-purpose cross-note chat distinct from note-specific side chat
+- As a user in the later cross-note chat phase, I can add supplemental Markdown, TXT, or PDF references in Settings so general chat can use extra knowledge without turning it into regular notes.
   - Rules: RN-20, RN-30
   - Use cases: supplemental knowledge base, Settings-managed reference corpus
 - As a free user, I can set chat-only instructions so I can tune chat behavior without changing summaries, flashcards, or quizzes.
   - Rules: RN-31
   - Use cases: chat pre-prompt settings, prompt scoping
-- As a free user, I can see citations when possible so I can understand which notes or supplemental sources informed an answer.
+- As a user in the later cross-note chat phase, I can see citations when possible so I can understand which notes or supplemental sources informed an answer.
   - Rules: RN-20
   - Use cases: source citation, note/KB item attribution
+- As a free user, I can ask the study chat to create flashcards from the current note or selected section so I can turn confusion into practice without leaving the chat.
+  - Rules: RN-05, RN-16, RN-18, RN-19, RN-28, RN-40, RN-41, RN-42
+  - Use cases: chat-triggered flashcard generation, selected-section cards, confirmation before saving
+- As a free user, I can ask the study chat to quiz me on the current note or selected section so I can start practice naturally from conversation.
+  - Rules: RN-05, RN-16, RN-19, RN-29, RN-40, RN-42
+  - Use cases: chat-triggered quiz, note-scoped quiz, selected-section quiz
+- As a user, I can use Socratic mode in note-specific chat first and later in general chat so guided questioning works both inside one note and eventually across my study library.
+  - Rules: RN-19, RN-20, RN-30, RN-39
+  - Use cases: side-chat Socratic tutoring first, later general-chat Socratic exploration, source-grounded follow-up questions
 
 ## Pro User Stories
 
-### User Auth & Licensing
+### Pro Rollout Order
+
+- **Pro Phase 1 — Advanced Study Value:** note-level FSRS, advanced quiz/exam simulation, analytics, due-notes queue, multi-note study plans.
+- **Pro Phase 2 — Monetization Foundation:** licensing, trials, activation, device limits, offline grace.
+- **Pro Phase 3 — Integrations And Capture:** Notion import, Google Drive import, bidirectional Obsidian sync, OCR, premium TTS, advanced export automation.
+- **Pro Phase 4 — Multi-Device And Scale:** P2P sync, selective sync, batch AI workflows, later collaboration if approved.
+- **Rule:** paid activation should follow meaningful Pro study value, not precede it.
+
+### Expansion Stories — Licensing
 
 - As a new user, I can try Pro for 14 days without a credit card so I can evaluate advanced workflows before committing.
   - Rules: RN-33
@@ -135,7 +161,7 @@ This file converts business rules and product use cases into user stories. Busin
   - Rules: RN-38
   - Use cases: local-only identity, no forced sign-up, Pro features work with license key only, no cloud profile required
 
-### Cross-Device Sync (P2P)
+### Expansion Stories — Cross-Device Sync (P2P)
 
 - As a Pro user, I can sync my Logbook data between my own devices so my notes, study progress, and settings follow me across my computers.
   - Rules: RN-36
@@ -155,7 +181,7 @@ This file converts business rules and product use cases into user stories. Busin
 
 > **Privacy note:** Cross-device sync uses peer-to-peer transport (like Syncthing). Your data moves directly between your devices — Logbook servers never see, store, or route your study material. The app facilitates the connection; you control the data.
 
-### Integrations And Sync
+### Expansion Stories — Integrations And Sync
 
 - As a Pro user, I can import from Notion so I can study pages and databases from my existing workspace.
   - Rules: RN-11
@@ -167,7 +193,7 @@ This file converts business rules and product use cases into user stories. Busin
   - Rules: future Google Drive sync scope, RN-24
   - Use cases: Google Drive sync, .docx and slides import
 
-### Advanced Study Workflows
+### Expansion Stories — Advanced Study Workflows
 
 - As a Pro user, I can run advanced quiz or exam simulation so I can practice under more realistic test conditions.
   - Rules: RN-23
@@ -179,8 +205,17 @@ This file converts business rules and product use cases into user stories. Busin
   - Rules: RN-23
   - Use cases: multi-note study guides, weekly plans
 - As a Pro user, I can access retention analytics and spaced-repetition optimization so I can identify weak areas and improve scheduling.
-  - Rules: RN-23
-  - Use cases: retention analytics, weak-card detection, FSRS note scheduling
+  - Rules: RN-23, RN-43, RN-44, RN-45
+  - Use cases: retention analytics, weak-card detection, FSRS note scheduling for whole notes/topics
+- As a Pro user, I can see a due-notes queue separate from my due flashcards so whole-note review does not get mixed up with card review.
+  - Rules: RN-23, RN-43
+  - Use cases: today's study queue, due notes list, due flashcards list
+- As a Pro user, I can finish an active-recall note review and rate how well I remembered the note so Logbook can schedule the whole note for a future revisit.
+  - Rules: RN-43, RN-44, RN-45
+  - Use cases: note review rating, Again/Hard/Good/Easy confirmation, next review date
+- As a Pro user, I can use quiz, Socratic review, self-summary, or an explicit mark-reviewed action to create/update a note-level review event so active study sessions strengthen my scheduling history.
+  - Rules: RN-44, RN-45
+  - Use cases: active recall review flows, suggested rating from quiz performance, user-confirmed final rating
 - As a Pro user, I can use advanced AI auto-tagging so large libraries are easier to organize.
   - Rules: RN-06
   - Use cases: suggested tags, taxonomy cleanup
@@ -225,3 +260,6 @@ This file converts business rules and product use cases into user stories. Busin
 - Developer servers do not receive user study data by default.
 - Cross-device sync is device-to-device P2P only — no cloud sync option exists or is planned. This is a product trust guarantee, not a technical limitation.
 - Per-feature model routing (different model for chat vs summaries vs flashcards) is not an MVP concern — one active model per backend serves all AI features.
+- Flashcard and quiz creation are chat-invoked study actions, not separate chat modes.
+- Cross-device sync, licensing, and Notion import are expansion-stage workflows, not prerequisites for the first shippable local MVP.
+- FSRS data tables may exist before the study loop ships, but user-facing FSRS behavior starts with flashcard review rather than the Phase 1 note foundation.
