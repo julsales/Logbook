@@ -1,6 +1,13 @@
 # If you prefer the allow list template instead of the deny list, see community template:
 # https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
 #
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
 # Binaries for programs and plugins
 *.exe
 *.exe~
@@ -26,7 +33,43 @@ go.work.sum
 
 # env file
 .env
+.env.*
+!.env.example
 
-# Editor/IDE
-# .idea/
-# .vscode/
+# Node/Vite frontend
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Wails build artifacts
+build/bin/
+build/darwin/
+build/linux/
+build/windows/
+frontend/dist/
+wailsjs/go/**/*.js
+wailsjs/go/**/*.d.ts
+
+# Local app data generated during development
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.sqlite-journal
+*.sqlite3-journal
+*.db-wal
+*.sqlite-wal
+*.sqlite3-wal
+*.db-shm
+*.sqlite-shm
+*.sqlite3-shm
+logs/
+*.log
+
+# Imported/exported note assets for local smoke tests
+imports/
+exports/
+vaults/
+workspaces/
+storage/

@@ -146,6 +146,28 @@ function openSettings() {
   showStaticPage('settingsContent', 'Settings', 'Settings');
 }
 
+function openSettingsSection(section, title) {
+  openSettings();
+  switchSettingsSection(section);
+  setText('mainMeta', title || 'Settings');
+}
+
+function openModelSettings() {
+  openSettingsSection('ai', 'Model selection');
+}
+
+function openSyncSettings() {
+  openSettingsSection('integrations', 'Sync');
+}
+
+function openObsidianSync() {
+  openSettingsSection('integrations', 'Obsidian sync');
+}
+
+function openNotionSync() {
+  openSettingsSection('integrations', 'Notion sync');
+}
+
 function switchSettingsSection(section) {
   setActive('.settings-nav-item', function(item) { return item.dataset.settingsSection === section; });
   $$('.settings-panel').forEach(function(panel) {

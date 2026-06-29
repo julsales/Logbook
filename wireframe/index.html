@@ -47,10 +47,11 @@
 
     <!-- SIDEBAR -->
     <nav class="sidebar">
-      <button class="nav-item active" title="Notes" onclick="showPanels()"><i data-lucide="book-text" class="icon"></i></button>
-      <button class="nav-item" title="General Chat" onclick="switchToGeneralChat()"><i data-lucide="message-circle" class="icon"></i></button>
+      <button class="nav-item active" title="Notes" onclick="showPanels()"><i data-lucide="book-text" class="icon"></i><span>Notes</span></button>
+      <button class="nav-item" title="General Chat" onclick="switchToGeneralChat()"><i data-lucide="message-circle" class="icon"></i><span>Chat</span></button>
+      <button class="nav-item" title="Sync" onclick="openSyncSettings()"><i data-lucide="refresh-cw" class="icon"></i><span>Sync</span></button>
       <div class="nav-spacer"></div>
-      <button class="nav-item" title="Settings" onclick="openSettings()"><i data-lucide="settings" class="icon"></i></button>
+      <button class="nav-item" title="Settings" onclick="openSettings()"><i data-lucide="settings" class="icon"></i><span>Settings</span></button>
     </nav>
 
     <!-- MAIN AREA -->
