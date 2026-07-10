@@ -1,0 +1,266 @@
+package main
+
+import (
+	"bytes"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAppCreatesAndOpensWorkspace(t *testing.T) {
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	created, err := app.CreateWorkspace(workspacePath, "Field Notes")
+	if err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	if created.Name != "Field Notes" {
+		t.Fatalf("created.Name = %q, want %q", created.Name, "Field Notes")
+	}
+
+	if err := app.CloseWorkspace(); err != nil {
+		t.Fatalf("CloseWorkspace() error = %v", err)
+	}
+
+	opened, err := app.OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	if opened.Name != "Field Notes" {
+		t.Fatalf("opened.Name = %q, want %q", opened.Name, "Field Notes")
+	}
+}
+
+func TestAppDialogMethodsRequireStartupContext(t *testing.T) {
+	app := NewApp()
+
+	if _, err := app.PickPDFImportFile(); err == nil {
+		t.Fatal("PickPDFImportFile() error = nil, want startup context error")
+	}
+	if _, err := app.PickTXTImportFile(); err == nil {
+		t.Fatal("PickTXTImportFile() error = nil, want startup context error")
+	}
+	if _, err := app.PickObsidianImportFolder(); err == nil {
+		t.Fatal("PickObsidianImportFolder() error = nil, want startup context error")
+	}
+	if err := app.StartObsidianImport(t.TempDir()); err == nil {
+		t.Fatal("StartObsidianImport() error = nil, want startup context error")
+	}
+	if _, err := app.PickWorkspaceFilesFolder(); err == nil {
+		t.Fatal("PickWorkspaceFilesFolder() error = nil, want startup context error")
+	}
+}
+
+func TestAppCreatesDefaultWorkspaceWithSelectedFilesDir(t *testing.T) {
+	configDir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", configDir)
+	app := NewApp()
+	filesDir := filepath.Join(t.TempDir(), "chosen-md-folder")
+
+	created, err := app.CreateDefaultWorkspaceWithFilesDir("Field Notes", filesDir)
+	if err != nil {
+		t.Fatalf("CreateDefaultWorkspaceWithFilesDir() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	if created.Name != "Field Notes" {
+		t.Fatalf("created.Name = %q, want %q", created.Name, "Field Notes")
+	}
+	if created.FilesPath != filesDir {
+		t.Fatalf("created.FilesPath = %q, want %q", created.FilesPath, filesDir)
+	}
+}
+
+func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	created, err := app.CreateNote("Mitochondria", "ATP powers the cell.")
+	if err != nil {
+		t.Fatalf("CreateNote() error = %v", err)
+	}
+	if created.ID == 0 {
+		t.Fatal("CreateNote() returned zero ID")
+	}
+
+	summaries, err := app.ListNotes()
+	if err != nil {
+		t.Fatalf("ListNotes() error = %v", err)
+	}
+	if len(summaries) != 1 {
+		t.Fatalf("len(summaries) = %d, want %d", len(summaries), 1)
+	}
+	if summaries[0].Title != "Mitochondria" {
+		t.Fatalf("summaries[0].Title = %q, want %q", summaries[0].Title, "Mitochondria")
+	}
+
+	stored, err := app.GetNote(created.ID)
+	if err != nil {
+		t.Fatalf("GetNote() error = %v", err)
+	}
+	if stored.BodyMarkdown != "ATP powers the cell." {
+		t.Fatalf("stored.BodyMarkdown = %q, want %q", stored.BodyMarkdown, "ATP powers the cell.")
+	}
+
+	updated, err := app.UpdateNote(created.ID, "Mitochondria", "ATP stores energy.")
+	if err != nil {
+		t.Fatalf("UpdateNote() error = %v", err)
+	}
+	if updated.BodyMarkdown != "ATP stores energy." {
+		t.Fatalf("updated.BodyMarkdown = %q, want %q", updated.BodyMarkdown, "ATP stores energy.")
+	}
+
+	if err := app.DeleteNote(created.ID); err != nil {
+		t.Fatalf("DeleteNote() error = %v", err)
+	}
+	remaining, err := app.ListNotes()
+	if err != nil {
+		t.Fatalf("ListNotes() after delete error = %v", err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("len(remaining) = %d, want %d", len(remaining), 0)
+	}
+	if _, err := app.GetNote(created.ID); err == nil {
+		t.Fatal("GetNote() error = nil after delete, want failure")
+	}
+}
+
+func TestAppCreatesAndAttachesTagsToNotes(t *testing.T) {
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	note, err := app.CreateNote("Mitochondria", "ATP powers the cell.")
+	if err != nil {
+		t.Fatalf("CreateNote() error = %v", err)
+	}
+	tag, err := app.CreateTag("biology")
+	if err != nil {
+		t.Fatalf("CreateTag() error = %v", err)
+	}
+	if err := app.AttachTag(note.ID, tag.ID); err != nil {
+		t.Fatalf("AttachTag() error = %v", err)
+	}
+
+	tagsForNote, err := app.ListTagsForNote(note.ID)
+	if err != nil {
+		t.Fatalf("ListTagsForNote() error = %v", err)
+	}
+	if len(tagsForNote) != 1 {
+		t.Fatalf("len(tagsForNote) = %d, want %d", len(tagsForNote), 1)
+	}
+	if tagsForNote[0].Name != "biology" {
+		t.Fatalf("tagsForNote[0].Name = %q, want %q", tagsForNote[0].Name, "biology")
+	}
+
+	if err := app.DetachTag(note.ID, tag.ID); err != nil {
+		t.Fatalf("DetachTag() error = %v", err)
+	}
+	tagsForNote, err = app.ListTagsForNote(note.ID)
+	if err != nil {
+		t.Fatalf("ListTagsForNote() after detach error = %v", err)
+	}
+	if len(tagsForNote) != 0 {
+		t.Fatalf("len(tagsForNote) after detach = %d, want %d", len(tagsForNote), 0)
+	}
+}
+
+func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	sourcePath := filepath.Join(t.TempDir(), "mitochondria.md")
+	if err := os.WriteFile(sourcePath, []byte("# Mitochondria\n\nATP powers the cell."), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	imported, err := app.ImportFile(sourcePath)
+	if err != nil {
+		t.Fatalf("ImportFile() error = %v", err)
+	}
+	if imported.Source != "markdown" {
+		t.Fatalf("imported.Source = %q, want %q", imported.Source, "markdown")
+	}
+	if imported.Title != "Mitochondria" {
+		t.Fatalf("imported.Title = %q, want %q", imported.Title, "Mitochondria")
+	}
+
+	summaries, err := app.ListNotes()
+	if err != nil {
+		t.Fatalf("ListNotes() error = %v", err)
+	}
+	if len(summaries) != 1 {
+		t.Fatalf("len(summaries) = %d, want %d", len(summaries), 1)
+	}
+}
+
+func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
+	var logs bytes.Buffer
+	app := newApp(slog.New(slog.NewJSONHandler(&logs, nil)))
+	workspacePath := filepath.Join(t.TempDir(), "private-study", "notes.sqlite3")
+	workspaceName := "Julia Private Notes"
+
+	if _, err := app.CreateWorkspace(workspacePath, workspaceName); err != nil {
+		t.Fatalf("CreateWorkspace() setup error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	_, err := app.OpenWorkspace(filepath.Join(workspacePath, "nested.sqlite3"))
+	if err == nil {
+		t.Fatal("OpenWorkspace() error = nil, want failure")
+	}
+
+	output := logs.String()
+	if !strings.Contains(output, `"msg":"workspace action failed"`) {
+		t.Fatalf("logs = %s, want workspace failure entry", output)
+	}
+	if strings.Contains(output, workspacePath) {
+		t.Fatalf("logs leaked workspace path: %s", output)
+	}
+	if strings.Contains(output, workspaceName) {
+		t.Fatalf("logs leaked workspace name: %s", output)
+	}
+}

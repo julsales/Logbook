@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Logbook Architecture — Mermaid Zoom View</title>
+  <style>
+    :root { --paper:#f5f0e8; --surface:#fffaf0; --ink:#2c2416; --muted:#6b6250; --line:#e0d8c8; --accent:#6366f1; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; background:linear-gradient(135deg,#f8f3eb,var(--paper)); color:var(--ink); font-family:Georgia,serif; overflow:hidden; }
+    header { height:72px; display:flex; align-items:center; justify-content:space-between; padding:14px 22px; border-bottom:1px solid var(--line); background:rgba(255,250,240,.9); box-shadow:0 8px 30px rgba(44,36,22,.08); z-index:3; position:relative; }
+    h1 { margin:0; font-size:22px; letter-spacing:-.02em; }
+    .sub { color:var(--muted); font:12px ui-monospace,SFMono-Regular,Menlo,monospace; margin-top:3px; }
+    .controls { display:flex; gap:8px; }
+    button { border:1px solid #d6cbbb; background:#fffaf0; color:var(--ink); padding:9px 12px; border-radius:9px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; cursor:pointer; box-shadow:0 2px 8px rgba(44,36,22,.08); }
+    button:hover { border-color:var(--accent); color:var(--accent); }
+    #stage { height:calc(100vh - 72px); position:relative; overflow:hidden; cursor:grab; background-image:linear-gradient(rgba(44,36,22,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(44,36,22,.045) 1px,transparent 1px); background-size:28px 28px; }
+    #stage.dragging { cursor:grabbing; }
+    #canvas { position:absolute; left:50%; top:50%; transform-origin:0 0; width:1720px; padding:28px; border:1px solid var(--line); border-radius:22px; background:rgba(255,250,240,.96); box-shadow:0 30px 80px rgba(44,36,22,.18),0 2px 0 rgba(255,255,255,.9) inset; }
+    .hint { position:absolute; left:18px; bottom:16px; z-index:2; background:rgba(255,250,240,.88); border:1px solid var(--line); color:var(--muted); padding:8px 10px; border-radius:10px; font:12px ui-monospace,SFMono-Regular,Menlo,monospace; }
+    .mermaid { display:flex; justify-content:center; }
+    .mermaid svg { width:1660px !important; max-width:none !important; height:auto !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Logbook Architecture</h1><div class="sub">Mermaid zoom/pan view · SVG text labels for readability</div></div>
+    <div class="controls"><button onclick="zoomBy(1.18)">Zoom +</button><button onclick="zoomBy(0.85)">Zoom −</button><button onclick="resetView()">Reset</button></div>
+  </header>
+  <main id="stage">
+    <section id="canvas">
+      <pre class="mermaid">
+%%{init: {"flowchart": {"htmlLabels": false, "nodeSpacing": 90, "rankSpacing": 95, "padding": 40, "curve": "basis", "wrappingWidth": 220, "useMaxWidth": false}, "theme": "base", "themeVariables": {"background":"#fffaf0", "primaryColor":"#f5f0e8", "primaryTextColor":"#2c2416", "primaryBorderColor":"#d7c9b6", "lineColor":"#6b6250", "secondaryColor":"#f0ebe0", "tertiaryColor":"#ebe5d8", "fontFamily":"Georgia, serif", "clusterBkg":"#fff7e8", "clusterBorder":"#cdbfaa", "edgeLabelBackground":"#fffaf0"}}}%%
+flowchart TB
+    subgraph F[React Frontend]
+        UI[UI Components]
+        State[Client State Cache]
+        VList[Virtualized Note List]
+    end
+
+    subgraph B[Go Backend]
+        Router[Router: sync under 50ms]
+        Events[Async Event Emitter]
+        Pool[Worker Pool: NumCPU]
+        DB[(SQLite: WAL mode)]
+        Client[Ollama HTTP Client]
+    end
+
+    subgraph S[Local Storage]
+        Vault[Obsidian Vault]
+        PDFs[PDF Directory]
+        Notion[Notion Cache]
+    end
+
+    subgraph A[AI Layer]
+        Ollama[Ollama Local LLM]
+        BYOK[BYOK APIs]
+    end
+
+    UI -->|async bindings| Router
+    UI -->|event stream| Events
+    Router --> Pool
+    Pool --> DB
+    Pool --> Client
+    Client --> Ollama
+    Client -->|fallback| BYOK
+    Pool -->|fsnotify| Vault
+    Pool -->|pdfcpu| PDFs
+    Pool -->|15min polling| Notion
+    Events -->|tokens + progress| UI
+    DB -->|embedding cache| Pool
+      </pre>
+    </section>
+    <div class="hint">Drag to pan · mouse wheel to zoom · buttons for quick zoom</div>
+  </main>
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: true });
+  </script>
+  <script>
+    const stage=document.getElementById('stage'), canvas=document.getElementById('canvas');
+    let scale=.62, x=0, y=-10, dragging=false, sx=0, sy=0, ox=0, oy=0;
+    function apply(){ canvas.style.transform=`translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) scale(${scale})`; }
+    function zoomBy(f,cx=stage.clientWidth/2,cy=stage.clientHeight/2){ const old=scale; scale=Math.min(2.6,Math.max(.28,scale*f)); const dx=cx-stage.clientWidth/2, dy=cy-stage.clientHeight/2; x-=dx*(scale/old-1); y-=dy*(scale/old-1); apply(); }
+    function resetView(){ scale=.62; x=0; y=-10; apply(); }
+    window.zoomBy=zoomBy; window.resetView=resetView;
+    stage.addEventListener('wheel',e=>{e.preventDefault(); zoomBy(e.deltaY<0?1.1:.9,e.clientX,e.clientY);},{passive:false});
+    stage.addEventListener('pointerdown',e=>{dragging=true; stage.classList.add('dragging'); sx=e.clientX; sy=e.clientY; ox=x; oy=y; stage.setPointerCapture(e.pointerId);});
+    stage.addEventListener('pointermove',e=>{if(!dragging)return; x=ox+(e.clientX-sx); y=oy+(e.clientY-sy); apply();});
+    stage.addEventListener('pointerup',()=>{dragging=false; stage.classList.remove('dragging');});
+    apply();
+  </script>
+</body>
+</html>

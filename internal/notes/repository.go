@@ -1,0 +1,162 @@
+package notes
+
+import (
+	"database/sql"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type repository struct {
+	db *sql.DB
+}
+
+func newRepository(db *sql.DB) *repository {
+	return &repository{db: db}
+}
+
+func (r *repository) create(title string, body string, source string) (Note, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := r.db.Exec(
+		`INSERT INTO notes (title, body_markdown, source_type, source_path, created_at, updated_at) VALUES (?, ?, ?, '', ?, ?)`,
+		title,
+		body,
+		source,
+		now,
+		now,
+	)
+	if err != nil {
+		return Note{}, fmt.Errorf("insert note: %w", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return Note{}, fmt.Errorf("resolve note id: %w", err)
+	}
+
+	return Note{ID: id, Title: title, BodyMarkdown: body, Source: source, CreatedAt: now, UpdatedAt: now}, nil
+}
+
+func (r *repository) updateSourcePath(id int64, sourcePath string) error {
+	if _, err := r.db.Exec(`UPDATE notes SET source_path = ? WHERE id = ?`, sourcePath, id); err != nil {
+		return fmt.Errorf("update note source path: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) get(id int64) (Note, error) {
+	var note Note
+	err := r.db.QueryRow(
+		`SELECT id, title, body_markdown, source_type, source_path, created_at, updated_at FROM notes WHERE id = ?`,
+		id,
+	).Scan(&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath, &note.CreatedAt, &note.UpdatedAt)
+	if err != nil {
+		return Note{}, fmt.Errorf("get note: %w", err)
+	}
+	return note, nil
+}
+
+func (r *repository) findBySourcePath(sourcePath string) (Note, bool, error) {
+	var note Note
+	err := r.db.QueryRow(
+		`SELECT id, title, body_markdown, source_type, source_path, created_at, updated_at FROM notes WHERE source_path = ?`,
+		sourcePath,
+	).Scan(&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath, &note.CreatedAt, &note.UpdatedAt)
+	if err == sql.ErrNoRows {
+		return Note{}, false, nil
+	}
+	if err != nil {
+		return Note{}, false, fmt.Errorf("find note by source path: %w", err)
+	}
+	return note, true, nil
+}
+
+func (r *repository) update(id int64, title string, body string) (Note, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := r.db.Exec(`UPDATE notes SET title = ?, body_markdown = ?, updated_at = ? WHERE id = ?`, title, body, now, id); err != nil {
+		return Note{}, fmt.Errorf("update note: %w", err)
+	}
+
+	note, err := r.get(id)
+	if err != nil {
+		return Note{}, err
+	}
+	return note, nil
+}
+
+func (r *repository) delete(id int64) error {
+	if _, err := r.db.Exec(`DELETE FROM notes WHERE id = ?`, id); err != nil {
+		return fmt.Errorf("delete note: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) list() ([]Summary, error) {
+	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, updated_at FROM notes ORDER BY updated_at DESC, id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list notes: %w", err)
+	}
+	defer rows.Close()
+
+	var summaries []Summary
+	for rows.Next() {
+		var summary Summary
+		var body string
+		if err := rows.Scan(&summary.ID, &summary.Title, &body, &summary.Source, &summary.SourcePath, &summary.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan note summary: %w", err)
+		}
+		summary.Preview = preview(body)
+		summaries = append(summaries, summary)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate note summaries: %w", err)
+	}
+
+	return summaries, nil
+}
+
+func preview(body string) string {
+	cleaned := stripMarkdownSyntax(body)
+	trimmed := strings.TrimSpace(cleaned)
+	if trimmed == "" {
+		return "Empty note"
+	}
+	runes := []rune(trimmed)
+	if len(runes) <= 120 {
+		return trimmed
+	}
+	return string(runes[:120]) + "..."
+}
+
+var mdImageLink = regexp.MustCompile(`!?\[([^\]]*)]\([^)]*\)`)
+var mdInternalLink = regexp.MustCompile(`!?\[\[([^\]]*)]]`)
+var mdHashTag = regexp.MustCompile(`(?:^|\s)#[A-Za-z][\w/-]*`)
+
+func stripMarkdownSyntax(body string) string {
+	s := mdImageLink.ReplaceAllString(body, "$1")
+	s = mdInternalLink.ReplaceAllString(s, "$1")
+	s = mdHashTag.ReplaceAllString(s, "")
+	return s
+}
+
+func (r *repository) listWithPaths() ([]Note, error) {
+	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, created_at, updated_at FROM notes WHERE source_path != ''`)
+	if err != nil {
+		return nil, fmt.Errorf("list notes with paths: %w", err)
+	}
+	defer rows.Close()
+
+	var notes []Note
+	for rows.Next() {
+		var note Note
+		if err := rows.Scan(&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath, &note.CreatedAt, &note.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan note: %w", err)
+		}
+		notes = append(notes, note)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate notes: %w", err)
+	}
+
+	return notes, nil
+}

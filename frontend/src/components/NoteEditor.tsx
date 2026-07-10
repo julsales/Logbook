@@ -1,0 +1,165 @@
+import {useState} from 'react';
+import {ExportAnkiTSV, ExportJSON, ExportMarkdown, ExportTxt, PickExportDestination} from '../../wailsjs/go/main/App';
+import {BlockEditor} from './BlockEditor';
+import {primaryButton, scrollArea, secondaryButton} from './classes';
+import type {Note, Tag} from './types';
+
+const field = 'w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
+
+const tabBase = 'relative border-0 bg-transparent px-1 pb-2 text-[0.8125rem] text-[var(--text-secondary)] transition hover:text-[var(--text)]';
+const tabActive = 'font-semibold text-[var(--text)] after:absolute after:left-0 after:right-0 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--warning)]';
+
+const cardBtn = 'rounded-[4px] border border-[var(--border)] bg-transparent px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] transition hover:border-[var(--warning)] hover:text-[var(--warning)]';
+const TAG_NAME_MAX_LENGTH = 24;
+
+type NoteEditorProps = {
+  note: Note;
+  tags: Tag[];
+  saveState: 'saved' | 'saving' | 'error';
+  onChange: (note: Note) => void;
+  onCreateTag: (name: string) => Promise<void>;
+  onDelete: () => void;
+  onDetachTag: (id: number) => Promise<void>;
+};
+
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onDetachTag}: NoteEditorProps) {
+  const [addingTag, setAddingTag] = useState(false);
+  const [tagDraft, setTagDraft] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  async function createTag() {
+    const normalized = tagDraft.trim().slice(0, TAG_NAME_MAX_LENGTH);
+    if (!normalized) return;
+    await onCreateTag(normalized);
+    setTagDraft('');
+    setAddingTag(false);
+  }
+
+  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv') {
+    setExportOpen(false);
+    const dest = await PickExportDestination(kind);
+    if (!dest) return;
+    switch (kind) {
+      case 'markdown':
+        await ExportMarkdown(note.id, dest);
+        break;
+      case 'txt':
+        await ExportTxt(note.id, dest);
+        break;
+      case 'json':
+        await ExportJSON(note.id, dest);
+        break;
+      case 'anki-tsv':
+        await ExportAnkiTSV(note.id, dest);
+        break;
+    }
+  }
+
+  return (
+    <section className="relative flex flex-1 flex-col overflow-hidden" aria-label="Note editor">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] px-6 py-3 sm:px-8">
+        <div className="flex items-center gap-4">
+          <div className="flex gap-4" role="tablist" aria-label="Note views">
+            <button className={`${tabBase} ${tabActive}`} role="tab" aria-selected="true" type="button">Note</button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="hidden text-[0.75rem] italic text-[var(--text-secondary)] sm:inline">
+            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save failed' : 'Saved'}
+          </span>
+          <div className="relative">
+            <button
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] text-[var(--text)] transition hover:bg-[var(--border)] hover:text-[var(--warning)]"
+              type="button"
+              aria-label="Share / Export"
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              onClick={() => setExportOpen((open) => !open)}
+            >
+              <svg aria-hidden="true" className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            </button>
+            {exportOpen ? (
+              <div className="absolute top-[calc(100%+4px)] right-0 z-50 flex min-w-[180px] flex-col gap-0.5 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]" role="menu">
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('markdown'); }}>Markdown (.md)</button>
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('txt'); }}>Plain text (.txt)</button>
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('json'); }}>JSON (.json)</button>
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-tsv'); }}>Anki (.txt)</button>
+              </div>
+            ) : null}
+          </div>
+          <button className={`${secondaryButton} !text-[var(--danger)]`} type="button" aria-label="Delete note" onClick={() => setConfirmDelete(true)}>
+            Delete
+          </button>
+        </div>
+      </header>
+
+      {confirmDelete ? (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-label="Delete this note?">
+          <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-6 shadow-[var(--shadow-3)]">
+            <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text)]">Delete this note?</p>
+            <div className="flex justify-end gap-2">
+              <button className={secondaryButton} type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
+              <button className={`${primaryButton} !bg-[var(--danger)]`} type="button" onClick={() => { setConfirmDelete(false); onDelete(); }}>Delete</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <div className={`${scrollArea} flex-1 overflow-y-auto px-6 py-8 sm:px-12`}>
+        <article className="mx-auto max-w-[720px]" aria-label="Note content">
+          <input
+            className="w-full border-0 bg-transparent p-0 font-serif text-[2rem] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+            aria-label="Note title"
+            value={note.title}
+            placeholder="Untitled"
+            onChange={(event) => onChange({...note, title: event.target.value})}
+          />
+          {note.createdAt ? (
+            <p className="m-0 mt-1 mb-1 text-[0.8125rem] italic text-[var(--text-secondary)]">
+              <time dateTime={note.createdAt}>{formatCreatedAt(note.createdAt)}</time>
+            </p>
+          ) : (
+            <p className="m-0 mt-1 mb-1 text-[0.8125rem] italic text-[var(--text-secondary)]">New note</p>
+          )}
+
+          <div className="mb-6 mt-3 flex flex-wrap gap-1.5">
+            {tags.map((tag) => (
+              <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]" key={tag.id}>
+                <span className="max-w-[10rem] truncate" title={tag.name}>{tag.name}</span>
+                <button className="cursor-pointer border-0 bg-transparent p-0 text-[0.7rem] text-[var(--text-muted)] transition hover:text-[var(--danger)]" type="button" aria-label={`Remove tag ${tag.name}`} onClick={() => void onDetachTag(tag.id)}>x</button>
+              </span>
+            ))}
+            <button className={cardBtn} type="button" aria-label="Add tag" onClick={() => setAddingTag(true)}>+ tag</button>
+            {addingTag ? (
+              <div className="flex w-full items-center gap-2 pt-1">
+                <input
+                  className={`${field} max-w-[240px]`}
+                  placeholder="Type a tag"
+                  maxLength={TAG_NAME_MAX_LENGTH}
+                  value={tagDraft}
+                  onChange={(event) => setTagDraft(event.target.value.slice(0, TAG_NAME_MAX_LENGTH))}
+                  onKeyDown={(event) => { if (event.key === 'Enter') void createTag(); }}
+                />
+                <button className={primaryButton} type="button" onClick={() => void createTag()}>Create tag</button>
+                <button className={secondaryButton} type="button" onClick={() => { setAddingTag(false); setTagDraft(''); }}>Cancel</button>
+              </div>
+            ) : null}
+          </div>
+
+          <BlockEditor
+            markdown={note.bodyMarkdown}
+            onChange={(newMarkdown) => onChange({...note, bodyMarkdown: newMarkdown})}
+          />
+        </article>
+      </div>
+    </section>
+  );
+}
+
+function formatCreatedAt(value: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value);
+  if (!match) return value;
+  return `Created ${match[1]} ${match[2]} UTC`;
+}

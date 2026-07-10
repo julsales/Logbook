@@ -1,0 +1,447 @@
+import {useEffect, useRef, useState} from 'react';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, SyncBodyTags, UpdateNote} from '../wailsjs/go/main/App';
+import {NoteEditor} from './components/NoteEditor';
+import {NoteList} from './components/NoteList';
+import {Onboarding} from './components/Onboarding';
+import {Sidebar} from './components/Sidebar';
+import {Titlebar} from './components/Titlebar';
+import type {Note, NoteSummary, Tag, Theme} from './components/types';
+import {onWailsEvent} from './lib/wailsEvents';
+
+type ImportProgressState = {
+  current: number;
+  currentFile: string;
+  message?: string;
+  total: number;
+  visible: boolean;
+};
+
+type OpenNoteTab = {
+  id: number;
+  title: string;
+};
+
+function App() {
+  const [theme, setTheme] = useState<Theme>('dark');
+  const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [selectedNote, setSelectedNote] = useState<Note | null>(null);
+  const [selectedTags, setSelectedTags] = useState<Tag[]>([]);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [noteListOpen, setNoteListOpen] = useState(true);
+  const [openTabs, setOpenTabs] = useState<OpenNoteTab[]>([]);
+  const [searchText, setSearchText] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const [loadingNote, setLoadingNote] = useState(false);
+  const lastPersistedNote = useRef('');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    void refreshNotes();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribeProgress = onWailsEvent<{current: number; currentFile: string; total: number}>('import:progress', (payload) => {
+      setImportProgress({
+        current: payload.current,
+        currentFile: payload.currentFile,
+        total: payload.total,
+        visible: true,
+      });
+    });
+    const unsubscribeDone = onWailsEvent<{imported: number}>('import:done', (payload) => {
+      setBannerError(null);
+      setImportProgress({
+        current: payload.imported,
+        currentFile: '',
+        message: `Imported ${payload.imported} notes`,
+        total: payload.imported,
+        visible: false,
+      });
+      void refreshNotes();
+    });
+    const unsubscribeError = onWailsEvent<{message: string}>('import:error', (payload) => {
+      setBannerError(payload.message || 'Import failed.');
+      setImportProgress({
+        current: 0,
+        currentFile: '',
+        message: payload.message,
+        total: 0,
+        visible: false,
+      });
+    });
+
+    return () => {
+      unsubscribeProgress();
+      unsubscribeDone();
+      unsubscribeError();
+    };
+  }, []);
+
+  async function refreshNotes() {
+    try {
+      setNotes((await ListNotes()).map(normalizeSummary));
+    } catch (err) {
+      setNotes([]);
+      setBannerError(errorMessage(err, 'Could not load notes. Open or create a workspace first.'));
+    }
+  }
+
+  async function openNote(id: number) {
+    if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current) {
+      try {
+        await persistNoteNow(selectedNote);
+      } catch (err) {
+        setBannerError(errorMessage(err, 'Could not save the previous note before switching.'));
+        return;
+      }
+    }
+
+    try {
+      setLoadingNote(true);
+      const note = normalizeNote(await GetNote(id));
+      setNoteListOpen(false);
+      setSelectedNote(note);
+      setOpenTabs((current) => upsertOpenTab(current, note));
+      setSaveState('saved');
+      setLoadingNote(false);
+      setBannerError(null);
+      await refreshTags(id);
+    } catch (err) {
+      setLoadingNote(false);
+      setBannerError(errorMessage(err, 'Could not open note.'));
+    }
+  }
+
+  async function closeNoteTab(id: number) {
+    if (selectedNote?.id === id && noteSignature(selectedNote) !== lastPersistedNote.current) {
+      await persistNoteNow(selectedNote);
+    }
+
+    const closingIndex = openTabs.findIndex((tab) => tab.id === id);
+    const remainingTabs = openTabs.filter((tab) => tab.id !== id);
+    setOpenTabs(remainingTabs);
+
+    if (selectedNote?.id !== id) return;
+
+    const fallback = remainingTabs[Math.max(0, closingIndex - 1)] ?? remainingTabs[0];
+    if (fallback) {
+      await openNote(fallback.id);
+      return;
+    }
+
+    setSelectedNote(null);
+    setSelectedTags([]);
+    setSaveState('saved');
+    setNoteListOpen(true);
+  }
+
+  async function deleteSelectedNote() {
+    if (!selectedNote) return;
+    const noteID = selectedNote.id;
+    try {
+      await DeleteNote(noteID);
+      setOpenTabs((current) => current.filter((tab) => tab.id !== noteID));
+      setSelectedNote(null);
+      setSelectedTags([]);
+      setSaveState('saved');
+      setNoteListOpen(true);
+      setBannerError(null);
+      await refreshNotes();
+    } catch (err) {
+      setBannerError(errorMessage(err, 'Could not delete note.'));
+    }
+  }
+
+  async function createNote() {
+    try {
+      const created = normalizeNote(await CreateNote('Untitled', ''));
+      setNoteListOpen(false);
+      setSelectedNote(created);
+      setOpenTabs((current) => upsertOpenTab(current, created));
+      setSelectedTags([]);
+      setSaveState('saved');
+      setBannerError(null);
+      await refreshNotes();
+    } catch (err) {
+      setBannerError(errorMessage(err, 'Could not create note. Open or create a workspace first.'));
+    }
+  }
+
+  async function refreshTags(noteID: number) {
+    try {
+      setSelectedTags((await ListTagsForNote(noteID)).map(normalizeTag));
+    } catch {
+      setSelectedTags([]);
+    }
+  }
+
+  async function createTagForSelected(name: string) {
+    if (!selectedNote) return;
+    const tag = normalizeTag(await CreateTag(name));
+    await AttachTag(selectedNote.id, tag.id);
+    setSelectedTags((current) => (current.some((existing) => existing.id === tag.id) ? current : [...current, tag]));
+  }
+
+  async function detachTagFromSelected(tagID: number) {
+    if (!selectedNote) return;
+    await DetachTag(selectedNote.id, tagID);
+    setSelectedTags((current) => current.filter((tag) => tag.id !== tagID));
+  }
+
+  async function persistNoteNow(note: Note) {
+    const snapshot = noteSignature(note);
+    setSaveState('saving');
+    try {
+      const updated = normalizeNote(await UpdateNote(note.id, note.title, note.bodyMarkdown));
+      lastPersistedNote.current = snapshot;
+      setSaveState('saved');
+      setBannerError(null);
+      await refreshNotes();
+      await SyncBodyTags(note.id, note.bodyMarkdown);
+      await refreshTags(note.id);
+      return updated;
+    } catch (err) {
+      setSaveState('error');
+      setBannerError(errorMessage(err, 'Could not save note.'));
+      throw err;
+    }
+  }
+
+  useEffect(() => {
+    if (!selectedNote) {
+      lastPersistedNote.current = '';
+      setSaveState('saved');
+      return;
+    }
+
+    lastPersistedNote.current = noteSignature(selectedNote);
+    setSaveState('saved');
+  }, [selectedNote?.id]);
+
+  useEffect(() => {
+    if (!selectedNote) return;
+
+    setOpenTabs((current) => upsertOpenTab(current, selectedNote));
+
+    const snapshot = noteSignature(selectedNote);
+    if (snapshot === lastPersistedNote.current) return;
+
+    setSaveState('saving');
+    const noteID = selectedNote.id;
+    const noteTitle = selectedNote.title;
+    const noteBody = selectedNote.bodyMarkdown;
+
+    const timeout = window.setTimeout(async () => {
+      try {
+        const updated = normalizeNote(await UpdateNote(noteID, noteTitle, noteBody));
+        lastPersistedNote.current = snapshot;
+        setSelectedNote((current) => {
+          if (!current || current.id != updated.id) return current;
+          if (noteSignature(current) !== snapshot) return current;
+          return updated;
+        });
+        setSaveState('saved');
+        setBannerError(null);
+        await refreshNotes();
+        await SyncBodyTags(noteID, noteBody);
+        await refreshTags(noteID);
+      } catch (err) {
+        setSaveState('error');
+        setBannerError(errorMessage(err, 'Could not save note.'));
+      }
+    }, 500);
+
+    return () => window.clearTimeout(timeout);
+  }, [selectedNote?.id, selectedNote?.title, selectedNote?.bodyMarkdown]);
+
+  const filteredNotes = notes.filter((note) => {
+    if (sourceFilter !== 'all' && note.source !== sourceFilter) return false;
+    if (searchText.trim() === '') return true;
+    const query = searchText.toLowerCase();
+    return note.title.toLowerCase().includes(query) || note.preview.toLowerCase().includes(query);
+  });
+
+  return (
+    <>
+      <BackgroundTexture />
+
+      <div className="fixed inset-0 z-10 flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+        <Titlebar
+          activeNoteID={selectedNote?.id}
+          openTabs={openTabs}
+          onCloseTab={(id) => { void closeNoteTab(id); }}
+          theme={theme}
+          onSelectTab={(id) => { void openNote(id); }}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        />
+
+        <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+          <Sidebar onToggleNotes={() => setNoteListOpen((open) => !open)} />
+          <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
+            <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
+            <ImportProgress progress={importProgress} />
+            {loadingNote ? (
+              <NoteLoading />
+            ) : selectedNote ? (
+              <NoteEditor
+                note={selectedNote}
+                tags={selectedTags}
+                saveState={saveState}
+                onChange={setSelectedNote}
+                onCreateTag={createTagForSelected}
+                onDelete={() => { void deleteSelectedNote(); }}
+                onDetachTag={detachTagFromSelected}
+              />
+            ) : (
+              <EmptyReader />
+            )}
+            <NoteList
+              open={noteListOpen}
+              notes={filteredNotes}
+              searchText={searchText}
+              sourceFilter={sourceFilter}
+              onClose={() => setNoteListOpen(false)}
+              onCreateNote={createNote}
+              onOpenNote={openNote}
+              onSearchChange={setSearchText}
+              onSourceFilterChange={setSourceFilter}
+            />
+          </main>
+        </div>
+      </div>
+
+      {showOnboarding ? <Onboarding onComplete={() => { setShowOnboarding(false); void refreshNotes(); }} /> : null}
+    </>
+  );
+}
+
+function BackgroundTexture() {
+  return (
+    <>
+      <div
+        className="pointer-events-none fixed inset-0 z-0 opacity-[0.03]"
+        style={{
+          backgroundImage:
+            "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+        }}
+      />
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(circle_at_50%_40%,rgba(44,36,22,0.05),transparent_60%)]" />
+    </>
+  );
+}
+
+function ErrorBanner({message, onDismiss}: {message: string | null; onDismiss: () => void}) {
+  if (!message) return null;
+
+  return (
+    <div
+      className="flex items-start gap-3 border-b border-[var(--danger)]/40 bg-[var(--surface)] px-8 py-2.5 text-[0.8125rem] text-[var(--danger)]"
+      role="alert"
+    >
+      <span className="min-w-0 flex-1 leading-snug">{message}</span>
+      <button
+        className="shrink-0 rounded-[4px] border-0 bg-transparent px-2 py-0.5 text-[var(--text-muted)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]"
+        type="button"
+        aria-label="Dismiss error"
+        onClick={onDismiss}
+      >
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+function ImportProgress({progress}: {progress: ImportProgressState | null}) {
+  const current = progress?.current ?? 0;
+  const total = progress?.total ?? 0;
+  const ratio = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+
+  return (
+    <div className={`${progress?.visible ? 'flex' : 'hidden'} items-center gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-8 py-2.5`} aria-live="polite">
+      <span className="whitespace-nowrap text-[0.8125rem] italic text-[var(--text-secondary)]">
+        {progress?.message ?? `Importing ${current} / ${total}`}
+      </span>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--border)]">
+        <div className="h-full rounded-full bg-[var(--success)]" style={{width: `${ratio}%`}} />
+      </div>
+      <span className="max-w-[220px] truncate text-[0.8125rem] text-[var(--text-muted)]">{progress?.currentFile ?? ''}</span>
+    </div>
+  );
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message.trim()) return err.message;
+  if (typeof err === 'string' && err.trim()) return err;
+  return fallback;
+}
+
+function EmptyReader() {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-end gap-4 px-8 pb-8 text-center text-[var(--text-muted)] sm:justify-center sm:pb-0">
+      <div className="text-5xl leading-none opacity-25">◇</div>
+      <p className="m-0 text-[0.9375rem] italic">Pick a subject, then click a note to read.</p>
+    </div>
+  );
+}
+
+function NoteLoading() {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--warning)]" />
+      <p className="m-0 text-[0.8125rem] italic">Opening note...</p>
+    </div>
+  );
+}
+
+export default App;
+
+function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: string; UpdatedAt?: string; Source?: string; SourcePath?: string; id?: number; title?: string; preview?: string; updatedAt?: string; source?: string; sourcePath?: string}): NoteSummary {
+  return {
+    id: summary.ID ?? summary.id ?? 0,
+    title: summary.Title ?? summary.title ?? 'Untitled',
+    preview: summary.Preview ?? summary.preview ?? 'Empty note',
+    updatedAt: summary.UpdatedAt ?? summary.updatedAt ?? '',
+    source: summary.Source ?? summary.source ?? 'manual',
+    sourcePath: summary.SourcePath ?? summary.sourcePath ?? '',
+  };
+}
+
+function normalizeNote(note: {ID?: number; Title?: string; BodyMarkdown?: string; Source?: string; SourcePath?: string; CreatedAt?: string; UpdatedAt?: string; id?: number; title?: string; bodyMarkdown?: string; source?: string; sourcePath?: string; createdAt?: string; updatedAt?: string}): Note {
+  return {
+    id: note.ID ?? note.id ?? 0,
+    title: note.Title ?? note.title ?? 'Untitled',
+    bodyMarkdown: note.BodyMarkdown ?? note.bodyMarkdown ?? '',
+    source: note.Source ?? note.source ?? 'manual',
+    sourcePath: note.SourcePath ?? note.sourcePath ?? '',
+    createdAt: note.CreatedAt ?? note.createdAt ?? '',
+    updatedAt: note.UpdatedAt ?? note.updatedAt ?? '',
+  };
+}
+
+function normalizeTag(tag: {ID?: number; Name?: string; CreatedAt?: string; id?: number; name?: string; createdAt?: string}): Tag {
+  return {
+    id: tag.ID ?? tag.id ?? 0,
+    name: tag.Name ?? tag.name ?? '',
+    createdAt: tag.CreatedAt ?? tag.createdAt ?? '',
+  };
+}
+
+function noteSignature(note: Pick<Note, 'id' | 'title' | 'bodyMarkdown'>): string {
+  return `${note.id}\n${note.title}\n${note.bodyMarkdown}`;
+}
+
+function upsertOpenTab(current: OpenNoteTab[], note: Pick<Note, 'id' | 'title'>): OpenNoteTab[] {
+  const title = note.title || 'Untitled';
+  const existing = current.find((tab) => tab.id === note.id);
+  if (existing) {
+    if (existing.title === title) return current;
+    return current.map((tab) => (tab.id === note.id ? {...tab, title} : tab));
+  }
+  return [...current, {id: note.id, title}];
+}

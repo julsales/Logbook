@@ -1,0 +1,198 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	appinfra "logbook/internal/app"
+	"logbook/internal/export"
+	"logbook/internal/ingest"
+	"logbook/internal/notes"
+	"logbook/internal/platform"
+	"logbook/internal/tags"
+	"logbook/internal/workspace"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+type App struct {
+	ctx        context.Context
+	export     *export.Service
+	ingest     *ingest.Service
+	logger     *slog.Logger
+	notes      *notes.Service
+	tags       *tags.Service
+	workspaces *workspace.Service
+}
+
+// NewApp creates a new App application struct
+func NewApp() *App {
+	return newApp(slog.Default())
+}
+
+func newApp(logger *slog.Logger) *App {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	workspaces := workspace.NewService(logger)
+	return &App{export: export.NewService(notes.NewService(workspaces), workspaces), ingest: ingest.NewService(workspaces), logger: logger, notes: notes.NewService(workspaces), tags: tags.NewService(workspaces), workspaces: workspaces}
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.logger.Info("app started")
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	_ = a.workspaces.Close()
+	a.logger.Info("app stopped")
+}
+
+func (a *App) LogFilePath() (string, error) {
+	return appinfra.LogPath()
+}
+
+func (a *App) DefaultWorkspacePath() (string, error) {
+	return workspace.DefaultWorkspacePath()
+}
+
+func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, error) {
+	return a.workspaces.CreateDefaultWorkspace(name)
+}
+
+func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (workspace.WorkspaceMetadata, error) {
+	return a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
+}
+
+func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
+	return a.workspaces.OpenDefaultWorkspace()
+}
+
+func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMetadata, error) {
+	return a.workspaces.CreateWorkspace(path, name)
+}
+
+func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
+	return a.workspaces.OpenWorkspace(path)
+}
+
+func (a *App) CloseWorkspace() error {
+	return a.workspaces.Close()
+}
+
+func (a *App) CreateNote(title string, bodyMarkdown string) (notes.Note, error) {
+	return a.notes.Create(title, bodyMarkdown)
+}
+
+func (a *App) GetNote(id int64) (notes.Note, error) {
+	return a.notes.Get(id)
+}
+
+func (a *App) UpdateNote(id int64, title string, bodyMarkdown string) (notes.Note, error) {
+	return a.notes.Update(id, title, bodyMarkdown)
+}
+
+func (a *App) DeleteNote(id int64) error {
+	return a.notes.Delete(id)
+}
+
+func (a *App) ListNotes() ([]notes.Summary, error) {
+	return a.notes.List()
+}
+
+func (a *App) ReconcileNote(id int64) (notes.Note, error) {
+	return a.notes.ReconcileNote(id)
+}
+
+func (a *App) CheckNoteFileStatus(id int64) (notes.FileStatus, error) {
+	return a.notes.CheckFileStatus(id)
+}
+
+func (a *App) ReconcileAllNotes() (notes.ReconcileResult, error) {
+	return a.notes.ReconcileAll()
+}
+
+func (a *App) ExportMarkdown(noteID int64, destPath string) error {
+	return a.export.ExportMarkdown(noteID, destPath)
+}
+
+func (a *App) ExportTxt(noteID int64, destPath string) error {
+	return a.export.ExportTxt(noteID, destPath)
+}
+
+func (a *App) ExportJSON(noteID int64, destPath string) error {
+	return a.export.ExportJSON(noteID, destPath)
+}
+
+func (a *App) ExportAnkiTSV(noteID int64, destPath string) error {
+	return a.export.ExportAnkiTSV(noteID, destPath)
+}
+
+func (a *App) PickExportDestination(kind string) (string, error) {
+	return platform.PickExportDestination(a.ctx, kind)
+}
+
+func (a *App) CreateTag(name string) (tags.Tag, error) {
+	return a.tags.Create(name)
+}
+
+func (a *App) ListTags() ([]tags.Tag, error) {
+	return a.tags.List()
+}
+
+func (a *App) AttachTag(noteID int64, tagID int64) error {
+	return a.tags.Attach(noteID, tagID)
+}
+
+func (a *App) DetachTag(noteID int64, tagID int64) error {
+	return a.tags.Detach(noteID, tagID)
+}
+
+func (a *App) ListTagsForNote(noteID int64) ([]tags.Tag, error) {
+	return a.tags.ListForNote(noteID)
+}
+
+func (a *App) SyncBodyTags(noteID int64, body string) ([]tags.Tag, error) {
+	return a.tags.SyncBodyTags(noteID, body)
+}
+
+func (a *App) ImportFile(path string) (notes.Note, error) {
+	return a.ingest.ImportFile(path)
+}
+
+func (a *App) StartObsidianImport(path string) error {
+	if a.ctx == nil {
+		return fmt.Errorf("app is not ready")
+	}
+
+	go func() {
+		count, err := a.ingest.ImportDirectory(path, func(progress ingest.Progress) {
+			runtime.EventsEmit(a.ctx, "import:progress", progress)
+		})
+		if err != nil {
+			runtime.EventsEmit(a.ctx, "import:error", map[string]any{"kind": "obsidian", "message": err.Error()})
+			return
+		}
+		runtime.EventsEmit(a.ctx, "import:done", map[string]any{"kind": "obsidian", "imported": count})
+	}()
+
+	return nil
+}
+
+func (a *App) PickObsidianImportFolder() (string, error) {
+	return platform.PickObsidianImportFolder(a.ctx)
+}
+
+func (a *App) PickWorkspaceFilesFolder() (string, error) {
+	return platform.PickWorkspaceFilesFolder(a.ctx)
+}
+
+func (a *App) PickPDFImportFile() (string, error) {
+	return platform.PickPDFImportFile(a.ctx)
+}
+
+func (a *App) PickTXTImportFile() (string, error) {
+	return platform.PickTXTImportFile(a.ctx)
+}

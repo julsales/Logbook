@@ -42,14 +42,13 @@ dist/
 coverage/
 *.tsbuildinfo
 
-# Wails build artifacts
+# Wails build artifacts.
 build/bin/
-build/darwin/
-build/linux/
-build/windows/
 frontend/dist/
-wailsjs/go/**/*.js
-wailsjs/go/**/*.d.ts
+frontend/build/
+wails-build.log
+.wails-build.log
+frontend/.wails-build.log
 
 # Local app data generated during development
 *.db
@@ -73,3 +72,4 @@ exports/
 vaults/
 workspaces/
 storage/
+
