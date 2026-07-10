@@ -1,115 +1,132 @@
-# Logbook — Phase 1 Agent
+# Logbook — Universal Agent Rules
 
-## Mission
+> Your paperlike study log. Import notes, make them editable, and turn them into local-first study loops.
 
-Build the Windows-first local note foundation: Wails v2 + Go + React/TypeScript + Tailwind, SQLite, local imports, editor, tags, export, and future-ready review schema.
+## Loading Order
 
-## Stack
+Agents working on Logbook must load files in this order:
 
-- Desktop: Wails v2; Go backend; React/TypeScript frontend.
-- UI: Tailwind, react-window, paperlike design from `DESIGN.md`.
-- DB: SQLite via go-sqlite3, WAL mode, `PRAGMA cache_size=10000`.
-- Imports: Obsidian vault via fsnotify read-only import; PDF via pdfcpu.
-- API docs: Swaggo (`swag` + `http-swagger`) for backend contract inspection when local API surfaces are exposed.
-- Logging: log/slog + lumberjack rotation + Wails logger adapter.
+1. `AGENTS.md` — this universal contract
+2. The active phase file:
+   - Phase 1: `specs/agents/phase-1/AGENTS.md`
+   - Phase 2: `specs/agents/phase-2/AGENTS.md`
+   - Phase 3: `specs/agents/phase-3/AGENTS.md`
+   - Phase 4: `specs/agents/phase-4/AGENTS.md`
+   - Phase 5: `specs/agents/phase-5/AGENTS.md`
+3. Consolidated spec sections only when needed for the task
+4. `DESIGN.md` only for UI/layout/visual work
 
-## Scope
+## Active Build Phase
 
-Implement:
+**Current phase:** Phase 1 hardening/foundation polish
 
-- Wails app scaffold and Windows launch path.
-- Workspace create/open.
-- SQLite schema, migrations, indexes, app settings.
-- Create generic review tables (`review_items`, `review_logs`) now so future flashcard and note scheduling can reuse one backend without schema churn.
-- Manual note creation/edit/delete — core note CRUD in the app.
-- Obsidian Markdown import — import-only, never write back.
-- PDF import — copy internally; originals are not watched.
-- Virtualized note list, note editor, manual tags.
-- Markdown/TXT/JSON/Anki/PDF export.
-- All notes remain Markdown and hand-editable after import/export.
-- If supplemental KB storage exists later, it lives in Settings and is not part of the core note list.
-- Slides export is out of Phase 1; keep the data model export-friendly for later.
-- Import/export progress via async Wails events.
+Phase 1 (Local Note Foundation) was built; we are now hardening foundation gaps
+(path safety, split-brain fixes, reconciliation wiring, error UX, virtualization,
+PDF honesty) before moving to Phase 2 (Flashcards + FSRS).
 
-Do not implement: Ollama, model downloads, AI summaries, flashcards, user-facing FSRS behavior, quiz/review history, Notion, BYOK, licensing/payments, OCR, cloud TTS, bidirectional sync, macOS/Linux packaging.
+Update this line and `specs/agents/index.md` when moving phases.
 
-## Architecture Rules
+## Source of Truth
 
-- Sync Wails bindings only for operations under 50ms.
-- Imports, exports, file scans, migrations, and parsing run async and stream progress through Wails events.
-- Worker pool capped at `runtime.NumCPU()`.
-- fsnotify is incremental: reindex only changed files.
-- SQLite writes use transactions; long imports batch writes.
-- React lists use virtualization; async UI uses skeleton/loading states.
+- Product/business rules: `specs/business-rules/consolidated.md`
+- Features and roadmap: `specs/features/consolidated.md`
+- Technical architecture: `specs/technical/consolidated.md`
+- Repository/package structure: `specs/technical/consolidated.md` → `1.0 Repository Structure Conventions`
+- Design tokens and visual system: `DESIGN.md`
+- Agent loading map: `specs/agents/index.md`
 
-## Security
+If files disagree, prefer the consolidated spec for that domain. Patch stale agent notes instead of copying large spec sections.
+
+## Universal Build Contract
+
+- Desktop app: Wails v2, Go backend, React/TypeScript frontend, Tailwind UI.
+- API/documentation: Swaggo (`swag` + `http-swagger`) for generated OpenAPI/Swagger docs when backend HTTP surfaces need inspection or contract validation.
+- Dev/test infra: Docker / Docker Compose for reproducible local development, CI parity, integration tests, and packaging checks; Docker is not an end-user runtime dependency.
+- Database: SQLite via go-sqlite3, WAL mode, migrations, parameterized SQL only.
+- Content model: notes are Markdown and remain hand-editable after import/export. SQLite is app-managed internal state stored under user-scoped app data, not a user-editable primary content format.
+- Split source of truth: Markdown files are authoritative for note body content; SQLite is authoritative for app-managed state, indexes, flashcards, reviews, FSRS scheduling, AI caches, and settings. Reconcile mismatches instead of silently deleting or overwriting data.
+- UI must never block. Long work uses async Wails events.
+- Design tokens live only in `specs/DESIGN.md`.
+- Phase files are standalone execution instructions and repeat their own security, TDD, validation, and forbidden rules.
+
+## Durable Product Invariants
+
+- Manual note creation is distinct from importing existing files.
+- Normal import UX uses native file/folder pickers; do not require users to type raw filesystem paths for standard imports.
+- Obsidian sync is import-only until explicitly moved into a later phase.
+- Summaries and flashcards are editable artifacts.
+- Quizzes are generated practice artifacts; users retake/regenerate instead of hand-editing quiz attempts.
+- Side chat is note-specific CAG. General chat is cross-note RAG and belongs later.
+- Chat pre-prompts affect chat only, not summaries, flashcards, quizzes, or safety prompts.
+- FSRS flashcards are the first user-facing scheduling layer. Note/topic scheduling is expansion scope.
+- Generic review tables may exist in Phase 1, but user-facing FSRS starts in Phase 2.
+- Notion, P2P sync, licensing/payments, BYOK, OCR, note-level FSRS, and advanced analytics are not blockers for the first shippable local MVP.
+
+## Coding Practices
+
+- Write idiomatic Go: simple, readable, explicit, and easy to scan.
+- Avoid clever abstractions, hidden magic, reflection-heavy shortcuts, and framework-style indirection unless there is a clear, tested reason.
+- No god/master classes, giant service objects, or catch-all managers. Split behavior by responsibility and keep modules small.
+- Keep boundaries clean: UI components do UI, Go services coordinate use cases, repositories own persistence, adapters wrap external tools, and domain logic stays testable without Wails or the filesystem.
+- Prefer small interfaces at package boundaries; do not create interfaces before there are real consumers.
+- Prefer plain structs, clear function names, explicit error handling, and table-driven tests.
+- Do not bury business rules inside React components, SQL migrations, global state, or event handlers.
+- Keep generated code, Wails bindings, Swagger docs, migrations, and handwritten domain code separated.
+- Follow the repository/package structure in `specs/technical/consolidated.md` section `1.0 Repository Structure Conventions`; keep Wails root files at repo root, production Go code under focused `internal/...` domain packages, frontend code under `frontend/`, and migrations under `migrations/sqlite/`.
+- `app.go` stays thin: only the `App` struct, Wails lifecycle hooks, and one-line forwarding methods. Logger factory, Wails↔️slog adapter, and cross-cutting lifecycle infrastructure belong in `internal/app/`.
+- Keep native dialogs, OS paths, and process-management wrappers in `internal/platform/`; do not add feature-specific binding files at repo root.
+- Put generic review/FSRS scheduling logic in `internal/review/` so `review_items` / `review_logs` stay reusable for flashcards now and notes/topics later. Do not bury the scheduler inside `internal/flashcards/`.
+- Unit tests live beside source files as `*_test.go`; top-level `tests/integration/` is for integration/e2e tests only.
+- Do not create phase-shaped production folders such as `internal/phase1`, `internal/phase2`, or `frontend/src/phase3`; phases belong only in `specs/agents/phase-*/AGENTS.md`.
+
+## Maintainability  
+
+
+
+
+- Keep shared UI primitives and utility classes reusable. If a style or class name string appears in multiple components, extract it to `frontend/src/components/classes.ts` or a named CSS utility class instead of duplicating literal strings.
+- Optimize for future contributors reading the code six months later, not for minimizing line count today.
+- Keep files focused. If a file mixes UI, persistence, domain rules, and external IO, split it before adding more behavior.
+- Keep public APIs narrow and documented with short comments when intent is not obvious from names.
+- Prefer composition and explicit data flow over global state, implicit singletons, hidden registries, or package init side effects.
+- Every non-trivial behavior needs nearby tests that describe the rule, edge cases, and failure modes.
+- When adding a feature, update the relevant spec, migration notes, tests, and developer docs in the same change.
+- Leave code better than found: remove dead paths, stale TODOs, duplicated helpers, and misleading names as part of nearby work.
+- Do not accept cyclic package dependencies, cross-layer imports, or UI-to-database shortcuts for convenience.
+
+## Security Baseline
 
 - SQLite DB, WAL, and SHM live in user-scoped app data and must not be world-readable.
-- All SQL uses parameterized statements. Never concatenate user input into SQL.
-- Canonicalize paths; reject `..`, symlink escape, and writes outside chosen destinations.
-- Markdown/PDF imports are untrusted; sanitize before render; reject `<script>`, `javascript:` URIs, executable content.
-- Obsidian vault is read-only/import-only in Phase 1.
-- Exports write only to user-chosen directories.
-- Logs never include note body content, file contents, API keys, tokens, or PII.
-- No `exec.Command` for user-controlled input; prefer Go-native libraries.
-- Do not disable WebView2 sandbox; never run Logbook elevated/admin.
+- Logs never contain API keys, tokens, note bodies, prompts, model responses, or PII.
+- Markdown/PDF/imported files are untrusted input; sanitize before rendering.
+- Reject `<script>`, `javascript:` URIs, executable content, path traversal, and symlink escape.
+- AI output is never executed as code, used as a file path, passed to `exec.Command`, or rendered as raw HTML.
+- Ollama binds to `127.0.0.1`; reject `0.0.0.0` bindings.
+- BYOK/license/Notion secrets, if added later, must be encrypted at rest via DPAPI/keychain.
+- Never run Logbook elevated/admin. Do not disable the WebView2 sandbox.
 
-## TDD
+## Testing Baseline
 
-Strict RED-GREEN-REFACTOR is mandatory:
+- Use strict RED-GREEN-REFACTOR as defined in each phase file.
+- Go: `go test ./...`.
+- Frontend: `npm run typecheck` and `npm run test`.
+- SQLite: migration tests verify schema and indexes.
+- CI target: `go vet`, `golangci-lint`, and `tsc --noEmit` on every commit.
+- Per-phase required tests and smoke tests live in the active phase file.
 
-1. Write one failing test for the behavior.
-2. Run it and verify it fails for the expected reason.
-3. Implement the smallest passing code.
-4. Run the focused test and verify it passes.
-5. Refactor only while tests stay green.
-6. Run the phase validation suite before marking done.
+## Roadmap Summary
 
-No production code without a failing test first. If code was written first, delete it and restart with TDD.
-
-Required tests:
-
-- Migration: blank DB creates schema and indexes, including future-ready review tables.
-- Workspace: create/open persists metadata.
-- Obsidian import: reads Markdown without writing to source vault.
-- PDF import: copies internally; original is not watched.
-- Sanitization: strips scripts and unsafe URIs before render.
-- Path validation: rejects traversal and symlink escape.
-- Export: writes only to selected destination.
-- Logging: excludes note bodies, file contents, secrets, PII.
-- UI: virtualized note list, editor loading state, import progress state.
-
-## Validation
-
-Run:
-
-```bash
-go test ./...
-npm run typecheck
-npm run test
-```
-
-Manual smoke:
-
-1. Launch app.
-2. Create workspace.
-3. Import small Obsidian folder; confirm source unchanged.
-4. Import one PDF.
-5. Edit a note and add a tag.
-6. Export Markdown.
-7. Restart and confirm data persists.
-8. Inspect logs for no note content/secrets.
+- **Phase 1 — Local Note Foundation:** app shell, workspace, SQLite, manual note CRUD, Obsidian/TXT import, optional PDF import, note editor, tags, exports, review schema.
+- **Phase 2 — Flashcards + FSRS Study Loop:** editable flashcards, due queue, FSRS review, review history, basic quiz/practice.
+- **Phase 3 — Local AI Study Tools:** embedded Ollama, hardware detection, model download, summaries, AI panel, note-scoped AI actions.
+- **Phase 4 — Note-Specific Chat:** CAG side chat, Ask/Explain/Socratic modes, chat-triggered study actions.
+- **Phase 5 — General RAG + Expansion:** cross-note RAG, supplemental KB, citations, and approved expansion work only after the core loop is stable.
 
 ## Forbidden
 
-- No raw HTML in Obsidian specs or UI content; use Markdown, Tailwind, and sanitized Markdown rendering.
-- No duplicated design tokens in agent files; use `specs/DESIGN.md` as the source of truth.
+- No raw HTML in Obsidian specs or UI content. Use Markdown, Tailwind, and sanitized Markdown rendering.
+- No duplicated design tokens in agent files.
 - No emojis in UI text unless explicitly semantic.
-- No blocking the UI; use async Wails events for long work.
-- No implementation outside Phase 1 scope unless the user explicitly changes scope.
-
-## Done When
-
-- App launches on Windows.
-- Workspace, imports, editor, tags, export, migrations, and logging work.
-- Tests and smoke pass with no new warnings.
+- No blocking the UI.
+- No feature implementation outside the active phase unless the user explicitly changes scope.
+- No stale copied spec blocks. Keep phase files concise and patch drift immediately.

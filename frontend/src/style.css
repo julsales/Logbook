@@ -1,0 +1,376 @@
+@import "tailwindcss";
+
+:root {
+  --paper-base: #f5f0e8;
+  --paper-surface: #f0ebe0;
+  --paper-elevated: #ebe5d8;
+  --paper-border: #e0d8c8;
+  --ink-primary: #2c2416;
+  --ink-secondary: #6b5e4a;
+  --ink-muted: #8A7C68;
+  --desk-base: #232a2e;
+  --desk-surface: #2d353b;
+  --desk-elevated: #343f44;
+  --desk-border: #3a464c;
+  --lamp-primary: #d3c6aa;
+  --lamp-secondary: #a5afa8;
+  --lamp-muted: #7A8A85;
+  --accent-green: #a7c080;
+  --accent-amber: #d4a574;
+  --accent-red: #e67e80;
+  --accent-blue: #7fbbb3;
+  --bg: var(--paper-base);
+  --surface: var(--paper-surface);
+  --elevated: var(--paper-elevated);
+  --border: var(--paper-border);
+  --text: var(--ink-primary);
+  --text-secondary: var(--ink-secondary);
+  --text-muted: var(--ink-muted);
+  --primary: var(--ink-primary);
+  --success: var(--accent-green);
+  --warning: var(--accent-amber);
+  --danger: var(--accent-red);
+  --info: var(--accent-blue);
+  --shadow-1: 0 1px 2px rgba(44, 36, 22, 0.04), 0 1px 3px rgba(44, 36, 22, 0.06);
+  --shadow-2: 0 4px 16px rgba(44, 36, 22, 0.10), 0 1px 4px rgba(44, 36, 22, 0.08);
+  --shadow-3: 0 8px 32px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+[data-theme='dark'] {
+  --bg: var(--desk-base);
+  --surface: var(--desk-surface);
+  --elevated: var(--desk-elevated);
+  --border: var(--desk-border);
+  --text: var(--lamp-primary);
+  --text-secondary: var(--lamp-secondary);
+  --text-muted: var(--lamp-muted);
+  --primary: var(--accent-green);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  background: #232a2e;
+}
+
+body {
+  overflow: hidden;
+  color: #d3c6aa;
+  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+}
+
+.markdown-body {
+  color: var(--text);
+  line-height: 1.7;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+  color: var(--text);
+}
+
+.markdown-body h1 {
+  font-size: 2rem;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.markdown-body h2 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+  margin-top: 1.5rem;
+}
+
+.markdown-body h3 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  margin-top: 1.25rem;
+}
+
+.markdown-body p {
+  font-size: 1.125rem;
+  line-height: 1.7;
+  margin: 0 0 1rem;
+}
+
+.markdown-body a {
+  color: var(--info);
+  text-decoration: none;
+}
+
+.markdown-body a:hover {
+  color: var(--warning);
+  text-decoration: underline;
+}
+
+.markdown-body code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  background: var(--surface);
+  padding: 0.125rem 0.375rem;
+  border-radius: 4px;
+}
+
+.markdown-body pre.code-block {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  background: var(--surface);
+  color: var(--text);
+  padding: 1rem;
+  border-radius: 6px;
+  border-left: 3px solid var(--warning);
+  margin: 0 0 1.5rem;
+  overflow-x: auto;
+}
+
+.markdown-body pre.code-block code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+.markdown-body ul {
+  font-size: 1.125rem;
+  line-height: 1.7;
+  margin: 0 0 1rem 1.5rem;
+  padding: 0;
+}
+
+.markdown-body li {
+  margin: 0 0 0.25rem;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.paper-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--warning) var(--surface);
+}
+
+.paper-scrollbar::-webkit-scrollbar {
+  width: 10px;
+}
+
+.paper-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+
+.paper-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--warning);
+  border-radius: 999px;
+}
+
+.paper-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
+.live-markdown-editor {
+  color: var(--text);
+  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+  font-size: 1.125rem;
+  line-height: 1.7;
+}
+
+.live-markdown-editor .cm-editor {
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  outline: none;
+}
+
+.live-markdown-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.live-markdown-editor .cm-scroller {
+  background: transparent;
+  font-family: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+
+.live-markdown-editor .cm-content {
+  caret-color: var(--text);
+  padding: 0;
+}
+
+.live-markdown-editor .cm-line {
+  padding: 0;
+}
+
+.live-markdown-editor .cm-cursor {
+  border-left-color: var(--text);
+}
+
+.live-markdown-editor .cm-selectionBackground,
+.live-markdown-editor .cm-content ::selection {
+  background: color-mix(in srgb, var(--info) 28%, transparent);
+}
+
+.live-markdown-editor .cm-activeLine {
+  background: transparent;
+}
+
+.live-markdown-editor .cm-md-hidden-syntax {
+  color: transparent;
+  font-size: 0;
+  letter-spacing: 0;
+  user-select: none;
+}
+
+.live-markdown-editor .cm-md-strong {
+  font-weight: 700;
+}
+
+.live-markdown-editor .cm-md-emphasis {
+  font-style: italic;
+}
+
+.live-markdown-editor .cm-md-inline-code {
+  border-radius: 4px;
+  background: var(--surface);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  padding: 0.125rem 0.375rem;
+}
+
+.live-markdown-editor .cm-md-link-text {
+  color: var(--info);
+}
+
+.live-markdown-editor .cm-md-image,
+.live-markdown-editor .cm-md-wikilink,
+.live-markdown-editor .cm-md-embed {
+  color: var(--info);
+  font-weight: 600;
+}
+
+.live-markdown-editor .cm-md-embed::before {
+  content: '\21B3 ';
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+
+.live-markdown-editor .cm-md-strikethrough {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.live-markdown-editor .cm-md-heading {
+  color: var(--text);
+  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+  font-weight: 600;
+}
+
+.live-markdown-editor .cm-md-heading-1 {
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.live-markdown-editor .cm-md-heading-2 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+.live-markdown-editor .cm-md-heading-3 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+}
+
+.live-markdown-editor .cm-md-code-block {
+  background: var(--surface);
+  border-left: 3px solid var(--warning);
+  color: var(--text);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  padding: 0.125rem 0.75rem;
+}
+
+.live-markdown-editor .cm-md-code-fence {
+  height: 0;
+  overflow: hidden;
+}
+
+.live-markdown-editor .cm-md-list {
+  padding-left: 1.4rem;
+  position: relative;
+}
+
+.live-markdown-editor .cm-md-unordered-list::before {
+  content: '•';
+  left: 0.35rem;
+  position: absolute;
+  color: var(--text-muted);
+}
+
+.live-markdown-editor .cm-md-task::before {
+  content: '☑';
+  left: 0.2rem;
+  position: absolute;
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.live-markdown-editor .cm-md-blockquote {
+  border-left: 3px solid var(--border);
+  color: var(--text-secondary);
+  padding-left: 0.9rem;
+}
+
+.live-markdown-editor .cm-md-callout {
+  border-left-color: var(--info);
+  background: color-mix(in srgb, var(--info) 9%, transparent);
+  border-radius: 0 6px 6px 0;
+  color: var(--text);
+  padding: 0.15rem 0.75rem;
+}
+
+.live-markdown-editor .cm-md-hr {
+  color: transparent;
+  min-height: 1.2rem;
+  position: relative;
+}
+
+.live-markdown-editor .cm-md-hr::before {
+  border-top: 1px solid var(--border);
+  content: '';
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 50%;
+}
+
+.live-markdown-editor .cm-md-table {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border-left: 3px solid var(--border);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  padding: 0.125rem 0.75rem;
+}
+
+.live-markdown-editor .cm-md-table-divider {
+  color: var(--text-muted);
+}

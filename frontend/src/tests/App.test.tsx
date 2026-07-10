@@ -1,0 +1,692 @@
+import '@testing-library/jest-dom/vitest';
+import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
+import App from '../App';
+import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
+
+const paths = {
+	logFile: 'C:\\Users\\TestUser\\AppData\\Roaming\\Logbook\\logs\\logbook.jsonl',
+	pdfImport: 'C:\\Users\\TestUser\\Downloads\\chapter.pdf',
+	markdownDir: 'C:\\Users\\TestUser\\Documents\\Study notes',
+	workspaceDB: 'C:\\Users\\TestUser\\AppData\\Roaming\\Logbook\\workspace.sqlite3',
+	markdownImport: 'C:\\Users\\TestUser\\Documents\\mitochondria.md',
+	obsidianVault: 'C:\\Users\\TestUser\\Documents\\Biology Vault',
+	obsidianNote: 'C:\\Users\\TestUser\\Documents\\Biology Vault\\Biology\\mitochondria.md',
+};
+
+const mocks = vi.hoisted(() => ({
+  attachTag: vi.fn(),
+  createNote: vi.fn(),
+  createDefaultWorkspace: vi.fn(),
+  createDefaultWorkspaceWithFilesDir: vi.fn(),
+  createTag: vi.fn(),
+  deleteNote: vi.fn(),
+  detachTag: vi.fn(),
+  getNote: vi.fn(),
+  importFile: vi.fn(),
+  listNotes: vi.fn(),
+  listTagsForNote: vi.fn(),
+  logFilePath: vi.fn(),
+  pickObsidianImportFolder: vi.fn(),
+  pickWorkspaceFilesFolder: vi.fn(),
+  pickPDFImportFile: vi.fn(),
+  pickTXTImportFile: vi.fn(),
+  startObsidianImport: vi.fn(),
+  syncBodyTags: vi.fn(),
+  updateNote: vi.fn(),
+}));
+
+beforeAll(() => {
+  const rect = {bottom: 0, height: 0, left: 0, right: 0, top: 0, width: 0, x: 0, y: 0, toJSON: () => ({})};
+  const rects = {length: 0, item: () => null, [Symbol.iterator]: function* () {}};
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {configurable: true, value: () => rect});
+  Object.defineProperty(Range.prototype, 'getClientRects', {configurable: true, value: () => rects});
+  (globalThis as any).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
+vi.mock('../lib/wailsEvents', async () => {
+  const mock = await import('./wailsEventMock');
+  return {
+    onWailsEvent: mock.onWailsEvent,
+  };
+});
+
+vi.mock('../../wailsjs/go/main/App', () => ({
+  AttachTag: mocks.attachTag,
+  CreateNote: mocks.createNote,
+  CreateDefaultWorkspace: mocks.createDefaultWorkspace,
+  CreateDefaultWorkspaceWithFilesDir: mocks.createDefaultWorkspaceWithFilesDir,
+  CreateTag: mocks.createTag,
+  DeleteNote: mocks.deleteNote,
+  DetachTag: mocks.detachTag,
+  GetNote: mocks.getNote,
+  ImportFile: mocks.importFile,
+  ListNotes: mocks.listNotes,
+  ListTagsForNote: mocks.listTagsForNote,
+  LogFilePath: mocks.logFilePath,
+  OpenDefaultWorkspace: vi.fn(),
+  PickObsidianImportFolder: mocks.pickObsidianImportFolder,
+  PickPDFImportFile: mocks.pickPDFImportFile,
+  PickTXTImportFile: mocks.pickTXTImportFile,
+  PickWorkspaceFilesFolder: mocks.pickWorkspaceFilesFolder,
+  StartObsidianImport: mocks.startObsidianImport,
+  SyncBodyTags: mocks.syncBodyTags,
+  UpdateNote: mocks.updateNote,
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  resetWailsEventMock();
+  mocks.logFilePath.mockResolvedValue(paths.logFile);
+  mocks.listNotes.mockResolvedValue([]);
+  mocks.listTagsForNote.mockResolvedValue([]);
+  mocks.deleteNote.mockResolvedValue(undefined);
+  mocks.syncBodyTags.mockResolvedValue([]);
+  mocks.createTag.mockResolvedValue(undefined);
+});
+
+mocks.logFilePath.mockResolvedValue(paths.logFile);
+mocks.listNotes.mockResolvedValue([]);
+mocks.listTagsForNote.mockResolvedValue([]);
+
+async function replaceMarkdownEditorText(user: ReturnType<typeof userEvent.setup>, text: string) {
+  const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});
+  await user.click(editor);
+  await user.keyboard('{Control>}a{/Control}');
+  await user.keyboard(text);
+  await user.tab();
+}
+
+describe('Logbook app shell', () => {
+  it('renders the empty Phase 1 wireframe shell without placeholder or fake notes', () => {
+    render(<App />);
+
+    expect(screen.getByRole('banner')).toHaveTextContent('Logbook');
+    expect(screen.getByRole('tablist', {name: 'Workspace tabs'})).toBeInTheDocument();
+    expect(screen.queryByRole('tab', {name: 'Library'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Menu'})).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Search notes, tags, or text...')).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', {name: 'Primary'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Notes'})).toHaveClass('active');
+    expect(screen.queryByRole('button', {name: 'Exports'})).not.toBeInTheDocument();
+    expect(screen.getByRole('complementary', {name: 'Note list'})).toHaveTextContent('No notes yet');
+    expect(screen.getByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
+    expect(screen.getByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import Obsidian vault'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import TXT / Markdown'})).toBeInTheDocument();
+    expect(screen.queryByText('Mitochondria & Cellular Respiration')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', {name: 'Markdown editor'})).not.toBeInTheDocument();
+    expect(screen.queryByText(/Please enter your name/i)).not.toBeInTheDocument();
+  });
+
+  it('opens a concrete workspace form from the startup actions', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const dialog = screen.getByRole('dialog', {name: 'Welcome to Logbook'});
+
+    await user.click(within(dialog).getByRole('button', {name: 'Open existing workspace'}));
+
+    expect(screen.getByRole('dialog', {name: 'Open workspace'})).toBeInTheDocument();
+    expect(screen.getByText('Logbook stores the workspace in app data automatically.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Workspace database path')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Open workspace'})).toBeInTheDocument();
+  });
+
+  it('opens a native file picker for TXT/Markdown import', async () => {
+    mocks.pickTXTImportFile.mockResolvedValue(paths.markdownImport);
+    const user = userEvent.setup();
+    render(<App />);
+    const dialog = screen.getByRole('dialog', {name: 'Welcome to Logbook'});
+
+    await user.click(within(dialog).getByRole('button', {name: 'Import TXT / Markdown'}));
+
+    expect(screen.getByRole('dialog', {name: 'Import TXT / Markdown'})).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Choose TXT or Markdown file'}));
+
+    expect(mocks.pickTXTImportFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(paths.markdownImport)).toBeInTheDocument();
+    expect(screen.getByText('Imported files are copied into Logbook app data.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Import source path')).not.toBeInTheDocument();
+  });
+
+  it('shows string workspace errors returned by Wails', async () => {
+    mocks.createDefaultWorkspace.mockRejectedValue('create workspace directory: permission denied');
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
+    await user.click(screen.getByRole('button', {name: 'Create workspace'}));
+
+    expect(screen.getByText('create workspace directory: permission denied')).toBeInTheDocument();
+    expect(screen.queryByText('Workspace action failed.')).not.toBeInTheDocument();
+  });
+
+  it('creates a workspace with a Markdown folder chosen from the native picker', async () => {
+    mocks.pickWorkspaceFilesFolder.mockResolvedValue(paths.markdownDir);
+    mocks.createDefaultWorkspaceWithFilesDir.mockResolvedValue({
+      Name: 'My study notes',
+      Path: paths.workspaceDB,
+      FilesPath: paths.markdownDir,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
+    await user.click(screen.getByRole('button', {name: 'Choose folder'}));
+    await user.click(screen.getByRole('button', {name: 'Create workspace'}));
+
+    expect(mocks.pickWorkspaceFilesFolder).toHaveBeenCalledTimes(1);
+    expect(mocks.createDefaultWorkspaceWithFilesDir).toHaveBeenCalledWith('My study notes', paths.markdownDir);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Markdown folder path')).not.toBeInTheDocument();
+  });
+
+  it('loads notes from the backend and renders them in the note list', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual', sourcePath: ''},
+    ]);
+
+    render(<App />);
+
+    expect(await screen.findByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
+    expect(screen.queryByText('No notes yet')).not.toBeInTheDocument();
+  });
+
+  it('shows vault folders inline in compact note rows', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'obsidian', sourcePath: 'Biology/mitochondria.md'},
+      {id: 42, title: 'Bonds', preview: 'Covalent bonds.', updatedAt: '2026-07-06T12:01:00Z', source: 'obsidian', sourcePath: 'Chemistry/bonds.md'},
+      {id: 43, title: 'Notes', preview: 'Root notes.', updatedAt: '2026-07-06T12:02:00Z', source: 'manual', sourcePath: '43-notes.md'},
+    ]);
+
+    render(<App />);
+
+    const mitochondria = await screen.findByRole('button', {name: /Mitochondria/i});
+    const bonds = screen.getByRole('button', {name: /Bonds/i});
+
+    expect(within(mitochondria).getByText('Biology')).toBeInTheDocument();
+    expect(within(bonds).getByText('Chemistry')).toBeInTheDocument();
+    expect(screen.getByText('Root notes.')).toBeInTheDocument();
+  });
+
+  it('renders the note as Markdown instead of a raw textarea', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'The **mitochondrion** powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    expect(mocks.getNote).toHaveBeenCalledWith(41);
+    expect(screen.getByRole('tab', {name: 'Mitochondria'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Back'})).not.toBeInTheDocument();
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Mitochondria');
+    expect(screen.getByText('Created 2026-07-06 12:00 UTC')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('The **mitochondrion** powers the cell.');
+    expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Edit markdown'})).not.toBeInTheDocument();
+  });
+
+  it('uses a live-preview Markdown editor instead of exposing separate block editors', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'The **mitochondrion** powers the cell.\nSecond **line** stays rendered.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.updateNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'The **mitochondrion** produces ATP.\nSecond **line** stays rendered.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:01Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});
+    expect(editor).toHaveTextContent('The **mitochondrion** powers the cell.');
+    expect(editor).toHaveTextContent('Second **line** stays rendered.');
+    expect(screen.queryByTestId('line-editor-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('block-editor-0')).not.toBeInTheDocument();
+  });
+
+  it('keeps opened notes as separate tabs and switches between them', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Plasma Membrane', preview: 'A phospholipid bilayer.', updatedAt: '2026-07-06T12:01:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockImplementation((id: number) => Promise.resolve(id === 42 ? {
+      ID: 42,
+      Title: 'Plasma Membrane',
+      BodyMarkdown: 'A phospholipid bilayer.',
+      Source: 'manual',
+      SourcePath: '42-plasma-membrane.md',
+      CreatedAt: '2026-07-06T12:01:00Z',
+      UpdatedAt: '2026-07-06T12:01:00Z',
+    } : {
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    }));
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    expect(screen.getByRole('tab', {name: 'Mitochondria'})).toHaveAttribute('aria-selected', 'true');
+
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(screen.getByRole('button', {name: /Plasma Membrane/i}));
+
+    expect(screen.getByRole('tab', {name: 'Mitochondria'})).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', {name: 'Plasma Membrane'})).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Plasma Membrane');
+
+    await user.click(screen.getByRole('tab', {name: 'Mitochondria'}));
+
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Mitochondria');
+    expect(screen.getByRole('tab', {name: 'Mitochondria'})).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', {name: 'Plasma Membrane'})).toHaveAttribute('aria-selected', 'false');
+
+    await user.click(screen.getByRole('button', {name: 'Close Plasma Membrane'}));
+
+    expect(screen.queryByRole('tab', {name: 'Plasma Membrane'})).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Mitochondria'})).toHaveAttribute('aria-selected', 'true');
+
+    await user.click(screen.getByRole('button', {name: 'Close Mitochondria'}));
+
+    expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
+    expect(await screen.findByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
+  });
+
+  it('shows a tags area with a plus button and creates a tag from typed input', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.createTag.mockResolvedValue({ID: 5, Name: 'biology', CreatedAt: '2026-07-06T12:00:00Z'});
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(await screen.findByRole('button', {name: 'Add tag'}));
+    await user.type(screen.getByPlaceholderText('Type a tag'), 'biology');
+    await user.click(screen.getByRole('button', {name: 'Create tag'}));
+
+    expect(mocks.createTag).toHaveBeenCalledWith('biology');
+    expect(mocks.attachTag).toHaveBeenCalledWith(41, 5);
+    expect(await screen.findByText('biology')).toBeInTheDocument();
+  });
+
+  it('limits new tag names to 24 characters', async () => {
+    const longTag = 'neuroanatomy-and-cell-biology';
+    const limitedTag = longTag.slice(0, 24);
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.createTag.mockResolvedValue({ID: 5, Name: limitedTag, CreatedAt: '2026-07-06T12:00:00Z'});
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(await screen.findByRole('button', {name: 'Add tag'}));
+    const tagInput = screen.getByPlaceholderText('Type a tag');
+    await user.type(tagInput, longTag);
+    await user.click(screen.getByRole('button', {name: 'Create tag'}));
+
+    expect(tagInput).toHaveAttribute('maxlength', '24');
+    expect(mocks.createTag).toHaveBeenCalledWith(limitedTag);
+    expect(await screen.findByText(limitedTag)).toBeInTheDocument();
+  });
+
+  it('lets a new empty note start editing from its first line', async () => {
+    mocks.createNote.mockResolvedValue({
+      ID: 99,
+      Title: 'Untitled',
+      BodyMarkdown: '',
+      Source: 'manual',
+      SourcePath: '99-untitled.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.updateNote.mockResolvedValue({
+      ID: 99,
+      Title: 'Untitled',
+      BodyMarkdown: 'Fresh **note**',
+      Source: 'manual',
+      SourcePath: '99-untitled.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:01Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByRole('button', {name: 'New note'}));
+    await replaceMarkdownEditorText(user, 'Fresh **note**');
+
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenCalledWith(99, 'Untitled', 'Fresh **note**');
+    });
+  });
+
+  it('autosaves note edits without showing a save button', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.updateNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP stores energy.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:01Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, 'ATP stores energy.');
+
+    expect(screen.queryByRole('button', {name: 'Save note'})).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', 'ATP stores energy.');
+    });
+  });
+
+  it('accepts Markdown heading commands in the live editor', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.updateNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: '## Cell Notes',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:01Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, '## Cell Notes');
+
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', '## Cell Notes');
+    });
+  });
+
+  it('diagnoses live preview support for CommonMark, GFM, and Obsidian Markdown', async () => {
+    const diagnosticMarkdown = [
+      '# Diagnostics',
+      '',
+      '## Heading Two',
+      '**bold** and *italic* and ~~strike~~ and `inline code`',
+      '[Logbook](https://example.com) and ![diagram](diagram.png)',
+      '- bullet item',
+      '1. ordered item',
+      '- [x] reviewed task',
+      '> quote line',
+      '> [!NOTE] Remember this callout',
+      '---',
+      '| Term | Meaning |',
+      '| --- | --- |',
+      '| ATP | Energy |',
+      '```js',
+      'const answer = 42',
+      '```',
+      '[[Cell Biology]] ![[diagram.png]] #biology/cells',
+    ].join('\n');
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Diagnostics', preview: 'Markdown diagnostics.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Diagnostics',
+      BodyMarkdown: diagnosticMarkdown,
+      Source: 'manual',
+      SourcePath: '41-diagnostics.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.listTagsForNote.mockResolvedValue([]);
+    mocks.createTag.mockImplementation((name: string) => Promise.resolve({ID: Math.random(), Name: name, CreatedAt: '2026-07-06T12:00:00Z'}));
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Diagnostics/i}));
+
+    await waitFor(() => {
+      const editor = screen.getByTestId('live-markdown-editor');
+      expect(editor.querySelector('.cm-md-heading-2')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-strong')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-emphasis')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-strikethrough')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-inline-code')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-link-text')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-image')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-list')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-task')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-blockquote')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-callout')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-hr')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-table')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-code-block')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-wikilink')).toBeInTheDocument();
+      expect(editor.querySelector('.cm-md-embed')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('biology/cells')).not.toBeInTheDocument();
+  });
+
+  it('syncs body hashtags to Logbook tag chips on autosave', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Cell Notes', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Cell Notes',
+      BodyMarkdown: 'ATP powers #biology cells.',
+      Source: 'manual',
+      SourcePath: '41-cells.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.updateNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Cell Notes',
+      BodyMarkdown: 'ATP powers #biology cells.',
+      Source: 'manual',
+      SourcePath: '41-cells.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:01Z',
+    });
+    mocks.listTagsForNote.mockResolvedValue([]);
+    mocks.syncBodyTags.mockResolvedValue([{ID: 5, Name: 'biology', CreatedAt: '2026-07-06T12:00:00Z'}]);
+    mocks.createTag.mockResolvedValue({ID: 5, Name: 'biology', CreatedAt: '2026-07-06T12:00:00Z'});
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Cell Notes/i}));
+
+    expect(screen.queryByText('biology')).not.toBeInTheDocument();
+
+    await replaceMarkdownEditorText(user, 'ATP powers #biology cells. #chemistry');
+
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Cell Notes', 'ATP powers #biology cells. #chemistry');
+      expect(mocks.syncBodyTags).toHaveBeenCalledWith(41, 'ATP powers #biology cells. #chemistry');
+    });
+  });
+
+  it('imports a markdown file through the TXT picker flow and refreshes the note list', async () => {
+    mocks.importFile.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: '# Mitochondria\n\nATP powers the cell.',
+      Source: 'markdown',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.pickTXTImportFile.mockResolvedValue(paths.markdownImport);
+    mocks.listNotes.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'markdown'},
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByRole('button', {name: 'Import TXT / Markdown'}));
+    await user.click(screen.getByRole('button', {name: 'Choose TXT or Markdown file'}));
+    await user.click(screen.getByRole('button', {name: 'Import TXT / Markdown'}));
+
+    expect(mocks.importFile).toHaveBeenCalledWith(paths.markdownImport);
+    expect(screen.queryByRole('dialog', {name: 'Import TXT / Markdown'})).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
+  });
+
+  it('starts an Obsidian vault import and shows progress from Wails events', async () => {
+    mocks.pickTXTImportFile.mockReset();
+    mocks.listNotes.mockResolvedValue([]);
+    mocks.startObsidianImport.mockResolvedValue(undefined);
+    mocks.pickObsidianImportFolder.mockResolvedValue(paths.obsidianVault);
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+    await user.click(screen.getByRole('button', {name: 'Choose folder'}));
+    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+
+    expect(mocks.startObsidianImport).toHaveBeenCalledWith(paths.obsidianVault);
+
+    emitWailsEvent('import:progress', {
+      current: 1,
+      currentFile: paths.obsidianNote,
+      total: 2,
+    });
+
+    expect(await screen.findByText('Importing 1 / 2')).toBeInTheDocument();
+    expect(screen.getByText(/mitochondria\.md/i)).toBeInTheDocument();
+  });
+
+  it('deletes a note with confirmation and removes it from tabs and list', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    expect(screen.getByRole('tab', {name: 'Mitochondria'})).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Delete note'}));
+
+    expect(screen.getByRole('dialog', {name: 'Delete this note?'})).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Delete'}));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
+  });
+
+  it('filters notes by search text and source type from a filter menu', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Plasma Membrane', preview: 'A phospholipid bilayer.', updatedAt: '2026-07-06T12:01:00Z', source: 'markdown'},
+    ]);
+    const user = userEvent.setup();
+
+    render(<App />);
+    expect(await screen.findByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Plasma Membrane/i})).toBeInTheDocument();
+
+    await user.type(screen.getByPlaceholderText('Filter notes...'), 'mit');
+    expect(screen.getByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Plasma Membrane/i})).not.toBeInTheDocument();
+
+    await user.clear(screen.getByPlaceholderText('Filter notes...'));
+    await user.click(screen.getByRole('button', {name: 'Filter: All'}));
+    await user.click(screen.getByRole('menuitem', {name: 'Markdown'}));
+
+    expect(screen.queryByRole('button', {name: /Mitochondria/i})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: /Plasma Membrane/i})).toBeInTheDocument();
+  });
+});
