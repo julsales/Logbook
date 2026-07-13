@@ -87,13 +87,13 @@ tests/integration/            Integration / e2e tests (growing)
 
 - **Obsidian / Markdown folders:** native folder picker; import-only (source vault is not written).
 - **TXT / Markdown files:** native file picker; content becomes an editable note.
-- **PDF:** Import is deferred to Phase 3 (local AI KB). Export is deferred. The PDF picker has been removed from the onboarding flow.
+- **PDF:** Import and export are Phase 1 scope. PDFs are parsed via pdfcpu for text/metadata extraction; exported PDFs are rendered views of notes or summaries.
 
 ## Known deferred items
 
 - **fsnotify incremental import:** Import is currently one-shot. Incremental filesystem watching is deferred until performance demands it; the current import-only product rule keeps it low priority.
 - **Worker pool (`runtime.NumCPU()`):** Import loops are sequential. A worker pool is deferred; current vault sizes don't justify the complexity.
-- **PDF export:** Deferred with PDF import. Users can export Markdown and convert to PDF externally.
+- **PDF export:** Included in Phase 1 as a rendered/sharable view of selected notes or summaries.
 
 ## Security (baseline)
 
