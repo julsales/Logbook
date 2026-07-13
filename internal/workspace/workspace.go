@@ -110,6 +110,14 @@ func OpenWorkspace(path string) (*Workspace, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open workspace database: %w", err)
 	}
+	db.SetMaxOpenConns(1)
+
+	if _, statErr := os.Stat(cleanPath); statErr == nil {
+		if err := runQuickCheck(db); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
 
 	workspace := &Workspace{db: db}
 	if err := workspace.migrate(); err != nil {
@@ -125,18 +133,29 @@ func OpenWorkspace(path string) (*Workspace, error) {
 	return workspace, nil
 }
 
+func runQuickCheck(db *sql.DB) error {
+	var result string
+	if err := db.QueryRow(`PRAGMA quick_check`).Scan(&result); err != nil {
+		return fmt.Errorf("integrity check: %w", err)
+	}
+	if result != "ok" {
+		return fmt.Errorf("database integrity check failed: %s", result)
+	}
+	return nil
+}
+
 func hardenDBPermissions(dbPath string) error {
 	if err := os.Chmod(dbPath, 0o600); err != nil {
 		return fmt.Errorf("chmod database: %w", err)
 	}
 	for _, suffix := range []string{"-wal", "-shm"} {
-		f, err := os.OpenFile(dbPath+suffix, os.O_CREATE, 0o600)
-		if err != nil {
-			return fmt.Errorf("create %s: %w", suffix, err)
-		}
-		f.Close()
-		if err := os.Chmod(dbPath+suffix, 0o600); err != nil {
-			return fmt.Errorf("chmod %s: %w", suffix, err)
+		suffixed := dbPath + suffix
+		if info, err := os.Stat(suffixed); err == nil {
+			if info.Mode().Perm() != 0o600 {
+				if err := os.Chmod(suffixed, 0o600); err != nil {
+					return fmt.Errorf("chmod %s: %w", suffix, err)
+				}
+			}
 		}
 	}
 	return nil
