@@ -85,7 +85,7 @@ function App() {
 
   async function refreshNotes() {
     try {
-      setNotes((await ListNotes()).map(normalizeSummary));
+      setNotes(((await ListNotes()) ?? []).map(normalizeSummary));
     } catch (err) {
       setNotes([]);
       setBannerError(errorMessage(err, 'Could not load notes. Open or create a workspace first.'));
@@ -175,7 +175,7 @@ function App() {
 
   async function refreshTags(noteID: number) {
     try {
-      setSelectedTags((await ListTagsForNote(noteID)).map(normalizeTag));
+      setSelectedTags(((await ListTagsForNote(noteID)) ?? []).map(normalizeTag));
     } catch {
       setSelectedTags([]);
     }
