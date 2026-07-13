@@ -18,9 +18,23 @@ func (w *Workspace) migrate() error {
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(sqlitemigrations.PhaseOneSchema()); err != nil {
-		return fmt.Errorf("apply workspace migration: %w", err)
+	currentVersion, err := readUserVersion(tx)
+	if err != nil {
+		return fmt.Errorf("read user_version: %w", err)
 	}
+
+	for _, m := range sqlitemigrations.Migrations {
+		if m.Version <= currentVersion {
+			continue
+		}
+		if _, err := tx.Exec(m.SQL); err != nil {
+			return fmt.Errorf("apply migration v%d: %w", m.Version, err)
+		}
+		if err := setUserVersion(tx, m.Version); err != nil {
+			return fmt.Errorf("set user_version after v%d: %w", m.Version, err)
+		}
+	}
+
 	if err := ensureWorkspaceFilesPathColumn(tx); err != nil {
 		return err
 	}
@@ -29,6 +43,22 @@ func (w *Workspace) migrate() error {
 		return fmt.Errorf("commit workspace migration: %w", err)
 	}
 
+	return nil
+}
+
+func readUserVersion(tx *sql.Tx) (int, error) {
+	var version int
+	err := tx.QueryRow(`PRAGMA user_version`).Scan(&version)
+	if err != nil {
+		return 0, fmt.Errorf("read user_version: %w", err)
+	}
+	return version, nil
+}
+
+func setUserVersion(tx *sql.Tx, version int) error {
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, version)); err != nil {
+		return err
+	}
 	return nil
 }
 
