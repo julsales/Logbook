@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"logbook/internal/notes"
+	"logbook/internal/platform"
 	"logbook/internal/workspace"
 )
 
@@ -74,7 +75,7 @@ func (s *Service) ExportMarkdown(noteID int64, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("export markdown: %w", err)
 	}
-	if err := os.WriteFile(safePath, []byte(note.BodyMarkdown), 0o600); err != nil {
+	if err := platform.AtomicReplace(safePath, []byte(note.BodyMarkdown), 0o600); err != nil {
 		return fmt.Errorf("export markdown: %w", err)
 	}
 	return s.recordExport("markdown", safePath)
@@ -90,7 +91,7 @@ func (s *Service) ExportTxt(noteID int64, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("export txt: %w", err)
 	}
-	if err := os.WriteFile(safePath, []byte(note.BodyMarkdown), 0o600); err != nil {
+	if err := platform.AtomicReplace(safePath, []byte(note.BodyMarkdown), 0o600); err != nil {
 		return fmt.Errorf("export txt: %w", err)
 	}
 	return s.recordExport("txt", safePath)
@@ -116,7 +117,7 @@ func (s *Service) ExportJSON(noteID int64, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("export json: %w", err)
 	}
-	if err := os.WriteFile(safePath, raw, 0o600); err != nil {
+	if err := platform.AtomicReplace(safePath, raw, 0o600); err != nil {
 		return fmt.Errorf("export json: %w", err)
 	}
 	return s.recordExport("json", safePath)
@@ -139,7 +140,7 @@ func (s *Service) ExportAnkiTSV(noteID int64, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("export anki tsv: %w", err)
 	}
-	if err := os.WriteFile(safePath, []byte(content), 0o600); err != nil {
+	if err := platform.AtomicReplace(safePath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("export anki tsv: %w", err)
 	}
 	return s.recordExport("anki-tsv", safePath)

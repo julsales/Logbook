@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"logbook/internal/workspace"
 )
@@ -278,7 +279,7 @@ func recoverMutation(primary error, recoveryErrors ...error) error {
 	return fmt.Errorf("%w; recovery failed: %v", primary, errors.Join(failures...))
 }
 
-func (s *Service) Delete(id int64) error {
+func (s *Service) Delete(id int64) (err error) {
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return err
@@ -289,12 +290,30 @@ func (s *Service) Delete(id int64) error {
 	if err != nil {
 		return err
 	}
+
+	trashDir := filepath.Join(filepath.Dir(metadata.FilesPath), ".logbook", "trash")
+	stagedPath, stageErr := stageFile(metadata.FilesPath, note.SourcePath, trashDir)
+	if stageErr != nil {
+		return stageErr
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			_ = restoreStagedFile(stagedPath, metadata.FilesPath, note.SourcePath)
+			panic(r)
+		}
+		if err != nil && stagedPath != "" {
+			_ = restoreStagedFile(stagedPath, metadata.FilesPath, note.SourcePath)
+		}
+		if err == nil && stagedPath != "" {
+			_ = os.Remove(stagedPath)
+		}
+	}()
+
 	if err := repo.delete(id); err != nil {
 		return err
 	}
-	if err := deleteMarkdownFile(metadata.FilesPath, note.SourcePath); err != nil {
-		return err
-	}
+
 	return nil
 }
 
@@ -468,4 +487,51 @@ func (s *Service) currentWorkspace() (*workspace.Workspace, workspace.WorkspaceM
 		return nil, workspace.WorkspaceMetadata{}, fmt.Errorf("workspace metadata: %w", err)
 	}
 	return current, metadata, nil
+}
+
+func stageFile(filesDir string, relativePath string, trashDir string) (string, error) {
+	if relativePath == "" {
+		return "", nil
+	}
+
+	fullPath, err := validateVaultPath(filesDir, relativePath)
+	if err != nil {
+		return "", nil
+	}
+
+	if _, statErr := os.Stat(fullPath); os.IsNotExist(statErr) {
+		return "", nil
+	}
+
+	if err := os.MkdirAll(trashDir, 0o700); err != nil {
+		return "", fmt.Errorf("create trash directory: %w", err)
+	}
+
+	stagedPath := filepath.Join(trashDir, filepath.Base(relativePath))
+	if err := os.Rename(fullPath, stagedPath); err != nil {
+		return "", fmt.Errorf("stage file for deletion: %w", err)
+	}
+
+	return stagedPath, nil
+}
+
+func restoreStagedFile(stagedPath string, filesDir string, relativePath string) error {
+	if stagedPath == "" || relativePath == "" {
+		return nil
+	}
+
+	if _, statErr := os.Stat(stagedPath); os.IsNotExist(statErr) {
+		return nil
+	}
+
+	fullPath, err := validateVaultPath(filesDir, relativePath)
+	if err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+		return err
+	}
+
+	return os.Rename(stagedPath, fullPath)
 }
