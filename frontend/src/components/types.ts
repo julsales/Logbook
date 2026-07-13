@@ -7,6 +7,7 @@ export type NoteSummary = {
   updatedAt: string;
   source: string;
   sourcePath: string;
+  fileStatus: string;
 };
 
 export type Note = {

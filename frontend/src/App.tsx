@@ -85,7 +85,7 @@ function App() {
 
   async function refreshNotes() {
     try {
-      setNotes((await ListNotes()).map(normalizeSummary));
+      setNotes(((await ListNotes()) ?? []).map(normalizeSummary));
     } catch (err) {
       setNotes([]);
       setBannerError(errorMessage(err, 'Could not load notes. Open or create a workspace first.'));
@@ -175,7 +175,7 @@ function App() {
 
   async function refreshTags(noteID: number) {
     try {
-      setSelectedTags((await ListTagsForNote(noteID)).map(normalizeTag));
+      setSelectedTags(((await ListTagsForNote(noteID)) ?? []).map(normalizeTag));
     } catch {
       setSelectedTags([]);
     }
@@ -401,7 +401,7 @@ function NoteLoading() {
 
 export default App;
 
-function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: string; UpdatedAt?: string; Source?: string; SourcePath?: string; id?: number; title?: string; preview?: string; updatedAt?: string; source?: string; sourcePath?: string}): NoteSummary {
+function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: string; UpdatedAt?: string; Source?: string; SourcePath?: string; FileStatus?: string; id?: number; title?: string; preview?: string; updatedAt?: string; source?: string; sourcePath?: string; fileStatus?: string}): NoteSummary {
   return {
     id: summary.ID ?? summary.id ?? 0,
     title: summary.Title ?? summary.title ?? 'Untitled',
@@ -409,6 +409,7 @@ function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: strin
     updatedAt: summary.UpdatedAt ?? summary.updatedAt ?? '',
     source: summary.Source ?? summary.source ?? 'manual',
     sourcePath: summary.SourcePath ?? summary.sourcePath ?? '',
+    fileStatus: summary.FileStatus ?? summary.fileStatus ?? 'ok',
   };
 }
 
