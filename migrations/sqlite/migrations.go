@@ -2,9 +2,18 @@ package sqlite
 
 import _ "embed"
 
-//go:embed 001_phase_one.sql
-var phaseOneSchema string
+type Migration struct {
+	Version int
+	SQL     string
+}
 
-func PhaseOneSchema() string {
-	return phaseOneSchema
+//go:embed 001_phase_one.sql
+var migration001 string
+
+//go:embed 002_reconciliation_fields.sql
+var migration002 string
+
+var Migrations = []Migration{
+	{Version: 1, SQL: migration001},
+	{Version: 2, SQL: migration002},
 }
