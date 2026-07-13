@@ -2,9 +2,10 @@
 
 ## Decisions
 
-- PDF import and export are explicitly deferred. The specs, README, UI, and bindings must agree.
+- PDF import and PDF export are Phase 1 scope, aligned with consolidated specs, business rules, and feature matrix.
+- Markdown files are authoritative for note body content; SQLite is authoritative for app-managed state (indexes, tags, imports, exports, review state, settings). Reconcile mismatches instead of silently overwriting.
+- Edit conflicts use last-write-wins (LWW) with user notification, matching the consolidated business rules.
 - First-run import automatically creates or restores the default workspace.
-- External Markdown edit conflicts preserve both versions and require an explicit user choice.
 
 ## Delivery Rules
 
