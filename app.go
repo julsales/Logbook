@@ -94,6 +94,28 @@ func (a *App) UpdateNote(id int64, title string, bodyMarkdown string) (notes.Not
 	return a.notes.Update(id, title, bodyMarkdown)
 }
 
+func (a *App) UpdateNoteWithHash(id int64, title string, bodyMarkdown string, expectedContentHash string) (notes.SaveResult, error) {
+	note, err := a.notes.Get(id)
+	if err != nil {
+		if expectedContentHash == "" {
+			updated, upErr := a.notes.Update(id, title, bodyMarkdown)
+			if upErr != nil {
+				return notes.SaveResult{}, upErr
+			}
+			return notes.SaveResult{Note: updated, Outcome: notes.OutcomeSaved}, nil
+		}
+		return notes.SaveResult{}, err
+	}
+	if expectedContentHash != "" && note.ContentHash != expectedContentHash {
+		return notes.SaveResult{Note: note, Outcome: notes.OutcomeConflict}, nil
+	}
+	updated, err := a.notes.Update(id, title, bodyMarkdown)
+	if err != nil {
+		return notes.SaveResult{}, err
+	}
+	return notes.SaveResult{Note: updated, Outcome: notes.OutcomeSaved}, nil
+}
+
 func (a *App) DeleteNote(id int64) error {
 	return a.notes.Delete(id)
 }

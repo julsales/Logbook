@@ -69,3 +69,5 @@ export function StartObsidianImport(arg1:string):Promise<void>;
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
 export function UpdateNote(arg1:number,arg2:string,arg3:string):Promise<notes.Note>;
+
+export function UpdateNoteWithHash(arg1:number,arg2:string,arg3:string,arg4:string):Promise<notes.SaveResult>;

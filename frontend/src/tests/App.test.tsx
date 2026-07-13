@@ -689,4 +689,15 @@ describe('Logbook app shell', () => {
     expect(screen.queryByRole('button', {name: /Mitochondria/i})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: /Plasma Membrane/i})).toBeInTheDocument();
   });
+
+  it('handles null note list response without crashing', async () => {
+    mocks.listNotes.mockResolvedValue(null);
+    mocks.listTagsForNote.mockResolvedValue(null);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('No notes yet')).toBeInTheDocument();
+    });
+  });
 });

@@ -1,5 +1,10 @@
 package notes
 
+import (
+	"crypto/sha256"
+	"fmt"
+)
+
 type Note struct {
 	ID               int64
 	Title            string
@@ -31,6 +36,24 @@ const (
 	FileUnreadable FileStatus = "unreadable"
 	FileUnsafe     FileStatus = "unsafe_path"
 )
+
+type SaveOutcome string
+
+const (
+	OutcomeSaved    SaveOutcome = "saved"
+	OutcomeConflict SaveOutcome = "conflict"
+	OutcomeMissing  SaveOutcome = "missing"
+)
+
+type SaveResult struct {
+	Note    Note
+	Outcome SaveOutcome
+}
+
+func HashContent(body string) string {
+	h := sha256.Sum256([]byte(body))
+	return fmt.Sprintf("%x", h)
+}
 
 type ReconcileResult struct {
 	Reconciled int
