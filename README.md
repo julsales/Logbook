@@ -87,7 +87,7 @@ tests/integration/            Integration / e2e tests (growing)
 
 - **Obsidian / Markdown folders:** native folder picker; import-only (source vault is not written).
 - **TXT / Markdown files:** native file picker; content becomes an editable note.
-- **PDF:** Import is deferred to Phase 3 (local AI KB). Export is deferred. The PDF picker has been removed from the onboarding flow.
+- **PDF:** Selectable-text PDF import via pure Go. PDF export as rendered artifact. Image-only PDFs report no-OCR.
 
 ## Known deferred items
 
