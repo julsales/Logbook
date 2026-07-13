@@ -26,7 +26,6 @@ type App struct {
 	workspaces *workspace.Service
 }
 
-// NewApp creates a new App application struct
 func NewApp() *App {
 	return newApp(slog.Default())
 }
@@ -35,7 +34,6 @@ func newApp(logger *slog.Logger) *App {
 	if logger == nil {
 		logger = slog.Default()
 	}
-
 	workspaces := workspace.NewService(logger)
 	return &App{export: export.NewService(notes.NewService(workspaces), workspaces), ingest: ingest.NewService(workspaces), logger: logger, notes: notes.NewService(workspaces), tags: tags.NewService(workspaces), workspaces: workspaces}
 }
@@ -92,6 +90,10 @@ func (a *App) GetNote(id int64) (notes.Note, error) {
 
 func (a *App) UpdateNote(id int64, title string, bodyMarkdown string) (notes.Note, error) {
 	return a.notes.Update(id, title, bodyMarkdown)
+}
+
+func (a *App) UpdateNoteWithHash(id int64, title string, bodyMarkdown string, expectedHash string) (notes.SaveResult, error) {
+	return a.notes.UpdateWithHash(id, title, bodyMarkdown, expectedHash)
 }
 
 func (a *App) DeleteNote(id int64) error {
@@ -162,27 +164,25 @@ func (a *App) ImportFile(path string) (notes.Note, error) {
 	return a.ingest.ImportFile(path)
 }
 
-func (a *App) StartObsidianImport(path string) error {
-	if a.ctx == nil {
-		return fmt.Errorf("app is not ready")
-	}
-
+func (a *App) StartObsidianImport(vaultPath string) {
 	go func() {
-		count, err := a.ingest.ImportDirectory(path, func(progress ingest.Progress) {
+		result, err := a.ingest.ImportDirectory(vaultPath, func(progress ingest.Progress) {
 			runtime.EventsEmit(a.ctx, "import:progress", progress)
 		})
 		if err != nil {
-			runtime.EventsEmit(a.ctx, "import:error", map[string]any{"kind": "obsidian", "message": err.Error()})
+			runtime.EventsEmit(a.ctx, "import:error", map[string]string{"message": err.Error()})
 			return
 		}
-		runtime.EventsEmit(a.ctx, "import:done", map[string]any{"kind": "obsidian", "imported": count})
+		runtime.EventsEmit(a.ctx, "import:done", map[string]int{"imported": result.NotesImported})
 	}()
-
-	return nil
 }
 
 func (a *App) PickObsidianImportFolder() (string, error) {
 	return platform.PickObsidianImportFolder(a.ctx)
+}
+
+func (a *App) PickTXTImportFile() (string, error) {
+	return platform.PickTXTImportFile(a.ctx)
 }
 
 func (a *App) PickWorkspaceFilesFolder() (string, error) {
@@ -191,8 +191,4 @@ func (a *App) PickWorkspaceFilesFolder() (string, error) {
 
 func (a *App) PickPDFImportFile() (string, error) {
 	return platform.PickPDFImportFile(a.ctx)
-}
-
-func (a *App) PickTXTImportFile() (string, error) {
-	return platform.PickTXTImportFile(a.ctx)
 }
