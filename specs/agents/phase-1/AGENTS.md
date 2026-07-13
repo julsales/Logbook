@@ -24,6 +24,7 @@ Implement:
 - Create generic review tables (`review_items`, `review_logs`) now so future flashcard and note scheduling can reuse one backend without schema churn.
 - Manual note creation/edit/delete — core note CRUD in the app.
 - Obsidian Markdown import — import-only, never write back; selected via native folder picker, not typed paths.
+- PDF import — selected via native file picker, parsed via pdfcpu, stored as Markdown content with metadata.
 - TXT import — selected via native file picker, then normalized into editable note content; do not require typed paths.
 - Virtualized note list, note editor, manual tags.
 - Markdown/TXT/JSON/Anki/PDF export.
