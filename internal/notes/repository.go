@@ -18,13 +18,10 @@ func newRepository(db *sql.DB) *repository {
 
 func (r *repository) create(title string, body string, source string) (Note, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	hash := HashContent(body)
 	result, err := r.db.Exec(
-		`INSERT INTO notes (title, body_markdown, source_type, source_path, created_at, updated_at) VALUES (?, ?, ?, '', ?, ?)`,
-		title,
-		body,
-		source,
-		now,
-		now,
+		`INSERT INTO notes (title, body_markdown, source_type, source_path, content_hash, file_status, last_reconciled_at, created_at, updated_at) VALUES (?, ?, ?, '', ?, 'ok', ?, ?, ?)`,
+		title, body, source, hash, now, now, now,
 	)
 	if err != nil {
 		return Note{}, fmt.Errorf("insert note: %w", err)
@@ -34,7 +31,7 @@ func (r *repository) create(title string, body string, source string) (Note, err
 		return Note{}, fmt.Errorf("resolve note id: %w", err)
 	}
 
-	return Note{ID: id, Title: title, BodyMarkdown: body, Source: source, CreatedAt: now, UpdatedAt: now}, nil
+	return Note{ID: id, Title: title, BodyMarkdown: body, Source: source, ContentHash: hash, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 func (r *repository) updateSourcePath(id int64, sourcePath string) error {
@@ -44,12 +41,15 @@ func (r *repository) updateSourcePath(id int64, sourcePath string) error {
 	return nil
 }
 
+const noteColumns = `id, title, body_markdown, source_type, source_path, content_hash, file_status, last_reconciled_at, created_at, updated_at`
+
 func (r *repository) get(id int64) (Note, error) {
 	var note Note
-	err := r.db.QueryRow(
-		`SELECT id, title, body_markdown, source_type, source_path, created_at, updated_at FROM notes WHERE id = ?`,
-		id,
-	).Scan(&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath, &note.CreatedAt, &note.UpdatedAt)
+	err := r.db.QueryRow(`SELECT `+noteColumns+` FROM notes WHERE id = ?`, id).Scan(
+		&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath,
+		&note.ContentHash, &note.FileStatus, &note.LastReconciledAt,
+		&note.CreatedAt, &note.UpdatedAt,
+	)
 	if err != nil {
 		return Note{}, fmt.Errorf("get note: %w", err)
 	}
@@ -58,10 +58,11 @@ func (r *repository) get(id int64) (Note, error) {
 
 func (r *repository) findBySourcePath(sourcePath string) (Note, bool, error) {
 	var note Note
-	err := r.db.QueryRow(
-		`SELECT id, title, body_markdown, source_type, source_path, created_at, updated_at FROM notes WHERE source_path = ?`,
-		sourcePath,
-	).Scan(&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath, &note.CreatedAt, &note.UpdatedAt)
+	err := r.db.QueryRow(`SELECT `+noteColumns+` FROM notes WHERE source_path = ?`, sourcePath).Scan(
+		&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath,
+		&note.ContentHash, &note.FileStatus, &note.LastReconciledAt,
+		&note.CreatedAt, &note.UpdatedAt,
+	)
 	if err == sql.ErrNoRows {
 		return Note{}, false, nil
 	}
@@ -76,12 +77,25 @@ func (r *repository) update(id int64, title string, body string) (Note, error) {
 	if _, err := r.db.Exec(`UPDATE notes SET title = ?, body_markdown = ?, updated_at = ? WHERE id = ?`, title, body, now, id); err != nil {
 		return Note{}, fmt.Errorf("update note: %w", err)
 	}
+	return r.get(id)
+}
 
-	note, err := r.get(id)
-	if err != nil {
-		return Note{}, err
+func (r *repository) updateWithHash(id int64, title string, body string, hash string) (Note, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := r.db.Exec(
+		`UPDATE notes SET title = ?, body_markdown = ?, content_hash = ?, file_status = 'ok', updated_at = ? WHERE id = ?`,
+		title, body, hash, now, id,
+	); err != nil {
+		return Note{}, fmt.Errorf("update note with hash: %w", err)
 	}
-	return note, nil
+	return r.get(id)
+}
+
+func (r *repository) updateFileStatus(id int64, status string) error {
+	if _, err := r.db.Exec(`UPDATE notes SET file_status = ? WHERE id = ?`, status, id); err != nil {
+		return fmt.Errorf("update note file status: %w", err)
+	}
+	return nil
 }
 
 func (r *repository) delete(id int64) error {
@@ -92,17 +106,16 @@ func (r *repository) delete(id int64) error {
 }
 
 func (r *repository) list() ([]Summary, error) {
-	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, updated_at FROM notes ORDER BY updated_at DESC, id DESC`)
+	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, file_status, updated_at FROM notes ORDER BY updated_at DESC, id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list notes: %w", err)
 	}
 	defer rows.Close()
-
 	var summaries []Summary
 	for rows.Next() {
 		var summary Summary
 		var body string
-		if err := rows.Scan(&summary.ID, &summary.Title, &body, &summary.Source, &summary.SourcePath, &summary.UpdatedAt); err != nil {
+		if err := rows.Scan(&summary.ID, &summary.Title, &body, &summary.Source, &summary.SourcePath, &summary.FileStatus, &summary.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan note summary: %w", err)
 		}
 		summary.Preview = preview(body)
@@ -111,7 +124,6 @@ func (r *repository) list() ([]Summary, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate note summaries: %w", err)
 	}
-
 	return summaries, nil
 }
 
@@ -140,16 +152,19 @@ func stripMarkdownSyntax(body string) string {
 }
 
 func (r *repository) listWithPaths() ([]Note, error) {
-	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, created_at, updated_at FROM notes WHERE source_path != ''`)
+	rows, err := r.db.Query(`SELECT ` + noteColumns + ` FROM notes WHERE source_path != ''`)
 	if err != nil {
 		return nil, fmt.Errorf("list notes with paths: %w", err)
 	}
 	defer rows.Close()
-
 	var notes []Note
 	for rows.Next() {
 		var note Note
-		if err := rows.Scan(&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath, &note.CreatedAt, &note.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&note.ID, &note.Title, &note.BodyMarkdown, &note.Source, &note.SourcePath,
+			&note.ContentHash, &note.FileStatus, &note.LastReconciledAt,
+			&note.CreatedAt, &note.UpdatedAt,
+		); err != nil {
 			return nil, fmt.Errorf("scan note: %w", err)
 		}
 		notes = append(notes, note)
@@ -157,6 +172,5 @@ func (r *repository) listWithPaths() ([]Note, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate notes: %w", err)
 	}
-
 	return notes, nil
 }
