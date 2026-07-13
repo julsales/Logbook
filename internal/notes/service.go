@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 
@@ -31,6 +32,11 @@ func (s *Service) CreateImportedWithPath(title string, body string, source strin
 	return s.createWithSourceAndPath(title, body, source, relativePath)
 }
 
+func hashContent(body string) string {
+	h := sha256.Sum256([]byte(body))
+	return fmt.Sprintf("%x", h)
+}
+
 func (s *Service) createWithSource(title string, body string, source string) (Note, error) {
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
@@ -45,6 +51,12 @@ func (s *Service) createWithSource(title string, body string, source string) (No
 
 	relativePath, err := writeMarkdownFile(metadata.FilesPath, created.ID, created.Title, created.BodyMarkdown)
 	if err != nil {
+		_ = repo.delete(created.ID)
+		return Note{}, err
+	}
+	contentHash := hashContent(body)
+	if _, err := repo.updateWithHash(created.ID, title, body, contentHash); err != nil {
+		_ = deleteMarkdownFile(metadata.FilesPath, relativePath)
 		_ = repo.delete(created.ID)
 		return Note{}, err
 	}
@@ -84,6 +96,11 @@ func (s *Service) createWithSourceAndPath(title string, body string, source stri
 		_ = repo.delete(created.ID)
 		return Note{}, err
 	}
+	contentHash := hashContent(body)
+	if _, err := repo.updateWithHash(created.ID, title, body, contentHash); err != nil {
+		_ = repo.delete(created.ID)
+		return Note{}, err
+	}
 
 	return repo.get(created.ID)
 }
@@ -105,19 +122,23 @@ func (s *Service) Get(id int64) (Note, error) {
 
 	filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 	if pathErr != nil {
-		return Note{}, fmt.Errorf("reconcile note %d: %w", id, pathErr)
+		_ = repo.updateFileStatus(id, string(FileMissing))
+		return note, nil
 	}
 
 	fileBody, readErr := os.ReadFile(filePath)
 	if readErr != nil {
-		return Note{}, fmt.Errorf("reconcile note %d: %w", id, readErr)
+		_ = repo.updateFileStatus(id, string(FileMissing))
+		return note, nil
 	}
 
+	fileHash := hashContent(string(fileBody))
 	if note.BodyMarkdown != string(fileBody) {
-		updated, updateErr := repo.update(id, note.Title, string(fileBody))
+		updated, updateErr := repo.updateWithHash(id, note.Title, string(fileBody), fileHash)
 		if updateErr != nil {
 			return Note{}, updateErr
 		}
+		_ = repo.updateFileStatus(id, string(FileOK))
 		return updated, nil
 	}
 
@@ -145,12 +166,13 @@ func (s *Service) Update(id int64, title string, body string) (Note, error) {
 			return Note{}, pathErr
 		}
 	} else {
-		if err := osWriteFile(metadata.FilesPath, existing.SourcePath, body); err != nil {
+		if _, err := writeMarkdownFileAt(metadata.FilesPath, existing.SourcePath, body); err != nil {
 			return Note{}, err
 		}
 	}
 
-	updated, err := repo.update(id, title, body)
+	contentHash := hashContent(body)
+	updated, err := repo.updateWithHash(id, title, body, contentHash)
 	if err != nil {
 		return Note{}, err
 	}
@@ -203,19 +225,24 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 
 	filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 	if pathErr != nil {
+		_ = repo.updateFileStatus(id, string(FileMissing))
 		return Note{}, fmt.Errorf("reconcile note %d: %w", id, pathErr)
 	}
 
 	fileBody, err := os.ReadFile(filePath)
 	if err != nil {
+		_ = repo.updateFileStatus(id, string(FileMissing))
 		return Note{}, fmt.Errorf("reconcile note %d: %w", id, err)
 	}
 
+	fileHash := hashContent(string(fileBody))
 	if note.BodyMarkdown != string(fileBody) {
-		if _, err := repo.update(id, note.Title, string(fileBody)); err != nil {
-			return Note{}, err
+		updated, updateErr := repo.updateWithHash(id, note.Title, string(fileBody), fileHash)
+		if updateErr != nil {
+			return Note{}, updateErr
 		}
-		return repo.get(id)
+		_ = repo.updateFileStatus(id, string(FileOK))
+		return updated, nil
 	}
 
 	return note, nil
@@ -238,15 +265,17 @@ func (s *Service) CheckFileStatus(id int64) (FileStatus, error) {
 
 	filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 	if pathErr != nil {
-		return "", pathErr
+		return FileUnsafe, nil
 	}
 
 	_, statErr := os.Stat(filePath)
 	if os.IsNotExist(statErr) {
+		_ = newRepository(current.DB()).updateFileStatus(id, string(FileMissing))
 		return FileMissing, nil
 	}
 	if statErr != nil {
-		return "", statErr
+		_ = newRepository(current.DB()).updateFileStatus(id, string(FileUnreadable))
+		return FileUnreadable, nil
 	}
 
 	return FileOK, nil
@@ -272,20 +301,24 @@ func (s *Service) ReconcileAll() (ReconcileResult, error) {
 
 		filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 		if pathErr != nil {
+			_ = repo.updateFileStatus(note.ID, string(FileMissing))
 			result.Missing++
 			continue
 		}
 
 		fileBody, readErr := os.ReadFile(filePath)
 		if readErr != nil {
+			_ = repo.updateFileStatus(note.ID, string(FileMissing))
 			result.Missing++
 			continue
 		}
 
 		if note.BodyMarkdown != string(fileBody) {
-			if _, err := repo.update(note.ID, note.Title, string(fileBody)); err != nil {
+			fileHash := hashContent(string(fileBody))
+			if _, err := repo.updateWithHash(note.ID, note.Title, string(fileBody), fileHash); err != nil {
 				return result, err
 			}
+			_ = repo.updateFileStatus(note.ID, string(FileOK))
 			result.Reconciled++
 		}
 	}
@@ -303,15 +336,4 @@ func (s *Service) currentWorkspace() (*workspace.Workspace, workspace.WorkspaceM
 		return nil, workspace.WorkspaceMetadata{}, fmt.Errorf("workspace metadata: %w", err)
 	}
 	return current, metadata, nil
-}
-
-func osWriteFile(filesDir string, relativePath string, body string) error {
-	fullPath, err := validateVaultPath(filesDir, relativePath)
-	if err != nil {
-		return fmt.Errorf("safe vault path: %w", err)
-	}
-	if err := os.WriteFile(fullPath, []byte(body), 0o600); err != nil {
-		return fmt.Errorf("rewrite markdown file: %w", err)
-	}
-	return nil
 }
