@@ -25,6 +25,8 @@ Implement:
 - Manual note creation/edit/delete — core note CRUD in the app.
 - Obsidian Markdown import — import-only, never write back; selected via native folder picker, not typed paths.
 - TXT import — selected via native file picker, then normalized into editable note content; do not require typed paths.
+- PDF import — selectable-text only, pure Go; copy source into managed storage. Image-only PDFs report no-OCR.
+- PDF export — pure Go rendered artifact; Markdown remains authoritative.
 - Virtualized note list, note editor, manual tags.
 - Markdown/TXT/JSON/Anki/PDF export.
 - All notes remain Markdown and hand-editable after import/export.
