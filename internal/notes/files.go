@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"logbook/internal/platform"
 )
 
 func validateVaultPath(filesDir string, relativePath string) (string, error) {
@@ -78,7 +80,7 @@ func writeMarkdownFileAt(filesDir string, relativePath string, body string) (str
 	if err != nil {
 		return "", fmt.Errorf("safe vault path after creating directories: %w", err)
 	}
-	if err := os.WriteFile(fullPath, []byte(body), 0o600); err != nil {
+	if err := platform.AtomicReplace(fullPath, []byte(body), 0o600); err != nil {
 		return "", fmt.Errorf("write markdown file: %w", err)
 	}
 	return relativePath, nil
