@@ -43,7 +43,7 @@ Two tiers: **Free** and **Pro**. Division principle: **core local learning and d
 | RN-10 | Version conflict resolved by last-write-wins. User notified                                                                        |
 | RN-11 | Notion sync via polling (default: 15 min). Not realtime                                                                            |
 | RN-12 | Imported PDFs copied to internal directory. Changes to original do not propagate                                                   |
-| RN-13 | All data stored locally in SQLite. No data sent to developer servers                                                               |
+| RN-13 | All data stays local: Markdown files are authoritative for note bodies; SQLite is authoritative for app-managed state. No data is sent to developer servers |
 | RN-22 | Physical notebook OCR is Pro as an advanced capture workflow                                                                       |
 | RN-23 | Advanced quiz/exam simulation, FSRS note scheduling for notes/topics, spaced-repetition optimization, analytics, and multi-note study plans are Pro |
 | RN-24 | Cloud/premium TTS is Pro; local basic TTS can be reconsidered later if cheap and reliable                                          |
