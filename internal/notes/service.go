@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"logbook/internal/workspace"
@@ -21,6 +22,7 @@ type workspaceProvider interface {
 
 type Service struct {
 	workspaces workspaceProvider
+	saveMu     sync.Mutex
 }
 
 func NewService(workspaces workspaceProvider) *Service {
@@ -247,38 +249,63 @@ func (s *Service) Update(id int64, title string, body string) (Note, error) {
 }
 
 func (s *Service) UpdateWithHash(id int64, title string, body string, expectedContentHash string) (SaveResult, error) {
-	_, metadata, err := s.currentWorkspace()
+	// ponytail: serialize saves globally for now; use per-note locks only if profiling shows contention.
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+
+	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return SaveResult{}, err
 	}
-	note, err := s.Get(id)
+	repo := newRepository(current.DB())
+	note, err := repo.get(id)
 	if err != nil {
 		return SaveResult{}, err
 	}
-	if note.FileStatus == string(FileMissing) || note.FileStatus == string(FileUnreadable) || note.FileStatus == string(FileUnsafe) {
+	if note.SourcePath == "" {
 		return SaveResult{Note: note, Outcome: OutcomeMissing}, nil
 	}
-
-	currentHash := note.ContentHash
-	if currentHash == "" {
-		currentHash = hashContent(note.BodyMarkdown)
+	fullPath, err := validateVaultPath(metadata.FilesPath, note.SourcePath)
+	if err != nil {
+		return SaveResult{Note: note, Outcome: OutcomeMissing}, nil
 	}
+	fileBody, err := os.ReadFile(fullPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return SaveResult{Note: note, Outcome: OutcomeMissing}, nil
+		}
+		return SaveResult{}, fmt.Errorf("read Markdown before hash save: %w", err)
+	}
+	currentHash := hashContent(string(fileBody))
 	outcome := OutcomeSaved
 	recoverySnapshot := ""
-	if expectedContentHash != "" && currentHash != expectedContentHash {
+	if currentHash != expectedContentHash {
 		recoverySnapshot = filepath.Join(".logbook", "snapshots", fmt.Sprintf("%d-%d.md", id, time.Now().UTC().UnixNano()))
-		if _, err := createMarkdownFileAt(metadata.FilesPath, recoverySnapshot, note.BodyMarkdown); err != nil {
+		if _, err := createMarkdownFileAt(metadata.FilesPath, recoverySnapshot, string(fileBody)); err != nil {
 			return SaveResult{}, fmt.Errorf("preserve conflicting external edit: %w", err)
 		}
 		outcome = OutcomeConflictResolved
 	}
 
-	updated, err := s.Update(id, title, body)
+	tx, err := current.DB().Begin()
 	if err != nil {
-		if recoverySnapshot != "" {
-			err = recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, recoverySnapshot))
+		return SaveResult{}, recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, recoverySnapshot))
+	}
+	defer tx.Rollback()
+	if _, err := replaceMarkdownFileAt(metadata.FilesPath, note.SourcePath, body); err != nil {
+		return SaveResult{}, recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, recoverySnapshot))
+	}
+	newHash := hashContent(body)
+	updated, err := newRepository(tx).updateWithHash(id, title, body, newHash)
+	if err != nil {
+		return SaveResult{}, recoverMutation(rollbackUpdatedNote(tx, metadata.FilesPath, note.SourcePath, fileBody, false, err), deleteMarkdownFile(metadata.FilesPath, recoverySnapshot))
+	}
+	if err := tx.Commit(); err != nil {
+		updated, resolveErr := resolveUpdateCommit(current.DB(), note, newHash, metadata.FilesPath, note.SourcePath, fileBody, false, err)
+		if resolveErr != nil {
+			return SaveResult{}, recoverMutation(resolveErr, deleteMarkdownFile(metadata.FilesPath, recoverySnapshot))
 		}
-		return SaveResult{}, err
+		return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
 	}
 	return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
 }

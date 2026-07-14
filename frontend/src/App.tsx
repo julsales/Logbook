@@ -48,7 +48,9 @@ function App() {
   const [loadingNote, setLoadingNote] = useState(false);
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
-  const pendingSave = useRef<PendingSave | null>(null);
+  const pendingSaves = useRef(new Map<number, PendingSave>());
+  const selectedNoteID = useRef<number | null>(null);
+  selectedNoteID.current = selectedNote?.id ?? null;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -210,12 +212,13 @@ function App() {
   function persistNoteNow(note: Note): Promise<Note> {
     const snapshot = noteSignature(note);
     return new Promise<Note>((resolve, reject) => {
-      if (pendingSave.current?.note.id === note.id) {
-        pendingSave.current.note = note;
-        pendingSave.current.snapshot = snapshot;
-        pendingSave.current.waiters.push({resolve, reject});
+      const pending = pendingSaves.current.get(note.id);
+      if (pending) {
+        pending.note = note;
+        pending.snapshot = snapshot;
+        pending.waiters.push({resolve, reject});
       } else {
-        pendingSave.current = {note, snapshot, waiters: [{resolve, reject}]};
+        pendingSaves.current.set(note.id, {note, snapshot, waiters: [{resolve, reject}]});
       }
       void drainSaveQueue();
     });
@@ -224,13 +227,15 @@ function App() {
   async function drainSaveQueue() {
     if (saveInFlight.current) return;
     saveInFlight.current = true;
-    while (pendingSave.current) {
-      const request = pendingSave.current;
-      pendingSave.current = null;
+    while (pendingSaves.current.size > 0) {
+      const entry = pendingSaves.current.entries().next().value as [number, PendingSave] | undefined;
+      if (!entry) break;
+      const [noteID, request] = entry;
+      pendingSaves.current.delete(noteID);
       try {
         const updated = await performSave(request.note, request.snapshot);
-        const queued = pendingSave.current as PendingSave | null;
-        if (queued?.note.id === updated.id && queued.note.contentHash === request.note.contentHash) {
+        const queued = pendingSaves.current.get(updated.id);
+        if (queued && queued.note.contentHash === request.note.contentHash) {
           queued.note = {...queued.note, contentHash: updated.contentHash};
         }
         request.waiters.forEach(({resolve}) => resolve(updated));
@@ -248,22 +253,33 @@ function App() {
       const updated = normalizeNote(raw.Note);
       const outcome = raw.Outcome ?? 'saved';
       const recoverySnapshot = raw.RecoverySnapshot ?? '';
-      lastPersistedNote.current = snapshot;
+      const isCurrentNote = selectedNoteID.current === updated.id;
+      if (isCurrentNote) lastPersistedNote.current = snapshot;
       setSelectedNote((current) => {
         if (!current || current.id !== updated.id || noteSignature(current) !== snapshot) return current;
         return updated;
       });
-      setSaveState('saved');
-      setBannerError(outcome === 'conflict_resolved'
-        ? `An external edit was preserved in ${recoverySnapshot || 'a recovery snapshot'}; your latest draft was saved.`
-        : null);
+      if (isCurrentNote) {
+        setSaveState('saved');
+        setBannerError(outcome === 'conflict_resolved'
+          ? `An external edit was preserved in ${recoverySnapshot || 'a recovery snapshot'}; your latest draft was saved.`
+          : null);
+      }
       await refreshNotes();
-      await SyncBodyTags(note.id, note.bodyMarkdown);
-      await refreshTags(note.id);
+      try {
+        await SyncBodyTags(note.id, note.bodyMarkdown);
+        if (selectedNoteID.current === note.id) await refreshTags(note.id);
+      } catch (err) {
+        if (selectedNoteID.current === note.id) {
+          setBannerError(errorMessage(err, 'Note saved, but tags could not be synchronized.'));
+        }
+      }
       return updated;
     } catch (err) {
-      setSaveState('error');
-      setBannerError(errorMessage(err, 'Could not save note.'));
+      if (selectedNoteID.current === note.id) {
+        setSaveState('error');
+        setBannerError(errorMessage(err, 'Could not save note.'));
+      }
       throw err;
     }
   }
