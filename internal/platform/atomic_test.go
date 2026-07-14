@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -37,22 +39,31 @@ func TestAtomicCreateCreatesParentDirectories(t *testing.T) {
 	}
 }
 
-func TestAtomicCreateCleansUpTempFileOnFailure(t *testing.T) {
+func TestAtomicCreatePreservesExistingFile(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "readonly", "file.md")
-	if err := os.MkdirAll(filepath.Dir(dest), 0o500); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	defer os.Chmod(filepath.Dir(dest), 0o700)
-
-	err := AtomicCreate(dest, []byte("data"), 0o600)
-	if err == nil {
-		t.Fatal("expected failure due to read-only parent")
+	dest := filepath.Join(dir, "file.md")
+	if err := os.WriteFile(dest, []byte("original"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	entries, _ := os.ReadDir(filepath.Dir(dest))
+	err := AtomicCreate(dest, []byte("replacement"), 0o600)
+	if !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("AtomicCreate() error = %v, want fs.ErrExist", err)
+	}
+	content, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if string(content) != "original" {
+		t.Fatalf("content = %q, want original", content)
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir() error = %v", err)
+	}
 	for _, e := range entries {
-		if len(e.Name()) > 0 && e.Name()[0] == '.' {
+		if filepath.Ext(e.Name()) == ".tmp" || len(e.Name()) >= 8 && e.Name()[:8] == ".atomic-" {
 			t.Fatalf("leftover temp file: %s", e.Name())
 		}
 	}
@@ -67,21 +78,27 @@ func TestAtomicReplacePreservesOldFileOnFailure(t *testing.T) {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 
-	readonlyDir := filepath.Join(dir, "readonly-parent")
-	brokenDest := filepath.Join(readonlyDir, "cannot-write.md")
-	if err := os.MkdirAll(readonlyDir, 0o500); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	defer os.Chmod(readonlyDir, 0o700)
-
-	err := AtomicReplace(brokenDest, []byte("new"), 0o600)
+	publishErr := errors.New("publish failed")
+	err := atomicReplace(dest, []byte("new"), 0o600, func(string, string) error {
+		return publishErr
+	})
 	if err == nil {
-		t.Fatal("expected failure with inaccessible parent")
+		t.Fatal("expected publication failure")
 	}
 
-	content, _ := os.ReadFile(dest)
+	content, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
 	if string(content) != string(original) {
 		t.Fatalf("original file was modified: %q", string(content))
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir() error = %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(dest) {
+		t.Fatalf("entries = %v, want only %s", entries, filepath.Base(dest))
 	}
 }
 
