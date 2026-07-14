@@ -1,10 +1,5 @@
 package notes
 
-import (
-	"crypto/sha256"
-	"fmt"
-)
-
 type Note struct {
 	ID               int64
 	Title            string
@@ -40,19 +35,15 @@ const (
 type SaveOutcome string
 
 const (
-	OutcomeSaved    SaveOutcome = "saved"
-	OutcomeConflict SaveOutcome = "conflict"
-	OutcomeMissing  SaveOutcome = "missing"
+	OutcomeSaved            SaveOutcome = "saved"
+	OutcomeConflictResolved SaveOutcome = "conflict_resolved"
+	OutcomeMissing          SaveOutcome = "missing"
 )
 
 type SaveResult struct {
-	Note    Note
-	Outcome SaveOutcome
-}
-
-func HashContent(body string) string {
-	h := sha256.Sum256([]byte(body))
-	return fmt.Sprintf("%x", h)
+	Note             Note
+	Outcome          SaveOutcome
+	RecoverySnapshot string
 }
 
 type ReconcileResult struct {

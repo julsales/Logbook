@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"logbook/internal/workspace"
 )
@@ -242,6 +243,43 @@ func (s *Service) Update(id int64, title string, body string) (Note, error) {
 		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	return updated, nil
+}
+
+func (s *Service) UpdateWithHash(id int64, title string, body string, expectedContentHash string) (SaveResult, error) {
+	_, metadata, err := s.currentWorkspace()
+	if err != nil {
+		return SaveResult{}, err
+	}
+	note, err := s.Get(id)
+	if err != nil {
+		return SaveResult{}, err
+	}
+	if note.FileStatus == string(FileMissing) || note.FileStatus == string(FileUnreadable) || note.FileStatus == string(FileUnsafe) {
+		return SaveResult{Note: note, Outcome: OutcomeMissing}, nil
+	}
+
+	currentHash := note.ContentHash
+	if currentHash == "" {
+		currentHash = hashContent(note.BodyMarkdown)
+	}
+	outcome := OutcomeSaved
+	recoverySnapshot := ""
+	if expectedContentHash != "" && currentHash != expectedContentHash {
+		recoverySnapshot = filepath.Join(".logbook", "snapshots", fmt.Sprintf("%d-%d.md", id, time.Now().UTC().UnixNano()))
+		if _, err := createMarkdownFileAt(metadata.FilesPath, recoverySnapshot, note.BodyMarkdown); err != nil {
+			return SaveResult{}, fmt.Errorf("preserve conflicting external edit: %w", err)
+		}
+		outcome = OutcomeConflictResolved
+	}
+
+	updated, err := s.Update(id, title, body)
+	if err != nil {
+		if recoverySnapshot != "" {
+			err = recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, recoverySnapshot))
+		}
+		return SaveResult{}, err
+	}
+	return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
 }
 
 func rollbackCreatedNote(tx *sql.Tx, filesDir string, relativePath string, primary error) error {

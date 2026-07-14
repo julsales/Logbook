@@ -47,6 +47,7 @@ export namespace notes {
 	export class SaveResult {
 	    Note: Note;
 	    Outcome: string;
+	    RecoverySnapshot: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new SaveResult(source);
@@ -56,6 +57,7 @@ export namespace notes {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.Note = this.convertValues(source["Note"], Note);
 	        this.Outcome = source["Outcome"];
+	        this.RecoverySnapshot = source["RecoverySnapshot"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
