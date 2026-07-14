@@ -26,10 +26,10 @@ type Summary struct {
 type FileStatus string
 
 const (
-	FileOK       FileStatus = "ok"
-	FileMissing  FileStatus = "missing"
+	FileOK         FileStatus = "ok"
+	FileMissing    FileStatus = "missing"
 	FileUnreadable FileStatus = "unreadable"
-	FileUnsafe   FileStatus = "unsafe"
+	FileUnsafe     FileStatus = "unsafe_path"
 )
 
 type ReconcileResult struct {

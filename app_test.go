@@ -85,6 +85,7 @@ func TestAppCreatesDefaultWorkspaceWithSelectedFilesDir(t *testing.T) {
 }
 
 func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
@@ -148,6 +149,7 @@ func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 }
 
 func TestAppCreatesAndAttachesTagsToNotes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
@@ -196,6 +198,7 @@ func TestAppCreatesAndAttachesTagsToNotes(t *testing.T) {
 }
 
 func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
