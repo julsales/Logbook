@@ -255,7 +255,6 @@ func TestDeleteNoteDatabaseFailureRestoresStagedFile(t *testing.T) {
 
 func TestStagedDeletionPathsAreUniqueForMatchingBasenames(t *testing.T) {
 	filesDir := t.TempDir()
-	trashDir := filepath.Join(filesDir, ".logbook", "trash")
 	for _, relativePath := range []string{filepath.Join("course-a", "index.md"), filepath.Join("course-b", "index.md")} {
 		fullPath := filepath.Join(filesDir, relativePath)
 		if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
@@ -266,11 +265,11 @@ func TestStagedDeletionPathsAreUniqueForMatchingBasenames(t *testing.T) {
 		}
 	}
 
-	first, err := stageFile(filesDir, 1, filepath.Join("course-a", "index.md"), trashDir)
+	first, err := stageFile(filesDir, 1, filepath.Join("course-a", "index.md"))
 	if err != nil {
 		t.Fatalf("stageFile() first error = %v", err)
 	}
-	second, err := stageFile(filesDir, 2, filepath.Join("course-b", "index.md"), trashDir)
+	second, err := stageFile(filesDir, 2, filepath.Join("course-b", "index.md"))
 	if err != nil {
 		t.Fatalf("stageFile() second error = %v", err)
 	}
@@ -279,24 +278,20 @@ func TestStagedDeletionPathsAreUniqueForMatchingBasenames(t *testing.T) {
 	}
 }
 
-func TestReconcileAllRestoresInterruptedStagedDeletion(t *testing.T) {
+func TestListRestoresInterruptedStagedDeletion(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
 	created, err := service.Create("Interrupted", "recover me")
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
-	trashDir := filepath.Join(fixture.FilesDir, ".logbook", "trash")
-	if _, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath, trashDir); err != nil {
+	if _, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath); err != nil {
 		t.Fatalf("stageFile() error = %v", err)
 	}
 
-	result, err := service.ReconcileAll()
+	_, err = service.List()
 	if err != nil {
-		t.Fatalf("ReconcileAll() error = %v", err)
-	}
-	if result.Missing != 0 {
-		t.Fatalf("Missing = %d, want 0 after recovery", result.Missing)
+		t.Fatalf("List() startup recovery error = %v", err)
 	}
 	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
 	if err != nil {
@@ -304,6 +299,49 @@ func TestReconcileAllRestoresInterruptedStagedDeletion(t *testing.T) {
 	}
 	if string(content) != "recover me" {
 		t.Fatalf("restored content = %q, want recover me", content)
+	}
+}
+
+func TestListPurgesStagingAfterCommittedDeletion(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Committed", "delete me")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	stagedPath, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath)
+	if err != nil {
+		t.Fatalf("stageFile() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`DELETE FROM notes WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("delete note row: %v", err)
+	}
+
+	if _, err := service.List(); err != nil {
+		t.Fatalf("List() cleanup error = %v", err)
+	}
+	if _, err := os.Stat(stagedPath); !os.IsNotExist(err) {
+		t.Fatalf("committed staged deletion still exists: %v", err)
+	}
+}
+
+func TestStageFileRejectsTrashSymlinkEscape(t *testing.T) {
+	filesDir := t.TempDir()
+	outsideDir := t.TempDir()
+	fullPath := filepath.Join(filesDir, "note.md")
+	if err := os.WriteFile(fullPath, []byte("safe"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	if err := os.Symlink(outsideDir, filepath.Join(filesDir, ".logbook")); err != nil {
+		t.Skipf("symlink creation failed: %v", err)
+	}
+
+	if _, err := stageFile(filesDir, 1, "note.md"); err == nil {
+		t.Fatal("stageFile() allowed trash symlink escape")
+	}
+	content, err := os.ReadFile(fullPath)
+	if err != nil || string(content) != "safe" {
+		t.Fatalf("source changed after rejected stage: content=%q err=%v", content, err)
 	}
 }
 
@@ -489,6 +527,33 @@ func TestGetReconcilesFromAuthoritativeMarkdownFile(t *testing.T) {
 	}
 	if stored.BodyMarkdown != "authoritative file body" {
 		t.Fatalf("Get() body = %q, want %q (Markdown file should be authoritative)", stored.BodyMarkdown, "authoritative file body")
+	}
+}
+
+func TestGetBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	loaded, err := service.Get(created.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if loaded.ContentHash == "" {
+		t.Fatal("ContentHash = empty after loading migrated note")
+	}
+	var stored string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT content_hash FROM notes WHERE id = ?`, created.ID).Scan(&stored); err != nil {
+		t.Fatalf("read content_hash: %v", err)
+	}
+	if stored != loaded.ContentHash {
+		t.Fatalf("stored hash = %q, loaded hash = %q", stored, loaded.ContentHash)
 	}
 }
 

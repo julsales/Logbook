@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"logbook/internal/workspace"
@@ -76,7 +77,7 @@ func (s *Service) createWithSource(title string, body string, source string) (No
 		return Note{}, rollbackCreatedNote(tx, metadata.FilesPath, relativePath, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, relativePath))
+		return resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err)
 	}
 	return result, nil
 }
@@ -130,7 +131,7 @@ func (s *Service) createWithSourceAndPath(title string, body string, source stri
 		return Note{}, rollbackCreatedNote(tx, metadata.FilesPath, relativePath, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, relativePath))
+		return resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err)
 	}
 	return result, nil
 }
@@ -173,7 +174,7 @@ func (s *Service) Get(id int64) (Note, error) {
 	}
 
 	fileHash := hashContent(string(fileBody))
-	if note.BodyMarkdown != string(fileBody) {
+	if note.BodyMarkdown != string(fileBody) || note.ContentHash != fileHash {
 		updated, updateErr := repo.updateWithHash(id, note.Title, string(fileBody), fileHash)
 		if updateErr != nil {
 			return Note{}, updateErr
@@ -184,10 +185,10 @@ func (s *Service) Get(id int64) (Note, error) {
 		return repo.get(updated.ID)
 	}
 	if note.FileStatus != string(FileOK) {
-		if err := repo.updateFileStatus(id, string(FileOK)); err != nil {
+		if err := repo.markReconciled(id, string(FileOK)); err != nil {
 			return Note{}, err
 		}
-		note.FileStatus = string(FileOK)
+		return repo.get(id)
 	}
 	return note, nil
 }
@@ -240,7 +241,7 @@ func (s *Service) Update(id int64, title string, body string) (Note, error) {
 		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
+		return resolveUpdateCommit(current.DB(), existing, contentHash, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	return updated, nil
 }
@@ -282,6 +283,28 @@ func (s *Service) UpdateWithHash(id int64, title string, body string, expectedCo
 	return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
 }
 
+func resolveCreateCommit(db *sql.DB, id int64, expectedHash string, filesDir string, relativePath string, commitErr error) (Note, error) {
+	durable, err := newRepository(db).get(id)
+	if err == nil && durable.ContentHash == expectedHash && durable.SourcePath == relativePath {
+		return durable, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return Note{}, recoverMutation(commitErr, deleteMarkdownFile(filesDir, relativePath))
+	}
+	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous and Markdown was preserved for reconciliation", commitErr)
+}
+
+func resolveUpdateCommit(db *sql.DB, previous Note, expectedHash string, filesDir string, relativePath string, previousBody []byte, createdFile bool, commitErr error) (Note, error) {
+	durable, err := newRepository(db).get(previous.ID)
+	if err == nil && durable.ContentHash == expectedHash {
+		return durable, nil
+	}
+	if err == nil && durable.ContentHash == previous.ContentHash && durable.BodyMarkdown == previous.BodyMarkdown {
+		return Note{}, recoverMutation(commitErr, restoreUpdatedMarkdown(filesDir, relativePath, previousBody, createdFile))
+	}
+	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous and Markdown was preserved for reconciliation", commitErr)
+}
+
 func rollbackCreatedNote(tx *sql.Tx, filesDir string, relativePath string, primary error) error {
 	rollbackErr := tx.Rollback()
 	if errors.Is(rollbackErr, sql.ErrTxDone) {
@@ -295,13 +318,15 @@ func rollbackUpdatedNote(tx *sql.Tx, filesDir string, relativePath string, previ
 	if errors.Is(rollbackErr, sql.ErrTxDone) {
 		rollbackErr = nil
 	}
-	var fileErr error
+	return recoverMutation(primary, rollbackErr, restoreUpdatedMarkdown(filesDir, relativePath, previousBody, createdFile))
+}
+
+func restoreUpdatedMarkdown(filesDir string, relativePath string, previousBody []byte, createdFile bool) error {
 	if createdFile {
-		fileErr = deleteMarkdownFile(filesDir, relativePath)
-	} else {
-		_, fileErr = replaceMarkdownFileAt(filesDir, relativePath, string(previousBody))
+		return deleteMarkdownFile(filesDir, relativePath)
 	}
-	return recoverMutation(primary, rollbackErr, fileErr)
+	_, err := replaceMarkdownFileAt(filesDir, relativePath, string(previousBody))
+	return err
 }
 
 func recoverMutation(primary error, recoveryErrors ...error) error {
@@ -330,7 +355,7 @@ func (s *Service) Delete(id int64) error {
 	}
 
 	trashDir := filepath.Join(metadata.FilesPath, ".logbook", "trash")
-	stagedPath, stageErr := stageFile(metadata.FilesPath, note.ID, note.SourcePath, trashDir)
+	stagedPath, stageErr := stageFile(metadata.FilesPath, note.ID, note.SourcePath)
 	if stageErr != nil {
 		return stageErr
 	}
@@ -354,11 +379,15 @@ func (s *Service) Delete(id int64) error {
 }
 
 func (s *Service) List() ([]Summary, error) {
-	current, _, err := s.currentWorkspace()
+	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return nil, err
 	}
-	return newRepository(current.DB()).list()
+	repo := newRepository(current.DB())
+	if err := recoverStagedDeletions(repo, metadata.FilesPath); err != nil {
+		return nil, err
+	}
+	return repo.list()
 }
 
 func (s *Service) ReconcileNote(id int64) (Note, error) {
@@ -528,7 +557,7 @@ func (s *Service) currentWorkspace() (*workspace.Workspace, workspace.WorkspaceM
 	return current, metadata, nil
 }
 
-func stageFile(filesDir string, noteID int64, relativePath string, trashDir string) (string, error) {
+func stageFile(filesDir string, noteID int64, relativePath string) (string, error) {
 	if relativePath == "" {
 		return "", nil
 	}
@@ -545,9 +574,10 @@ func stageFile(filesDir string, noteID int64, relativePath string, trashDir stri
 		return "", fmt.Errorf("inspect file before staging: %w", statErr)
 	}
 
-	stagedPath := filepath.Join(trashDir, fmt.Sprintf("%d", noteID), filepath.Clean(relativePath))
-	if err := os.MkdirAll(filepath.Dir(stagedPath), 0o700); err != nil {
-		return "", fmt.Errorf("create trash directory: %w", err)
+	stagedRelative := filepath.Join(".logbook", "trash", fmt.Sprintf("%d", noteID), filepath.Clean(relativePath))
+	stagedPath, err := prepareMarkdownPath(filesDir, stagedRelative)
+	if err != nil {
+		return "", fmt.Errorf("prepare staged deletion path: %w", err)
 	}
 	if _, err := os.Lstat(stagedPath); err == nil {
 		return "", fmt.Errorf("staged deletion already exists for note %d", noteID)
@@ -566,6 +596,14 @@ func restoreStagedFile(stagedPath string, filesDir string, relativePath string) 
 		return nil
 	}
 
+	stagedRelative, err := filepath.Rel(filesDir, stagedPath)
+	if err != nil {
+		return fmt.Errorf("resolve staged file path: %w", err)
+	}
+	stagedPath, err = validateVaultPath(filesDir, stagedRelative)
+	if err != nil {
+		return fmt.Errorf("validate staged file path: %w", err)
+	}
 	if _, statErr := os.Stat(stagedPath); os.IsNotExist(statErr) {
 		return nil
 	}
@@ -594,19 +632,41 @@ func restoreStagedFile(stagedPath string, filesDir string, relativePath string) 
 }
 
 func recoverStagedDeletions(repo *repository, filesDir string) error {
-	notes, err := repo.listWithPaths()
+	trashRelative := filepath.Join(".logbook", "trash")
+	trashDir, err := validateVaultPath(filesDir, trashRelative)
 	if err != nil {
-		return err
-	}
-	trashDir := filepath.Join(filesDir, ".logbook", "trash")
-	for _, note := range notes {
-		stagedPath := filepath.Join(trashDir, fmt.Sprintf("%d", note.ID), filepath.Clean(note.SourcePath))
-		if _, err := os.Stat(stagedPath); err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return fmt.Errorf("inspect interrupted deletion for note %d: %w", note.ID, err)
+		if os.IsNotExist(err) {
+			return nil
 		}
+		return fmt.Errorf("validate trash directory: %w", err)
+	}
+	entries, err := os.ReadDir(trashDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read trash directory: %w", err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			return fmt.Errorf("unexpected staged deletion entry %q", entry.Name())
+		}
+		noteID, err := strconv.ParseInt(entry.Name(), 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid staged deletion directory %q", entry.Name())
+		}
+		note, err := repo.get(noteID)
+		noteTrashDir := filepath.Join(trashDir, entry.Name())
+		if errors.Is(err, sql.ErrNoRows) {
+			if err := os.RemoveAll(noteTrashDir); err != nil {
+				return fmt.Errorf("purge committed deletion for note %d: %w", noteID, err)
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		stagedPath := filepath.Join(noteTrashDir, filepath.Clean(note.SourcePath))
 		if err := restoreStagedFile(stagedPath, filesDir, note.SourcePath); err != nil {
 			return fmt.Errorf("recover interrupted deletion for note %d: %w", note.ID, err)
 		}
