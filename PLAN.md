@@ -98,7 +98,7 @@ Make Markdown authority explicit. When an app save races with an external edit, 
 - Hash the current Markdown file immediately before saving.
 - When the expected hash is stale, save the current file content to a workspace-local recovery snapshot before applying the latest draft.
 - Return structured `saved`, `conflict_resolved`, or `missing` results rather than relying on generic errors.
-- Persist `ok`, `missing`, `unreadable`, `unsafe_path`, and `conflict` states.
+- Persist `ok`, `missing`, `unreadable`, and `unsafe_path` file states; report resolved save conflicts through the save result and recovery snapshot.
 - Return cached SQLite content for a missing note instead of failing to open it.
 - Refresh the SQLite body, preview, hash, and derived metadata after an external edit.
 - Preserve tags and all review state during reconciliation.
