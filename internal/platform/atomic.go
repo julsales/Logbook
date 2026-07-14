@@ -20,9 +20,11 @@ func AtomicCreate(path string, data []byte, perm os.FileMode) error {
 	}
 	defer os.Remove(tmpPath)
 
-	// A hard link publishes the completed file only when the destination does not exist.
-	if err := os.Link(tmpPath, path); err != nil {
+	if err := publishNewFile(tmpPath, path); err != nil {
 		return fmt.Errorf("atomic create: %w", err)
+	}
+	if err := syncParentDirectory(dir); err != nil {
+		return fmt.Errorf("atomic create: sync parent directory: %w", err)
 	}
 	return nil
 }
@@ -41,6 +43,9 @@ func atomicReplace(path string, data []byte, perm os.FileMode, publish func(stri
 
 	if err := publish(tmpPath, path); err != nil {
 		return fmt.Errorf("atomic replace: %w: %w", ErrAtomicWriteFailed, err)
+	}
+	if err := syncParentDirectory(dir); err != nil {
+		return fmt.Errorf("atomic replace: sync parent directory: %w", err)
 	}
 	return nil
 }
