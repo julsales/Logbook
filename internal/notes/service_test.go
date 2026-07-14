@@ -166,6 +166,86 @@ func TestDeleteNoteRemovesFileAndRow(t *testing.T) {
 	}
 }
 
+func TestDeleteNoteDatabaseFailureRestoresStagedFile(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Protected Delete", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`CREATE TRIGGER fail_note_delete BEFORE DELETE ON notes BEGIN SELECT RAISE(FAIL, 'forced delete failure'); END`); err != nil {
+		t.Fatalf("create failure trigger: %v", err)
+	}
+
+	if err := service.Delete(created.ID); err == nil {
+		t.Fatal("Delete() error = nil, want forced database failure")
+	}
+	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() after failed delete: %v", err)
+	}
+	if string(content) != "body" {
+		t.Fatalf("restored content = %q, want body", content)
+	}
+	if _, err := service.Get(created.ID); err != nil {
+		t.Fatalf("Get() after failed delete: %v", err)
+	}
+}
+
+func TestStagedDeletionPathsAreUniqueForMatchingBasenames(t *testing.T) {
+	filesDir := t.TempDir()
+	trashDir := filepath.Join(filesDir, ".logbook", "trash")
+	for _, relativePath := range []string{filepath.Join("course-a", "index.md"), filepath.Join("course-b", "index.md")} {
+		fullPath := filepath.Join(filesDir, relativePath)
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+			t.Fatalf("MkdirAll() error = %v", err)
+		}
+		if err := os.WriteFile(fullPath, []byte(relativePath), 0o600); err != nil {
+			t.Fatalf("WriteFile() error = %v", err)
+		}
+	}
+
+	first, err := stageFile(filesDir, 1, filepath.Join("course-a", "index.md"), trashDir)
+	if err != nil {
+		t.Fatalf("stageFile() first error = %v", err)
+	}
+	second, err := stageFile(filesDir, 2, filepath.Join("course-b", "index.md"), trashDir)
+	if err != nil {
+		t.Fatalf("stageFile() second error = %v", err)
+	}
+	if first == second {
+		t.Fatalf("staged paths collide: %q", first)
+	}
+}
+
+func TestReconcileAllRestoresInterruptedStagedDeletion(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Interrupted", "recover me")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	trashDir := filepath.Join(fixture.FilesDir, ".logbook", "trash")
+	if _, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath, trashDir); err != nil {
+		t.Fatalf("stageFile() error = %v", err)
+	}
+
+	result, err := service.ReconcileAll()
+	if err != nil {
+		t.Fatalf("ReconcileAll() error = %v", err)
+	}
+	if result.Missing != 0 {
+		t.Fatalf("Missing = %d, want 0 after recovery", result.Missing)
+	}
+	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() restored note: %v", err)
+	}
+	if string(content) != "recover me" {
+		t.Fatalf("restored content = %q, want recover me", content)
+	}
+}
+
 func TestListNotesReturnsSummariesSortedByUpdatedAt(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
