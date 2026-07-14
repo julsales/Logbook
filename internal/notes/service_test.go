@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -176,6 +177,39 @@ func TestUpdateWithHashMissingDoesNotRecreateFile(t *testing.T) {
 	}
 	if _, err := os.Stat(fullPath); !os.IsNotExist(err) {
 		t.Fatalf("missing file was recreated: %v", err)
+	}
+}
+
+func TestUpdateWithHashSerializesConcurrentSaves(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Concurrent", "opened")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	results := make(chan SaveResult, 2)
+	errors := make(chan error, 2)
+	var start sync.WaitGroup
+	start.Add(2)
+	for _, body := range []string{"first", "second"} {
+		go func(body string) {
+			start.Done()
+			start.Wait()
+			result, err := service.UpdateWithHash(created.ID, "Concurrent", body, created.ContentHash)
+			results <- result
+			errors <- err
+		}(body)
+	}
+	var outcomes []SaveOutcome
+	for range 2 {
+		if err := <-errors; err != nil {
+			t.Fatalf("UpdateWithHash() error = %v", err)
+		}
+		outcomes = append(outcomes, (<-results).Outcome)
+	}
+	if !(outcomes[0] != outcomes[1] && (outcomes[0] == OutcomeConflictResolved || outcomes[1] == OutcomeConflictResolved)) {
+		t.Fatalf("outcomes = %v, want one saved and one conflict_resolved", outcomes)
 	}
 }
 
