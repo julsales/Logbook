@@ -2,9 +2,10 @@
 
 ## Decisions
 
-- PDF import and export are explicitly deferred. The specs, README, UI, and bindings must agree.
+- PDF import and PDF export are Phase 1 scope. OCR remains deferred.
+- Markdown files are authoritative for note body content; SQLite is authoritative for app-managed state.
+- Edit conflicts use last-write-wins with user notification and a recovery snapshot of the displaced file content.
 - First-run import automatically creates or restores the default workspace.
-- External Markdown edit conflicts preserve both versions and require an explicit user choice.
 
 ## Delivery Rules
 
@@ -88,14 +89,15 @@ Define explicit behavior for operations spanning Markdown and SQLite. The two st
 
 ## 4. Reconciliation and Edit Conflicts
 
-Make Markdown authority explicit while preventing autosave from silently replacing external edits.
+Make Markdown authority explicit. When an app save races with an external edit, the latest app draft wins, the displaced external content remains recoverable, and the user is notified.
 
 ### Backend Changes
 
 - Add `contentHash` and `fileStatus` to note and summary contracts.
 - Replace `UpdateNote(id, title, body)` with a request containing `expectedContentHash`.
 - Hash the current Markdown file immediately before saving.
-- Return structured `saved`, `conflict`, or `missing` results rather than relying on generic errors.
+- When the expected hash is stale, save the current file content to a workspace-local recovery snapshot before applying the latest draft.
+- Return structured `saved`, `conflict_resolved`, or `missing` results rather than relying on generic errors.
 - Persist `ok`, `missing`, `unreadable`, `unsafe_path`, and `conflict` states.
 - Return cached SQLite content for a missing note instead of failing to open it.
 - Refresh the SQLite body, preview, hash, and derived metadata after an external edit.
@@ -106,21 +108,18 @@ Make Markdown authority explicit while preventing autosave from silently replaci
 - Allow only one save request in flight for the selected note.
 - Queue only the latest draft while a save is running.
 - Ignore completions from an older note or save generation.
-- Preserve the local draft when a conflict occurs.
-- Offer `Reload external version` and `Keep my draft`.
-- Retry `Keep my draft` against the latest returned hash so another external edit creates another conflict.
-- Stop autosave while a note is missing or in conflict.
+- Preserve the local draft until the save result is applied.
+- Notify the user when last-write-wins displaced an external edit and make the recovery snapshot available.
+- Stop autosave while a note is missing or unreadable.
 
 ### Tests
 
-- Reject a stale content hash without changing either store.
+- A stale content hash creates a recovery snapshot, saves the latest draft, and returns `conflict_resolved`.
 - Detect an external edit made after the note was opened.
-- Prevent two saves based on one hash from both succeeding.
+- Serialize two saves based on one hash so the latest queued draft wins.
 - Ensure a stale save completion cannot replace newer editor text.
-- Preserve the local draft throughout conflict resolution.
+- Preserve the displaced external version in the recovery snapshot.
 - Preserve tags and review state after reconciliation.
-
-Do not implement automatic merging or silent last-write-wins.
 
 ## 5. Recovery and File Watching
 
@@ -196,7 +195,7 @@ Every event includes:
 - Changed source files update the imported note.
 - Separate vaults with the same relative path do not collide.
 
-## 7. Export Correctness and PDF Deferral
+## 7. Export Correctness and PDF Support
 
 Finish the supported formats without claiming unsupported behavior.
 
@@ -210,9 +209,11 @@ Finish the supported formats without claiming unsupported behavior.
 - Write every export atomically through the backend-owned native picker.
 - Report export progress, success, warning, cancellation, and failure in the UI.
 - Treat a completed file with failed history bookkeeping as success with a warning.
-- Remove the dead PDF picker and Wails binding.
-- Keep explicit PDF rejection at the backend boundary.
-- Update README, phase instructions, consolidated feature and technical specs, and the technical changelog to defer PDF and OCR.
+- Import selectable-text PDFs through the backend-owned native picker and pdfcpu.
+- Copy imported PDFs into managed workspace storage and store extracted text as editable Markdown with source metadata.
+- Report image-only PDFs as unsupported without OCR; do not silently import empty content.
+- Export notes to a readable PDF artifact while keeping Markdown authoritative.
+- Keep OCR explicitly deferred.
 
 ### Tests
 
@@ -220,7 +221,9 @@ Finish the supported formats without claiming unsupported behavior.
 - Every Anki row has the expected columns and no raw embedded row breaks.
 - Export writes only to the backend picker destination.
 - A failed export leaves an existing destination unchanged.
-- PDF remains unavailable in the UI and explicitly rejected by the backend.
+- Selectable-text PDF import produces editable Markdown without modifying the source PDF.
+- Image-only PDF import returns an actionable no-OCR result.
+- PDF export produces a readable artifact without changing the authoritative Markdown.
 
 Real flashcard-based Anki export belongs to Phase 2.
 
@@ -309,7 +312,7 @@ Final Phase 1 validation also includes:
 4. Reconciliation and edit conflicts.
 5. Recovery and file watching.
 6. Workspace-bound import and export jobs.
-7. Export correctness and PDF deferral.
+7. Export correctness and PDF support.
 8. Frontend state and error UX.
 9. Accessibility, integration coverage, Windows CI, and final smoke validation.
 
