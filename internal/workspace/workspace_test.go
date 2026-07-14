@@ -1,8 +1,10 @@
 package workspace
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,9 +22,15 @@ func TestOpenWorkspaceRejectsFutureSchemaWithoutMutation(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
+	if err := os.Chmod(workspacePath, 0o666); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
 
 	if _, err := OpenWorkspace(workspacePath); !errors.Is(err, ErrUnsupportedSchemaVersion) {
 		t.Fatalf("OpenWorkspace() error = %v, want ErrUnsupportedSchemaVersion", err)
+	}
+	if info, err := os.Stat(workspacePath); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("future database permissions = %v, err = %v, want 0600 before rejection", info, err)
 	}
 
 	db, err = sql.Open(sqliteDriverName, workspacePath)
@@ -32,6 +40,55 @@ func TestOpenWorkspaceRejectsFutureSchemaWithoutMutation(t *testing.T) {
 	defer db.Close()
 	if columnExists(t, db, "workspaces", "files_path") {
 		t.Fatal("future database was mutated before rejection")
+	}
+}
+
+func TestOpenWorkspaceRejectsCorruptDatabaseWithoutChangingContent(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "corrupt.sqlite3")
+	corrupt := []byte("not a sqlite database")
+	if err := os.WriteFile(workspacePath, corrupt, 0o666); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	if _, err := OpenWorkspace(workspacePath); err == nil {
+		t.Fatal("OpenWorkspace() accepted corrupt database")
+	}
+	content, err := os.ReadFile(workspacePath)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if !bytes.Equal(content, corrupt) {
+		t.Fatalf("corrupt database changed before rejection: %q", content)
+	}
+	if info, err := os.Stat(workspacePath); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("corrupt database permissions = %v, err = %v, want 0600", info, err)
+	}
+}
+
+func TestOpenWorkspaceConfiguresActiveConnection(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "configured.sqlite3")
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	if got := workspace.DB().Stats().MaxOpenConnections; got != 1 {
+		t.Fatalf("MaxOpenConnections = %d, want 1", got)
+	}
+	pragmas := map[string]any{
+		"foreign_keys": 1,
+		"journal_mode": "wal",
+		"cache_size":   10000,
+	}
+	for pragma, want := range pragmas {
+		var got any
+		if err := workspace.DB().QueryRow(`PRAGMA ` + pragma).Scan(&got); err != nil {
+			t.Fatalf("read PRAGMA %s: %v", pragma, err)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("PRAGMA %s = %v, want %v", pragma, got, want)
+		}
 	}
 }
 
