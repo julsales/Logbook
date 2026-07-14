@@ -15,3 +15,7 @@ func replaceFile(from string, to string) error {
 	}
 	return windows.MoveFileEx(fromPtr, toPtr, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
 }
+
+func syncParentDirectory(string) error {
+	return nil
+}
