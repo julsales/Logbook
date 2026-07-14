@@ -351,6 +351,33 @@ func TestGetReconcilesFromAuthoritativeMarkdownFile(t *testing.T) {
 	}
 }
 
+func TestGetBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	loaded, err := service.Get(created.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if loaded.ContentHash == "" {
+		t.Fatal("ContentHash = empty after loading migrated note")
+	}
+	var stored string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT content_hash FROM notes WHERE id = ?`, created.ID).Scan(&stored); err != nil {
+		t.Fatalf("read content_hash: %v", err)
+	}
+	if stored != loaded.ContentHash {
+		t.Fatalf("stored hash = %q, loaded hash = %q", stored, loaded.ContentHash)
+	}
+}
+
 func TestUpdateNoteWritesFileBeforeSQLite(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
