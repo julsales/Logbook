@@ -444,3 +444,22 @@ func TestOpenWorkspaceHardensDBPermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenWorkspaceDoesNotChangeExistingParentPermissions(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o750); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	workspace, err := OpenWorkspace(filepath.Join(parent, "notes.sqlite3"))
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+	info, err := os.Stat(parent)
+	if err != nil {
+		t.Fatalf("Stat() error = %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o750 {
+		t.Fatalf("parent permissions = %04o, want unchanged 0750", got)
+	}
+}
