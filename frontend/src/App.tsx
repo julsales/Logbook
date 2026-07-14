@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, SyncBodyTags, UpdateNote} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -21,6 +21,17 @@ type OpenNoteTab = {
   title: string;
 };
 
+type SaveWaiter = {
+  reject: (reason?: unknown) => void;
+  resolve: (note: Note) => void;
+};
+
+type PendingSave = {
+  note: Note;
+  snapshot: string;
+  waiters: SaveWaiter[];
+};
+
 function App() {
   const [theme, setTheme] = useState<Theme>('dark');
   const [notes, setNotes] = useState<NoteSummary[]>([]);
@@ -36,6 +47,8 @@ function App() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
   const lastPersistedNote = useRef('');
+  const saveInFlight = useRef(false);
+  const pendingSave = useRef<PendingSave | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -194,14 +207,56 @@ function App() {
     setSelectedTags((current) => current.filter((tag) => tag.id !== tagID));
   }
 
-  async function persistNoteNow(note: Note) {
+  function persistNoteNow(note: Note): Promise<Note> {
     const snapshot = noteSignature(note);
+    return new Promise<Note>((resolve, reject) => {
+      if (pendingSave.current?.note.id === note.id) {
+        pendingSave.current.note = note;
+        pendingSave.current.snapshot = snapshot;
+        pendingSave.current.waiters.push({resolve, reject});
+      } else {
+        pendingSave.current = {note, snapshot, waiters: [{resolve, reject}]};
+      }
+      void drainSaveQueue();
+    });
+  }
+
+  async function drainSaveQueue() {
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
+    while (pendingSave.current) {
+      const request = pendingSave.current;
+      pendingSave.current = null;
+      try {
+        const updated = await performSave(request.note, request.snapshot);
+        const queued = pendingSave.current as PendingSave | null;
+        if (queued?.note.id === updated.id && queued.note.contentHash === request.note.contentHash) {
+          queued.note = {...queued.note, contentHash: updated.contentHash};
+        }
+        request.waiters.forEach(({resolve}) => resolve(updated));
+      } catch (err) {
+        request.waiters.forEach(({reject}) => reject(err));
+      }
+    }
+    saveInFlight.current = false;
+  }
+
+  async function performSave(note: Note, snapshot: string): Promise<Note> {
     setSaveState('saving');
     try {
-      const updated = normalizeNote(await UpdateNote(note.id, note.title, note.bodyMarkdown));
+      const raw = await UpdateNoteWithHash(note.id, note.title, note.bodyMarkdown, note.contentHash);
+      const updated = normalizeNote(raw.Note);
+      const outcome = raw.Outcome ?? 'saved';
+      const recoverySnapshot = raw.RecoverySnapshot ?? '';
       lastPersistedNote.current = snapshot;
+      setSelectedNote((current) => {
+        if (!current || current.id !== updated.id || noteSignature(current) !== snapshot) return current;
+        return updated;
+      });
       setSaveState('saved');
-      setBannerError(null);
+      setBannerError(outcome === 'conflict_resolved'
+        ? `An external edit was preserved in ${recoverySnapshot || 'a recovery snapshot'}; your latest draft was saved.`
+        : null);
       await refreshNotes();
       await SyncBodyTags(note.id, note.bodyMarkdown);
       await refreshTags(note.id);
@@ -233,27 +288,13 @@ function App() {
     if (snapshot === lastPersistedNote.current) return;
 
     setSaveState('saving');
-    const noteID = selectedNote.id;
-    const noteTitle = selectedNote.title;
-    const noteBody = selectedNote.bodyMarkdown;
+    const draft = selectedNote;
 
     const timeout = window.setTimeout(async () => {
       try {
-        const updated = normalizeNote(await UpdateNote(noteID, noteTitle, noteBody));
-        lastPersistedNote.current = snapshot;
-        setSelectedNote((current) => {
-          if (!current || current.id != updated.id) return current;
-          if (noteSignature(current) !== snapshot) return current;
-          return updated;
-        });
-        setSaveState('saved');
-        setBannerError(null);
-        await refreshNotes();
-        await SyncBodyTags(noteID, noteBody);
-        await refreshTags(noteID);
+        await persistNoteNow(draft);
       } catch (err) {
-        setSaveState('error');
-        setBannerError(errorMessage(err, 'Could not save note.'));
+        // performSave owns the visible error state.
       }
     }, 500);
 
@@ -413,13 +454,15 @@ function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: strin
   };
 }
 
-function normalizeNote(note: {ID?: number; Title?: string; BodyMarkdown?: string; Source?: string; SourcePath?: string; CreatedAt?: string; UpdatedAt?: string; id?: number; title?: string; bodyMarkdown?: string; source?: string; sourcePath?: string; createdAt?: string; updatedAt?: string}): Note {
+function normalizeNote(note: {ID?: number; Title?: string; BodyMarkdown?: string; Source?: string; SourcePath?: string; ContentHash?: string; FileStatus?: string; CreatedAt?: string; UpdatedAt?: string; id?: number; title?: string; bodyMarkdown?: string; source?: string; sourcePath?: string; contentHash?: string; fileStatus?: string; createdAt?: string; updatedAt?: string}): Note {
   return {
     id: note.ID ?? note.id ?? 0,
     title: note.Title ?? note.title ?? 'Untitled',
     bodyMarkdown: note.BodyMarkdown ?? note.bodyMarkdown ?? '',
     source: note.Source ?? note.source ?? 'manual',
     sourcePath: note.SourcePath ?? note.sourcePath ?? '',
+    contentHash: note.ContentHash ?? note.contentHash ?? '',
+    fileStatus: note.FileStatus ?? note.fileStatus ?? 'ok',
     createdAt: note.CreatedAt ?? note.createdAt ?? '',
     updatedAt: note.UpdatedAt ?? note.updatedAt ?? '',
   };

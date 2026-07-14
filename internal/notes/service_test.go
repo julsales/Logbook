@@ -118,6 +118,67 @@ func TestUpdateNoteDatabaseFailureRestoresPreviousMarkdown(t *testing.T) {
 	}
 }
 
+func TestUpdateWithHashUsesLWWAndPreservesExternalSnapshot(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Conflict", "opened body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture.FilesDir, created.SourcePath), []byte("external body"), 0o600); err != nil {
+		t.Fatalf("WriteFile() external edit: %v", err)
+	}
+
+	result, err := service.UpdateWithHash(created.ID, "Conflict", "latest draft", created.ContentHash)
+	if err != nil {
+		t.Fatalf("UpdateWithHash() error = %v", err)
+	}
+	if result.Outcome != OutcomeConflictResolved {
+		t.Fatalf("Outcome = %q, want %q", result.Outcome, OutcomeConflictResolved)
+	}
+	if result.RecoverySnapshot == "" {
+		t.Fatal("RecoverySnapshot = empty, want displaced external content")
+	}
+	snapshot, err := os.ReadFile(filepath.Join(fixture.FilesDir, result.RecoverySnapshot))
+	if err != nil {
+		t.Fatalf("ReadFile() snapshot: %v", err)
+	}
+	if string(snapshot) != "external body" {
+		t.Fatalf("snapshot = %q, want external body", snapshot)
+	}
+	current, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() current note: %v", err)
+	}
+	if string(current) != "latest draft" {
+		t.Fatalf("current body = %q, want latest draft", current)
+	}
+}
+
+func TestUpdateWithHashMissingDoesNotRecreateFile(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Missing", "cached body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	fullPath := filepath.Join(fixture.FilesDir, created.SourcePath)
+	if err := os.Remove(fullPath); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+
+	result, err := service.UpdateWithHash(created.ID, "Missing", "draft", created.ContentHash)
+	if err != nil {
+		t.Fatalf("UpdateWithHash() error = %v", err)
+	}
+	if result.Outcome != OutcomeMissing {
+		t.Fatalf("Outcome = %q, want %q", result.Outcome, OutcomeMissing)
+	}
+	if _, err := os.Stat(fullPath); !os.IsNotExist(err) {
+		t.Fatalf("missing file was recreated: %v", err)
+	}
+}
+
 func TestCreateNoteFileCollisionRollsBackRowAndPreservesFile(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
