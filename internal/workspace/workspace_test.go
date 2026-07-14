@@ -86,6 +86,45 @@ PRAGMA user_version = 1;
 	}
 }
 
+func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "partial.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	schema, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "001_phase_one.sql"))
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if _, err := db.Exec(string(schema)); err != nil {
+		t.Fatalf("apply legacy schema: %v", err)
+	}
+	if _, err := db.Exec(`ALTER TABLE notes ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 0;`); err != nil {
+		t.Fatalf("prepare partial migration: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+	for _, column := range []string{"content_hash", "file_status", "last_reconciled_at"} {
+		if !columnExists(t, workspace.DB(), "notes", column) {
+			t.Fatalf("notes.%s missing after partial migration recovery", column)
+		}
+	}
+	var version int
+	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("user_version = %d, want 2", version)
+	}
+}
+
 func columnExists(t *testing.T, db *sql.DB, table string, column string) bool {
 	t.Helper()
 	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
