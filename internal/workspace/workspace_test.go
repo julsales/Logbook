@@ -2,10 +2,113 @@ package workspace
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestOpenWorkspaceRejectsFutureSchemaWithoutMutation(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "future.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	if _, err := db.Exec(`CREATE TABLE workspaces (id INTEGER PRIMARY KEY); PRAGMA user_version = 99;`); err != nil {
+		t.Fatalf("prepare future database: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	if _, err := OpenWorkspace(workspacePath); !errors.Is(err, ErrUnsupportedSchemaVersion) {
+		t.Fatalf("OpenWorkspace() error = %v, want ErrUnsupportedSchemaVersion", err)
+	}
+
+	db, err = sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("reopen future database: %v", err)
+	}
+	defer db.Close()
+	if columnExists(t, db, "workspaces", "files_path") {
+		t.Fatal("future database was mutated before rejection")
+	}
+}
+
+func TestOpenWorkspaceUpgradesVersionOneAndPreservesData(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "legacy.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	schema, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "001_phase_one.sql"))
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if _, err := db.Exec(string(schema)); err != nil {
+		t.Fatalf("apply legacy schema: %v", err)
+	}
+	if _, err := db.Exec(`
+INSERT INTO workspaces (id, name, path, files_path) VALUES (1, 'Legacy', 'legacy.sqlite3', 'files');
+INSERT INTO notes (id, title, body_markdown, source_type, source_path) VALUES (7, 'Preserved', 'body', 'manual', '7-preserved.md');
+PRAGMA user_version = 1;
+`); err != nil {
+		t.Fatalf("prepare legacy data: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	var title string
+	if err := workspace.DB().QueryRow(`SELECT title FROM notes WHERE id = 7`).Scan(&title); err != nil {
+		t.Fatalf("read preserved note: %v", err)
+	}
+	if title != "Preserved" {
+		t.Fatalf("title = %q, want Preserved", title)
+	}
+	for _, column := range []string{"content_hash", "file_status", "last_reconciled_at"} {
+		if !columnExists(t, workspace.DB(), "notes", column) {
+			t.Fatalf("notes.%s missing after migration", column)
+		}
+	}
+	var version int
+	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("user_version = %d, want 2", version)
+	}
+}
+
+func columnExists(t *testing.T, db *sql.DB, table string, column string) bool {
+	t.Helper()
+	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		t.Fatalf("inspect %s columns: %v", table, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, columnType string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &pk); err != nil {
+			t.Fatalf("scan %s columns: %v", table, err)
+		}
+		if name == column {
+			return true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate %s columns: %v", table, err)
+	}
+	return false
+}
 
 func TestDefaultWorkspacePathLivesInUserConfigDir(t *testing.T) {
 	path, err := DefaultWorkspacePath()

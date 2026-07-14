@@ -2,12 +2,24 @@ package workspace
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	sqlitemigrations "logbook/migrations/sqlite"
 )
 
+var ErrUnsupportedSchemaVersion = errors.New("unsupported workspace schema version")
+
 func (w *Workspace) migrate() error {
+	currentVersion, err := readUserVersionDB(w.db)
+	if err != nil {
+		return fmt.Errorf("read user_version: %w", err)
+	}
+	latestVersion := sqlitemigrations.Migrations[len(sqlitemigrations.Migrations)-1].Version
+	if currentVersion > latestVersion {
+		return fmt.Errorf("%w: database is v%d, latest supported is v%d", ErrUnsupportedSchemaVersion, currentVersion, latestVersion)
+	}
+
 	if _, err := w.db.Exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA cache_size = 10000;`); err != nil {
 		return fmt.Errorf("configure workspace database: %w", err)
 	}
@@ -18,9 +30,12 @@ func (w *Workspace) migrate() error {
 	}
 	defer tx.Rollback()
 
-	currentVersion, err := readUserVersion(tx)
+	transactionVersion, err := readUserVersion(tx)
 	if err != nil {
 		return fmt.Errorf("read user_version: %w", err)
+	}
+	if transactionVersion != currentVersion {
+		return fmt.Errorf("workspace schema version changed during migration: was v%d, now v%d", currentVersion, transactionVersion)
 	}
 
 	for _, m := range sqlitemigrations.Migrations {
@@ -50,6 +65,14 @@ func readUserVersion(tx *sql.Tx) (int, error) {
 	var version int
 	err := tx.QueryRow(`PRAGMA user_version`).Scan(&version)
 	if err != nil {
+		return 0, fmt.Errorf("read user_version: %w", err)
+	}
+	return version, nil
+}
+
+func readUserVersionDB(db *sql.DB) (int, error) {
+	var version int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		return 0, fmt.Errorf("read user_version: %w", err)
 	}
 	return version, nil
