@@ -138,10 +138,6 @@ func OpenWorkspace(path string) (*Workspace, error) {
 }
 
 func prepareWorkspaceDatabase(dbPath string) (bool, error) {
-	parent := filepath.Dir(dbPath)
-	if err := os.Chmod(parent, 0o700); err != nil {
-		return false, fmt.Errorf("harden workspace directory permissions: %w", err)
-	}
 	_, statErr := os.Stat(dbPath)
 	existed := statErr == nil
 	if statErr != nil && !os.IsNotExist(statErr) {

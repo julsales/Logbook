@@ -75,7 +75,7 @@ func (s *Service) createWithSource(title string, body string, source string) (No
 		return Note{}, rollbackCreatedNote(tx, metadata.FilesPath, relativePath, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, relativePath))
+		return resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err)
 	}
 	return result, nil
 }
@@ -129,7 +129,7 @@ func (s *Service) createWithSourceAndPath(title string, body string, source stri
 		return Note{}, rollbackCreatedNote(tx, metadata.FilesPath, relativePath, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, recoverMutation(err, deleteMarkdownFile(metadata.FilesPath, relativePath))
+		return resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err)
 	}
 	return result, nil
 }
@@ -172,7 +172,7 @@ func (s *Service) Get(id int64) (Note, error) {
 	}
 
 	fileHash := hashContent(string(fileBody))
-	if note.BodyMarkdown != string(fileBody) {
+	if note.BodyMarkdown != string(fileBody) || note.ContentHash != fileHash {
 		updated, updateErr := repo.updateWithHash(id, note.Title, string(fileBody), fileHash)
 		if updateErr != nil {
 			return Note{}, updateErr
@@ -183,10 +183,10 @@ func (s *Service) Get(id int64) (Note, error) {
 		return repo.get(updated.ID)
 	}
 	if note.FileStatus != string(FileOK) {
-		if err := repo.updateFileStatus(id, string(FileOK)); err != nil {
+		if err := repo.markReconciled(id, string(FileOK)); err != nil {
 			return Note{}, err
 		}
-		note.FileStatus = string(FileOK)
+		return repo.get(id)
 	}
 	return note, nil
 }
@@ -239,9 +239,31 @@ func (s *Service) Update(id int64, title string, body string) (Note, error) {
 		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
+		return resolveUpdateCommit(current.DB(), existing, contentHash, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	return updated, nil
+}
+
+func resolveCreateCommit(db *sql.DB, id int64, expectedHash string, filesDir string, relativePath string, commitErr error) (Note, error) {
+	durable, err := newRepository(db).get(id)
+	if err == nil && durable.ContentHash == expectedHash && durable.SourcePath == relativePath {
+		return durable, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return Note{}, recoverMutation(commitErr, deleteMarkdownFile(filesDir, relativePath))
+	}
+	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous and Markdown was preserved for reconciliation", commitErr)
+}
+
+func resolveUpdateCommit(db *sql.DB, previous Note, expectedHash string, filesDir string, relativePath string, previousBody []byte, createdFile bool, commitErr error) (Note, error) {
+	durable, err := newRepository(db).get(previous.ID)
+	if err == nil && durable.ContentHash == expectedHash {
+		return durable, nil
+	}
+	if err == nil && durable.ContentHash == previous.ContentHash && durable.BodyMarkdown == previous.BodyMarkdown {
+		return Note{}, recoverMutation(commitErr, restoreUpdatedMarkdown(filesDir, relativePath, previousBody, createdFile))
+	}
+	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous and Markdown was preserved for reconciliation", commitErr)
 }
 
 func rollbackCreatedNote(tx *sql.Tx, filesDir string, relativePath string, primary error) error {
@@ -257,13 +279,15 @@ func rollbackUpdatedNote(tx *sql.Tx, filesDir string, relativePath string, previ
 	if errors.Is(rollbackErr, sql.ErrTxDone) {
 		rollbackErr = nil
 	}
-	var fileErr error
+	return recoverMutation(primary, rollbackErr, restoreUpdatedMarkdown(filesDir, relativePath, previousBody, createdFile))
+}
+
+func restoreUpdatedMarkdown(filesDir string, relativePath string, previousBody []byte, createdFile bool) error {
 	if createdFile {
-		fileErr = deleteMarkdownFile(filesDir, relativePath)
-	} else {
-		_, fileErr = replaceMarkdownFileAt(filesDir, relativePath, string(previousBody))
+		return deleteMarkdownFile(filesDir, relativePath)
 	}
-	return recoverMutation(primary, rollbackErr, fileErr)
+	_, err := replaceMarkdownFileAt(filesDir, relativePath, string(previousBody))
+	return err
 }
 
 func recoverMutation(primary error, recoveryErrors ...error) error {
