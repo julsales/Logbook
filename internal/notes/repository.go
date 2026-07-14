@@ -9,10 +9,16 @@ import (
 )
 
 type repository struct {
-	db *sql.DB
+	db noteDatabase
 }
 
-func newRepository(db *sql.DB) *repository {
+type noteDatabase interface {
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+func newRepository(db noteDatabase) *repository {
 	return &repository{db: db}
 }
 
@@ -95,6 +101,14 @@ func (r *repository) updateWithHash(id int64, title string, body string, content
 func (r *repository) updateFileStatus(id int64, status string) error {
 	if _, err := r.db.Exec(`UPDATE notes SET file_status = ? WHERE id = ?`, status, id); err != nil {
 		return fmt.Errorf("update note file status: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) markReconciled(id int64, status string) error {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := r.db.Exec(`UPDATE notes SET file_status = ?, last_reconciled_at = ? WHERE id = ?`, status, now, id); err != nil {
+		return fmt.Errorf("mark note reconciled: %w", err)
 	}
 	return nil
 }

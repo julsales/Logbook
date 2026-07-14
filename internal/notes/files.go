@@ -65,10 +65,32 @@ func resolveDeepestExistingAncestor(path string) (string, error) {
 
 func writeMarkdownFile(filesDir string, noteID int64, title string, body string) (string, error) {
 	name := fmt.Sprintf("%d-%s.md", noteID, slug(title))
-	return writeMarkdownFileAt(filesDir, name, body)
+	return createMarkdownFileAt(filesDir, name, body)
 }
 
-func writeMarkdownFileAt(filesDir string, relativePath string, body string) (string, error) {
+func createMarkdownFileAt(filesDir string, relativePath string, body string) (string, error) {
+	fullPath, err := prepareMarkdownPath(filesDir, relativePath)
+	if err != nil {
+		return "", err
+	}
+	if err := platform.AtomicCreate(fullPath, []byte(body), 0o600); err != nil {
+		return "", fmt.Errorf("create markdown file: %w", err)
+	}
+	return relativePath, nil
+}
+
+func replaceMarkdownFileAt(filesDir string, relativePath string, body string) (string, error) {
+	fullPath, err := prepareMarkdownPath(filesDir, relativePath)
+	if err != nil {
+		return "", err
+	}
+	if err := platform.AtomicReplace(fullPath, []byte(body), 0o600); err != nil {
+		return "", fmt.Errorf("replace markdown file: %w", err)
+	}
+	return relativePath, nil
+}
+
+func prepareMarkdownPath(filesDir string, relativePath string) (string, error) {
 	fullPath, err := validateVaultPath(filesDir, relativePath)
 	if err != nil {
 		return "", fmt.Errorf("safe vault path: %w", err)
@@ -80,10 +102,7 @@ func writeMarkdownFileAt(filesDir string, relativePath string, body string) (str
 	if err != nil {
 		return "", fmt.Errorf("safe vault path after creating directories: %w", err)
 	}
-	if err := platform.AtomicReplace(fullPath, []byte(body), 0o600); err != nil {
-		return "", fmt.Errorf("write markdown file: %w", err)
-	}
-	return relativePath, nil
+	return fullPath, nil
 }
 
 func deleteMarkdownFile(filesDir string, relativePath string) error {
