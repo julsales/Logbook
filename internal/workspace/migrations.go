@@ -42,7 +42,7 @@ func (w *Workspace) migrate() error {
 		if m.Version <= currentVersion {
 			continue
 		}
-		if _, err := tx.Exec(m.SQL); err != nil {
+		if err := applyMigration(tx, m); err != nil {
 			return fmt.Errorf("apply migration v%d: %w", m.Version, err)
 		}
 		if err := setUserVersion(tx, m.Version); err != nil {
@@ -58,6 +58,57 @@ func (w *Workspace) migrate() error {
 		return fmt.Errorf("commit workspace migration: %w", err)
 	}
 
+	return nil
+}
+
+func applyMigration(tx *sql.Tx, migration sqlitemigrations.Migration) error {
+	if migration.Version == 2 {
+		columns := []struct {
+			name       string
+			definition string
+		}{
+			{name: "content_hash", definition: "TEXT NOT NULL DEFAULT ''"},
+			{name: "file_status", definition: "TEXT NOT NULL DEFAULT 'ok'"},
+			{name: "last_reconciled_at", definition: "TEXT NOT NULL DEFAULT ''"},
+		}
+		for _, column := range columns {
+			if err := ensureColumn(tx, "notes", column.name, column.definition); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	_, err := tx.Exec(migration.SQL)
+	return err
+}
+
+func ensureColumn(tx *sql.Tx, table string, column string, definition string) error {
+	rows, err := tx.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return fmt.Errorf("inspect %s columns: %w", table, err)
+	}
+	found := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, columnType string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &pk); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan %s columns: %w", table, err)
+		}
+		if name == column {
+			found = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close %s column inspection: %w", table, err)
+	}
+	if found {
+		return nil
+	}
+	if _, err := tx.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + definition); err != nil {
+		return fmt.Errorf("add %s.%s: %w", table, column, err)
+	}
 	return nil
 }
 
