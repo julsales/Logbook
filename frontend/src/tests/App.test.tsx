@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   syncBodyTags: vi.fn(),
   updateNote: vi.fn(),
   openDefaultWorkspace: vi.fn(),
+  startExport: vi.fn(async () => "job"),
+  startImport: vi.fn(async () => "job"),
 }));
 
 beforeAll(() => {
@@ -77,6 +79,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   PickWorkspaceFilesFolder: mocks.pickWorkspaceFilesFolder,
   StartObsidianImport: mocks.startObsidianImport,
   SyncBodyTags: mocks.syncBodyTags,
+  StartExport: mocks.startExport,
+  StartImport: mocks.startImport,
+  RestoreCachedCopy: vi.fn(),
+  RemoveNoteFromWorkspace: vi.fn(),
   UpdateNoteWithHash: async (req: any) => {
     const value = await mocks.updateNote(req.ID ?? req.id, req.Title ?? req.title, req.BodyMarkdown ?? req.bodyMarkdown, req.ExpectedContentHash ?? req.expectedContentHash);
     return value?.Outcome ? value : {Note: value, Outcome: 'saved', RecoverySnapshot: ''};
