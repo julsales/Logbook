@@ -726,8 +726,8 @@ func TestCreateImportedWithPathSkipsDuplicateSourcePath(t *testing.T) {
 	if second.ID != first.ID {
 		t.Fatalf("duplicate import created new note ID = %d, want same as first ID = %d", second.ID, first.ID)
 	}
-	if second.BodyMarkdown != "first body" {
-		t.Fatalf("duplicate import body = %q, want %q (should return existing note)", second.BodyMarkdown, "first body")
+	if second.BodyMarkdown != "second body" {
+		t.Fatalf("duplicate import body = %q, want %q (should update changed source)", second.BodyMarkdown, "second body")
 	}
 }
 
