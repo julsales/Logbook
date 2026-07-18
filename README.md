@@ -91,7 +91,7 @@ tests/integration/            Integration / e2e tests (growing)
 
 ## Known deferred items
 
-- **fsnotify incremental import:** Import is currently one-shot. Incremental filesystem watching is deferred until performance demands it; the current import-only product rule keeps it low priority.
+- **fsnotify incremental reconciliation:** Managed Markdown trees are watched after workspace activation with a periodic fallback scan.
 - **Worker pool (`runtime.NumCPU()`):** Import loops are sequential. A worker pool is deferred; current vault sizes don't justify the complexity.
 - **OCR:** Image-only PDF extraction is deferred; those files will report an actionable unsupported result.
 

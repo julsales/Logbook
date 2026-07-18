@@ -23,6 +23,7 @@ type App struct {
 	logger     *slog.Logger
 	notes      *notes.Service
 	tags       *tags.Service
+	watcher    *notes.Watcher
 	workspaces *workspace.Service
 }
 
@@ -37,7 +38,17 @@ func newApp(logger *slog.Logger) *App {
 	}
 
 	workspaces := workspace.NewService(logger)
-	return &App{export: export.NewService(notes.NewService(workspaces), workspaces), ingest: ingest.NewService(workspaces), logger: logger, notes: notes.NewService(workspaces), tags: tags.NewService(workspaces), workspaces: workspaces}
+	noteService := notes.NewService(workspaces)
+	app := &App{
+		export:     export.NewService(noteService, workspaces),
+		ingest:     ingest.NewService(workspaces),
+		logger:     logger,
+		notes:      noteService,
+		tags:       tags.NewService(workspaces),
+		workspaces: workspaces,
+	}
+	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
+	return app
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -46,8 +57,28 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.watcher != nil {
+		a.watcher.Stop()
+	}
 	_ = a.workspaces.Close()
 	a.logger.Info("app stopped")
+}
+
+func (a *App) emitEvent(event string, payload any) {
+	if a.ctx == nil {
+		return
+	}
+	runtime.EventsEmit(a.ctx, event, payload)
+}
+
+func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
+	if a.watcher == nil {
+		return
+	}
+	a.watcher.Stop()
+	if err := a.watcher.Start(metadata.FilesPath, metadata.Path); err != nil {
+		a.logger.Warn("start reconciliation watcher", "error", err.Error())
+	}
 }
 
 func (a *App) LogFilePath() (string, error) {
@@ -59,26 +90,54 @@ func (a *App) DefaultWorkspacePath() (string, error) {
 }
 
 func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, error) {
-	return a.workspaces.CreateDefaultWorkspace(name)
+	metadata, err := a.workspaces.CreateDefaultWorkspace(name)
+	if err != nil {
+		return metadata, err
+	}
+	a.startWatcher(metadata)
+	return metadata, nil
 }
 
 func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (workspace.WorkspaceMetadata, error) {
-	return a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
+	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
+	if err != nil {
+		return metadata, err
+	}
+	a.startWatcher(metadata)
+	return metadata, nil
 }
 
 func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
-	return a.workspaces.OpenDefaultWorkspace()
+	metadata, err := a.workspaces.OpenDefaultWorkspace()
+	if err != nil {
+		return metadata, err
+	}
+	a.startWatcher(metadata)
+	return metadata, nil
 }
 
 func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMetadata, error) {
-	return a.workspaces.CreateWorkspace(path, name)
+	metadata, err := a.workspaces.CreateWorkspace(path, name)
+	if err != nil {
+		return metadata, err
+	}
+	a.startWatcher(metadata)
+	return metadata, nil
 }
 
 func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
-	return a.workspaces.OpenWorkspace(path)
+	metadata, err := a.workspaces.OpenWorkspace(path)
+	if err != nil {
+		return metadata, err
+	}
+	a.startWatcher(metadata)
+	return metadata, nil
 }
 
 func (a *App) CloseWorkspace() error {
+	if a.watcher != nil {
+		a.watcher.Stop()
+	}
 	return a.workspaces.Close()
 }
 
