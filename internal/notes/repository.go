@@ -121,7 +121,7 @@ func (r *repository) delete(id int64) error {
 }
 
 func (r *repository) list() ([]Summary, error) {
-	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, COALESCE(file_status,'ok'), updated_at FROM notes ORDER BY updated_at DESC, id DESC`)
+	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, COALESCE(content_hash,''), COALESCE(file_status,'ok'), updated_at FROM notes ORDER BY updated_at DESC, id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list notes: %w", err)
 	}
@@ -131,7 +131,7 @@ func (r *repository) list() ([]Summary, error) {
 	for rows.Next() {
 		var summary Summary
 		var body string
-		if err := rows.Scan(&summary.ID, &summary.Title, &body, &summary.Source, &summary.SourcePath, &summary.FileStatus, &summary.UpdatedAt); err != nil {
+		if err := rows.Scan(&summary.ID, &summary.Title, &body, &summary.Source, &summary.SourcePath, &summary.ContentHash, &summary.FileStatus, &summary.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan note summary: %w", err)
 		}
 		summary.Preview = preview(body)
