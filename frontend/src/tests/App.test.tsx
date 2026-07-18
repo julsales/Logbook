@@ -76,8 +76,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   PickWorkspaceFilesFolder: mocks.pickWorkspaceFilesFolder,
   StartObsidianImport: mocks.startObsidianImport,
   SyncBodyTags: mocks.syncBodyTags,
-  UpdateNoteWithHash: async (...args: unknown[]) => {
-    const value = await mocks.updateNote(...args);
+  UpdateNoteWithHash: async (req: any) => {
+    const value = await mocks.updateNote(req.ID ?? req.id, req.Title ?? req.title, req.BodyMarkdown ?? req.bodyMarkdown, req.ExpectedContentHash ?? req.expectedContentHash);
     return value?.Outcome ? value : {Note: value, Outcome: 'saved', RecoverySnapshot: ''};
   },
 }));

@@ -36,6 +36,8 @@ export function ExportTxt(arg1:number,arg2:string):Promise<void>;
 
 export function GetNote(arg1:number):Promise<notes.Note>;
 
+export function GetRecoverySnapshot(arg1:string):Promise<notes.RecoverySnapshot>;
+
 export function ImportFile(arg1:string):Promise<notes.Note>;
 
 export function ListNotes():Promise<Array<notes.Summary>>;
@@ -68,4 +70,4 @@ export function StartObsidianImport(arg1:string):Promise<void>;
 
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
-export function UpdateNoteWithHash(arg1:number,arg2:string,arg3:string,arg4:string):Promise<notes.SaveResult>;
+export function UpdateNoteWithHash(arg1:notes.SaveRequest):Promise<notes.SaveResult>;
