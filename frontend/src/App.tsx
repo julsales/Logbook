@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, StartImport, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -400,7 +400,10 @@ function App() {
         />
 
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
-          <Sidebar onToggleNotes={() => setNoteListOpen((open) => !open)} />
+          <Sidebar
+            onToggleNotes={() => setNoteListOpen((open) => !open)}
+            onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
+          />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
@@ -415,6 +418,8 @@ function App() {
                 onCreateTag={createTagForSelected}
                 onDelete={() => { void deleteSelectedNote(); }}
                 onDetachTag={detachTagFromSelected}
+                onRecovered={(note) => setSelectedNote(normalizeNote(note as never))}
+                onError={(message) => setBannerError(message)}
               />
             ) : (
               <EmptyReader />
