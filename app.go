@@ -118,6 +118,22 @@ func (a *App) ReconcileAllNotes() (notes.ReconcileResult, error) {
 	return a.notes.ReconcileAll()
 }
 
+func (a *App) RestoreCachedCopy(id int64) (notes.Note, error) {
+	return a.notes.RestoreCachedCopy(id)
+}
+
+func (a *App) RelinkNoteFromPath(id int64, sourcePath string) (notes.Note, error) {
+	return a.notes.RelinkFromPath(id, sourcePath)
+}
+
+func (a *App) RemoveNoteFromWorkspace(id int64) error {
+	return a.notes.RemoveFromWorkspace(id)
+}
+
+func (a *App) ListOrphanMarkdown() ([]notes.OrphanMarkdown, error) {
+	return a.notes.ListOrphanMarkdown()
+}
+
 func (a *App) ExportMarkdown(noteID int64, destPath string) error {
 	return a.export.ExportMarkdown(noteID, destPath)
 }
