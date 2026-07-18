@@ -80,3 +80,5 @@ export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
 export function CancelOperation(arg1:string):Promise<void>;
 
 export function StartImport(arg1:string):Promise<string>;
+
+export function StartExport(arg1:number,arg2:string):Promise<string>;
