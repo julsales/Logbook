@@ -22,6 +22,7 @@ type App struct {
 	ingest     *ingest.Service
 	logger     *slog.Logger
 	notes      *notes.Service
+	ops        *appinfra.Operations
 	tags       *tags.Service
 	watcher    *notes.Watcher
 	workspaces *workspace.Service
@@ -47,6 +48,9 @@ func newApp(logger *slog.Logger) *App {
 		tags:       tags.NewService(workspaces),
 		workspaces: workspaces,
 	}
+	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
+		app.emitEvent(event, payload)
+	})
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -57,6 +61,9 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+	}
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
@@ -72,12 +79,22 @@ func (a *App) emitEvent(event string, payload any) {
 }
 
 func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+		a.ops.SetWorkspace(metadata.Path)
+	}
 	if a.watcher == nil {
 		return
 	}
 	a.watcher.Stop()
 	if err := a.watcher.Start(metadata.FilesPath, metadata.Path); err != nil {
 		a.logger.Warn("start reconciliation watcher", "error", err.Error())
+	}
+}
+
+func (a *App) CancelOperation(jobID string) {
+	if a.ops != nil {
+		a.ops.Cancel(jobID)
 	}
 }
 
@@ -135,6 +152,9 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 }
 
 func (a *App) CloseWorkspace() error {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+	}
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
