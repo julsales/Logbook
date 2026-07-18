@@ -43,6 +43,9 @@ cd frontend && npm run dev
 
 ## Test
 
+CI runs Linux pure-Go tests plus a Windows package lane for path/SQLite-sensitive packages.
+
+
 ```bash
 # Go
 go test ./...
