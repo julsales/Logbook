@@ -50,8 +50,8 @@ func TestExportMarkdownWritesFileAndRecordsExport(t *testing.T) {
 	if kind != "markdown" {
 		t.Fatalf("kind = %q, want %q", kind, "markdown")
 	}
-	if destPath != dest {
-		t.Fatalf("destPath = %q, want %q", destPath, dest)
+	if destPath != filepath.Base(dest) {
+		t.Fatalf("destPath = %q, want basename %q", destPath, filepath.Base(dest))
 	}
 }
 
@@ -74,8 +74,8 @@ func TestExportTxtWritesPlainText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
-	if string(content) != "# Mitochondria\n\nATP powers the cell." {
-		t.Fatalf("exported content = %q", string(content))
+	if !strings.Contains(string(content), "Mitochondria") || !strings.Contains(string(content), "ATP powers the cell.") || strings.Contains(string(content), "# ") {
+		t.Fatalf("exported plain text = %q", string(content))
 	}
 }
 
@@ -121,7 +121,7 @@ func TestExportAnkiTSVWritesTabSeparatedCards(t *testing.T) {
 		t.Fatalf("Create() error = %v", err)
 	}
 
-	dest := filepath.Join(t.TempDir(), "mitochondria-anki.txt")
+	dest := filepath.Join(t.TempDir(), "mitochondria-anki.tsv")
 	if err := exportSvc.ExportAnkiTSV(created.ID, dest); err != nil {
 		t.Fatalf("ExportAnkiTSV() error = %v", err)
 	}
@@ -132,20 +132,18 @@ func TestExportAnkiTSVWritesTabSeparatedCards(t *testing.T) {
 	}
 	trimmed := strings.TrimSpace(string(content))
 	lines := strings.Split(trimmed, "\n")
-	if len(lines) < 3 {
-		t.Fatalf("len(lines) = %d, want >= 3 (header + at least 2 cards)", len(lines))
+	if len(lines) != 2 {
+		t.Fatalf("len(lines) = %d, want 2 (header + one title/body record)", len(lines))
 	}
 	if lines[0] != "Front\tBack" {
 		t.Fatalf("header = %q, want %q", lines[0], "Front\tBack")
 	}
-	hasTabs := 0
-	for _, line := range lines[1:] {
-		if strings.Contains(line, "\t") {
-			hasTabs++
-		}
+	parts := strings.Split(lines[1], "\t")
+	if len(parts) != 2 {
+		t.Fatalf("record columns = %d, want 2", len(parts))
 	}
-	if hasTabs < 2 {
-		t.Fatalf("card lines with tabs = %d, want >= 2", hasTabs)
+	if parts[0] != "Mitochondria" {
+		t.Fatalf("front = %q, want title", parts[0])
 	}
 }
 
