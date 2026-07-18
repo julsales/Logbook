@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -39,7 +39,8 @@ function App() {
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
   const [selectedTags, setSelectedTags] = useState<Tag[]>([]);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
-  const [showOnboarding, setShowOnboarding] = useState(true);
+  const [workspaceState, setWorkspaceState] = useState<'checking' | 'none' | 'open' | 'error'>('checking');
+  const [workspaceName, setWorkspaceName] = useState('');
   const [noteListOpen, setNoteListOpen] = useState(true);
   const [openTabs, setOpenTabs] = useState<OpenNoteTab[]>([]);
   const [searchText, setSearchText] = useState('');
@@ -51,6 +52,8 @@ function App() {
   const saveInFlight = useRef(false);
   const pendingSaves = useRef(new Map<number, PendingSave>());
   const selectedNoteID = useRef<number | null>(null);
+  const noteLoadGen = useRef(0);
+  const tagLoadGen = useRef(0);
   selectedNoteID.current = selectedNote?.id ?? null;
 
   useEffect(() => {
@@ -58,7 +61,7 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
-    void refreshNotes();
+    void bootstrapWorkspace();
   }, []);
 
   useEffect(() => {
@@ -99,17 +102,46 @@ function App() {
     };
   }, []);
 
-  async function refreshNotes() {
+  async function bootstrapWorkspace() {
+    setWorkspaceState('checking');
+    try {
+      const ws = await OpenDefaultWorkspace();
+      setWorkspaceName((ws as {Name?: string; name?: string}).Name ?? (ws as {name?: string}).name ?? 'Workspace');
+      setWorkspaceState('open');
+      setBannerError(null);
+      await refreshNotes(false);
+    } catch (err) {
+      const message = errorMessage(err, 'Could not open workspace.');
+      if (/not open|no workspace|does not exist|not found/i.test(message)) {
+        setWorkspaceState('none');
+        setWorkspaceName('');
+        setBannerError(null);
+        return;
+      }
+      setWorkspaceState('error');
+      setBannerError(message);
+    }
+  }
+
+  async function refreshNotes(clearOnError = true) {
     try {
       setNotes(((await ListNotes()) ?? []).map(normalizeSummary));
+      if (workspaceState !== 'open') setWorkspaceState('open');
     } catch (err) {
-      setNotes([]);
-      setBannerError(errorMessage(err, 'Could not load notes. Open or create a workspace first.'));
+      if (clearOnError) {
+        // Preserve previous notes unless explicitly bootstrapping a brand new session.
+      }
+      const message = errorMessage(err, 'Could not load notes.');
+      if (/not open|no workspace|does not exist|not found/i.test(message)) {
+        setWorkspaceState('none');
+        return;
+      }
+      setBannerError(message);
     }
   }
 
   async function openNote(id: number) {
-    if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current) {
+    if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current && isWritableFileStatus(selectedNote.fileStatus)) {
       try {
         await persistNoteNow(selectedNote);
       } catch (err) {
@@ -118,17 +150,19 @@ function App() {
       }
     }
 
+    const loadID = ++noteLoadGen.current;
     try {
       setLoadingNote(true);
       const note = normalizeNote(await GetNote(id));
-      setNoteListOpen(false);
+      if (loadID !== noteLoadGen.current) return;
       setSelectedNote(note);
       setOpenTabs((current) => upsertOpenTab(current, note));
-      setSaveState('saved');
+      setSaveState(isWritableFileStatus(note.fileStatus) ? 'saved' : 'error');
       setLoadingNote(false);
-      setBannerError(null);
+      setBannerError(isWritableFileStatus(note.fileStatus) ? null : `Note is ${note.fileStatus.replaceAll('_', ' ')}.`);
       await refreshTags(id);
     } catch (err) {
+      if (loadID !== noteLoadGen.current) return;
       setLoadingNote(false);
       setBannerError(errorMessage(err, 'Could not open note.'));
     }
@@ -177,7 +211,6 @@ function App() {
   async function createNote() {
     try {
       const created = normalizeNote(await CreateNote('Untitled', ''));
-      setNoteListOpen(false);
       setSelectedNote(created);
       setOpenTabs((current) => upsertOpenTab(current, created));
       setSelectedTags([]);
@@ -190,24 +223,37 @@ function App() {
   }
 
   async function refreshTags(noteID: number) {
+    const loadID = ++tagLoadGen.current;
     try {
-      setSelectedTags(((await ListTagsForNote(noteID)) ?? []).map(normalizeTag));
-    } catch {
+      const tags = ((await ListTagsForNote(noteID)) ?? []).map(normalizeTag);
+      if (loadID !== tagLoadGen.current || selectedNoteID.current !== noteID) return;
+      setSelectedTags(tags);
+    } catch (err) {
+      if (loadID !== tagLoadGen.current || selectedNoteID.current !== noteID) return;
       setSelectedTags([]);
+      setBannerError(errorMessage(err, 'Could not load tags.'));
     }
   }
 
   async function createTagForSelected(name: string) {
     if (!selectedNote) return;
-    const tag = normalizeTag(await CreateTag(name));
-    await AttachTag(selectedNote.id, tag.id);
-    setSelectedTags((current) => (current.some((existing) => existing.id === tag.id) ? current : [...current, tag]));
+    try {
+      const tag = normalizeTag(await CreateTag(name));
+      await AttachTag(selectedNote.id, tag.id);
+      setSelectedTags((current) => (current.some((existing) => existing.id === tag.id) ? current : [...current, tag]));
+    } catch (err) {
+      setBannerError(errorMessage(err, 'Could not create tag.'));
+    }
   }
 
   async function detachTagFromSelected(tagID: number) {
     if (!selectedNote) return;
-    await DetachTag(selectedNote.id, tagID);
-    setSelectedTags((current) => current.filter((tag) => tag.id !== tagID));
+    try {
+      await DetachTag(selectedNote.id, tagID);
+      setSelectedTags((current) => current.filter((tag) => tag.id !== tagID));
+    } catch (err) {
+      setBannerError(errorMessage(err, 'Could not remove tag.'));
+    }
   }
 
   function persistNoteNow(note: Note): Promise<Note> {
@@ -348,6 +394,7 @@ function App() {
           openTabs={openTabs}
           onCloseTab={(id) => { void closeNoteTab(id); }}
           theme={theme}
+          workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
           onSelectTab={(id) => { void openNote(id); }}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         />
@@ -387,7 +434,17 @@ function App() {
         </div>
       </div>
 
-      {showOnboarding ? <Onboarding onComplete={() => { setShowOnboarding(false); void refreshNotes(); }} /> : null}
+      {workspaceState === 'none' ? <Onboarding onComplete={() => { void bootstrapWorkspace(); }} /> : null}
+      {workspaceState === 'error' ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
+          <div className="max-w-md rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] shadow-lg" role="alertdialog" aria-label="Workspace error">
+            <p className="m-0 mb-4 text-[0.9rem]">{bannerError || 'Could not open workspace.'}</p>
+            <button className="rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-[0.8125rem]" type="button" onClick={() => { void bootstrapWorkspace(); }}>
+              Retry
+            </button>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
