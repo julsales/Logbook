@@ -154,3 +154,7 @@ export function ListOrphanMarkdown() {
 export function CancelOperation(arg1) {
   return window['go']['main']['App']['CancelOperation'](arg1);
 }
+
+export function StartImport(arg1) {
+  return window['go']['main']['App']['StartImport'](arg1);
+}

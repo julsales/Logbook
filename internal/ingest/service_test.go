@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"logbook/internal/notes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,7 @@ func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
 
 func TestImportFileCopiesMarkdownIntoWorkspaceAndRecordsImport(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 
 	sourcePath := filepath.Join(t.TempDir(), "mitochondria.md")
 	originalBody := "# Mitochondria\n\nATP powers the cell."
@@ -66,8 +67,8 @@ func TestImportFileCopiesMarkdownIntoWorkspaceAndRecordsImport(t *testing.T) {
 	if kind != "markdown-file" {
 		t.Fatalf("kind = %q, want %q", kind, "markdown-file")
 	}
-	if storedSourcePath != sourcePath {
-		t.Fatalf("storedSourcePath = %q, want %q", storedSourcePath, sourcePath)
+	if storedSourcePath != filepath.Base(sourcePath) {
+		t.Fatalf("storedSourcePath = %q, want basename %q", storedSourcePath, filepath.Base(sourcePath))
 	}
 	if status != "completed" {
 		t.Fatalf("status = %q, want %q", status, "completed")
@@ -76,7 +77,7 @@ func TestImportFileCopiesMarkdownIntoWorkspaceAndRecordsImport(t *testing.T) {
 
 func TestImportFileMarksTxtSourcesAsTxtNotes(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 
 	sourcePath := filepath.Join(t.TempDir(), "chapter.txt")
 	if err := os.WriteFile(sourcePath, []byte("ATP and enzymes"), 0o600); err != nil {
@@ -100,7 +101,7 @@ func TestImportFileMarksTxtSourcesAsTxtNotes(t *testing.T) {
 
 func TestImportDirectoryCopiesVaultMarkdownWithoutChangingSourceFiles(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 	vaultDir := t.TempDir()
 	nestedDir := filepath.Join(vaultDir, "Biology")
 	if err := os.MkdirAll(nestedDir, 0o755); err != nil {
@@ -179,7 +180,7 @@ func TestImportDirectoryCopiesVaultMarkdownWithoutChangingSourceFiles(t *testing
 
 func TestImportFileRejectsPathTraversal(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 
 	vaultDir := t.TempDir()
 	realFile := filepath.Join(vaultDir, "real.md")
@@ -195,7 +196,7 @@ func TestImportFileRejectsPathTraversal(t *testing.T) {
 
 func TestImportFileRejectsPDFUntilExtractionExists(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 
 	sourcePath := filepath.Join(t.TempDir(), "chapter.pdf")
 	if err := os.WriteFile(sourcePath, []byte("%PDF-1.4 fake"), 0o600); err != nil {
@@ -213,7 +214,7 @@ func TestImportFileRejectsPDFUntilExtractionExists(t *testing.T) {
 
 func TestImportDirectoryRejectsPathTraversal(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 
 	vaultDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(vaultDir, "real.md"), []byte("# Real"), 0o600); err != nil {
@@ -256,7 +257,7 @@ func TestCollectMarkdownFilesSkipsSymlinkFiles(t *testing.T) {
 
 func TestImportDirectoryPreservesFolderStructure(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 	vaultDir := t.TempDir()
 	nestedDir := filepath.Join(vaultDir, "Biology")
 	if err := os.MkdirAll(nestedDir, 0o755); err != nil {
@@ -282,19 +283,18 @@ func TestImportDirectoryPreservesFolderStructure(t *testing.T) {
 		t.Fatalf("len(summaries) = %d, want %d", len(summaries), 1)
 	}
 
-	expectedPath := filepath.Join("Biology", "cells.md")
 	note, err := service.notes.Get(summaries[0].ID)
 	if err != nil {
 		t.Fatalf("notes.Get() error = %v", err)
 	}
 
-	vaultFilePath := filepath.Join(fixture.FilesDir, expectedPath)
+	vaultFilePath := filepath.Join(fixture.FilesDir, note.SourcePath)
 	if _, err := os.Stat(vaultFilePath); err != nil {
 		t.Fatalf("vault file %q not found: %v", vaultFilePath, err)
 	}
 
-	if !strings.Contains(note.SourcePath, "Biology") || !strings.HasSuffix(note.SourcePath, ".md") {
-		t.Fatalf("note.SourcePath = %q, want path containing Biology/cells.md", note.SourcePath)
+	if !strings.Contains(note.SourcePath, "imports/obsidian/") || !strings.Contains(note.SourcePath, "Biology") || !strings.HasSuffix(note.SourcePath, "cells.md") {
+		t.Fatalf("note.SourcePath = %q, want namespaced imports/obsidian/.../Biology/cells.md", note.SourcePath)
 	}
 }
 
@@ -326,7 +326,7 @@ func TestCollectMarkdownFilesSkipsLogbookDir(t *testing.T) {
 
 func TestImportDirectoryRejectsOverlapWithWorkspaceFilesDir(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
-	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 
 	if err := os.WriteFile(filepath.Join(fixture.FilesDir, "inside.md"), []byte("# Inside"), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)

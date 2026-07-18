@@ -96,7 +96,19 @@ func (s *Service) createWithSourceAndPath(title string, body string, source stri
 	if existing, found, findErr := repo.findBySourcePath(relativePath); findErr != nil {
 		return Note{}, findErr
 	} else if found {
-		return existing, nil
+		if existing.BodyMarkdown == body && existing.Title == title {
+			return existing, nil
+		}
+		result, err := s.UpdateWithHash(SaveRequest{
+			ID:                  existing.ID,
+			Title:               title,
+			BodyMarkdown:        body,
+			ExpectedContentHash: existing.ContentHash,
+		})
+		if err != nil {
+			return Note{}, err
+		}
+		return result.Note, nil
 	}
 	fullPath, err := validateVaultPath(metadata.FilesPath, relativePath)
 	if err != nil {
