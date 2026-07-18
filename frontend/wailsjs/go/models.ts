@@ -114,6 +114,16 @@ export namespace notes {
 		    return a;
 		}
 	}
+	export class OrphanMarkdown {
+	    RelativePath: string;
+	    DisplayLabel: string;
+	    static createFrom(source: any = {}) { return new OrphanMarkdown(source); }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.RelativePath = source["RelativePath"];
+	        this.DisplayLabel = source["DisplayLabel"];
+	    }
+	}
 	export class Summary {
 	    ID: number;
 	    Title: string;
