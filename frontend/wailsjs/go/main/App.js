@@ -150,3 +150,7 @@ export function RemoveNoteFromWorkspace(arg1) {
 export function ListOrphanMarkdown() {
   return window['go']['main']['App']['ListOrphanMarkdown']();
 }
+
+export function CancelOperation(arg1) {
+  return window['go']['main']['App']['CancelOperation'](arg1);
+}

@@ -76,3 +76,5 @@ export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
 export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
+
+export function CancelOperation(arg1:string):Promise<void>;
