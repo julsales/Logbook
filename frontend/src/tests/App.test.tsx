@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   startObsidianImport: vi.fn(),
   syncBodyTags: vi.fn(),
   updateNote: vi.fn(),
+  openDefaultWorkspace: vi.fn(),
 }));
 
 beforeAll(() => {
@@ -69,7 +70,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListNotes: mocks.listNotes,
   ListTagsForNote: mocks.listTagsForNote,
   LogFilePath: mocks.logFilePath,
-  OpenDefaultWorkspace: vi.fn(),
+  OpenDefaultWorkspace: mocks.openDefaultWorkspace,
   PickObsidianImportFolder: mocks.pickObsidianImportFolder,
   PickPDFImportFile: mocks.pickPDFImportFile,
   PickTXTImportFile: mocks.pickTXTImportFile,
@@ -91,6 +92,7 @@ afterEach(() => {
   mocks.listTagsForNote.mockResolvedValue([]);
   mocks.deleteNote.mockResolvedValue(undefined);
   mocks.syncBodyTags.mockResolvedValue([]);
+  mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
   mocks.createTag.mockResolvedValue(undefined);
 });
 
@@ -107,8 +109,10 @@ async function replaceMarkdownEditorText(user: ReturnType<typeof userEvent.setup
 }
 
 describe('Logbook app shell', () => {
-  it('renders the empty Phase 1 wireframe shell without placeholder or fake notes', () => {
+  it('renders the empty Phase 1 wireframe shell without placeholder or fake notes', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     render(<App />);
+    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
 
     expect(screen.getByRole('banner')).toHaveTextContent('Logbook');
     expect(screen.getByRole('tablist', {name: 'Workspace tabs'})).toBeInTheDocument();
@@ -119,7 +123,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('button', {name: 'Notes'})).toHaveClass('active');
     expect(screen.queryByRole('button', {name: 'Exports'})).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', {name: 'Note list'})).toHaveTextContent('No notes yet');
-    expect(screen.getByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
     expect(screen.getByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Import Obsidian vault'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Import TXT / Markdown'})).toBeInTheDocument();
@@ -129,9 +133,10 @@ describe('Logbook app shell', () => {
   });
 
   it('opens a concrete workspace form from the startup actions', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     const user = userEvent.setup();
     render(<App />);
-    const dialog = screen.getByRole('dialog', {name: 'Welcome to Logbook'});
+    const dialog = await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
 
     await user.click(within(dialog).getByRole('button', {name: 'Open existing workspace'}));
 
@@ -142,10 +147,11 @@ describe('Logbook app shell', () => {
   });
 
   it('opens a native file picker for TXT/Markdown import', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     mocks.pickTXTImportFile.mockResolvedValue(paths.markdownImport);
     const user = userEvent.setup();
     render(<App />);
-    const dialog = screen.getByRole('dialog', {name: 'Welcome to Logbook'});
+    const dialog = await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
 
     await user.click(within(dialog).getByRole('button', {name: 'Import TXT / Markdown'}));
 
@@ -159,9 +165,12 @@ describe('Logbook app shell', () => {
   });
 
   it('shows string workspace errors returned by Wails', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     mocks.createDefaultWorkspace.mockRejectedValue('create workspace directory: permission denied');
     const user = userEvent.setup();
     render(<App />);
+
+    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
 
     await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
     await user.click(screen.getByRole('button', {name: 'Create workspace'}));
@@ -171,6 +180,7 @@ describe('Logbook app shell', () => {
   });
 
   it('creates a workspace with a Markdown folder chosen from the native picker', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     mocks.pickWorkspaceFilesFolder.mockResolvedValue(paths.markdownDir);
     mocks.createDefaultWorkspaceWithFilesDir.mockResolvedValue({
       Name: 'My study notes',
@@ -179,6 +189,8 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
     render(<App />);
+
+    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
 
     await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
     await user.click(screen.getByRole('button', {name: 'Choose folder'}));
@@ -679,6 +691,7 @@ describe('Logbook app shell', () => {
   });
 
   it('imports a markdown file through the TXT picker flow and refreshes the note list', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     mocks.importFile.mockResolvedValue({
       ID: 41,
       Title: 'Mitochondria',
@@ -689,12 +702,13 @@ describe('Logbook app shell', () => {
       UpdatedAt: '2026-07-06T12:00:00Z',
     });
     mocks.pickTXTImportFile.mockResolvedValue(paths.markdownImport);
-    mocks.listNotes.mockResolvedValueOnce([]).mockResolvedValueOnce([
+    mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'markdown'},
     ]);
     const user = userEvent.setup();
 
     render(<App />);
+    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
     await user.click(screen.getByRole('button', {name: 'Import TXT / Markdown'}));
     await user.click(screen.getByRole('button', {name: 'Choose TXT or Markdown file'}));
     await user.click(screen.getByRole('button', {name: 'Import TXT / Markdown'}));
@@ -705,6 +719,7 @@ describe('Logbook app shell', () => {
   });
 
   it('starts an Obsidian vault import and shows progress from Wails events', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     mocks.pickTXTImportFile.mockReset();
     mocks.listNotes.mockResolvedValue([]);
     mocks.startObsidianImport.mockResolvedValue(undefined);
@@ -712,6 +727,7 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
 
     render(<App />);
+    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
     await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
     await user.click(screen.getByRole('button', {name: 'Choose folder'}));
     await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
