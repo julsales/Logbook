@@ -281,15 +281,18 @@ func TestUpdateNoteWritesFileBeforeSQLite(t *testing.T) {
 
 func TestValidateVaultPathRejectsTraversal(t *testing.T) {
 	filesDir := t.TempDir()
+	absolutePath := filepath.Join(filepath.VolumeName(filesDir)+string(filepath.Separator), "outside.md")
 
 	tests := []struct {
-		name        string
+		name         string
 		relativePath string
-		wantErr     bool
+		wantErr      bool
 	}{
 		{"clean relative", "notes/biology.md", false},
 		{"dot-dot escape", "../outside.md", true},
-		{"absolute path", "/etc/passwd", true},
+		{"absolute path", absolutePath, true},
+		{"vault root", ".", true},
+		{"dot-prefixed filename", "..draft.md", false},
 		{"simple name", "42-mitochondria.md", false},
 	}
 
@@ -300,6 +303,25 @@ func TestValidateVaultPathRejectsTraversal(t *testing.T) {
 				t.Errorf("validateVaultPath(%q, %q) error = %v, wantErr = %v", filesDir, tt.relativePath, err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestValidateVaultPathRejectsMissingVaultRoot(t *testing.T) {
+	filesDir := filepath.Join(t.TempDir(), "missing")
+	if _, err := validateVaultPath(filesDir, "note.md"); err == nil {
+		t.Fatal("validateVaultPath() accepted a vault root that could not be canonicalized")
+	}
+}
+
+func TestValidateVaultPathRejectsSymlinkWithMissingDescendants(t *testing.T) {
+	filesDir := t.TempDir()
+	outsideDir := t.TempDir()
+	if err := os.Symlink(outsideDir, filepath.Join(filesDir, "link")); err != nil {
+		t.Skipf("symlink creation failed (may need privileges): %v", err)
+	}
+
+	if _, err := validateVaultPath(filesDir, filepath.Join("link", "a", "b", "note.md")); err == nil {
+		t.Fatal("validateVaultPath() allowed a symlink escape followed by missing descendants")
 	}
 }
 

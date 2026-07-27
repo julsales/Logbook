@@ -12,46 +12,53 @@ func validateVaultPath(filesDir string, relativePath string) (string, error) {
 	if relativePath == "" {
 		return "", fmt.Errorf("source path is empty")
 	}
-	if filepath.IsAbs(relativePath) {
+	if filepath.IsAbs(relativePath) || filepath.VolumeName(relativePath) != "" {
 		return "", fmt.Errorf("source path must be relative to vault folder")
 	}
-
-	joined := filepath.Join(filesDir, relativePath)
-	clean := filepath.Clean(joined)
-
-	resolved, err := filepath.EvalSymlinks(clean)
-	if err == nil {
-		clean = resolved
-	} else if os.IsNotExist(err) {
-		parent := filepath.Dir(clean)
-		resolvedParent, parentErr := filepath.EvalSymlinks(parent)
-		if parentErr != nil && !os.IsNotExist(parentErr) {
-			return "", fmt.Errorf("resolve vault parent path: %w", parentErr)
-		}
-		if parentErr == nil {
-			clean = filepath.Join(resolvedParent, filepath.Base(clean))
-		}
-	} else {
-		return "", fmt.Errorf("resolve vault path: %w", err)
+	cleanRelative := filepath.Clean(relativePath)
+	if cleanRelative == "." {
+		return "", fmt.Errorf("source path must name a file inside the vault folder")
 	}
-
-	canonicalFiles, err := filepath.EvalSymlinks(filesDir)
-	if err != nil {
-		canonicalFiles = filesDir
-	}
-
-	if !strings.HasPrefix(clean, canonicalFiles+string(filepath.Separator)) && clean != canonicalFiles {
-		return "", fmt.Errorf("source path escapes vault folder")
-	}
-
-	parts := strings.Split(filepath.ToSlash(relativePath), "/")
-	for _, part := range parts {
+	for _, part := range strings.Split(filepath.ToSlash(relativePath), "/") {
 		if part == ".." {
 			return "", fmt.Errorf("source path contains traversal components")
 		}
 	}
 
-	return clean, nil
+	canonicalFiles, err := filepath.EvalSymlinks(filepath.Clean(filesDir))
+	if err != nil {
+		return "", fmt.Errorf("resolve vault root: %w", err)
+	}
+	resolved, err := resolveDeepestExistingAncestor(filepath.Join(canonicalFiles, cleanRelative))
+	if err != nil {
+		return "", fmt.Errorf("resolve vault path: %w", err)
+	}
+	rel, err := filepath.Rel(canonicalFiles, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("source path escapes vault folder")
+	}
+	return resolved, nil
+}
+
+func resolveDeepestExistingAncestor(path string) (string, error) {
+	current := filepath.Clean(path)
+	var missing []string
+	for {
+		resolved, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			parts := append([]string{resolved}, missing...)
+			return filepath.Join(parts...), nil
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return "", err
+		}
+		missing = append([]string{filepath.Base(current)}, missing...)
+		current = parent
+	}
 }
 
 func writeMarkdownFile(filesDir string, noteID int64, title string, body string) (string, error) {
@@ -66,6 +73,10 @@ func writeMarkdownFileAt(filesDir string, relativePath string, body string) (str
 	}
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
 		return "", fmt.Errorf("create note directories: %w", err)
+	}
+	fullPath, err = validateVaultPath(filesDir, relativePath)
+	if err != nil {
+		return "", fmt.Errorf("safe vault path after creating directories: %w", err)
 	}
 	if err := os.WriteFile(fullPath, []byte(body), 0o600); err != nil {
 		return "", fmt.Errorf("write markdown file: %w", err)
