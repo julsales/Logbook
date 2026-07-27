@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -117,6 +118,111 @@ func TestUpdateNoteDatabaseFailureRestoresPreviousMarkdown(t *testing.T) {
 	}
 	if body != "before" {
 		t.Fatalf("SQLite body = %q, want previous content", body)
+	}
+}
+
+func TestUpdateWithHashUsesLWWAndPreservesExternalSnapshot(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Conflict", "opened body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture.FilesDir, created.SourcePath), []byte("external body"), 0o600); err != nil {
+		t.Fatalf("WriteFile() external edit: %v", err)
+	}
+
+	result, err := service.UpdateWithHash(created.ID, "Conflict", "latest draft", created.ContentHash)
+	if err != nil {
+		t.Fatalf("UpdateWithHash() error = %v", err)
+	}
+	if result.Outcome != OutcomeConflictResolved {
+		t.Fatalf("Outcome = %q, want %q", result.Outcome, OutcomeConflictResolved)
+	}
+	if result.RecoverySnapshot == "" {
+		t.Fatal("RecoverySnapshot = empty, want displaced external content")
+	}
+	snapshot, err := os.ReadFile(filepath.Join(fixture.FilesDir, result.RecoverySnapshot))
+	if err != nil {
+		t.Fatalf("ReadFile() snapshot: %v", err)
+	}
+	if string(snapshot) != "external body" {
+		t.Fatalf("snapshot = %q, want external body", snapshot)
+	}
+	current, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() current note: %v", err)
+	}
+	if string(current) != "latest draft" {
+		t.Fatalf("current body = %q, want latest draft", current)
+	}
+}
+
+func TestUpdateWithHashMissingDoesNotRecreateFile(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Missing", "cached body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	fullPath := filepath.Join(fixture.FilesDir, created.SourcePath)
+	if err := os.Remove(fullPath); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+
+	result, err := service.UpdateWithHash(created.ID, "Missing", "draft", created.ContentHash)
+	if err != nil {
+		t.Fatalf("UpdateWithHash() error = %v", err)
+	}
+	if result.Outcome != OutcomeMissing {
+		t.Fatalf("Outcome = %q, want %q", result.Outcome, OutcomeMissing)
+	}
+	if _, err := os.Stat(fullPath); !os.IsNotExist(err) {
+		t.Fatalf("missing file was recreated: %v", err)
+	}
+}
+
+func TestUpdateWithHashSerializesConcurrentSaves(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Concurrent", "opened")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	results := make(chan SaveResult, 2)
+	errors := make(chan error, 2)
+	var start sync.WaitGroup
+	start.Add(2)
+	for _, body := range []string{"first", "second"} {
+		go func(body string) {
+			start.Done()
+			start.Wait()
+			result, err := service.UpdateWithHash(created.ID, "Concurrent", body, created.ContentHash)
+			results <- result
+			errors <- err
+		}(body)
+	}
+	var outcomes []SaveOutcome
+	for range 2 {
+		if err := <-errors; err != nil {
+			t.Fatalf("UpdateWithHash() error = %v", err)
+		}
+		outcomes = append(outcomes, (<-results).Outcome)
+	}
+	if !(outcomes[0] != outcomes[1] && (outcomes[0] == OutcomeConflictResolved || outcomes[1] == OutcomeConflictResolved)) {
+		t.Fatalf("outcomes = %v, want one saved and one conflict_resolved", outcomes)
+	}
+}
+
+func TestRecoverHashSaveCommitPreservesRecoverySnapshot(t *testing.T) {
+	recoverySnapshot := filepath.Join(".logbook", "snapshots", "41-ambiguous.md")
+	err := recoverHashSaveCommit(errors.New("commit outcome is ambiguous"), recoverySnapshot)
+	if err == nil {
+		t.Fatal("recoverHashSaveCommit() error = nil, want ambiguous commit error")
+	}
+	if !strings.Contains(err.Error(), recoverySnapshot) {
+		t.Fatalf("recoverHashSaveCommit() error = %q, want recovery snapshot path", err)
 	}
 }
 

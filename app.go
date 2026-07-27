@@ -90,8 +90,8 @@ func (a *App) GetNote(id int64) (notes.Note, error) {
 	return a.notes.Get(id)
 }
 
-func (a *App) UpdateNote(id int64, title string, bodyMarkdown string) (notes.Note, error) {
-	return a.notes.Update(id, title, bodyMarkdown)
+func (a *App) UpdateNoteWithHash(id int64, title string, bodyMarkdown string, expectedContentHash string) (notes.SaveResult, error) {
+	return a.notes.UpdateWithHash(id, title, bodyMarkdown, expectedContentHash)
 }
 
 func (a *App) DeleteNote(id int64) error {

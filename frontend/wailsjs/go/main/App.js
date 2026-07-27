@@ -130,6 +130,6 @@ export function SyncBodyTags(arg1, arg2) {
   return window['go']['main']['App']['SyncBodyTags'](arg1, arg2);
 }
 
-export function UpdateNote(arg1, arg2, arg3) {
-  return window['go']['main']['App']['UpdateNote'](arg1, arg2, arg3);
+export function UpdateNoteWithHash(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['UpdateNoteWithHash'](arg1, arg2, arg3, arg4);
 }

@@ -76,7 +76,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   PickWorkspaceFilesFolder: mocks.pickWorkspaceFilesFolder,
   StartObsidianImport: mocks.startObsidianImport,
   SyncBodyTags: mocks.syncBodyTags,
-  UpdateNote: mocks.updateNote,
+  UpdateNoteWithHash: async (...args: unknown[]) => {
+    const value = await mocks.updateNote(...args);
+    return value?.Outcome ? value : {Note: value, Outcome: 'saved', RecoverySnapshot: ''};
+  },
 }));
 
 afterEach(() => {
@@ -412,7 +415,7 @@ describe('Logbook app shell', () => {
     await replaceMarkdownEditorText(user, 'Fresh **note**');
 
     await waitFor(() => {
-      expect(mocks.updateNote).toHaveBeenCalledWith(99, 'Untitled', 'Fresh **note**');
+      expect(mocks.updateNote).toHaveBeenCalledWith(99, 'Untitled', 'Fresh **note**', '');
     });
   });
 
@@ -447,7 +450,142 @@ describe('Logbook app shell', () => {
     expect(screen.queryByRole('button', {name: 'Save note'})).not.toBeInTheDocument();
 
     await waitFor(() => {
-      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', 'ATP stores energy.');
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', 'ATP stores energy.', '');
+    });
+  });
+
+  it('uses the opened content hash and reports an LWW recovery snapshot', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'external edit',
+      ContentHash: 'external-hash',
+      FileStatus: 'ok',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    mocks.updateNote.mockResolvedValue({
+      Note: {
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'latest draft',
+        ContentHash: 'latest-hash',
+        FileStatus: 'ok',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+      },
+      Outcome: 'conflict_resolved',
+      RecoverySnapshot: '.logbook/snapshots/41.md',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, 'latest draft');
+
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', 'latest draft', 'external-hash');
+      expect(screen.getByText(/external edit was preserved/i)).toHaveTextContent('.logbook/snapshots/41.md');
+    });
+  });
+
+  it('keeps the draft and blocks navigation when the note file is missing', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'opened body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Cell Membrane', preview: 'lipids', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'opened body',
+      ContentHash: 'opened-hash',
+      FileStatus: 'ok',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    mocks.updateNote.mockResolvedValue({
+      Note: {
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'opened body',
+        ContentHash: 'opened-hash',
+        FileStatus: 'ok',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+      },
+      Outcome: 'missing',
+      RecoverySnapshot: '',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, 'unsaved draft');
+
+    await waitFor(() => {
+      expect(screen.getByText('Save failed')).toBeInTheDocument();
+      expect(screen.getByText(/note file is missing/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
+    expect(mocks.syncBodyTags).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', {name: /Cell Membrane/i}));
+
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2));
+    expect(mocks.getNote).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
+  });
+
+  it('serializes saves and keeps only the latest pending draft', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'opened',
+      ContentHash: 'hash-1',
+      FileStatus: 'ok',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    let resolveFirst!: (value: unknown) => void;
+    const firstSave = new Promise((resolve) => { resolveFirst = resolve; });
+    mocks.updateNote
+      .mockImplementationOnce(() => firstSave)
+      .mockResolvedValueOnce({
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'second draft',
+        ContentHash: 'hash-3',
+        FileStatus: 'ok',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+      });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, 'first draft');
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(1));
+    await replaceMarkdownEditorText(user, 'second draft');
+    await new Promise((resolve) => window.setTimeout(resolve, 600));
+    expect(mocks.updateNote).toHaveBeenCalledTimes(1);
+
+    resolveFirst({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'first draft',
+      ContentHash: 'hash-2',
+      FileStatus: 'ok',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenNthCalledWith(2, 41, 'Mitochondria', 'second draft', 'hash-2');
     });
   });
 
@@ -480,7 +618,7 @@ describe('Logbook app shell', () => {
     await replaceMarkdownEditorText(user, '## Cell Notes');
 
     await waitFor(() => {
-      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', '## Cell Notes');
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', '## Cell Notes', '');
     });
   });
 
@@ -582,7 +720,7 @@ describe('Logbook app shell', () => {
     await replaceMarkdownEditorText(user, 'ATP powers #biology cells. #chemistry');
 
     await waitFor(() => {
-      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Cell Notes', 'ATP powers #biology cells. #chemistry');
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Cell Notes', 'ATP powers #biology cells. #chemistry', '');
       expect(mocks.syncBodyTags).toHaveBeenCalledWith(41, 'ATP powers #biology cells. #chemistry');
     });
   });
@@ -688,5 +826,16 @@ describe('Logbook app shell', () => {
 
     expect(screen.queryByRole('button', {name: /Mitochondria/i})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: /Plasma Membrane/i})).toBeInTheDocument();
+  });
+
+  it('handles null note list response without crashing', async () => {
+    mocks.listNotes.mockResolvedValue(null);
+    mocks.listTagsForNote.mockResolvedValue(null);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('No notes yet')).toBeInTheDocument();
+    });
   });
 });
