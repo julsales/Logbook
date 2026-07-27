@@ -1,0 +1,3 @@
+ALTER TABLE notes ADD COLUMN content_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE notes ADD COLUMN file_status TEXT NOT NULL DEFAULT 'ok';
+ALTER TABLE notes ADD COLUMN last_reconciled_at TEXT NOT NULL DEFAULT '';
