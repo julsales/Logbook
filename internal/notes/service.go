@@ -303,11 +303,18 @@ func (s *Service) UpdateWithHash(id int64, title string, body string, expectedCo
 	if err := tx.Commit(); err != nil {
 		updated, resolveErr := resolveUpdateCommit(current.DB(), note, newHash, metadata.FilesPath, note.SourcePath, fileBody, false, err)
 		if resolveErr != nil {
-			return SaveResult{}, recoverMutation(resolveErr, deleteMarkdownFile(metadata.FilesPath, recoverySnapshot))
+			return SaveResult{}, recoverHashSaveCommit(resolveErr, recoverySnapshot)
 		}
 		return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
 	}
 	return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
+}
+
+func recoverHashSaveCommit(commitErr error, recoverySnapshot string) error {
+	if recoverySnapshot == "" {
+		return commitErr
+	}
+	return fmt.Errorf("%w; recovery snapshot preserved at %s", commitErr, recoverySnapshot)
 }
 
 func resolveCreateCommit(db *sql.DB, id int64, expectedHash string, filesDir string, relativePath string, commitErr error) (Note, error) {

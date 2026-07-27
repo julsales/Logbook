@@ -250,8 +250,11 @@ function App() {
     setSaveState('saving');
     try {
       const raw = await UpdateNoteWithHash(note.id, note.title, note.bodyMarkdown, note.contentHash);
-      const updated = normalizeNote(raw.Note);
       const outcome = raw.Outcome ?? 'saved';
+      if (outcome === 'missing') {
+        throw new Error('Could not save: the note file is missing from the workspace.');
+      }
+      const updated = normalizeNote(raw.Note);
       const recoverySnapshot = raw.RecoverySnapshot ?? '';
       const isCurrentNote = selectedNoteID.current === updated.id;
       if (isCurrentNote) lastPersistedNote.current = snapshot;
