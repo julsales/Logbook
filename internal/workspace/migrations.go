@@ -63,6 +63,9 @@ func (w *Workspace) migrate() error {
 
 func applyMigration(tx *sql.Tx, migration sqlitemigrations.Migration) error {
 	if migration.Version == 2 {
+		// v2 predates versioned reconciliation migrations and may already be
+		// partially present. Add its columns idempotently instead of executing
+		// migration.SQL; later migrations execute their embedded SQL normally.
 		columns := []struct {
 			name       string
 			definition string
@@ -102,6 +105,9 @@ func ensureColumn(tx *sql.Tx, table string, column string, definition string) er
 	}
 	if err := rows.Close(); err != nil {
 		return fmt.Errorf("close %s column inspection: %w", table, err)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("inspect %s columns: %w", table, err)
 	}
 	if found {
 		return nil

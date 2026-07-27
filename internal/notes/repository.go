@@ -40,7 +40,7 @@ func (r *repository) create(title string, body string, source string) (Note, err
 		return Note{}, fmt.Errorf("resolve note id: %w", err)
 	}
 
-	return Note{ID: id, Title: title, BodyMarkdown: body, Source: source, ContentHash: "", FileStatus: "ok", CreatedAt: now, UpdatedAt: now}, nil
+	return Note{ID: id, Title: title, BodyMarkdown: body, Source: source, ContentHash: "", FileStatus: FileOK, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 func (r *repository) updateSourcePath(id int64, sourcePath string) error {
@@ -98,7 +98,7 @@ func (r *repository) updateWithHash(id int64, title string, body string, content
 	return r.get(id)
 }
 
-func (r *repository) updateFileStatus(id int64, status string) error {
+func (r *repository) updateFileStatus(id int64, status FileStatus) error {
 	if _, err := r.db.Exec(`UPDATE notes SET file_status = ? WHERE id = ?`, status, id); err != nil {
 		return fmt.Errorf("update note file status: %w", err)
 	}
