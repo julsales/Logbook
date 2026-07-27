@@ -21,7 +21,7 @@ Update both this file and root `AGENTS.md` when moving phases.
 
 ## Phase Files
 
-- [[Projects/Logbook/specs/agents/phase-1/AGENTS|Phase 1 Agent]] — Wails foundation, workspace create/open, manual note CRUD, Obsidian/TXT import, PDF import if it does not slow the phase, SQLite, editor, export, and future-ready review schema.
+- [[Projects/Logbook/specs/agents/phase-1/AGENTS|Phase 1 Agent]] — Wails foundation, workspace create/open, manual note CRUD, Obsidian/TXT/PDF import, SQLite, editor, Markdown/TXT/JSON/Anki/PDF export, and future-ready review schema.
 - [[Projects/Logbook/specs/agents/phase-2/AGENTS|Phase 2 Agent]] — editable flashcards, manual flashcard CRUD, FSRS flashcard scheduling, due queue, review history, and basic quiz/practice.
 - [[Projects/Logbook/specs/agents/phase-3/AGENTS|Phase 3 Agent]] — embedded Ollama, hardware detection, model auto-download, summaries, AI panel, and note-scoped AI study actions.
 - [[Projects/Logbook/specs/agents/phase-4/AGENTS|Phase 4 Agent]] — note-specific side chat, CAG over the active note/selection, Ask/Explain/Socratic modes, chat-triggered study actions.
