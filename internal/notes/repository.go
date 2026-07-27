@@ -105,7 +105,7 @@ func (r *repository) updateFileStatus(id int64, status FileStatus) error {
 	return nil
 }
 
-func (r *repository) markReconciled(id int64, status string) error {
+func (r *repository) markReconciled(id int64, status FileStatus) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := r.db.Exec(`UPDATE notes SET file_status = ?, last_reconciled_at = ? WHERE id = ?`, status, now, id); err != nil {
 		return fmt.Errorf("mark note reconciled: %w", err)

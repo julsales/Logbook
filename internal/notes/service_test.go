@@ -226,7 +226,7 @@ func TestReconcileNoteDetectsExternalEdit(t *testing.T) {
 	if stored.BodyMarkdown != "edited outside" {
 		t.Fatalf("Get() body after reconcile = %q, want %q", stored.BodyMarkdown, "edited outside")
 	}
-	if stored.FileStatus != string(FileOK) || stored.LastReconciledAt == "" {
+	if stored.FileStatus != FileOK || stored.LastReconciledAt == "" {
 		t.Fatalf("reconciled status = %q at %q, want ok with timestamp", stored.FileStatus, stored.LastReconciledAt)
 	}
 }
