@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +89,63 @@ func TestUpdateNoteRewritesMarkdownFile(t *testing.T) {
 	}
 }
 
+func TestUpdateNoteDatabaseFailureRestoresPreviousMarkdown(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Protected", "before")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`CREATE TRIGGER fail_note_update BEFORE UPDATE ON notes BEGIN SELECT RAISE(FAIL, 'forced update failure'); END`); err != nil {
+		t.Fatalf("create failure trigger: %v", err)
+	}
+
+	if _, err := service.Update(created.ID, "Protected", "after"); err == nil {
+		t.Fatal("Update() error = nil, want forced database failure")
+	}
+	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if string(content) != "before" {
+		t.Fatalf("Markdown content = %q, want previous content", content)
+	}
+	var body string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT body_markdown FROM notes WHERE id = ?`, created.ID).Scan(&body); err != nil {
+		t.Fatalf("read note body: %v", err)
+	}
+	if body != "before" {
+		t.Fatalf("SQLite body = %q, want previous content", body)
+	}
+}
+
+func TestCreateNoteFileCollisionRollsBackRowAndPreservesFile(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	path := filepath.Join(fixture.FilesDir, "1-collision.md")
+	if err := os.WriteFile(path, []byte("orphan"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	if _, err := service.Create("Collision", "new body"); err == nil {
+		t.Fatal("Create() error = nil, want file collision")
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if string(content) != "orphan" {
+		t.Fatalf("orphan content = %q, want preserved content", content)
+	}
+	var count int
+	if err := fixture.Workspace.DB().QueryRow(`SELECT COUNT(*) FROM notes`).Scan(&count); err != nil {
+		t.Fatalf("count notes: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("note count = %d, want 0 after rollback", count)
+	}
+}
+
 func TestDeleteNoteRemovesFileAndRow(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
@@ -169,6 +227,76 @@ func TestReconcileNoteDetectsExternalEdit(t *testing.T) {
 	if stored.BodyMarkdown != "edited outside" {
 		t.Fatalf("Get() body after reconcile = %q, want %q", stored.BodyMarkdown, "edited outside")
 	}
+	if stored.FileStatus != FileOK || stored.LastReconciledAt == "" {
+		t.Fatalf("reconciled status = %q at %q, want ok with timestamp", stored.FileStatus, stored.LastReconciledAt)
+	}
+}
+
+func TestReconcileNoteBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	reconciled, err := service.ReconcileNote(created.ID)
+	if err != nil {
+		t.Fatalf("ReconcileNote() error = %v", err)
+	}
+	if reconciled.ContentHash == "" {
+		t.Fatal("ContentHash = empty after reconciliation")
+	}
+	if want := hashContent("matching body"); reconciled.ContentHash != want {
+		t.Fatalf("ContentHash = %q, want %q", reconciled.ContentHash, want)
+	}
+}
+
+func TestCheckFileStatusPersistsUnsafePathAndRestoresOK(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Status", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET source_path = '../outside.md' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("set unsafe path: %v", err)
+	}
+	status, err := service.CheckFileStatus(created.ID)
+	if err != nil {
+		t.Fatalf("CheckFileStatus() error = %v", err)
+	}
+	if status != FileUnsafe {
+		t.Fatalf("status = %q, want %q", status, FileUnsafe)
+	}
+	var storedStatus string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT file_status FROM notes WHERE id = ?`, created.ID).Scan(&storedStatus); err != nil {
+		t.Fatalf("read file_status: %v", err)
+	}
+	if storedStatus != string(FileUnsafe) {
+		t.Fatalf("stored file_status = %q, want %q", storedStatus, FileUnsafe)
+	}
+
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET source_path = ?, file_status = 'missing' WHERE id = ?`, created.SourcePath, created.ID); err != nil {
+		t.Fatalf("restore safe path: %v", err)
+	}
+	status, err = service.CheckFileStatus(created.ID)
+	if err != nil {
+		t.Fatalf("CheckFileStatus() restore error = %v", err)
+	}
+	if status != FileOK {
+		t.Fatalf("restored status = %q, want %q", status, FileOK)
+	}
+	if err := fixture.Workspace.DB().QueryRow(`SELECT file_status FROM notes WHERE id = ?`, created.ID).Scan(&storedStatus); err != nil {
+		t.Fatalf("read restored file_status: %v", err)
+	}
+	if storedStatus != string(FileOK) {
+		t.Fatalf("restored file_status = %q, want %q", storedStatus, FileOK)
+	}
 }
 
 func TestReconcileNoteDetectsMissingFile(t *testing.T) {
@@ -226,6 +354,35 @@ func TestReconcileAllNotesSkipsNotesWithoutSourcePath(t *testing.T) {
 	}
 }
 
+func TestReconcileAllBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	result, err := service.ReconcileAll()
+	if err != nil {
+		t.Fatalf("ReconcileAll() error = %v", err)
+	}
+	if result.Reconciled != 1 {
+		t.Fatalf("Reconciled = %d, want 1", result.Reconciled)
+	}
+
+	var storedHash string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT content_hash FROM notes WHERE id = ?`, created.ID).Scan(&storedHash); err != nil {
+		t.Fatalf("read content_hash: %v", err)
+	}
+	if want := hashContent("matching body"); storedHash != want {
+		t.Fatalf("stored hash = %q, want %q", storedHash, want)
+	}
+}
+
 func TestGetReconcilesFromAuthoritativeMarkdownFile(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
@@ -245,6 +402,33 @@ func TestGetReconcilesFromAuthoritativeMarkdownFile(t *testing.T) {
 	}
 	if stored.BodyMarkdown != "authoritative file body" {
 		t.Fatalf("Get() body = %q, want %q (Markdown file should be authoritative)", stored.BodyMarkdown, "authoritative file body")
+	}
+}
+
+func TestGetBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	loaded, err := service.Get(created.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if loaded.ContentHash == "" {
+		t.Fatal("ContentHash = empty after loading migrated note")
+	}
+	var stored string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT content_hash FROM notes WHERE id = ?`, created.ID).Scan(&stored); err != nil {
+		t.Fatalf("read content_hash: %v", err)
+	}
+	if stored != loaded.ContentHash {
+		t.Fatalf("stored hash = %q, loaded hash = %q", stored, loaded.ContentHash)
 	}
 }
 
@@ -276,6 +460,37 @@ func TestUpdateNoteWritesFileBeforeSQLite(t *testing.T) {
 	}
 	if stored.BodyMarkdown != "after" {
 		t.Fatalf("stored.BodyMarkdown = %q, want %q", stored.BodyMarkdown, "after")
+	}
+}
+
+func TestResolveUpdateCommitDescribesAttemptedMarkdownContent(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Ambiguous", "durable body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	commitErr := errors.New("commit failed")
+	previous := created
+	previous.ContentHash = "previous-hash"
+	previous.BodyMarkdown = "previous body"
+
+	_, err = resolveUpdateCommit(
+		fixture.Workspace.DB(),
+		previous,
+		"attempted-hash",
+		fixture.FilesDir,
+		created.SourcePath,
+		[]byte(previous.BodyMarkdown),
+		false,
+		commitErr,
+	)
+	if !errors.Is(err, commitErr) {
+		t.Fatalf("resolveUpdateCommit() error = %v, want wrapped commit error", err)
+	}
+	if !strings.Contains(err.Error(), "Markdown file contains the attempted update and was left for reconciliation") {
+		t.Fatalf("resolveUpdateCommit() error = %q, want explicit attempted-update message", err)
 	}
 }
 
@@ -384,6 +599,30 @@ func TestCreateImportedWithPathSkipsDuplicateSourcePath(t *testing.T) {
 	}
 	if second.BodyMarkdown != "first body" {
 		t.Fatalf("duplicate import body = %q, want %q (should return existing note)", second.BodyMarkdown, "first body")
+	}
+}
+
+func TestCreateImportedWithPathDoesNotOverwriteUnindexedMarkdown(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	relativePath := filepath.Join("Biology", "cells.md")
+	fullPath := filepath.Join(fixture.FilesDir, relativePath)
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.WriteFile(fullPath, []byte("unindexed"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	if _, err := service.CreateImportedWithPath("Cells", "imported", "obsidian", relativePath); err == nil {
+		t.Fatal("CreateImportedWithPath() error = nil, want orphan collision")
+	}
+	content, err := os.ReadFile(fullPath)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if string(content) != "unindexed" {
+		t.Fatalf("unindexed Markdown = %q, want preserved content", content)
 	}
 }
 
