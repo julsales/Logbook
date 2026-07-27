@@ -359,6 +359,9 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 	}
 
 	repo := newRepository(current.DB())
+	if err := recoverStagedDeletions(repo, metadata.FilesPath); err != nil {
+		return Note{}, err
+	}
 	note, err := repo.get(id)
 	if err != nil {
 		return Note{}, err
@@ -566,8 +569,15 @@ func restoreStagedFile(stagedPath string, filesDir string, relativePath string) 
 	if err != nil {
 		return fmt.Errorf("validate staged file path: %w", err)
 	}
-	if _, statErr := os.Stat(stagedPath); os.IsNotExist(statErr) {
-		return nil
+	stagedInfo, statErr := os.Lstat(stagedPath)
+	if statErr != nil {
+		if os.IsNotExist(statErr) {
+			return nil
+		}
+		return fmt.Errorf("inspect staged file before restore: %w", statErr)
+	}
+	if stagedInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("staged file must not be a symlink")
 	}
 
 	fullPath, err := validateVaultPath(filesDir, relativePath)
@@ -631,6 +641,9 @@ func recoverStagedDeletions(repo *repository, filesDir string) error {
 		stagedPath := filepath.Join(noteTrashDir, filepath.Clean(note.SourcePath))
 		if err := restoreStagedFile(stagedPath, filesDir, note.SourcePath); err != nil {
 			return fmt.Errorf("recover interrupted deletion for note %d: %w", note.ID, err)
+		}
+		if err := os.RemoveAll(noteTrashDir); err != nil {
+			return fmt.Errorf("clean recovered deletion for note %d: %w", note.ID, err)
 		}
 	}
 	return nil
