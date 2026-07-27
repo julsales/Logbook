@@ -2,6 +2,7 @@ package notes
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,6 +168,147 @@ func TestDeleteNoteRemovesFileAndRow(t *testing.T) {
 	}
 }
 
+func TestDeleteNoteDatabaseFailureRestoresStagedFile(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Protected Delete", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`CREATE TRIGGER fail_note_delete BEFORE DELETE ON notes BEGIN SELECT RAISE(FAIL, 'forced delete failure'); END`); err != nil {
+		t.Fatalf("create failure trigger: %v", err)
+	}
+
+	if err := service.Delete(created.ID); err == nil {
+		t.Fatal("Delete() error = nil, want forced database failure")
+	}
+	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() after failed delete: %v", err)
+	}
+	if string(content) != "body" {
+		t.Fatalf("restored content = %q, want body", content)
+	}
+	if _, err := service.Get(created.ID); err != nil {
+		t.Fatalf("Get() after failed delete: %v", err)
+	}
+}
+
+func TestStagedDeletionPathsAreUniqueForMatchingBasenames(t *testing.T) {
+	filesDir := t.TempDir()
+	for _, relativePath := range []string{filepath.Join("course-a", "index.md"), filepath.Join("course-b", "index.md")} {
+		fullPath := filepath.Join(filesDir, relativePath)
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+			t.Fatalf("MkdirAll() error = %v", err)
+		}
+		if err := os.WriteFile(fullPath, []byte(relativePath), 0o600); err != nil {
+			t.Fatalf("WriteFile() error = %v", err)
+		}
+	}
+
+	first, err := stageFile(filesDir, 1, filepath.Join("course-a", "index.md"))
+	if err != nil {
+		t.Fatalf("stageFile() first error = %v", err)
+	}
+	second, err := stageFile(filesDir, 2, filepath.Join("course-b", "index.md"))
+	if err != nil {
+		t.Fatalf("stageFile() second error = %v", err)
+	}
+	if first == second {
+		t.Fatalf("staged paths collide: %q", first)
+	}
+}
+
+func TestListRestoresInterruptedStagedDeletion(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Interrupted", "recover me")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath); err != nil {
+		t.Fatalf("stageFile() error = %v", err)
+	}
+	noteTrashDir := filepath.Join(fixture.FilesDir, ".logbook", "trash", fmt.Sprintf("%d", created.ID))
+
+	_, err = service.List()
+	if err != nil {
+		t.Fatalf("List() startup recovery error = %v", err)
+	}
+	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() restored note: %v", err)
+	}
+	if string(content) != "recover me" {
+		t.Fatalf("restored content = %q, want recover me", content)
+	}
+	if _, err := os.Stat(noteTrashDir); !os.IsNotExist(err) {
+		t.Fatalf("restored deletion trash directory still exists: %v", err)
+	}
+}
+
+func TestListPurgesStagingAfterCommittedDeletion(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Committed", "delete me")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	stagedPath, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath)
+	if err != nil {
+		t.Fatalf("stageFile() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`DELETE FROM notes WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("delete note row: %v", err)
+	}
+
+	if _, err := service.List(); err != nil {
+		t.Fatalf("List() cleanup error = %v", err)
+	}
+	if _, err := os.Stat(stagedPath); !os.IsNotExist(err) {
+		t.Fatalf("committed staged deletion still exists: %v", err)
+	}
+}
+
+func TestStageFileRejectsTrashSymlinkEscape(t *testing.T) {
+	filesDir := t.TempDir()
+	outsideDir := t.TempDir()
+	fullPath := filepath.Join(filesDir, "note.md")
+	if err := os.WriteFile(fullPath, []byte("safe"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	if err := os.Symlink(outsideDir, filepath.Join(filesDir, ".logbook")); err != nil {
+		t.Skipf("symlink creation failed: %v", err)
+	}
+
+	if _, err := stageFile(filesDir, 1, "note.md"); err == nil {
+		t.Fatal("stageFile() allowed trash symlink escape")
+	}
+	content, err := os.ReadFile(fullPath)
+	if err != nil || string(content) != "safe" {
+		t.Fatalf("source changed after rejected stage: content=%q err=%v", content, err)
+	}
+}
+
+func TestRestoreStagedFileRejectsDanglingSymlink(t *testing.T) {
+	filesDir := t.TempDir()
+	stagedPath := filepath.Join(filesDir, ".logbook", "trash", "1", "note.md")
+	if err := os.MkdirAll(filepath.Dir(stagedPath), 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.Symlink("missing-target.md", stagedPath); err != nil {
+		t.Skipf("symlink creation failed: %v", err)
+	}
+
+	err := restoreStagedFile(stagedPath, filesDir, "note.md")
+	if err == nil {
+		t.Fatal("restoreStagedFile() accepted dangling staged symlink")
+	}
+	if !strings.Contains(err.Error(), "staged file must not be a symlink") {
+		t.Fatalf("restoreStagedFile() error = %q, want staged symlink rejection", err)
+	}
+}
+
 func TestListNotesReturnsSummariesSortedByUpdatedAt(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
@@ -229,6 +371,33 @@ func TestReconcileNoteDetectsExternalEdit(t *testing.T) {
 	}
 	if stored.FileStatus != FileOK || stored.LastReconciledAt == "" {
 		t.Fatalf("reconciled status = %q at %q, want ok with timestamp", stored.FileStatus, stored.LastReconciledAt)
+	}
+}
+
+func TestReconcileNoteRestoresInterruptedStagedDeletion(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Interrupted", "recover me")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath); err != nil {
+		t.Fatalf("stageFile() error = %v", err)
+	}
+
+	reconciled, err := service.ReconcileNote(created.ID)
+	if err != nil {
+		t.Fatalf("ReconcileNote() error = %v", err)
+	}
+	if reconciled.FileStatus != FileOK {
+		t.Fatalf("FileStatus = %q, want %q", reconciled.FileStatus, FileOK)
+	}
+	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() restored note: %v", err)
+	}
+	if string(content) != "recover me" {
+		t.Fatalf("restored content = %q, want recover me", content)
 	}
 }
 
