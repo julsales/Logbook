@@ -7,7 +7,7 @@ type Note struct {
 	Source           string
 	SourcePath       string
 	ContentHash      string
-	FileStatus       string
+	FileStatus       FileStatus
 	LastReconciledAt string
 	CreatedAt        string
 	UpdatedAt        string
@@ -20,7 +20,7 @@ type Summary struct {
 	UpdatedAt  string
 	Source     string
 	SourcePath string
-	FileStatus string
+	FileStatus FileStatus
 }
 
 type FileStatus string
@@ -29,7 +29,7 @@ const (
 	FileOK         FileStatus = "ok"
 	FileMissing    FileStatus = "missing"
 	FileUnreadable FileStatus = "unreadable"
-	FileUnsafe     FileStatus = "unsafe_path"
+	FileUnsafe     FileStatus = "unsafe"
 )
 
 type ReconcileResult struct {
