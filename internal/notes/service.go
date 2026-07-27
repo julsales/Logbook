@@ -152,10 +152,10 @@ func (s *Service) Get(id int64) (Note, error) {
 
 	filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 	if pathErr != nil {
-		if err := repo.updateFileStatus(id, string(FileUnsafe)); err != nil {
+		if err := repo.updateFileStatus(id, FileUnsafe); err != nil {
 			return Note{}, err
 		}
-		note.FileStatus = string(FileUnsafe)
+		note.FileStatus = FileUnsafe
 		return note, nil
 	}
 
@@ -165,10 +165,10 @@ func (s *Service) Get(id int64) (Note, error) {
 		if os.IsNotExist(readErr) {
 			status = FileMissing
 		}
-		if err := repo.updateFileStatus(id, string(status)); err != nil {
+		if err := repo.updateFileStatus(id, status); err != nil {
 			return Note{}, err
 		}
-		note.FileStatus = string(status)
+		note.FileStatus = status
 		return note, nil
 	}
 
@@ -178,13 +178,13 @@ func (s *Service) Get(id int64) (Note, error) {
 		if updateErr != nil {
 			return Note{}, updateErr
 		}
-		if err := repo.markReconciled(id, string(FileOK)); err != nil {
+		if err := repo.markReconciled(id, FileOK); err != nil {
 			return Note{}, err
 		}
 		return repo.get(updated.ID)
 	}
-	if note.FileStatus != string(FileOK) {
-		if err := repo.markReconciled(id, string(FileOK)); err != nil {
+	if note.FileStatus != FileOK {
+		if err := repo.markReconciled(id, FileOK); err != nil {
 			return Note{}, err
 		}
 		return repo.get(id)
@@ -264,7 +264,7 @@ func resolveUpdateCommit(db *sql.DB, previous Note, expectedHash string, filesDi
 	if err == nil && durable.ContentHash == previous.ContentHash && durable.BodyMarkdown == previous.BodyMarkdown {
 		return Note{}, recoverMutation(commitErr, restoreUpdatedMarkdown(filesDir, relativePath, previousBody, createdFile))
 	}
-	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous and Markdown was preserved for reconciliation", commitErr)
+	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous; Markdown file contains the attempted update and was left for reconciliation", commitErr)
 }
 
 func rollbackCreatedNote(tx *sql.Tx, filesDir string, relativePath string, primary error) error {
@@ -372,7 +372,7 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 
 	filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 	if pathErr != nil {
-		if err := repo.updateFileStatus(id, string(FileUnsafe)); err != nil {
+		if err := repo.updateFileStatus(id, FileUnsafe); err != nil {
 			return Note{}, err
 		}
 		return Note{}, fmt.Errorf("reconcile note %d: %w", id, pathErr)
@@ -384,24 +384,24 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 		if os.IsNotExist(err) {
 			status = FileMissing
 		}
-		if statusErr := repo.updateFileStatus(id, string(status)); statusErr != nil {
+		if statusErr := repo.updateFileStatus(id, status); statusErr != nil {
 			return Note{}, statusErr
 		}
 		return Note{}, fmt.Errorf("reconcile note %d: %w", id, err)
 	}
 
 	fileHash := hashContent(string(fileBody))
-	if note.BodyMarkdown != string(fileBody) {
+	if note.BodyMarkdown != string(fileBody) || note.ContentHash != fileHash {
 		updated, updateErr := repo.updateWithHash(id, note.Title, string(fileBody), fileHash)
 		if updateErr != nil {
 			return Note{}, updateErr
 		}
-		if err := repo.markReconciled(id, string(FileOK)); err != nil {
+		if err := repo.markReconciled(id, FileOK); err != nil {
 			return Note{}, err
 		}
 		return repo.get(updated.ID)
 	}
-	if err := repo.markReconciled(id, string(FileOK)); err != nil {
+	if err := repo.markReconciled(id, FileOK); err != nil {
 		return Note{}, err
 	}
 	return repo.get(note.ID)
@@ -425,7 +425,7 @@ func (s *Service) CheckFileStatus(id int64) (FileStatus, error) {
 
 	filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 	if pathErr != nil {
-		if err := repo.updateFileStatus(id, string(FileUnsafe)); err != nil {
+		if err := repo.updateFileStatus(id, FileUnsafe); err != nil {
 			return "", err
 		}
 		return FileUnsafe, nil
@@ -433,18 +433,18 @@ func (s *Service) CheckFileStatus(id int64) (FileStatus, error) {
 
 	_, statErr := os.Stat(filePath)
 	if os.IsNotExist(statErr) {
-		if err := repo.updateFileStatus(id, string(FileMissing)); err != nil {
+		if err := repo.updateFileStatus(id, FileMissing); err != nil {
 			return "", err
 		}
 		return FileMissing, nil
 	}
 	if statErr != nil {
-		if err := repo.updateFileStatus(id, string(FileUnreadable)); err != nil {
+		if err := repo.updateFileStatus(id, FileUnreadable); err != nil {
 			return "", err
 		}
 		return FileUnreadable, nil
 	}
-	if err := repo.updateFileStatus(id, string(FileOK)); err != nil {
+	if err := repo.updateFileStatus(id, FileOK); err != nil {
 		return "", err
 	}
 	return FileOK, nil
@@ -473,7 +473,7 @@ func (s *Service) ReconcileAll() (ReconcileResult, error) {
 
 		filePath, pathErr := validateVaultPath(metadata.FilesPath, note.SourcePath)
 		if pathErr != nil {
-			if err := repo.updateFileStatus(note.ID, string(FileUnsafe)); err != nil {
+			if err := repo.updateFileStatus(note.ID, FileUnsafe); err != nil {
 				return result, err
 			}
 			result.Missing++
@@ -486,23 +486,23 @@ func (s *Service) ReconcileAll() (ReconcileResult, error) {
 			if os.IsNotExist(readErr) {
 				status = FileMissing
 			}
-			if err := repo.updateFileStatus(note.ID, string(status)); err != nil {
+			if err := repo.updateFileStatus(note.ID, status); err != nil {
 				return result, err
 			}
 			result.Missing++
 			continue
 		}
 
-		if note.BodyMarkdown != string(fileBody) {
-			fileHash := hashContent(string(fileBody))
+		fileHash := hashContent(string(fileBody))
+		if note.BodyMarkdown != string(fileBody) || note.ContentHash != fileHash {
 			if _, err := repo.updateWithHash(note.ID, note.Title, string(fileBody), fileHash); err != nil {
 				return result, err
 			}
-			if err := repo.markReconciled(note.ID, string(FileOK)); err != nil {
+			if err := repo.markReconciled(note.ID, FileOK); err != nil {
 				return result, err
 			}
 			result.Reconciled++
-		} else if err := repo.markReconciled(note.ID, string(FileOK)); err != nil {
+		} else if err := repo.markReconciled(note.ID, FileOK); err != nil {
 			return result, err
 		}
 	}
