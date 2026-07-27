@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 
 	"logbook/internal/workspace"
 )
@@ -313,21 +315,41 @@ func (s *Service) Delete(id int64) error {
 	if err != nil {
 		return err
 	}
-	if err := repo.delete(id); err != nil {
-		return err
+
+	trashDir := filepath.Join(metadata.FilesPath, ".logbook", "trash")
+	stagedPath, stageErr := stageFile(metadata.FilesPath, note.ID, note.SourcePath)
+	if stageErr != nil {
+		return stageErr
 	}
-	if err := deleteMarkdownFile(metadata.FilesPath, note.SourcePath); err != nil {
-		return err
+	tx, err := current.DB().Begin()
+	if err != nil {
+		return recoverMutation(err, restoreStagedFile(stagedPath, metadata.FilesPath, note.SourcePath))
+	}
+	defer tx.Rollback()
+	if err := newRepository(tx).delete(id); err != nil {
+		return recoverMutation(err, tx.Rollback(), restoreStagedFile(stagedPath, metadata.FilesPath, note.SourcePath))
+	}
+	if err := tx.Commit(); err != nil {
+		return recoverMutation(err, restoreStagedFile(stagedPath, metadata.FilesPath, note.SourcePath))
+	}
+	if stagedPath != "" {
+		if err := os.RemoveAll(filepath.Join(trashDir, fmt.Sprintf("%d", note.ID))); err != nil {
+			return fmt.Errorf("note deleted but staged file cleanup failed: %w", err)
+		}
 	}
 	return nil
 }
 
 func (s *Service) List() ([]Summary, error) {
-	current, _, err := s.currentWorkspace()
+	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return nil, err
 	}
-	return newRepository(current.DB()).list()
+	repo := newRepository(current.DB())
+	if err := recoverStagedDeletions(repo, metadata.FilesPath); err != nil {
+		return nil, err
+	}
+	return repo.list()
 }
 
 func (s *Service) ReconcileNote(id int64) (Note, error) {
@@ -337,6 +359,9 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 	}
 
 	repo := newRepository(current.DB())
+	if err := recoverStagedDeletions(repo, metadata.FilesPath); err != nil {
+		return Note{}, err
+	}
 	note, err := repo.get(id)
 	if err != nil {
 		return Note{}, err
@@ -432,6 +457,9 @@ func (s *Service) ReconcileAll() (ReconcileResult, error) {
 	}
 
 	repo := newRepository(current.DB())
+	if err := recoverStagedDeletions(repo, metadata.FilesPath); err != nil {
+		return ReconcileResult{}, err
+	}
 	notes, err := repo.listWithPaths()
 	if err != nil {
 		return ReconcileResult{}, err
@@ -492,4 +520,131 @@ func (s *Service) currentWorkspace() (*workspace.Workspace, workspace.WorkspaceM
 		return nil, workspace.WorkspaceMetadata{}, fmt.Errorf("workspace metadata: %w", err)
 	}
 	return current, metadata, nil
+}
+
+func stageFile(filesDir string, noteID int64, relativePath string) (string, error) {
+	if relativePath == "" {
+		return "", nil
+	}
+
+	fullPath, err := validateVaultPath(filesDir, relativePath)
+	if err != nil {
+		return "", fmt.Errorf("validate file before staging: %w", err)
+	}
+
+	if _, statErr := os.Stat(fullPath); statErr != nil {
+		if os.IsNotExist(statErr) {
+			return "", nil
+		}
+		return "", fmt.Errorf("inspect file before staging: %w", statErr)
+	}
+
+	stagedRelative := filepath.Join(".logbook", "trash", fmt.Sprintf("%d", noteID), filepath.Clean(relativePath))
+	stagedPath, err := prepareMarkdownPath(filesDir, stagedRelative)
+	if err != nil {
+		return "", fmt.Errorf("prepare staged deletion path: %w", err)
+	}
+	if _, err := os.Lstat(stagedPath); err == nil {
+		return "", fmt.Errorf("staged deletion already exists for note %d", noteID)
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("inspect staged deletion: %w", err)
+	}
+	if err := os.Rename(fullPath, stagedPath); err != nil {
+		return "", fmt.Errorf("stage file for deletion: %w", err)
+	}
+
+	return stagedPath, nil
+}
+
+func restoreStagedFile(stagedPath string, filesDir string, relativePath string) error {
+	if stagedPath == "" || relativePath == "" {
+		return nil
+	}
+
+	stagedRelative, err := filepath.Rel(filesDir, stagedPath)
+	if err != nil {
+		return fmt.Errorf("resolve staged file path: %w", err)
+	}
+	stagedPath, err = validateVaultPath(filesDir, stagedRelative)
+	if err != nil {
+		return fmt.Errorf("validate staged file path: %w", err)
+	}
+	stagedInfo, statErr := os.Lstat(stagedPath)
+	if statErr != nil {
+		if os.IsNotExist(statErr) {
+			return nil
+		}
+		return fmt.Errorf("inspect staged file before restore: %w", statErr)
+	}
+	if stagedInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("staged file must not be a symlink")
+	}
+
+	fullPath, err := validateVaultPath(filesDir, relativePath)
+	if err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(fullPath); err == nil {
+		return fmt.Errorf("cannot restore staged file: destination already exists")
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("inspect restore destination: %w", err)
+	}
+	if err := os.Link(stagedPath, fullPath); err != nil {
+		return fmt.Errorf("restore staged file: %w", err)
+	}
+	if err := os.Remove(stagedPath); err != nil {
+		_ = os.Remove(fullPath)
+		return fmt.Errorf("remove staged file after restore: %w", err)
+	}
+	return nil
+}
+
+func recoverStagedDeletions(repo *repository, filesDir string) error {
+	trashRelative := filepath.Join(".logbook", "trash")
+	trashDir, err := validateVaultPath(filesDir, trashRelative)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("validate trash directory: %w", err)
+	}
+	entries, err := os.ReadDir(trashDir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read trash directory: %w", err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			return fmt.Errorf("unexpected staged deletion entry %q", entry.Name())
+		}
+		noteID, err := strconv.ParseInt(entry.Name(), 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid staged deletion directory %q", entry.Name())
+		}
+		note, err := repo.get(noteID)
+		noteTrashDir := filepath.Join(trashDir, entry.Name())
+		if errors.Is(err, sql.ErrNoRows) {
+			if err := os.RemoveAll(noteTrashDir); err != nil {
+				return fmt.Errorf("purge committed deletion for note %d: %w", noteID, err)
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		stagedPath := filepath.Join(noteTrashDir, filepath.Clean(note.SourcePath))
+		if err := restoreStagedFile(stagedPath, filesDir, note.SourcePath); err != nil {
+			return fmt.Errorf("recover interrupted deletion for note %d: %w", note.ID, err)
+		}
+		if err := os.RemoveAll(noteTrashDir); err != nil {
+			return fmt.Errorf("clean recovered deletion for note %d: %w", note.ID, err)
+		}
+	}
+	return nil
 }
