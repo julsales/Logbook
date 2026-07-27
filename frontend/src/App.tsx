@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, SyncBodyTags, UpdateNote} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -21,6 +21,17 @@ type OpenNoteTab = {
   title: string;
 };
 
+type SaveWaiter = {
+  reject: (reason?: unknown) => void;
+  resolve: (note: Note) => void;
+};
+
+type PendingSave = {
+  note: Note;
+  snapshot: string;
+  waiters: SaveWaiter[];
+};
+
 function App() {
   const [theme, setTheme] = useState<Theme>('dark');
   const [notes, setNotes] = useState<NoteSummary[]>([]);
@@ -36,6 +47,10 @@ function App() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
   const lastPersistedNote = useRef('');
+  const saveInFlight = useRef(false);
+  const pendingSaves = useRef(new Map<number, PendingSave>());
+  const selectedNoteID = useRef<number | null>(null);
+  selectedNoteID.current = selectedNote?.id ?? null;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -85,7 +100,7 @@ function App() {
 
   async function refreshNotes() {
     try {
-      setNotes((await ListNotes()).map(normalizeSummary));
+      setNotes(((await ListNotes()) ?? []).map(normalizeSummary));
     } catch (err) {
       setNotes([]);
       setBannerError(errorMessage(err, 'Could not load notes. Open or create a workspace first.'));
@@ -175,7 +190,7 @@ function App() {
 
   async function refreshTags(noteID: number) {
     try {
-      setSelectedTags((await ListTagsForNote(noteID)).map(normalizeTag));
+      setSelectedTags(((await ListTagsForNote(noteID)) ?? []).map(normalizeTag));
     } catch {
       setSelectedTags([]);
     }
@@ -194,21 +209,80 @@ function App() {
     setSelectedTags((current) => current.filter((tag) => tag.id !== tagID));
   }
 
-  async function persistNoteNow(note: Note) {
+  function persistNoteNow(note: Note): Promise<Note> {
     const snapshot = noteSignature(note);
+    return new Promise<Note>((resolve, reject) => {
+      const pending = pendingSaves.current.get(note.id);
+      if (pending) {
+        pending.note = note;
+        pending.snapshot = snapshot;
+        pending.waiters.push({resolve, reject});
+      } else {
+        pendingSaves.current.set(note.id, {note, snapshot, waiters: [{resolve, reject}]});
+      }
+      void drainSaveQueue();
+    });
+  }
+
+  async function drainSaveQueue() {
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
+    while (pendingSaves.current.size > 0) {
+      const entry = pendingSaves.current.entries().next().value as [number, PendingSave] | undefined;
+      if (!entry) break;
+      const [noteID, request] = entry;
+      pendingSaves.current.delete(noteID);
+      try {
+        const updated = await performSave(request.note, request.snapshot);
+        const queued = pendingSaves.current.get(updated.id);
+        if (queued && queued.note.contentHash === request.note.contentHash) {
+          queued.note = {...queued.note, contentHash: updated.contentHash};
+        }
+        request.waiters.forEach(({resolve}) => resolve(updated));
+      } catch (err) {
+        request.waiters.forEach(({reject}) => reject(err));
+      }
+    }
+    saveInFlight.current = false;
+  }
+
+  async function performSave(note: Note, snapshot: string): Promise<Note> {
     setSaveState('saving');
     try {
-      const updated = normalizeNote(await UpdateNote(note.id, note.title, note.bodyMarkdown));
-      lastPersistedNote.current = snapshot;
-      setSaveState('saved');
-      setBannerError(null);
+      const raw = await UpdateNoteWithHash(note.id, note.title, note.bodyMarkdown, note.contentHash);
+      const outcome = raw.Outcome ?? 'saved';
+      if (outcome === 'missing') {
+        throw new Error('Could not save: the note file is missing from the workspace.');
+      }
+      const updated = normalizeNote(raw.Note);
+      const recoverySnapshot = raw.RecoverySnapshot ?? '';
+      const isCurrentNote = selectedNoteID.current === updated.id;
+      if (isCurrentNote) lastPersistedNote.current = snapshot;
+      setSelectedNote((current) => {
+        if (!current || current.id !== updated.id || noteSignature(current) !== snapshot) return current;
+        return updated;
+      });
+      if (isCurrentNote) {
+        setSaveState('saved');
+        setBannerError(outcome === 'conflict_resolved'
+          ? `An external edit was preserved in ${recoverySnapshot || 'a recovery snapshot'}; your latest draft was saved.`
+          : null);
+      }
       await refreshNotes();
-      await SyncBodyTags(note.id, note.bodyMarkdown);
-      await refreshTags(note.id);
+      try {
+        await SyncBodyTags(note.id, note.bodyMarkdown);
+        if (selectedNoteID.current === note.id) await refreshTags(note.id);
+      } catch (err) {
+        if (selectedNoteID.current === note.id) {
+          setBannerError(errorMessage(err, 'Note saved, but tags could not be synchronized.'));
+        }
+      }
       return updated;
     } catch (err) {
-      setSaveState('error');
-      setBannerError(errorMessage(err, 'Could not save note.'));
+      if (selectedNoteID.current === note.id) {
+        setSaveState('error');
+        setBannerError(errorMessage(err, 'Could not save note.'));
+      }
       throw err;
     }
   }
@@ -233,27 +307,13 @@ function App() {
     if (snapshot === lastPersistedNote.current) return;
 
     setSaveState('saving');
-    const noteID = selectedNote.id;
-    const noteTitle = selectedNote.title;
-    const noteBody = selectedNote.bodyMarkdown;
+    const draft = selectedNote;
 
     const timeout = window.setTimeout(async () => {
       try {
-        const updated = normalizeNote(await UpdateNote(noteID, noteTitle, noteBody));
-        lastPersistedNote.current = snapshot;
-        setSelectedNote((current) => {
-          if (!current || current.id != updated.id) return current;
-          if (noteSignature(current) !== snapshot) return current;
-          return updated;
-        });
-        setSaveState('saved');
-        setBannerError(null);
-        await refreshNotes();
-        await SyncBodyTags(noteID, noteBody);
-        await refreshTags(noteID);
+        await persistNoteNow(draft);
       } catch (err) {
-        setSaveState('error');
-        setBannerError(errorMessage(err, 'Could not save note.'));
+        // performSave owns the visible error state.
       }
     }, 500);
 
@@ -413,13 +473,15 @@ function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: strin
   };
 }
 
-function normalizeNote(note: {ID?: number; Title?: string; BodyMarkdown?: string; Source?: string; SourcePath?: string; CreatedAt?: string; UpdatedAt?: string; id?: number; title?: string; bodyMarkdown?: string; source?: string; sourcePath?: string; createdAt?: string; updatedAt?: string}): Note {
+function normalizeNote(note: {ID?: number; Title?: string; BodyMarkdown?: string; Source?: string; SourcePath?: string; ContentHash?: string; FileStatus?: string; CreatedAt?: string; UpdatedAt?: string; id?: number; title?: string; bodyMarkdown?: string; source?: string; sourcePath?: string; contentHash?: string; fileStatus?: string; createdAt?: string; updatedAt?: string}): Note {
   return {
     id: note.ID ?? note.id ?? 0,
     title: note.Title ?? note.title ?? 'Untitled',
     bodyMarkdown: note.BodyMarkdown ?? note.bodyMarkdown ?? '',
     source: note.Source ?? note.source ?? 'manual',
     sourcePath: note.SourcePath ?? note.sourcePath ?? '',
+    contentHash: note.ContentHash ?? note.contentHash ?? '',
+    fileStatus: note.FileStatus ?? note.fileStatus ?? 'ok',
     createdAt: note.CreatedAt ?? note.createdAt ?? '',
     updatedAt: note.UpdatedAt ?? note.updatedAt ?? '',
   };

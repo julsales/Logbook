@@ -125,10 +125,11 @@ func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 		t.Fatalf("stored.BodyMarkdown = %q, want %q", stored.BodyMarkdown, "ATP powers the cell.")
 	}
 
-	updated, err := app.UpdateNote(created.ID, "Mitochondria", "ATP stores energy.")
+	saved, err := app.UpdateNoteWithHash(created.ID, "Mitochondria", "ATP stores energy.", created.ContentHash)
 	if err != nil {
-		t.Fatalf("UpdateNote() error = %v", err)
+		t.Fatalf("UpdateNoteWithHash() error = %v", err)
 	}
+	updated := saved.Note
 	if updated.BodyMarkdown != "ATP stores energy." {
 		t.Fatalf("updated.BodyMarkdown = %q, want %q", updated.BodyMarkdown, "ATP stores energy.")
 	}

@@ -16,6 +16,8 @@ export type Note = {
   bodyMarkdown: string;
   source: string;
   sourcePath: string;
+  contentHash: string;
+  fileStatus: string;
   createdAt: string;
   updatedAt: string;
 };

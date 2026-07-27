@@ -32,6 +32,20 @@ const (
 	FileUnsafe     FileStatus = "unsafe"
 )
 
+type SaveOutcome string
+
+const (
+	OutcomeSaved            SaveOutcome = "saved"
+	OutcomeConflictResolved SaveOutcome = "conflict_resolved"
+	OutcomeMissing          SaveOutcome = "missing"
+)
+
+type SaveResult struct {
+	Note             Note
+	Outcome          SaveOutcome
+	RecoverySnapshot string
+}
+
 type ReconcileResult struct {
 	Reconciled int
 	Missing    int
