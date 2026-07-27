@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -231,6 +232,30 @@ func TestReconcileNoteDetectsExternalEdit(t *testing.T) {
 	}
 }
 
+func TestReconcileNoteBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	reconciled, err := service.ReconcileNote(created.ID)
+	if err != nil {
+		t.Fatalf("ReconcileNote() error = %v", err)
+	}
+	if reconciled.ContentHash == "" {
+		t.Fatal("ContentHash = empty after reconciliation")
+	}
+	if want := hashContent("matching body"); reconciled.ContentHash != want {
+		t.Fatalf("ContentHash = %q, want %q", reconciled.ContentHash, want)
+	}
+}
+
 func TestCheckFileStatusPersistsUnsafePathAndRestoresOK(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
@@ -329,6 +354,35 @@ func TestReconcileAllNotesSkipsNotesWithoutSourcePath(t *testing.T) {
 	}
 }
 
+func TestReconcileAllBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	result, err := service.ReconcileAll()
+	if err != nil {
+		t.Fatalf("ReconcileAll() error = %v", err)
+	}
+	if result.Reconciled != 1 {
+		t.Fatalf("Reconciled = %d, want 1", result.Reconciled)
+	}
+
+	var storedHash string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT content_hash FROM notes WHERE id = ?`, created.ID).Scan(&storedHash); err != nil {
+		t.Fatalf("read content_hash: %v", err)
+	}
+	if want := hashContent("matching body"); storedHash != want {
+		t.Fatalf("stored hash = %q, want %q", storedHash, want)
+	}
+}
+
 func TestGetReconcilesFromAuthoritativeMarkdownFile(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
@@ -406,6 +460,37 @@ func TestUpdateNoteWritesFileBeforeSQLite(t *testing.T) {
 	}
 	if stored.BodyMarkdown != "after" {
 		t.Fatalf("stored.BodyMarkdown = %q, want %q", stored.BodyMarkdown, "after")
+	}
+}
+
+func TestResolveUpdateCommitDescribesAttemptedMarkdownContent(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Ambiguous", "durable body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	commitErr := errors.New("commit failed")
+	previous := created
+	previous.ContentHash = "previous-hash"
+	previous.BodyMarkdown = "previous body"
+
+	_, err = resolveUpdateCommit(
+		fixture.Workspace.DB(),
+		previous,
+		"attempted-hash",
+		fixture.FilesDir,
+		created.SourcePath,
+		[]byte(previous.BodyMarkdown),
+		false,
+		commitErr,
+	)
+	if !errors.Is(err, commitErr) {
+		t.Fatalf("resolveUpdateCommit() error = %v, want wrapped commit error", err)
+	}
+	if !strings.Contains(err.Error(), "Markdown file contains the attempted update and was left for reconciliation") {
+		t.Fatalf("resolveUpdateCommit() error = %q, want explicit attempted-update message", err)
 	}
 }
 

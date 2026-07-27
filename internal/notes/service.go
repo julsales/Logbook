@@ -262,7 +262,7 @@ func resolveUpdateCommit(db *sql.DB, previous Note, expectedHash string, filesDi
 	if err == nil && durable.ContentHash == previous.ContentHash && durable.BodyMarkdown == previous.BodyMarkdown {
 		return Note{}, recoverMutation(commitErr, restoreUpdatedMarkdown(filesDir, relativePath, previousBody, createdFile))
 	}
-	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous and Markdown was preserved for reconciliation", commitErr)
+	return Note{}, fmt.Errorf("%w; commit outcome is ambiguous; Markdown file contains the attempted update and was left for reconciliation", commitErr)
 }
 
 func rollbackCreatedNote(tx *sql.Tx, filesDir string, relativePath string, primary error) error {
@@ -366,7 +366,7 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 	}
 
 	fileHash := hashContent(string(fileBody))
-	if note.BodyMarkdown != string(fileBody) {
+	if note.BodyMarkdown != string(fileBody) || note.ContentHash != fileHash {
 		updated, updateErr := repo.updateWithHash(id, note.Title, string(fileBody), fileHash)
 		if updateErr != nil {
 			return Note{}, updateErr
@@ -465,8 +465,8 @@ func (s *Service) ReconcileAll() (ReconcileResult, error) {
 			continue
 		}
 
-		if note.BodyMarkdown != string(fileBody) {
-			fileHash := hashContent(string(fileBody))
+		fileHash := hashContent(string(fileBody))
+		if note.BodyMarkdown != string(fileBody) || note.ContentHash != fileHash {
 			if _, err := repo.updateWithHash(note.ID, note.Title, string(fileBody), fileHash); err != nil {
 				return result, err
 			}
