@@ -215,6 +215,17 @@ func TestUpdateWithHashSerializesConcurrentSaves(t *testing.T) {
 	}
 }
 
+func TestRecoverHashSaveCommitPreservesRecoverySnapshot(t *testing.T) {
+	recoverySnapshot := filepath.Join(".logbook", "snapshots", "41-ambiguous.md")
+	err := recoverHashSaveCommit(errors.New("commit outcome is ambiguous"), recoverySnapshot)
+	if err == nil {
+		t.Fatal("recoverHashSaveCommit() error = nil, want ambiguous commit error")
+	}
+	if !strings.Contains(err.Error(), recoverySnapshot) {
+		t.Fatalf("recoverHashSaveCommit() error = %q, want recovery snapshot path", err)
+	}
+}
+
 func TestCreateNoteFileCollisionRollsBackRowAndPreservesFile(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
