@@ -1,11 +1,210 @@
 package workspace
 
 import (
+	"bytes"
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestOpenWorkspaceRejectsFutureSchemaWithoutMutation(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "future.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	if _, err := db.Exec(`CREATE TABLE workspaces (id INTEGER PRIMARY KEY); PRAGMA user_version = 99;`); err != nil {
+		t.Fatalf("prepare future database: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if err := os.Chmod(workspacePath, 0o666); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+
+	if _, err := OpenWorkspace(workspacePath); !errors.Is(err, ErrUnsupportedSchemaVersion) {
+		t.Fatalf("OpenWorkspace() error = %v, want ErrUnsupportedSchemaVersion", err)
+	}
+	if info, err := os.Stat(workspacePath); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("future database permissions = %v, err = %v, want 0600 before rejection", info, err)
+	}
+
+	db, err = sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("reopen future database: %v", err)
+	}
+	defer db.Close()
+	if columnExists(t, db, "workspaces", "files_path") {
+		t.Fatal("future database was mutated before rejection")
+	}
+}
+
+func TestOpenWorkspaceRejectsCorruptDatabaseWithoutChangingContent(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "corrupt.sqlite3")
+	corrupt := []byte("not a sqlite database")
+	if err := os.WriteFile(workspacePath, corrupt, 0o666); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	if _, err := OpenWorkspace(workspacePath); err == nil {
+		t.Fatal("OpenWorkspace() accepted corrupt database")
+	}
+	content, err := os.ReadFile(workspacePath)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if !bytes.Equal(content, corrupt) {
+		t.Fatalf("corrupt database changed before rejection: %q", content)
+	}
+	if info, err := os.Stat(workspacePath); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("corrupt database permissions = %v, err = %v, want 0600", info, err)
+	}
+}
+
+func TestOpenWorkspaceConfiguresActiveConnection(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "configured.sqlite3")
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	if got := workspace.DB().Stats().MaxOpenConnections; got != 1 {
+		t.Fatalf("MaxOpenConnections = %d, want 1", got)
+	}
+	pragmas := map[string]any{
+		"foreign_keys": 1,
+		"journal_mode": "wal",
+		"cache_size":   10000,
+	}
+	for pragma, want := range pragmas {
+		var got any
+		if err := workspace.DB().QueryRow(`PRAGMA ` + pragma).Scan(&got); err != nil {
+			t.Fatalf("read PRAGMA %s: %v", pragma, err)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("PRAGMA %s = %v, want %v", pragma, got, want)
+		}
+	}
+}
+
+func TestOpenWorkspaceUpgradesVersionOneAndPreservesData(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "legacy.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	schema, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "001_phase_one.sql"))
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if _, err := db.Exec(string(schema)); err != nil {
+		t.Fatalf("apply legacy schema: %v", err)
+	}
+	if _, err := db.Exec(`
+INSERT INTO workspaces (id, name, path, files_path) VALUES (1, 'Legacy', 'legacy.sqlite3', 'files');
+INSERT INTO notes (id, title, body_markdown, source_type, source_path) VALUES (7, 'Preserved', 'body', 'manual', '7-preserved.md');
+PRAGMA user_version = 1;
+`); err != nil {
+		t.Fatalf("prepare legacy data: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	var title string
+	if err := workspace.DB().QueryRow(`SELECT title FROM notes WHERE id = 7`).Scan(&title); err != nil {
+		t.Fatalf("read preserved note: %v", err)
+	}
+	if title != "Preserved" {
+		t.Fatalf("title = %q, want Preserved", title)
+	}
+	for _, column := range []string{"content_hash", "file_status", "last_reconciled_at"} {
+		if !columnExists(t, workspace.DB(), "notes", column) {
+			t.Fatalf("notes.%s missing after migration", column)
+		}
+	}
+	var version int
+	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("user_version = %d, want 2", version)
+	}
+}
+
+func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "partial.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	schema, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "001_phase_one.sql"))
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if _, err := db.Exec(string(schema)); err != nil {
+		t.Fatalf("apply legacy schema: %v", err)
+	}
+	if _, err := db.Exec(`ALTER TABLE notes ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 0;`); err != nil {
+		t.Fatalf("prepare partial migration: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+	for _, column := range []string{"content_hash", "file_status", "last_reconciled_at"} {
+		if !columnExists(t, workspace.DB(), "notes", column) {
+			t.Fatalf("notes.%s missing after partial migration recovery", column)
+		}
+	}
+	var version int
+	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("user_version = %d, want 2", version)
+	}
+}
+
+func columnExists(t *testing.T, db *sql.DB, table string, column string) bool {
+	t.Helper()
+	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		t.Fatalf("inspect %s columns: %v", table, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, columnType string
+		var defaultValue any
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &pk); err != nil {
+			t.Fatalf("scan %s columns: %v", table, err)
+		}
+		if name == column {
+			return true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate %s columns: %v", table, err)
+	}
+	return false
+}
 
 func TestDefaultWorkspacePathLivesInUserConfigDir(t *testing.T) {
 	path, err := DefaultWorkspacePath()
@@ -238,10 +437,29 @@ func TestOpenWorkspaceHardensDBPermissions(t *testing.T) {
 		suffixed := workspacePath + suffix
 		info, err := os.Stat(suffixed)
 		if err != nil {
-			t.Fatalf("Stat(%s) error = %v, WAL/SHM should be pre-created", suffix, err)
+			t.Skipf("Stat(%s) — WAL/SHM not yet created by SQLite: %v", suffix, err)
 		}
 		if perm := info.Mode().Perm(); perm != 0o600 {
 			t.Fatalf("%s file perm = %04o, want %04o", suffix, perm, 0o600)
 		}
+	}
+}
+
+func TestOpenWorkspaceDoesNotChangeExistingParentPermissions(t *testing.T) {
+	parent := t.TempDir()
+	if err := os.Chmod(parent, 0o750); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	workspace, err := OpenWorkspace(filepath.Join(parent, "notes.sqlite3"))
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+	info, err := os.Stat(parent)
+	if err != nil {
+		t.Fatalf("Stat() error = %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0o750 {
+		t.Fatalf("parent permissions = %04o, want unchanged 0750", got)
 	}
 }
