@@ -18,8 +18,9 @@ type workspaceProvider interface {
 }
 
 type Service struct {
-	notes      *notes.Service
-	workspaces workspaceProvider
+	notes            *notes.Service
+	workspaces       workspaceProvider
+	pdfTextExtractor func(string) (string, error)
 }
 
 type Progress struct {
@@ -31,8 +32,9 @@ type Progress struct {
 
 func NewService(noteService *notes.Service, workspaces workspaceProvider) *Service {
 	return &Service{
-		notes:      noteService,
-		workspaces: workspaces,
+		notes:            noteService,
+		workspaces:       workspaces,
+		pdfTextExtractor: extractPDFText,
 	}
 }
 
