@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, StartImport, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -219,6 +219,27 @@ function App() {
     }
   }
 
+  function removeSelectedNoteFromUI() {
+    if (!selectedNote) return;
+    const noteID = selectedNote.id;
+    setOpenTabs((current) => current.filter((tab) => tab.id !== noteID));
+    setNotes((current) => current.filter((note) => note.id !== noteID));
+    setSelectedNote(null);
+    setSelectedTags([]);
+    setSaveState('saved');
+    setNoteListOpen(true);
+    setBannerError(null);
+  }
+
+  function recoverSelectedNote(note: Note) {
+    const recovered = normalizeNote(note as never);
+    lastPersistedNote.current = noteSignature(recovered);
+    setSelectedNote(recovered);
+    setOpenTabs((current) => upsertOpenTab(current, recovered));
+    setSaveState('saved');
+    setBannerError(null);
+  }
+
   async function createNote() {
     try {
       const created = normalizeNote(await CreateNote('Untitled', ''));
@@ -426,7 +447,10 @@ function App() {
         />
 
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
-          <Sidebar onToggleNotes={() => setNoteListOpen((open) => !open)} />
+          <Sidebar
+            onToggleNotes={() => setNoteListOpen((open) => !open)}
+            onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
+          />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
@@ -440,7 +464,10 @@ function App() {
                 onChange={setSelectedNote}
                 onCreateTag={createTagForSelected}
                 onDelete={() => { void deleteSelectedNote(); }}
+                onRemove={removeSelectedNoteFromUI}
                 onDetachTag={detachTagFromSelected}
+                onRecovered={recoverSelectedNote}
+                onError={(message) => setBannerError(message)}
               />
             ) : (
               <EmptyReader />

@@ -1,8 +1,8 @@
 import {useState} from 'react';
-import {ExportAnkiTSV, ExportJSON, ExportMarkdown, ExportTxt, PickExportDestination} from '../../wailsjs/go/main/App';
+import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
 import {BlockEditor} from './BlockEditor';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
-import type {Note, Tag} from './types';
+import {isWritableFileStatus, type Note, type Tag} from './types';
 
 const field = 'w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
 
@@ -19,10 +19,13 @@ type NoteEditorProps = {
   onChange: (note: Note) => void;
   onCreateTag: (name: string) => Promise<void>;
   onDelete: () => void;
+  onRemove: () => void;
   onDetachTag: (id: number) => Promise<void>;
+  onRecovered?: (note: Note) => void;
+  onError?: (message: string) => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onDetachTag}: NoteEditorProps) {
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError}: NoteEditorProps) {
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -36,23 +39,30 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
     setAddingTag(false);
   }
 
-  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv') {
+  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv' | 'pdf') {
     setExportOpen(false);
-    const dest = await PickExportDestination(kind);
-    if (!dest) return;
-    switch (kind) {
-      case 'markdown':
-        await ExportMarkdown(note.id, dest);
-        break;
-      case 'txt':
-        await ExportTxt(note.id, dest);
-        break;
-      case 'json':
-        await ExportJSON(note.id, dest);
-        break;
-      case 'anki-tsv':
-        await ExportAnkiTSV(note.id, dest);
-        break;
+    try {
+      await StartExport(note.id, kind);
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Export failed.');
+    }
+  }
+
+  async function restoreCached() {
+    try {
+      const restored = await RestoreCachedCopy(note.id);
+      onRecovered?.(restored as unknown as Note);
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Restore failed.');
+    }
+  }
+
+  async function removeMissing() {
+    try {
+      await RemoveNoteFromWorkspace(note.id);
+      onRemove();
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Remove failed.');
     }
   }
 
@@ -66,8 +76,9 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden text-[0.75rem] italic text-[var(--text-secondary)] sm:inline">
+          <span className="text-[0.75rem] italic text-[var(--text-secondary)]">
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save failed' : 'Saved'}
+            {!isWritableFileStatus(note.fileStatus) ? ` · ${note.fileStatus.replaceAll('_', ' ')}` : ''}
           </span>
           <div className="relative">
             <button
@@ -85,7 +96,8 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('markdown'); }}>Markdown (.md)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('txt'); }}>Plain text (.txt)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('json'); }}>JSON (.json)</button>
-                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-tsv'); }}>Anki (.txt)</button>
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-tsv'); }}>Anki TSV (.tsv)</button>
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('pdf'); }}>PDF (.pdf)</button>
               </div>
             ) : null}
           </div>
@@ -94,6 +106,14 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
           </button>
         </div>
       </header>
+
+      {!isWritableFileStatus(note.fileStatus) ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2 sm:px-8" role="region" aria-label="Note recovery">
+          <span className="text-[0.8125rem] text-[var(--text-secondary)]">This note is {note.fileStatus.replaceAll('_', ' ')}.</span>
+          <button className={secondaryButton} type="button" onClick={() => { void restoreCached(); }}>Restore cached copy</button>
+          <button className={secondaryButton} type="button" onClick={() => { void removeMissing(); }}>Remove from workspace</button>
+        </div>
+      ) : null}
 
       {confirmDelete ? (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-label="Delete this note?">
