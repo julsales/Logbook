@@ -12,11 +12,12 @@ type TitlebarProps = {
   openTabs: OpenNoteTab[];
   onCloseTab: (id: number) => void;
   theme: Theme;
+  workspaceLabel?: string;
   onSelectTab: (id: number) => void;
   onToggleTheme: () => void;
 };
 
-export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab, onToggleTheme}: TitlebarProps) {
+export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLabel = 'No workspace open', onSelectTab, onToggleTheme}: TitlebarProps) {
   const tablistRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -102,7 +103,7 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab
       <div className="flex w-[68px] shrink-0 items-center justify-end gap-2 px-2 sm:w-[210px]">
         <span className="hidden min-w-0 items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap text-[0.8125rem] italic text-[var(--text-secondary)] sm:flex" title="Local workspace status">
           <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--text-muted)]" />
-          No workspace open
+          {workspaceLabel}
         </span>
         <button
           className="relative h-7 w-[52px] shrink-0 rounded-full border border-[var(--border)] bg-[var(--elevated)] shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
