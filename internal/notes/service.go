@@ -390,6 +390,9 @@ func recoverMutation(primary error, recoveryErrors ...error) error {
 }
 
 func (s *Service) Delete(id int64) error {
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return err

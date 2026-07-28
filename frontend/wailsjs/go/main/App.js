@@ -137,3 +137,16 @@ export function SyncBodyTags(arg1, arg2) {
 export function UpdateNoteWithHash(arg1) {
   return window['go']['main']['App']['UpdateNoteWithHash'](arg1);
 }
+
+export function RestoreCachedCopy(arg1) {
+  return window['go']['main']['App']['RestoreCachedCopy'](arg1);
+}
+export function RelinkNoteFromPath(arg1, arg2) {
+  return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
+}
+export function RemoveNoteFromWorkspace(arg1) {
+  return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
+}
+export function ListOrphanMarkdown() {
+  return window['go']['main']['App']['ListOrphanMarkdown']();
+}

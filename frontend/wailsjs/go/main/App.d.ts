@@ -71,3 +71,8 @@ export function StartObsidianImport(arg1:string):Promise<void>;
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
 export function UpdateNoteWithHash(arg1:notes.SaveRequest):Promise<notes.SaveResult>;
+
+export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
+export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
+export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
+export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
