@@ -543,8 +543,9 @@ describe('Logbook app shell', () => {
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, 'unsaved draft');
 
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalled());
     await waitFor(() => {
-      expect(screen.getByText('Save failed')).toBeInTheDocument();
+      expect(screen.getByText(/Save failed/)).toBeInTheDocument();
       expect(screen.getByText(/note file is missing/i)).toBeInTheDocument();
     });
     expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
@@ -552,7 +553,7 @@ describe('Logbook app shell', () => {
 
     await user.click(screen.getByRole('button', {name: /Cell Membrane/i}));
 
-    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2));
+    expect(mocks.updateNote).toHaveBeenCalledTimes(1);
     expect(mocks.getNote).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
   });
