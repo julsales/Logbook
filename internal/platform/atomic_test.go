@@ -5,8 +5,23 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestAtomicCreateFromReaderWritesFile(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "large.pdf")
+	if err := AtomicCreateFromReader(dest, strings.NewReader("streamed"), 0o600); err != nil {
+		t.Fatalf("AtomicCreateFromReader() error = %v", err)
+	}
+	content, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if string(content) != "streamed" {
+		t.Fatalf("content = %q, want streamed", content)
+	}
+}
 
 func TestAtomicCreateWritesFile(t *testing.T) {
 	dir := t.TempDir()
