@@ -1056,3 +1056,216 @@ func TestReconcilePreservesTags(t *testing.T) {
 		t.Fatalf("tag count = %d, want 1", count)
 	}
 }
+
+func TestRestoreCachedCopyWritesManagedMarkdown(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Missing", "cached body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	path := filepath.Join(fixture.FilesDir, created.SourcePath)
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+	restored, err := service.RestoreCachedCopy(created.ID)
+	if err != nil {
+		t.Fatalf("RestoreCachedCopy() error = %v", err)
+	}
+	if restored.FileStatus != FileOK {
+		t.Fatalf("status = %q, want ok", restored.FileStatus)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if string(body) != "cached body" {
+		t.Fatalf("body = %q, want cached body", body)
+	}
+}
+
+func TestRelinkFromPathCopiesIntoManagedStorage(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Relink", "old")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	path := filepath.Join(fixture.FilesDir, created.SourcePath)
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+	source := filepath.Join(t.TempDir(), "replacement.md")
+	if err := os.WriteFile(source, []byte("replacement body"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	updated, err := service.RelinkFromPath(created.ID, source)
+	if err != nil {
+		t.Fatalf("RelinkFromPath() error = %v", err)
+	}
+	if updated.BodyMarkdown != "replacement body" {
+		t.Fatalf("body = %q", updated.BodyMarkdown)
+	}
+	if err := os.WriteFile(source, []byte("changed later"), 0o600); err != nil {
+		t.Fatalf("WriteFile() source change: %v", err)
+	}
+	managed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile() managed: %v", err)
+	}
+	if string(managed) != "replacement body" {
+		t.Fatalf("managed body changed with source: %q", managed)
+	}
+}
+
+func TestListOrphanMarkdownReturnsSafeLabels(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	if _, err := service.Create("Indexed", "body"); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	orphanPath := filepath.Join(fixture.FilesDir, "orphan-note.md")
+	if err := os.WriteFile(orphanPath, []byte("orphan"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	orphans, err := service.ListOrphanMarkdown()
+	if err != nil {
+		t.Fatalf("ListOrphanMarkdown() error = %v", err)
+	}
+	if len(orphans) != 1 || orphans[0].RelativePath != "orphan-note.md" || orphans[0].DisplayLabel != "orphan-note.md" {
+		t.Fatalf("orphans = %+v", orphans)
+	}
+	if filepath.IsAbs(orphans[0].RelativePath) {
+		t.Fatal("orphan path must be relative")
+	}
+}
+
+func TestListOrphanMarkdownUsesBaseNameForNestedPath(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	nestedDir := filepath.Join(fixture.FilesDir, "nested")
+	if err := os.MkdirAll(nestedDir, 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(nestedDir, "orphan.md"), []byte("orphan"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	orphans, err := service.ListOrphanMarkdown()
+	if err != nil {
+		t.Fatalf("ListOrphanMarkdown() error = %v", err)
+	}
+	if len(orphans) != 1 {
+		t.Fatalf("orphans = %+v, want one", orphans)
+	}
+	if orphans[0].RelativePath != "nested/orphan.md" || orphans[0].DisplayLabel != "orphan.md" {
+		t.Fatalf("orphan = %+v", orphans[0])
+	}
+}
+
+func TestRelinkRejectsOversizedReplacement(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Relink", "original")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	source := filepath.Join(t.TempDir(), "large.md")
+	file, err := os.Create(source)
+	if err != nil {
+		t.Fatalf("Create() source error = %v", err)
+	}
+	if err := file.Truncate(maxRelinkMarkdownBytes + 1); err != nil {
+		file.Close()
+		t.Fatalf("Truncate() error = %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	if _, err := service.RelinkFromPath(created.ID, source); err == nil {
+		t.Fatal("RelinkFromPath() error = nil, want size limit error")
+	}
+	got, err := service.Get(created.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if got.BodyMarkdown != "original" {
+		t.Fatalf("body = %q, want unchanged", got.BodyMarkdown)
+	}
+}
+
+func TestRemoveFromWorkspaceWaitsForMutationLock(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Remove", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	service.saveMu.Lock()
+	done := make(chan error, 1)
+	go func() {
+		done <- service.RemoveFromWorkspace(created.ID)
+	}()
+	select {
+	case err := <-done:
+		service.saveMu.Unlock()
+		t.Fatalf("RemoveFromWorkspace() completed without mutation lock: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	service.saveMu.Unlock()
+
+	if err := <-done; err != nil {
+		t.Fatalf("RemoveFromWorkspace() error = %v", err)
+	}
+}
+
+func TestRestoreCachedCopyRemovesFileWhenDatabaseUpdateFails(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Restore", "cached")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	managedPath := filepath.Join(fixture.FilesDir, created.SourcePath)
+	if err := os.Remove(managedPath); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`
+		CREATE TRIGGER fail_recovery_update
+		BEFORE UPDATE ON notes
+		BEGIN
+			SELECT RAISE(ABORT, 'forced recovery failure');
+		END
+	`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	if _, err := service.RestoreCachedCopy(created.ID); err == nil {
+		t.Fatal("RestoreCachedCopy() error = nil, want forced update failure")
+	}
+	if _, err := os.Stat(managedPath); !os.IsNotExist(err) {
+		t.Fatalf("managed file remains after rollback: %v", err)
+	}
+}
+
+func TestRelinkRejectsSymlinkSource(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Sym", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	target := filepath.Join(t.TempDir(), "real.md")
+	if err := os.WriteFile(target, []byte("real"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	link := filepath.Join(t.TempDir(), "link.md")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := service.RelinkFromPath(created.ID, link); err == nil {
+		t.Fatal("RelinkFromPath() allowed symlink source")
+	}
+}
