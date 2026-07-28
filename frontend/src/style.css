@@ -278,28 +278,6 @@ body {
   color: var(--text-muted);
 }
 
-.live-markdown-editor .cm-md-heading {
-  color: var(--text);
-  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
-  font-weight: 600;
-}
-
-.live-markdown-editor .cm-md-heading-1 {
-  font-size: 2rem;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-}
-
-.live-markdown-editor .cm-md-heading-2 {
-  font-size: 1.5rem;
-  line-height: 1.3;
-}
-
-.live-markdown-editor .cm-md-heading-3 {
-  font-size: 1.125rem;
-  line-height: 1.35;
-}
-
 .live-markdown-editor .cm-md-code-block {
   background: var(--surface);
   border-left: 3px solid var(--warning);
