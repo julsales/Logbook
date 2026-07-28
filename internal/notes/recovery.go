@@ -47,7 +47,7 @@ func (s *Service) RestoreCachedCopy(id int64) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
-	if err := txRepo.markReconciled(id, string(FileOK)); err != nil {
+	if err := txRepo.markReconciled(id, FileOK); err != nil {
 		return Note{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -111,7 +111,7 @@ func (s *Service) RelinkFromPath(id int64, sourcePath string) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
-	if err := txRepo.markReconciled(id, string(FileOK)); err != nil {
+	if err := txRepo.markReconciled(id, FileOK); err != nil {
 		return Note{}, err
 	}
 	if err := tx.Commit(); err != nil {

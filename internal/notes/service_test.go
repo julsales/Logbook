@@ -1072,7 +1072,7 @@ func TestRestoreCachedCopyWritesManagedMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RestoreCachedCopy() error = %v", err)
 	}
-	if restored.FileStatus != string(FileOK) {
+	if restored.FileStatus != FileOK {
 		t.Fatalf("status = %q, want ok", restored.FileStatus)
 	}
 	body, err := os.ReadFile(path)
