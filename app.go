@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 
 	appinfra "logbook/internal/app"
 	"logbook/internal/export"
@@ -22,6 +23,7 @@ type App struct {
 	ingest     *ingest.Service
 	logger     *slog.Logger
 	notes      *notes.Service
+	ops        *appinfra.Operations
 	tags       *tags.Service
 	watcher    *notes.Watcher
 	workspaces *workspace.Service
@@ -47,6 +49,9 @@ func newApp(logger *slog.Logger) *App {
 		tags:       tags.NewService(workspaces),
 		workspaces: workspaces,
 	}
+	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
+		app.emitEvent(event, payload)
+	})
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -57,6 +62,10 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+		a.ops.SetWorkspace("")
+	}
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
@@ -72,12 +81,22 @@ func (a *App) emitEvent(event string, payload any) {
 }
 
 func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+		a.ops.SetWorkspace(metadata.Path)
+	}
 	if a.watcher == nil {
 		return
 	}
 	a.watcher.Stop()
 	if err := a.watcher.Start(metadata.FilesPath, metadata.Path); err != nil {
 		a.logger.Warn("start reconciliation watcher", "error", err.Error())
+	}
+}
+
+func (a *App) CancelOperation(jobID string) {
+	if a.ops != nil {
+		a.ops.Cancel(jobID)
 	}
 }
 
@@ -135,6 +154,10 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 }
 
 func (a *App) CloseWorkspace() error {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+		a.ops.SetWorkspace("")
+	}
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
@@ -245,19 +268,22 @@ func (a *App) StartObsidianImport(path string) error {
 	if a.ctx == nil {
 		return fmt.Errorf("app is not ready")
 	}
-
-	go func() {
-		count, err := a.ingest.ImportDirectory(path, func(progress ingest.Progress) {
+	if a.ops == nil {
+		return fmt.Errorf("operation coordinator is not ready")
+	}
+	_, err := a.ops.Start("import", "obsidian", func(ctx context.Context, emit func(int, int, string)) (string, error) {
+		count, importErr := a.ingest.ImportDirectoryContext(ctx, path, func(progress ingest.Progress) {
 			runtime.EventsEmit(a.ctx, "import:progress", progress)
+			emit(progress.Current, progress.Total, filepath.Base(progress.CurrentFile))
 		})
-		if err != nil {
-			runtime.EventsEmit(a.ctx, "import:error", map[string]any{"kind": "obsidian", "message": err.Error()})
-			return
+		if importErr != nil {
+			runtime.EventsEmit(a.ctx, "import:error", map[string]any{"kind": "obsidian", "message": importErr.Error()})
+			return "", importErr
 		}
 		runtime.EventsEmit(a.ctx, "import:done", map[string]any{"kind": "obsidian", "imported": count})
-	}()
-
-	return nil
+		return fmt.Sprintf("imported %d notes", count), nil
+	})
+	return err
 }
 
 func (a *App) PickObsidianImportFolder() (string, error) {
