@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, StartImport, SyncBodyTags, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -369,14 +369,6 @@ function App() {
         }
       }
       await refreshNotes();
-      try {
-        await SyncBodyTags(note.id, note.bodyMarkdown);
-        if (selectedNoteID.current === note.id) await refreshTags(note.id);
-      } catch (err) {
-        if (selectedNoteID.current === note.id) {
-          setBannerError(errorMessage(err, 'Note saved, but tags could not be synchronized.'));
-        }
-      }
       return updated;
     } catch (err) {
       if (selectedNoteID.current === note.id) {

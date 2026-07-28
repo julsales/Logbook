@@ -760,6 +760,62 @@ describe('Logbook app shell', () => {
     });
   });
 
+  it('renders level-one through level-three headings while keeping their Markdown source editable', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: '',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, '# Biology\n## Cell Notes\n### Energy');
+
+    const editor = screen.getByTestId('live-markdown-editor');
+    const headingOne = editor.querySelector('.cm-md-heading-1');
+    const headingTwo = editor.querySelector('.cm-md-heading-2');
+    const headingThree = editor.querySelector('.cm-md-heading-3');
+    expect(headingOne).toBeInTheDocument();
+    expect(headingTwo).toBeInTheDocument();
+    expect(headingThree).toBeInTheDocument();
+    expect(getComputedStyle(headingOne!).fontSize).toBe('2rem');
+    expect(getComputedStyle(headingTwo!).fontSize).toBe('1.5rem');
+    expect(getComputedStyle(headingThree!).fontSize).toBe('1.125rem');
+    expect(getComputedStyle(headingOne!).fontWeight).toBe('600');
+    expect(getComputedStyle(headingTwo!).fontWeight).toBe('600');
+    expect(getComputedStyle(headingThree!).fontWeight).toBe('600');
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('# Biology## Cell Notes### Energy');
+  });
+
+  it('renders the complete text between single asterisks as emphasis', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: '',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, '*ola*\nplain *mundo* text');
+
+    const editor = screen.getByTestId('live-markdown-editor');
+    const emphasized = Array.from(editor.querySelectorAll('.cm-md-emphasis'));
+    expect(emphasized.map((element) => element.textContent)).toEqual(['ola', 'mundo']);
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('*ola*plain *mundo* text');
+  });
+
   it('diagnoses live preview support for CommonMark, GFM, and Obsidian Markdown', async () => {
     const diagnosticMarkdown = [
       '# Diagnostics',
@@ -823,7 +879,7 @@ describe('Logbook app shell', () => {
     expect(screen.queryByText('biology/cells')).not.toBeInTheDocument();
   });
 
-  it('syncs body hashtags to Logbook tag chips on autosave', async () => {
+  it('does not turn body hashtags into tags on autosave', async () => {
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Cell Notes', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
     ]);
@@ -846,8 +902,6 @@ describe('Logbook app shell', () => {
       UpdatedAt: '2026-07-06T12:00:01Z',
     });
     mocks.listTagsForNote.mockResolvedValue([]);
-    mocks.syncBodyTags.mockResolvedValue([{ID: 5, Name: 'biology', CreatedAt: '2026-07-06T12:00:00Z'}]);
-    mocks.createTag.mockResolvedValue({ID: 5, Name: 'biology', CreatedAt: '2026-07-06T12:00:00Z'});
     const user = userEvent.setup();
 
     render(<App />);
@@ -859,8 +913,10 @@ describe('Logbook app shell', () => {
 
     await waitFor(() => {
       expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Cell Notes', 'ATP powers #biology cells. #chemistry', '');
-      expect(mocks.syncBodyTags).toHaveBeenCalledWith(41, 'ATP powers #biology cells. #chemistry');
     });
+    expect(mocks.syncBodyTags).not.toHaveBeenCalled();
+    expect(screen.queryByText('biology')).not.toBeInTheDocument();
+    expect(screen.queryByText('chemistry')).not.toBeInTheDocument();
   });
 
   it('imports a markdown file through the TXT picker flow and refreshes the note list', async () => {

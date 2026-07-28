@@ -49,6 +49,27 @@ const markdownHighlight = HighlightStyle.define([
   {tag: tags.monospace, fontFamily: 'JetBrains Mono, ui-monospace, monospace'},
 ]);
 
+const livePreviewTheme = EditorView.theme({
+  '.cm-md-heading': {
+    color: 'var(--text)',
+    fontFamily: "'IBM Plex Serif', Georgia, 'Times New Roman', serif",
+    fontWeight: '600',
+  },
+  '.cm-md-heading-1': {
+    fontSize: '2rem',
+    letterSpacing: '-0.02em',
+    lineHeight: '1.25',
+  },
+  '.cm-md-heading-2': {
+    fontSize: '1.5rem',
+    lineHeight: '1.3',
+  },
+  '.cm-md-heading-3': {
+    fontSize: '1.125rem',
+    lineHeight: '1.35',
+  },
+});
+
 const livePreview = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
 
@@ -66,6 +87,7 @@ const livePreview = ViewPlugin.fromClass(class {
 const editorExtensions = [
   markdown({base: markdownLanguage, codeLanguages: languages}),
   syntaxHighlighting(markdownHighlight),
+  livePreviewTheme,
   EditorView.lineWrapping,
   EditorView.contentAttributes.of({'aria-label': 'Markdown note editor'}),
   livePreview,
@@ -97,21 +119,18 @@ function buildLivePreviewDecorations(view: EditorView): DecorationSet {
     const line = view.state.doc.line(lineNo);
     const fenceLine = /^\s*```/.test(line.text);
     const codeLine = inFence || fenceLine;
-    if (isVisible(view, line.from, line.to) && !insideAnyBlock(activeBlocks, line.from, line.to)) {
-      decorateInactiveLine(ranges, line.from, line.text, {codeLine, fenceLine, table: tableLines.get(lineNo)});
+    if (isVisible(view, line.from, line.to)) {
+      decoratePreviewLine(ranges, line.from, line.text, {
+        codeLine,
+        fenceLine,
+        hideSyntax: !insideAnyBlock(activeBlocks, line.from, line.to),
+        table: tableLines.get(lineNo),
+      });
     }
     if (fenceLine) inFence = !inFence;
   }
 
   return Decoration.set(ranges, true);
-}
-
-function lineIntersectsSelection(view: EditorView, from: number, to: number): boolean {
-  return view.state.selection.ranges.some((range) => {
-    const headLine = view.state.doc.lineAt(range.head);
-    if (range.empty) return headLine.from === from;
-    return range.from <= to && range.to >= from;
-  });
 }
 
 function isVisible(view: EditorView, from: number, to: number): boolean {
@@ -199,10 +218,10 @@ function looksLikeTableDivider(text: string): boolean {
   return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(text);
 }
 
-function decorateInactiveLine(ranges: Range<Decoration>[], lineStart: number, text: string, context: {codeLine: boolean; fenceLine: boolean; table?: 'row' | 'divider'}) {
+function decoratePreviewLine(ranges: Range<Decoration>[], lineStart: number, text: string, context: {codeLine: boolean; fenceLine: boolean; hideSyntax: boolean; table?: 'row' | 'divider'}) {
   if (context.fenceLine) {
     addLine(ranges, lineStart, codeFenceLine);
-    addHidden(ranges, lineStart, lineStart + text.length);
+    if (context.hideSyntax) addHidden(ranges, lineStart, lineStart + text.length);
     return;
   }
   if (context.codeLine) {
@@ -217,51 +236,51 @@ function decorateInactiveLine(ranges: Range<Decoration>[], lineStart: number, te
   const heading = text.match(/^(#{1,6})\s+/);
   if (heading) {
     addLine(ranges, lineStart, headingLines[Math.min(heading[1].length, 6) - 1]);
-    addHidden(ranges, lineStart, lineStart + heading[0].length);
+    if (context.hideSyntax) addHidden(ranges, lineStart, lineStart + heading[0].length);
   }
 
-  decorateBlockSyntax(ranges, lineStart, text);
-  decoratePairs(ranges, lineStart, text, /\*\*([^*]+)\*\*/g, 2, strongText);
-  decoratePairs(ranges, lineStart, text, /__([^_]+)__/g, 2, strongText);
-  decoratePairs(ranges, lineStart, text, /~~([^~]+)~~/g, 2, strikethroughText);
-  decoratePairs(ranges, lineStart, text, /`([^`]+)`/g, 1, inlineCodeText);
-  decoratePairs(ranges, lineStart, text, /(^|[^*])\*([^*]+)\*(?!\*)/g, 1, emphasisText, 1);
-  decorateLinksAndImages(ranges, lineStart, text);
-  decorateObsidianSyntax(ranges, lineStart, text);
+  decorateBlockSyntax(ranges, lineStart, text, context.hideSyntax);
+  decoratePairs(ranges, lineStart, text, /\*\*([^*]+)\*\*/g, 2, strongText, context.hideSyntax);
+  decoratePairs(ranges, lineStart, text, /__([^_]+)__/g, 2, strongText, context.hideSyntax);
+  decoratePairs(ranges, lineStart, text, /~~([^~]+)~~/g, 2, strikethroughText, context.hideSyntax);
+  decoratePairs(ranges, lineStart, text, /`([^`]+)`/g, 1, inlineCodeText, context.hideSyntax);
+  decoratePairs(ranges, lineStart, text, /(?<!\*)\*([^*]+)\*(?!\*)/g, 1, emphasisText, context.hideSyntax);
+  decorateLinksAndImages(ranges, lineStart, text, context.hideSyntax);
+  decorateObsidianSyntax(ranges, lineStart, text, context.hideSyntax);
 }
 
-function decorateBlockSyntax(ranges: Range<Decoration>[], lineStart: number, text: string) {
+function decorateBlockSyntax(ranges: Range<Decoration>[], lineStart: number, text: string, hideSyntax: boolean) {
   const task = text.match(/^\s*([-*+]\s+\[(?: |x|X)]\s+)/);
   if (task) {
     addLine(ranges, lineStart, taskListLine);
-    addHidden(ranges, lineStart, lineStart + task[0].length);
+    if (hideSyntax) addHidden(ranges, lineStart, lineStart + task[0].length);
     return;
   }
   const unordered = text.match(/^\s*([-*+]\s+)/);
   if (unordered) {
     addLine(ranges, lineStart, unorderedListLine);
-    addHidden(ranges, lineStart, lineStart + unordered[0].length);
+    if (hideSyntax) addHidden(ranges, lineStart, lineStart + unordered[0].length);
   }
   const ordered = text.match(/^\s*(\d+[.)]\s+)/);
   if (ordered) addLine(ranges, lineStart, orderedListLine);
   const callout = text.match(/^\s*>\s*\[![^\]]+]\s*/);
   if (callout) {
     addLine(ranges, lineStart, calloutLine);
-    addHidden(ranges, lineStart, lineStart + callout[0].length);
+    if (hideSyntax) addHidden(ranges, lineStart, lineStart + callout[0].length);
     return;
   }
   const quote = text.match(/^\s*>\s?/);
   if (quote) {
     addLine(ranges, lineStart, blockquoteLine);
-    addHidden(ranges, lineStart, lineStart + quote[0].length);
+    if (hideSyntax) addHidden(ranges, lineStart, lineStart + quote[0].length);
   }
   if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(text)) {
     addLine(ranges, lineStart, horizontalRuleLine);
-    addHidden(ranges, lineStart, lineStart + text.length);
+    if (hideSyntax) addHidden(ranges, lineStart, lineStart + text.length);
   }
 }
 
-function decoratePairs(ranges: Range<Decoration>[], lineStart: number, text: string, pattern: RegExp, markerLength: number, contentDecoration: Decoration, prefixLength = 0) {
+function decoratePairs(ranges: Range<Decoration>[], lineStart: number, text: string, pattern: RegExp, markerLength: number, contentDecoration: Decoration, hideSyntax: boolean, prefixLength = 0) {
   for (const match of text.matchAll(pattern)) {
     if (match.index === undefined) continue;
     const start = lineStart + match.index + prefixLength;
@@ -269,13 +288,13 @@ function decoratePairs(ranges: Range<Decoration>[], lineStart: number, text: str
     const contentEnd = start + match[0].length - markerLength - prefixLength;
     const end = start + match[0].length - prefixLength;
     if (contentEnd <= contentStart) continue;
-    addHidden(ranges, start, contentStart);
+    if (hideSyntax) addHidden(ranges, start, contentStart);
     ranges.push(contentDecoration.range(contentStart, contentEnd));
-    addHidden(ranges, contentEnd, end);
+    if (hideSyntax) addHidden(ranges, contentEnd, end);
   }
 }
 
-function decorateLinksAndImages(ranges: Range<Decoration>[], lineStart: number, text: string) {
+function decorateLinksAndImages(ranges: Range<Decoration>[], lineStart: number, text: string, hideSyntax: boolean) {
   const pattern = /(!?)\[([^\]]+)]\(([^)]+)\)/g;
   for (const match of text.matchAll(pattern)) {
     if (match.index === undefined) continue;
@@ -283,22 +302,22 @@ function decorateLinksAndImages(ranges: Range<Decoration>[], lineStart: number, 
     const labelStart = start + match[1].length + 1;
     const labelEnd = labelStart + match[2].length;
     const end = start + match[0].length;
-    addHidden(ranges, start, labelStart);
+    if (hideSyntax) addHidden(ranges, start, labelStart);
     ranges.push((match[1] ? imageText : linkText).range(labelStart, labelEnd));
-    addHidden(ranges, labelEnd, end);
+    if (hideSyntax) addHidden(ranges, labelEnd, end);
   }
 }
 
-function decorateObsidianSyntax(ranges: Range<Decoration>[], lineStart: number, text: string) {
+function decorateObsidianSyntax(ranges: Range<Decoration>[], lineStart: number, text: string, hideSyntax: boolean) {
   for (const match of text.matchAll(/(!?)\[\[([^\]]+)]]/g)) {
     if (match.index === undefined) continue;
     const start = lineStart + match.index;
     const contentStart = start + match[1].length + 2;
     const contentEnd = contentStart + match[2].length;
     const end = start + match[0].length;
-    addHidden(ranges, start, contentStart);
+    if (hideSyntax) addHidden(ranges, start, contentStart);
     ranges.push((match[1] ? embedText : wikilinkText).range(contentStart, contentEnd));
-    addHidden(ranges, contentEnd, end);
+    if (hideSyntax) addHidden(ranges, contentEnd, end);
   }
 }
 
