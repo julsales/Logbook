@@ -233,6 +233,44 @@ func (a *App) ExportAnkiTSV(noteID int64, destPath string) error {
 	return a.export.ExportAnkiTSV(noteID, destPath)
 }
 
+func (a *App) StartExport(noteID int64, kind string) (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("app is not ready")
+	}
+	path, err := platform.PickExportDestination(a.ctx, kind)
+	if err != nil {
+		return "", err
+	}
+	if path == "" {
+		return "", nil
+	}
+	return a.ops.Start("export", kind, func(ctx context.Context, emit func(int, int, string)) (string, error) {
+		var exportErr error
+		switch strings.ToLower(kind) {
+		case "markdown", "md":
+			exportErr = a.export.ExportMarkdown(noteID, path)
+		case "txt", "text":
+			exportErr = a.export.ExportTxt(noteID, path)
+		case "json":
+			exportErr = a.export.ExportJSON(noteID, path)
+		case "anki", "anki-tsv", "tsv":
+			exportErr = a.export.ExportAnkiTSV(noteID, path)
+		default:
+			return "", fmt.Errorf("unsupported export kind %q", kind)
+		}
+		return finishExport(path, exportErr, emit)
+	})
+}
+
+func finishExport(path string, exportErr error, emit func(int, int, string)) (string, error) {
+	if exportErr != nil {
+		return "", exportErr
+	}
+	filename := filepath.Base(path)
+	emit(1, 1, filename)
+	return "exported " + filename, nil
+}
+
 func (a *App) PickExportDestination(kind string) (string, error) {
 	return platform.PickExportDestination(a.ctx, kind)
 }
