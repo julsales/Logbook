@@ -256,12 +256,17 @@ func (a *App) StartExport(noteID int64, kind string) (string, error) {
 		default:
 			return "", fmt.Errorf("unsupported export kind %q", kind)
 		}
-		emit(1, 1, filepath.Base(path))
-		if exportErr != nil {
-			return "", exportErr
-		}
-		return "exported " + filepath.Base(path), nil
+		return finishExport(path, exportErr, emit)
 	})
+}
+
+func finishExport(path string, exportErr error, emit func(int, int, string)) (string, error) {
+	if exportErr != nil {
+		return "", exportErr
+	}
+	filename := filepath.Base(path)
+	emit(1, 1, filename)
+	return "exported " + filename, nil
 }
 
 func (a *App) PickExportDestination(kind string) (string, error) {

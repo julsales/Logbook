@@ -7,8 +7,10 @@ import (
 
 var (
 	mdHeading   = regexp.MustCompile(`(?m)^#{1,6}\s+`)
-	mdBold      = regexp.MustCompile(`\*\*(.+?)\*\*|__(.+?)__`)
-	mdItalic    = regexp.MustCompile(`\*(.+?)\*|_(.+?)_`)
+	mdBold      = regexp.MustCompile(`\*\*(.+?)\*\*`)
+	mdBoldUnder = regexp.MustCompile(`__([^_\n]*\s[^_\n]*)__`)
+	mdItalic    = regexp.MustCompile(`\*(.+?)\*`)
+	mdItalUnder = regexp.MustCompile(`_([^_\n]*\s[^_\n]*)_`)
 	mdCodeFence = regexp.MustCompile("(?s)```[a-zA-Z0-9_-]*\\n(.*?)```")
 	mdInline    = regexp.MustCompile("`([^`]+)`")
 	mdLink      = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
@@ -23,8 +25,10 @@ func markdownToPlainText(input string) string {
 	s = mdImage.ReplaceAllString(s, "$1")
 	s = mdLink.ReplaceAllString(s, "$1")
 	s = mdHeading.ReplaceAllString(s, "")
-	s = mdBold.ReplaceAllString(s, "$1$2")
-	s = mdItalic.ReplaceAllString(s, "$1$2")
+	s = mdBold.ReplaceAllString(s, "$1")
+	s = mdBoldUnder.ReplaceAllString(s, "$1")
+	s = mdItalic.ReplaceAllString(s, "$1")
+	s = mdItalUnder.ReplaceAllString(s, "$1")
 	s = mdInline.ReplaceAllString(s, "$1")
 	s = mdList.ReplaceAllString(s, "• ")
 	s = mdOrdered.ReplaceAllString(s, "• ")
@@ -40,7 +44,7 @@ func ankiTSV(title string, body string) string {
 	if front == "" {
 		front = "Note"
 	}
-	back := escapeTSV(markdownToPlainText(body))
+	back := escapeTSV(strings.TrimSpace(markdownToPlainText(body)))
 	return "Front\tBack\n" + front + "\t" + back + "\n"
 }
 
