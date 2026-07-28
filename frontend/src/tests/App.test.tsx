@@ -108,6 +108,7 @@ afterEach(() => {
 mocks.logFilePath.mockResolvedValue(paths.logFile);
 mocks.listNotes.mockResolvedValue([]);
 mocks.listTagsForNote.mockResolvedValue([]);
+mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
 
 async function replaceMarkdownEditorText(user: ReturnType<typeof userEvent.setup>, text: string) {
   const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});
@@ -118,6 +119,45 @@ async function replaceMarkdownEditorText(user: ReturnType<typeof userEvent.setup
 }
 
 describe('Logbook app shell', () => {
+  it('clears stale notes when a normal refresh fails', async () => {
+    mocks.listNotes
+      .mockResolvedValueOnce([
+        {id: 41, title: 'Stale note', preview: 'Old content', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      ])
+      .mockRejectedValueOnce(new Error('database unavailable'));
+
+    render(<App />);
+    expect(await screen.findByRole('button', {name: /Stale note/i})).toBeInTheDocument();
+
+    emitWailsEvent('import:done', {imported: 0});
+
+    expect(await screen.findByText('No notes yet')).toBeInTheDocument();
+  });
+
+  it('does not reopen a workspace from a stale notes refresh', async () => {
+    let resolveStaleRefresh!: (notes: unknown[]) => void;
+    const staleRefresh = new Promise<unknown[]>((resolve) => {
+      resolveStaleRefresh = resolve;
+    });
+    mocks.listNotes
+      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(staleRefresh)
+      .mockRejectedValueOnce(new Error('workspace is not open'));
+
+    render(<App />);
+    await waitFor(() => expect(mocks.listNotes).toHaveBeenCalledTimes(1));
+
+    emitWailsEvent('import:done', {imported: 1});
+    emitWailsEvent('import:done', {imported: 0});
+    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
+
+    resolveStaleRefresh([
+      {id: 99, title: 'Late note', preview: 'Late', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+
+    await waitFor(() => expect(screen.getByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument());
+  });
+
   it('recovers a missing note without leaving stale error state', async () => {
     mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
     mocks.listNotes.mockResolvedValue([

@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -18,8 +19,9 @@ type workspaceProvider interface {
 }
 
 type Service struct {
-	notes      *notes.Service
-	workspaces workspaceProvider
+	notes            *notes.Service
+	workspaces       workspaceProvider
+	pdfTextExtractor func(string) (string, error)
 }
 
 type Progress struct {
@@ -31,8 +33,9 @@ type Progress struct {
 
 func NewService(noteService *notes.Service, workspaces workspaceProvider) *Service {
 	return &Service{
-		notes:      noteService,
-		workspaces: workspaces,
+		notes:            noteService,
+		workspaces:       workspaces,
+		pdfTextExtractor: extractPDFText,
 	}
 }
 
@@ -69,6 +72,10 @@ func vaultNamespace(sourceDir string) string {
 }
 
 func (s *Service) ImportDirectory(sourceDir string, emit func(Progress)) (int, error) {
+	return s.ImportDirectoryContext(context.Background(), sourceDir, emit)
+}
+
+func (s *Service) ImportDirectoryContext(ctx context.Context, sourceDir string, emit func(Progress)) (int, error) {
 	resolvedSourceDir, err := validateImportPath(sourceDir)
 	if err != nil {
 		return 0, err
@@ -99,6 +106,9 @@ func (s *Service) ImportDirectory(sourceDir string, emit func(Progress)) (int, e
 	}
 
 	for index, sourcePath := range markdownFiles {
+		if err := ctx.Err(); err != nil {
+			return index, err
+		}
 		body, readErr := os.ReadFile(sourcePath)
 		if readErr != nil {
 			return index, fmt.Errorf("read import source: %w", readErr)
