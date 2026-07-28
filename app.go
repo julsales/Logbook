@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 
 	appinfra "logbook/internal/app"
 	"logbook/internal/export"
@@ -43,7 +44,7 @@ func newApp(logger *slog.Logger) *App {
 	noteService := notes.NewService(workspaces)
 	app := &App{
 		export:     export.NewService(noteService, workspaces),
-		ingest:     ingest.NewService(workspaces),
+		ingest:     ingest.NewService(noteService, workspaces),
 		logger:     logger,
 		notes:      noteService,
 		tags:       tags.NewService(workspaces),
@@ -264,9 +265,75 @@ func (a *App) ImportFile(path string) (notes.Note, error) {
 	return a.ingest.ImportFile(path)
 }
 
+func (a *App) ensureWorkspaceForImport() error {
+	if _, err := a.workspaces.Current(); err == nil {
+		return nil
+	}
+	if _, err := a.OpenDefaultWorkspace(); err == nil {
+		return nil
+	}
+	_, err := a.CreateDefaultWorkspace("Study Notes")
+	return err
+}
+
+func (a *App) StartImport(kind string) (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("app is not ready")
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return "", err
+	}
+	switch strings.ToLower(kind) {
+	case "txt", "markdown", "md":
+		path, err := platform.PickTXTImportFile(a.ctx)
+		if err != nil {
+			return "", err
+		}
+		if path == "" {
+			return "", nil
+		}
+		return a.ops.Start("import", kind, func(ctx context.Context, emit func(int, int, string)) (string, error) {
+			note, err := a.ingest.ImportFile(path)
+			if err != nil {
+				return "", err
+			}
+			emit(1, 1, filepath.Base(path))
+			_, _ = a.notes.ReconcileAll()
+			return fmt.Sprintf("imported %s", note.Title), nil
+		})
+	case "obsidian":
+		path, err := platform.PickObsidianImportFolder(a.ctx)
+		if err != nil {
+			return "", err
+		}
+		if path == "" {
+			return "", nil
+		}
+		return a.ops.Start("import", "obsidian", func(ctx context.Context, emit func(int, int, string)) (string, error) {
+			count, err := a.ingest.ImportDirectory(path, func(progress ingest.Progress) {
+				if ctx.Err() != nil {
+					return
+				}
+				emit(progress.Current, progress.Total, progress.CurrentFile)
+			})
+			if err != nil {
+				return "", err
+			}
+			_, _ = a.notes.ReconcileAll()
+			return fmt.Sprintf("imported %d notes", count), nil
+		})
+	default:
+		return "", fmt.Errorf("unsupported import kind %q", kind)
+	}
+}
+
 func (a *App) StartObsidianImport(path string) error {
+	// Internal/test compatibility path. Prefer StartImport("obsidian").
 	if a.ctx == nil {
 		return fmt.Errorf("app is not ready")
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return err
 	}
 	if a.ops == nil {
 		return fmt.Errorf("operation coordinator is not ready")
@@ -281,6 +348,7 @@ func (a *App) StartObsidianImport(path string) error {
 			return "", importErr
 		}
 		runtime.EventsEmit(a.ctx, "import:done", map[string]any{"kind": "obsidian", "imported": count})
+		_, _ = a.notes.ReconcileAll()
 		return fmt.Sprintf("imported %d notes", count), nil
 	})
 	return err

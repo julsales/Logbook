@@ -78,3 +78,5 @@ export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
 
 export function CancelOperation(arg1:string):Promise<void>;
+
+export function StartImport(arg1:string):Promise<string>;

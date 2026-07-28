@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,9 +30,9 @@ type Progress struct {
 	Total       int    `json:"total"`
 }
 
-func NewService(workspaces workspaceProvider) *Service {
+func NewService(noteService *notes.Service, workspaces workspaceProvider) *Service {
 	return &Service{
-		notes:      notes.NewService(workspaces),
+		notes:      noteService,
 		workspaces: workspaces,
 	}
 }
@@ -56,11 +57,16 @@ func (s *Service) ImportFile(sourcePath string) (notes.Note, error) {
 	if err != nil {
 		return notes.Note{}, err
 	}
-	if err := s.recordImport(kind, sourcePath); err != nil {
+	if err := s.recordImport(kind, filepath.Base(sourcePath)); err != nil {
 		return notes.Note{}, err
 	}
 
 	return imported, nil
+}
+
+func vaultNamespace(sourceDir string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(sourceDir)))
+	return fmt.Sprintf("%x", sum[:8])
 }
 
 func (s *Service) ImportDirectory(sourceDir string, emit func(Progress)) (int, error) {
@@ -106,25 +112,26 @@ func (s *Service) ImportDirectoryContext(ctx context.Context, sourceDir string, 
 			return index, fmt.Errorf("read import source: %w", readErr)
 		}
 
+		vaultRelative, relErr := filepath.Rel(sourceDir, sourcePath)
+		if relErr != nil {
+			return index, fmt.Errorf("compute vault-relative path: %w", relErr)
+		}
+		display := filepath.ToSlash(vaultRelative)
 		if emit != nil {
 			emit(Progress{
 				Current:     index + 1,
-				CurrentFile: sourcePath,
+				CurrentFile: display,
 				Kind:        "obsidian",
 				Total:       len(markdownFiles),
 			})
 		}
 
-		vaultRelative, relErr := filepath.Rel(sourceDir, sourcePath)
-		if relErr != nil {
-			return index, fmt.Errorf("compute vault-relative path: %w", relErr)
-		}
-
-		_, importErr := s.notes.CreateImportedWithPath(deriveTitle(sourcePath), string(body), "obsidian", vaultRelative)
+		managedRelative := filepath.ToSlash(filepath.Join("imports", "obsidian", vaultNamespace(resolvedSourceDir), vaultRelative))
+		_, importErr := s.notes.CreateImportedWithPath(deriveTitle(sourcePath), string(body), "obsidian", managedRelative)
 		if importErr != nil {
 			return index, importErr
 		}
-		if err := s.recordImport("obsidian-note", sourcePath); err != nil {
+		if err := s.recordImport("obsidian-note", display); err != nil {
 			return index, err
 		}
 	}
