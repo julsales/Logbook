@@ -32,22 +32,40 @@ func filepathBase(path string) string {
 }
 
 func minimalPDF(title string, body string) []byte {
-	// Minimal single-page PDF with Helvetica text lines.
-	content := "BT /F1 12 Tf 50 750 Td 14 TL (" + pdfEscape(title) + ") Tj T* "
-	for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
-		if strings.TrimSpace(line) == "" {
-			content += "T* "
-			continue
-		}
-		content += "(" + pdfEscape(line) + ") Tj T* "
+	const linesPerPage = 48
+	lines := append([]string{title}, strings.Split(strings.TrimSpace(body), "\n")...)
+	pageCount := (len(lines) + linesPerPage - 1) / linesPerPage
+	if pageCount == 0 {
+		pageCount = 1
 	}
-	content += "ET"
+
+	kids := make([]string, pageCount)
+	for page := range pageCount {
+		kids[page] = fmt.Sprintf("%d 0 R", 4+page*2)
+	}
 	objects := []string{
 		"1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
-		"2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n",
-		"3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>endobj\n",
-		fmt.Sprintf("4 0 obj<< /Length %d >>stream\n%s\nendstream endobj\n", len(content), content),
-		"5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n",
+		fmt.Sprintf("2 0 obj<< /Type /Pages /Kids [%s] /Count %d >>endobj\n", strings.Join(kids, " "), pageCount),
+		"3 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n",
+	}
+	for page := range pageCount {
+		start := page * linesPerPage
+		end := min(start+linesPerPage, len(lines))
+		content := "BT /F1 12 Tf 50 750 Td 14 TL "
+		for _, line := range lines[start:end] {
+			if strings.TrimSpace(line) == "" {
+				content += "T* "
+				continue
+			}
+			content += "(" + pdfEscape(line) + ") Tj T* "
+		}
+		content += "ET"
+		pageID := 4 + page*2
+		contentID := pageID + 1
+		objects = append(objects,
+			fmt.Sprintf("%d 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R /Resources<< /Font<< /F1 3 0 R >> >> >>endobj\n", pageID, contentID),
+			fmt.Sprintf("%d 0 obj<< /Length %d >>stream\n%s\nendstream endobj\n", contentID, len(content), content),
+		)
 	}
 	var b strings.Builder
 	b.WriteString("%PDF-1.4\n")
