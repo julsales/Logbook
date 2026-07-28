@@ -29,12 +29,12 @@ Update both this file and root `AGENTS.md` when moving phases.
 
 ## Maintenance Rules
 
-- Shared architecture/security/performance invariants belong in `specs/agents/AGENTS.md`.
+- Shared architecture/security/performance invariants belong in the root `AGENTS.md`.
 - Phase-specific implementation scope belongs in that phase's `AGENTS.md`.
 - Product rules belong in `specs/business-rules/consolidated.md`.
 - Technical details belong in `specs/technical/consolidated.md`.
 - Roadmap and feature lists belong in `specs/features/consolidated.md`.
-- Design tokens belong only in `specs/DESIGN.md`.
+- Design tokens belong only in the root `DESIGN.md`.
 - Avoid copying large consolidated spec sections into agent files. Link to them and add only the execution constraints an agent needs.
 
 ## Quick Spec Links

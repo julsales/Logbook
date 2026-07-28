@@ -46,7 +46,7 @@ If files disagree, prefer the consolidated spec for that domain. Patch stale age
 - Content model: notes are Markdown and remain hand-editable after import/export. SQLite is app-managed internal state stored under user-scoped app data, not a user-editable primary content format.
 - Split source of truth: Markdown files are authoritative for note body content; SQLite is authoritative for app-managed state, indexes, flashcards, reviews, FSRS scheduling, AI caches, and settings. Reconcile mismatches instead of silently deleting or overwriting data.
 - UI must never block. Long work uses async Wails events.
-- Design tokens live only in `specs/DESIGN.md`.
+- Design tokens live only in the root `DESIGN.md`.
 - Phase files are standalone execution instructions and repeat their own security, TDD, validation, and forbidden rules.
 
 ## Durable Product Invariants
@@ -121,6 +121,22 @@ If files disagree, prefer the consolidated spec for that domain. Patch stale age
 - **Phase 3 — Local AI Study Tools:** embedded Ollama, hardware detection, model download, summaries, AI panel, note-scoped AI actions.
 - **Phase 4 — Note-Specific Chat:** CAG side chat, Ask/Explain/Socratic modes, chat-triggered study actions.
 - **Phase 5 — General RAG + Expansion:** cross-note RAG, supplemental KB, citations, and approved expansion work only after the core loop is stable.
+
+## Agent skills
+
+These engineering-skill settings supplement the project instructions above. Before using a skill, continue following the loading order in this file and load the active phase instructions from `specs/agents/phase-*/AGENTS.md`.
+
+### Issue tracker
+
+Issues and PRDs are tracked in GitHub Issues for `julsales/Logbook`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Triage uses the canonical `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix` labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Domain documentation uses a single-context layout. Project and phase instructions remain under `specs/agents/`. See `docs/agents/domain.md`.
 
 ## Forbidden
 
