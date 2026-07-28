@@ -39,7 +39,11 @@ func TestPhase1LocalLifecycle(t *testing.T) {
 	if err := exportSvc.ExportMarkdown(created.ID, dest); err != nil {
 		t.Fatalf("ExportMarkdown() error = %v", err)
 	}
-	if _, err := os.Stat(dest); err != nil {
-		t.Fatalf("export missing: %v", err)
+	exported, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("read export: %v", err)
+	}
+	if string(exported) != "external edit" {
+		t.Fatalf("exported body = %q, want %q", exported, "external edit")
 	}
 }

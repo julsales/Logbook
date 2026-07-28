@@ -3,22 +3,28 @@ package app
 import (
 	"bytes"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"logbook/internal/workspace"
 )
 
 func TestWorkspaceLogsOmitSensitivePathsAndBodies(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
-	logger.Info("workspace action failed",
-		"action", "import",
-		"error", "read failed",
-	)
+	service := workspace.NewService(logger)
+	sensitivePath := filepath.Join(t.TempDir(), "julia@example.com", "sk-live-secret-token")
+	t.Cleanup(func() { _ = service.Close() })
+	sensitiveName := "ATP powers the cell"
+	if _, err := service.CreateWorkspace(sensitivePath, sensitiveName); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+
 	out := buf.String()
 	for _, banned := range []string{
-		"C:\\Users\\secret",
-		"/home/secret/notes",
-		"ATP powers the cell",
+		sensitivePath,
+		sensitiveName,
 		"sk-live-secret-token",
 		"julia@example.com",
 	} {
@@ -26,7 +32,7 @@ func TestWorkspaceLogsOmitSensitivePathsAndBodies(t *testing.T) {
 			t.Fatalf("log leaked %q: %s", banned, out)
 		}
 	}
-	if !strings.Contains(out, "workspace action failed") {
+	if !strings.Contains(out, "workspace action succeeded") {
 		t.Fatalf("expected action log, got %s", out)
 	}
 }
