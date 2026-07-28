@@ -3,6 +3,7 @@ package notes
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,15 +48,28 @@ func TestWatcherReconcilesExternalEdit(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	// Fallback path: explicit reconcile still works if FS events are delayed in CI.
-	if _, err := service.ReconcileNote(created.ID); err != nil {
-		t.Fatalf("ReconcileNote() error = %v", err)
+	t.Fatal("watcher did not reconcile external edit before deadline")
+}
+
+func TestWatcherPeriodicScanEmitsDoneEvent(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	done := make(chan struct{}, 1)
+	var once sync.Once
+	watcher := NewWatcher(service, func(event string, _ any) {
+		if event == "reconcile:done" {
+			once.Do(func() { done <- struct{}{} })
+		}
+	}, nil)
+	watcher.periodicEvery = 10 * time.Millisecond
+	if err := watcher.Start(fixture.FilesDir, fixture.FilesDir); err != nil {
+		t.Fatalf("Start() error = %v", err)
 	}
-	note, err := service.Get(created.ID)
-	if err != nil {
-		t.Fatalf("Get() after reconcile error = %v", err)
-	}
-	if note.BodyMarkdown != "changed outside" {
-		t.Fatalf("body = %q, want changed outside", note.BodyMarkdown)
+	t.Cleanup(watcher.Stop)
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("periodic reconciliation did not emit reconcile:done")
 	}
 }
