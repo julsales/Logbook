@@ -87,7 +87,7 @@ tests/integration/            Integration / e2e tests (growing)
 
 - **Obsidian / Markdown folders:** native folder picker; import-only (source vault is not written).
 - **TXT / Markdown files:** native file picker; content becomes an editable note.
-- **PDF:** Selectable-text PDF import copies the source into managed storage and creates editable Markdown. Image-only PDFs return unsupported_without_ocr. PDF export writes a readable artifact; OCR remains deferred.
+- **PDF:** PDF import and PDF export are Phase 1 scope but are not yet implemented in the current build. Planned support covers selectable-text import into editable Markdown and rendered export; OCR remains deferred.
 
 ## Known deferred items
 
