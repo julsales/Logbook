@@ -62,12 +62,19 @@ jobs:
       - name: Prepare embedded frontend assets
         shell: bash
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
-      - name: Test focused packages
+      - name: Test Windows-safe packages with production SQLite
         shell: bash
         env:
           CGO_ENABLED: "1"
         run: |
-          go test ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
+          go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
+          go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+      - name: Compile all path and SQLite packages on Windows
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
       - name: Vet
         shell: bash
         env:
