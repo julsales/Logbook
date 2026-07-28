@@ -54,7 +54,13 @@ function App() {
   const selectedNoteID = useRef<number | null>(null);
   const noteLoadGen = useRef(0);
   const tagLoadGen = useRef(0);
+  const workspaceStateRef = useRef<'checking' | 'none' | 'open' | 'error'>('checking');
   selectedNoteID.current = selectedNote?.id ?? null;
+
+  function transitionWorkspace(state: 'checking' | 'none' | 'open' | 'error') {
+    workspaceStateRef.current = state;
+    setWorkspaceState(state);
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -103,22 +109,22 @@ function App() {
   }, []);
 
   async function bootstrapWorkspace() {
-    setWorkspaceState('checking');
+    transitionWorkspace('checking');
     try {
       const ws = await OpenDefaultWorkspace();
       setWorkspaceName((ws as {Name?: string; name?: string}).Name ?? (ws as {name?: string}).name ?? 'Workspace');
-      setWorkspaceState('open');
+      transitionWorkspace('open');
       setBannerError(null);
       await refreshNotes(false);
     } catch (err) {
       const message = errorMessage(err, 'Could not open workspace.');
       if (/not open|no workspace|does not exist|not found/i.test(message)) {
-        setWorkspaceState('none');
+        transitionWorkspace('none');
         setWorkspaceName('');
         setBannerError(null);
         return;
       }
-      setWorkspaceState('error');
+      transitionWorkspace('error');
       setBannerError(message);
     }
   }
@@ -126,14 +132,14 @@ function App() {
   async function refreshNotes(clearOnError = true) {
     try {
       setNotes(((await ListNotes()) ?? []).map(normalizeSummary));
-      if (workspaceState !== 'open') setWorkspaceState('open');
+      if (workspaceStateRef.current !== 'open') transitionWorkspace('open');
     } catch (err) {
       if (clearOnError) {
-        // Preserve previous notes unless explicitly bootstrapping a brand new session.
+        setNotes([]);
       }
       const message = errorMessage(err, 'Could not load notes.');
       if (/not open|no workspace|does not exist|not found/i.test(message)) {
-        setWorkspaceState('none');
+        transitionWorkspace('none');
         return;
       }
       setBannerError(message);
