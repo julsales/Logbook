@@ -6,6 +6,7 @@ import {Onboarding} from './components/Onboarding';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
 import type {Note, NoteSummary, Tag, Theme} from './components/types';
+import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 
 type ImportProgressState = {
@@ -249,14 +250,33 @@ function App() {
   async function performSave(note: Note, snapshot: string): Promise<Note> {
     setSaveState('saving');
     try {
-      const raw = await UpdateNoteWithHash(note.id, note.title, note.bodyMarkdown, note.contentHash);
-      const outcome = raw.Outcome ?? 'saved';
-      if (outcome === 'missing') {
-        throw new Error('Could not save: the note file is missing from the workspace.');
-      }
+      const raw = await UpdateNoteWithHash({
+        ID: note.id,
+        Title: note.title,
+        BodyMarkdown: note.bodyMarkdown,
+        ExpectedContentHash: note.contentHash,
+      });
+      const outcome = String(raw.Outcome ?? 'saved');
       const updated = normalizeNote(raw.Note);
-      const recoverySnapshot = raw.RecoverySnapshot ?? '';
       const isCurrentNote = selectedNoteID.current === updated.id;
+      const nonWritableOutcome = outcome === 'missing' || outcome === 'unreadable' || outcome === 'unsafe_path';
+      if (nonWritableOutcome || !isWritableFileStatus(updated.fileStatus)) {
+        const fileStatus = !isWritableFileStatus(updated.fileStatus)
+          ? updated.fileStatus
+          : outcome === 'unsafe_path' ? 'unsafe' : outcome;
+        const message = fileStatus === 'missing'
+          ? 'Could not save: the note file is missing from the workspace.'
+          : `Could not save: the note file is ${fileStatus.replaceAll('_', ' ')}.`;
+        if (isCurrentNote) {
+          setSelectedNote((current) => current?.id === updated.id
+            ? {...current, fileStatus}
+            : current);
+          setSaveState('error');
+          setBannerError(message);
+        }
+        throw new Error(message);
+      }
+      const recoverySnapshot = raw.RecoverySnapshot ?? '';
       if (isCurrentNote) lastPersistedNote.current = snapshot;
       setSelectedNote((current) => {
         if (!current || current.id !== updated.id || noteSignature(current) !== snapshot) return current;
@@ -264,9 +284,11 @@ function App() {
       });
       if (isCurrentNote) {
         setSaveState('saved');
-        setBannerError(outcome === 'conflict_resolved'
-          ? `An external edit was preserved in ${recoverySnapshot || 'a recovery snapshot'}; your latest draft was saved.`
-          : null);
+        if (outcome === 'conflict_resolved') {
+          setBannerError(`An external edit was preserved as recovery snapshot ${recoverySnapshot || 'snapshot'}; your latest draft was saved.`);
+        } else {
+          setBannerError(null);
+        }
       }
       await refreshNotes();
       try {
@@ -305,6 +327,10 @@ function App() {
 
     const snapshot = noteSignature(selectedNote);
     if (snapshot === lastPersistedNote.current) return;
+    if (!isWritableFileStatus(selectedNote.fileStatus)) {
+      setSaveState('error');
+      return;
+    }
 
     setSaveState('saving');
     const draft = selectedNote;
@@ -318,7 +344,7 @@ function App() {
     }, 500);
 
     return () => window.clearTimeout(timeout);
-  }, [selectedNote?.id, selectedNote?.title, selectedNote?.bodyMarkdown]);
+  }, [selectedNote?.id, selectedNote?.title, selectedNote?.bodyMarkdown, selectedNote?.fileStatus]);
 
   const filteredNotes = notes.filter((note) => {
     if (sourceFilter !== 'all' && note.source !== sourceFilter) return false;
@@ -461,7 +487,7 @@ function NoteLoading() {
 
 export default App;
 
-function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: string; UpdatedAt?: string; Source?: string; SourcePath?: string; FileStatus?: string; id?: number; title?: string; preview?: string; updatedAt?: string; source?: string; sourcePath?: string; fileStatus?: string}): NoteSummary {
+function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: string; UpdatedAt?: string; Source?: string; SourcePath?: string; ContentHash?: string; FileStatus?: string; id?: number; title?: string; preview?: string; updatedAt?: string; source?: string; sourcePath?: string; contentHash?: string; fileStatus?: string}): NoteSummary {
   return {
     id: summary.ID ?? summary.id ?? 0,
     title: summary.Title ?? summary.title ?? 'Untitled',
@@ -469,6 +495,7 @@ function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: strin
     updatedAt: summary.UpdatedAt ?? summary.updatedAt ?? '',
     source: summary.Source ?? summary.source ?? 'manual',
     sourcePath: summary.SourcePath ?? summary.sourcePath ?? '',
+    contentHash: summary.ContentHash ?? summary.contentHash ?? '',
     fileStatus: summary.FileStatus ?? summary.fileStatus ?? 'ok',
   };
 }

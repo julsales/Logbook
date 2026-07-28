@@ -14,13 +14,14 @@ type Note struct {
 }
 
 type Summary struct {
-	ID         int64
-	Title      string
-	Preview    string
-	UpdatedAt  string
-	Source     string
-	SourcePath string
-	FileStatus FileStatus
+	ID          int64
+	Title       string
+	Preview     string
+	UpdatedAt   string
+	Source      string
+	SourcePath  string
+	ContentHash string
+	FileStatus  FileStatus
 }
 
 type FileStatus string
@@ -38,7 +39,16 @@ const (
 	OutcomeSaved            SaveOutcome = "saved"
 	OutcomeConflictResolved SaveOutcome = "conflict_resolved"
 	OutcomeMissing          SaveOutcome = "missing"
+	OutcomeUnreadable       SaveOutcome = "unreadable"
+	OutcomeUnsafe           SaveOutcome = "unsafe_path"
 )
+
+type SaveRequest struct {
+	ID                  int64
+	Title               string
+	BodyMarkdown        string
+	ExpectedContentHash string
+}
 
 type SaveResult struct {
 	Note             Note
@@ -46,7 +56,18 @@ type SaveResult struct {
 	RecoverySnapshot string
 }
 
+type RecoverySnapshot struct {
+	ID           string
+	NoteID       int64
+	BodyMarkdown string
+	CreatedAt    string
+}
+
 type ReconcileResult struct {
 	Reconciled int
 	Missing    int
+}
+
+func IsWritableStatus(status FileStatus) bool {
+	return status == "" || status == FileOK
 }

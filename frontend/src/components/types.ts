@@ -7,8 +7,13 @@ export type NoteSummary = {
   updatedAt: string;
   source: string;
   sourcePath: string;
+  contentHash: string;
   fileStatus: string;
 };
+
+export function isWritableFileStatus(status: string | undefined): boolean {
+  return !status || status === 'ok';
+}
 
 export type Note = {
   id: number;

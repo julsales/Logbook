@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"logbook/internal/notes"
 )
 
 func TestAppCreatesAndOpensWorkspace(t *testing.T) {
@@ -125,7 +127,7 @@ func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 		t.Fatalf("stored.BodyMarkdown = %q, want %q", stored.BodyMarkdown, "ATP powers the cell.")
 	}
 
-	saved, err := app.UpdateNoteWithHash(created.ID, "Mitochondria", "ATP stores energy.", created.ContentHash)
+	saved, err := app.UpdateNoteWithHash(notes.SaveRequest{ID: created.ID, Title: "Mitochondria", BodyMarkdown: "ATP stores energy.", ExpectedContentHash: created.ContentHash})
 	if err != nil {
 		t.Fatalf("UpdateNoteWithHash() error = %v", err)
 	}
