@@ -1,6 +1,7 @@
 package export
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,5 +40,21 @@ func TestExportPDFWritesReadableArtifact(t *testing.T) {
 	}
 	if note.BodyMarkdown != "# Title\n\nATP powers the cell." {
 		t.Fatalf("markdown mutated: %q", note.BodyMarkdown)
+	}
+}
+
+func TestMinimalPDFPaginatesLongNotes(t *testing.T) {
+	lines := make([]string, 60)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line-%02d", i+1)
+	}
+
+	raw := string(minimalPDF("Long note", strings.Join(lines, "\n")))
+
+	if !strings.Contains(raw, "/Count 2") {
+		t.Fatalf("page tree does not contain two pages")
+	}
+	if !strings.Contains(raw, "line-60") {
+		t.Fatal("last line is missing from PDF content")
 	}
 }
