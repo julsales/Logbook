@@ -28,6 +28,7 @@ type Watcher struct {
 	mu       sync.Mutex
 	cancel   context.CancelFunc
 	done     chan struct{}
+	workers  sync.WaitGroup
 	filesDir string
 	wsPath   string
 }
@@ -45,6 +46,7 @@ func (w *Watcher) Start(filesDir string, workspacePath string) error {
 	if w.cancel != nil {
 		w.cancel()
 		<-w.done
+		w.workers.Wait()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
@@ -65,9 +67,17 @@ func (w *Watcher) Start(filesDir string, workspacePath string) error {
 		return err
 	}
 
-	go w.loop(ctx, watcher)
-	go w.periodic(ctx)
+	w.workers.Add(3)
 	go func() {
+		defer w.workers.Done()
+		w.loop(ctx, watcher)
+	}()
+	go func() {
+		defer w.workers.Done()
+		w.periodic(ctx)
+	}()
+	go func() {
+		defer w.workers.Done()
 		// Initial async reconciliation.
 		if _, err := w.service.ReconcileAll(); err != nil {
 			w.logger.Warn("initial reconciliation failed", "error", err.Error())
@@ -86,6 +96,7 @@ func (w *Watcher) Stop() {
 	}
 	cancel()
 	<-done
+	w.workers.Wait()
 	w.mu.Lock()
 	w.cancel = nil
 	w.done = nil
