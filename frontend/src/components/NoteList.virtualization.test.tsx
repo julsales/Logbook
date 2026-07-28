@@ -29,7 +29,6 @@ describe('NoteList virtualization', () => {
           notes={notes}
           open={true}
           searchText=""
-          selectedNoteID={null}
           sourceFilter="all"
           onClose={() => {}}
           onCreateNote={() => {}}
