@@ -256,21 +256,36 @@ function App() {
         BodyMarkdown: note.bodyMarkdown,
         ExpectedContentHash: note.contentHash,
       });
-      const updated = normalizeNote(raw.Note);
       const outcome = String(raw.Outcome ?? 'saved');
-      const recoverySnapshot = raw.RecoverySnapshot ?? '';
+      const updated = normalizeNote(raw.Note);
       const isCurrentNote = selectedNoteID.current === updated.id;
+      const nonWritableOutcome = outcome === 'missing' || outcome === 'unreadable' || outcome === 'unsafe_path';
+      if (nonWritableOutcome || !isWritableFileStatus(updated.fileStatus)) {
+        const fileStatus = !isWritableFileStatus(updated.fileStatus)
+          ? updated.fileStatus
+          : outcome === 'unsafe_path' ? 'unsafe' : outcome;
+        const message = fileStatus === 'missing'
+          ? 'Could not save: the note file is missing from the workspace.'
+          : `Could not save: the note file is ${fileStatus.replaceAll('_', ' ')}.`;
+        if (isCurrentNote) {
+          setSelectedNote((current) => current?.id === updated.id
+            ? {...current, fileStatus}
+            : current);
+          setSaveState('error');
+          setBannerError(message);
+        }
+        throw new Error(message);
+      }
+      const recoverySnapshot = raw.RecoverySnapshot ?? '';
       if (isCurrentNote) lastPersistedNote.current = snapshot;
       setSelectedNote((current) => {
         if (!current || current.id !== updated.id || noteSignature(current) !== snapshot) return current;
         return updated;
       });
       if (isCurrentNote) {
-        setSaveState(isWritableFileStatus(updated.fileStatus) ? 'saved' : 'error');
+        setSaveState('saved');
         if (outcome === 'conflict_resolved') {
           setBannerError(`An external edit was preserved as recovery snapshot ${recoverySnapshot || 'snapshot'}; your latest draft was saved.`);
-        } else if (!isWritableFileStatus(updated.fileStatus)) {
-          setBannerError(`Note is ${updated.fileStatus.replaceAll('_', ' ')} and cannot be saved until it is recovered.`);
         } else {
           setBannerError(null);
         }
