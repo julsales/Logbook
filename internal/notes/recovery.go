@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+const maxRelinkMarkdownBytes int64 = 16 << 20
+
 type OrphanMarkdown struct {
 	RelativePath string
 	DisplayLabel string
@@ -30,28 +32,29 @@ func (s *Service) RestoreCachedCopy(id int64) (Note, error) {
 		return Note{}, fmt.Errorf("note has no managed Markdown path")
 	}
 	relativePath := note.SourcePath
-	if _, err := createMarkdownFileAt(metadata.FilesPath, relativePath, note.BodyMarkdown); err != nil {
-		// If file exists already, replace it with cached body.
-		if _, replaceErr := replaceMarkdownFileAt(metadata.FilesPath, relativePath, note.BodyMarkdown); replaceErr != nil {
-			return Note{}, fmt.Errorf("restore cached Markdown: %w", err)
-		}
+	previousBody, createdFile, err := recoveryPreviousBody(metadata.FilesPath, relativePath)
+	if err != nil {
+		return Note{}, err
 	}
-	hash := hashContent(note.BodyMarkdown)
 	tx, err := current.DB().Begin()
 	if err != nil {
 		return Note{}, err
 	}
 	defer tx.Rollback()
+	if err := writeRecoveryMarkdown(metadata.FilesPath, relativePath, note.BodyMarkdown, createdFile); err != nil {
+		return Note{}, err
+	}
+	hash := hashContent(note.BodyMarkdown)
 	txRepo := newRepository(tx)
 	updated, err := txRepo.updateWithHash(id, note.Title, note.BodyMarkdown, hash)
 	if err != nil {
-		return Note{}, err
+		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	if err := txRepo.markReconciled(id, FileOK); err != nil {
-		return Note{}, err
+		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, err
+		return resolveUpdateCommit(current.DB(), note, hash, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	return updated, nil
 }
@@ -82,26 +85,34 @@ func (s *Service) RelinkFromPath(id int64, sourcePath string) (Note, error) {
 	if !info.Mode().IsRegular() {
 		return Note{}, fmt.Errorf("replacement source must be a regular file")
 	}
+	if info.Size() > maxRelinkMarkdownBytes {
+		return Note{}, fmt.Errorf("replacement source exceeds %d byte limit", maxRelinkMarkdownBytes)
+	}
 	src, err := os.Open(sourcePath)
 	if err != nil {
 		return Note{}, fmt.Errorf("open replacement: %w", err)
 	}
 	defer src.Close()
-	body, err := io.ReadAll(src)
+	body, err := io.ReadAll(io.LimitReader(src, maxRelinkMarkdownBytes+1))
 	if err != nil {
 		return Note{}, fmt.Errorf("read replacement: %w", err)
 	}
-	if _, err := replaceMarkdownFileAt(metadata.FilesPath, note.SourcePath, string(body)); err != nil {
-		if _, createErr := createMarkdownFileAt(metadata.FilesPath, note.SourcePath, string(body)); createErr != nil {
-			return Note{}, fmt.Errorf("copy replacement into managed storage: %w", err)
-		}
+	if int64(len(body)) > maxRelinkMarkdownBytes {
+		return Note{}, fmt.Errorf("replacement source exceeds %d byte limit", maxRelinkMarkdownBytes)
 	}
-	hash := hashContent(string(body))
+	previousBody, createdFile, err := recoveryPreviousBody(metadata.FilesPath, note.SourcePath)
+	if err != nil {
+		return Note{}, err
+	}
 	tx, err := current.DB().Begin()
 	if err != nil {
 		return Note{}, err
 	}
 	defer tx.Rollback()
+	if err := writeRecoveryMarkdown(metadata.FilesPath, note.SourcePath, string(body), createdFile); err != nil {
+		return Note{}, err
+	}
+	hash := hashContent(string(body))
 	txRepo := newRepository(tx)
 	title := note.Title
 	if title == "" {
@@ -109,15 +120,43 @@ func (s *Service) RelinkFromPath(id int64, sourcePath string) (Note, error) {
 	}
 	updated, err := txRepo.updateWithHash(id, title, string(body), hash)
 	if err != nil {
-		return Note{}, err
+		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, note.SourcePath, previousBody, createdFile, err)
 	}
 	if err := txRepo.markReconciled(id, FileOK); err != nil {
-		return Note{}, err
+		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, note.SourcePath, previousBody, createdFile, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return Note{}, err
+		return resolveUpdateCommit(current.DB(), note, hash, metadata.FilesPath, note.SourcePath, previousBody, createdFile, err)
 	}
 	return updated, nil
+}
+
+func recoveryPreviousBody(filesDir string, relativePath string) ([]byte, bool, error) {
+	fullPath, err := validateVaultPath(filesDir, relativePath)
+	if err != nil {
+		return nil, false, fmt.Errorf("resolve managed Markdown: %w", err)
+	}
+	body, err := os.ReadFile(fullPath)
+	if err == nil {
+		return body, false, nil
+	}
+	if os.IsNotExist(err) {
+		return nil, true, nil
+	}
+	return nil, false, fmt.Errorf("read managed Markdown before recovery: %w", err)
+}
+
+func writeRecoveryMarkdown(filesDir string, relativePath string, body string, create bool) error {
+	if create {
+		if _, err := createMarkdownFileAt(filesDir, relativePath, body); err != nil {
+			return fmt.Errorf("create recovered Markdown: %w", err)
+		}
+		return nil
+	}
+	if _, err := replaceMarkdownFileAt(filesDir, relativePath, body); err != nil {
+		return fmt.Errorf("replace recovered Markdown: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) RemoveFromWorkspace(id int64) error {
@@ -163,7 +202,7 @@ func (s *Service) ListOrphanMarkdown() ([]OrphanMarkdown, error) {
 		}
 		orphans = append(orphans, OrphanMarkdown{
 			RelativePath: relSlash,
-			DisplayLabel: filepath.Base(relSlash),
+			DisplayLabel: filepath.Base(rel),
 		})
 		return nil
 	})
