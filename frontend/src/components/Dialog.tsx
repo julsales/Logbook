@@ -19,10 +19,15 @@ export function Dialog({title, open, onClose, children, initialFocusSelector}: D
     previousFocus.current = document.activeElement as HTMLElement | null;
     const root = panelRef.current;
     if (!root) return;
-    const focusable = root.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    );
-    const target = (initialFocusSelector && root.querySelector<HTMLElement>(initialFocusSelector)) || focusable[0];
+    const focusable = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter(isFocusable);
+    const requested = initialFocusSelector
+      ? root.querySelector<HTMLElement>(initialFocusSelector)
+      : null;
+    const target = requested && isFocusable(requested) ? requested : focusable[0];
     target?.focus();
     return () => {
       previousFocus.current?.focus?.();
@@ -42,7 +47,7 @@ export function Dialog({title, open, onClose, children, initialFocusSelector}: D
       panelRef.current.querySelectorAll<HTMLElement>(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
       ),
-    ).filter((el) => !el.hasAttribute('disabled'));
+    ).filter(isFocusable);
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -71,4 +76,8 @@ export function Dialog({title, open, onClose, children, initialFocusSelector}: D
       </div>
     </div>
   );
+}
+
+function isFocusable(element: HTMLElement): boolean {
+  return !element.hasAttribute('disabled') && element.tabIndex !== -1;
 }
