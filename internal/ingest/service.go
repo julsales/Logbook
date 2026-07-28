@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -63,6 +64,10 @@ func (s *Service) ImportFile(sourcePath string) (notes.Note, error) {
 }
 
 func (s *Service) ImportDirectory(sourceDir string, emit func(Progress)) (int, error) {
+	return s.ImportDirectoryContext(context.Background(), sourceDir, emit)
+}
+
+func (s *Service) ImportDirectoryContext(ctx context.Context, sourceDir string, emit func(Progress)) (int, error) {
 	resolvedSourceDir, err := validateImportPath(sourceDir)
 	if err != nil {
 		return 0, err
@@ -93,6 +98,9 @@ func (s *Service) ImportDirectory(sourceDir string, emit func(Progress)) (int, e
 	}
 
 	for index, sourcePath := range markdownFiles {
+		if err := ctx.Err(); err != nil {
+			return index, err
+		}
 		body, readErr := os.ReadFile(sourcePath)
 		if readErr != nil {
 			return index, fmt.Errorf("read import source: %w", readErr)
