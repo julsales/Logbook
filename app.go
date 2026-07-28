@@ -255,6 +255,8 @@ func (a *App) StartExport(noteID int64, kind string) (string, error) {
 			exportErr = a.export.ExportJSON(noteID, path)
 		case "anki", "anki-tsv", "tsv":
 			exportErr = a.export.ExportAnkiTSV(noteID, path)
+		case "pdf":
+			exportErr = a.export.ExportPDF(noteID, path)
 		default:
 			return "", fmt.Errorf("unsupported export kind %q", kind)
 		}
@@ -332,6 +334,23 @@ func (a *App) StartImport(kind string) (string, error) {
 		}
 		return a.ops.Start("import", kind, func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			note, err := a.ingest.ImportFile(path)
+			if err != nil {
+				return "", err
+			}
+			emit(1, 1, filepath.Base(path))
+			_, _ = a.notes.ReconcileAll()
+			return fmt.Sprintf("imported %s", note.Title), nil
+		})
+	case "pdf":
+		path, err := platform.PickPDFImportFile(a.ctx)
+		if err != nil {
+			return "", err
+		}
+		if path == "" {
+			return "", nil
+		}
+		return a.ops.Start("import", "pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
+			note, err := a.ingest.ImportPDF(path)
 			if err != nil {
 				return "", err
 			}
