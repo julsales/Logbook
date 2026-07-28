@@ -78,7 +78,7 @@ func (s *Service) ExportMarkdown(noteID int64, destPath string) error {
 	if err := platform.AtomicReplace(safePath, []byte(note.BodyMarkdown), 0o600); err != nil {
 		return fmt.Errorf("export markdown: %w", err)
 	}
-	return s.recordExport("markdown", safePath)
+	return s.recordExport("markdown", filepath.Base(safePath))
 }
 
 func (s *Service) ExportTxt(noteID int64, destPath string) error {
@@ -91,10 +91,10 @@ func (s *Service) ExportTxt(noteID int64, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("export txt: %w", err)
 	}
-	if err := platform.AtomicReplace(safePath, []byte(note.BodyMarkdown), 0o600); err != nil {
+	if err := platform.AtomicReplace(safePath, []byte(markdownToPlainText(note.BodyMarkdown)), 0o600); err != nil {
 		return fmt.Errorf("export txt: %w", err)
 	}
-	return s.recordExport("txt", safePath)
+	return s.recordExport("txt", filepath.Base(safePath))
 }
 
 func (s *Service) ExportJSON(noteID int64, destPath string) error {
@@ -120,7 +120,7 @@ func (s *Service) ExportJSON(noteID int64, destPath string) error {
 	if err := platform.AtomicReplace(safePath, raw, 0o600); err != nil {
 		return fmt.Errorf("export json: %w", err)
 	}
-	return s.recordExport("json", safePath)
+	return s.recordExport("json", filepath.Base(safePath))
 }
 
 func (s *Service) ExportAnkiTSV(noteID int64, destPath string) error {
@@ -129,13 +129,7 @@ func (s *Service) ExportAnkiTSV(noteID int64, destPath string) error {
 		return err
 	}
 
-	cards := deriveAnkiCards(note.BodyMarkdown)
-
-	var lines []string
-	lines = append(lines, "Front\tBack")
-	lines = append(lines, cards...)
-	content := strings.Join(lines, "\n") + "\n"
-
+	content := ankiTSV(note.Title, note.BodyMarkdown)
 	safePath, err := validateExportPath(destPath)
 	if err != nil {
 		return fmt.Errorf("export anki tsv: %w", err)
@@ -143,35 +137,7 @@ func (s *Service) ExportAnkiTSV(noteID int64, destPath string) error {
 	if err := platform.AtomicReplace(safePath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("export anki tsv: %w", err)
 	}
-	return s.recordExport("anki-tsv", safePath)
-}
-
-func deriveAnkiCards(body string) []string {
-	paragraphs := strings.Split(strings.TrimSpace(body), "\n\n")
-	var cards []string
-	if len(paragraphs) == 0 {
-		return cards
-	}
-
-	first := strings.TrimSpace(paragraphs[0])
-
-	title := ""
-	if strings.HasPrefix(first, "# ") || strings.HasPrefix(first, "## ") {
-		title = strings.TrimLeft(first, "# ")
-		if len(paragraphs) > 1 {
-			first = strings.TrimSpace(paragraphs[1])
-		}
-	}
-
-	if title != "" {
-		cards = append(cards, fmt.Sprintf("What is %s about?\t%s", title, first))
-	} else if first != "" {
-		cards = append(cards, fmt.Sprintf("Key concept\t%s", first))
-	}
-
-	cards = append(cards, fmt.Sprintf("Full note\t%s", strings.TrimSpace(body)))
-
-	return cards
+	return s.recordExport("anki-tsv", filepath.Base(safePath))
 }
 
 func (s *Service) recordExport(kind string, destPath string) error {
@@ -186,7 +152,7 @@ func (s *Service) recordExport(kind string, destPath string) error {
 		destPath,
 		now,
 	); err != nil {
-		return fmt.Errorf("record export: %w", err)
+		return fmt.Errorf("export completed with bookkeeping warning: %w", err)
 	}
 	return nil
 }

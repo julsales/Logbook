@@ -158,3 +158,7 @@ export function CancelOperation(arg1) {
 export function StartImport(arg1) {
   return window['go']['main']['App']['StartImport'](arg1);
 }
+
+export function StartExport(arg1, arg2) {
+  return window['go']['main']['App']['StartExport'](arg1, arg2);
+}
