@@ -14,7 +14,6 @@ import (
 
 type WatcherEvent struct {
 	WorkspacePath string
-	NoteID        int64
 	RelativePath  string
 	Status        string
 }
@@ -22,48 +21,55 @@ type WatcherEvent struct {
 type EventEmitter func(event string, payload any)
 
 type Watcher struct {
-	service  *Service
-	emit     EventEmitter
-	logger   *slog.Logger
-	mu       sync.Mutex
-	cancel   context.CancelFunc
-	done     chan struct{}
-	workers  sync.WaitGroup
-	filesDir string
-	wsPath   string
+	service       *Service
+	emit          EventEmitter
+	logger        *slog.Logger
+	lifecycle     sync.Mutex
+	mu            sync.Mutex
+	cancel        context.CancelFunc
+	done          chan struct{}
+	workers       sync.WaitGroup
+	filesDir      string
+	wsPath        string
+	periodicEvery time.Duration
 }
 
 func NewWatcher(service *Service, emit EventEmitter, logger *slog.Logger) *Watcher {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Watcher{service: service, emit: emit, logger: logger}
+	return &Watcher{service: service, emit: emit, logger: logger, periodicEvery: 30 * time.Second}
 }
 
 func (w *Watcher) Start(filesDir string, workspacePath string) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.cancel != nil {
-		w.cancel()
-		<-w.done
-		w.workers.Wait()
-	}
+	w.lifecycle.Lock()
+	defer w.lifecycle.Unlock()
+	w.stop()
+
 	ctx, cancel := context.WithCancel(context.Background())
+	w.mu.Lock()
 	w.cancel = cancel
 	w.done = make(chan struct{})
 	w.filesDir = filesDir
 	w.wsPath = workspacePath
+	w.mu.Unlock()
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
+		w.mu.Lock()
 		close(w.done)
 		w.cancel = nil
+		w.done = nil
+		w.mu.Unlock()
 		return err
 	}
 	if err := addWatchTree(watcher, filesDir); err != nil {
 		_ = watcher.Close()
+		w.mu.Lock()
 		close(w.done)
 		w.cancel = nil
+		w.done = nil
+		w.mu.Unlock()
 		return err
 	}
 
@@ -87,6 +93,12 @@ func (w *Watcher) Start(filesDir string, workspacePath string) error {
 }
 
 func (w *Watcher) Stop() {
+	w.lifecycle.Lock()
+	defer w.lifecycle.Unlock()
+	w.stop()
+}
+
+func (w *Watcher) stop() {
 	w.mu.Lock()
 	cancel := w.cancel
 	done := w.done
@@ -143,44 +155,48 @@ func (w *Watcher) loop(ctx context.Context, watcher *fsnotify.Watcher) {
 			pending[rel] = time.Now()
 		case <-ticker.C:
 			now := time.Now()
+			ready := make([]string, 0, len(pending))
 			for rel, at := range pending {
 				if now.Sub(at) < 200*time.Millisecond {
 					continue
 				}
 				delete(pending, rel)
-				w.reconcileRelative(rel)
+				ready = append(ready, rel)
+			}
+			if len(ready) > 0 {
+				w.reconcileBatch(ready)
 			}
 		}
 	}
 }
 
 func (w *Watcher) periodic(ctx context.Context) {
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(w.periodicEvery)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := w.service.ReconcileAll(); err != nil {
-				w.logger.Warn("periodic reconciliation failed", "error", err.Error())
-			}
+			w.reconcileBatch(nil)
 		}
 	}
 }
 
-func (w *Watcher) reconcileRelative(rel string) {
+func (w *Watcher) reconcileBatch(relativePaths []string) {
 	result, err := w.service.ReconcileAll()
 	if err != nil {
-		w.logger.Warn("event reconciliation failed", "path", rel, "error", err.Error())
+		w.logger.Warn("reconciliation failed", "error", err.Error())
 		return
 	}
 	if w.emit != nil {
-		w.emit("reconcile:progress", WatcherEvent{
-			WorkspacePath: filepath.Base(w.wsPath),
-			RelativePath:  rel,
-			Status:        "updated",
-		})
+		for _, rel := range relativePaths {
+			w.emit("reconcile:progress", WatcherEvent{
+				WorkspacePath: filepath.Base(w.wsPath),
+				RelativePath:  rel,
+				Status:        "updated",
+			})
+		}
 		w.emit("reconcile:done", result)
 	}
 }

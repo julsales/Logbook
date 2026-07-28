@@ -12,11 +12,10 @@ import (
 type OperationStatus string
 
 const (
-	StatusRunning            OperationStatus = "running"
-	StatusSuccess            OperationStatus = "success"
-	StatusSuccessWithWarning OperationStatus = "success_with_warning"
-	StatusCanceled           OperationStatus = "canceled"
-	StatusError              OperationStatus = "error"
+	StatusRunning  OperationStatus = "running"
+	StatusSuccess  OperationStatus = "success"
+	StatusCanceled OperationStatus = "canceled"
+	StatusError    OperationStatus = "error"
 )
 
 type OperationEvent struct {
@@ -35,11 +34,11 @@ type OperationEvent struct {
 type EventSink func(event string, payload OperationEvent)
 
 type Operations struct {
-	mu   sync.Mutex
-	jobs map[string]*job
-	sink EventSink
-	gen  int64
-	wsID string
+	mu          sync.Mutex
+	jobs        map[string]*job
+	sink        EventSink
+	wsID        string
+	waitTimeout time.Duration
 }
 
 type job struct {
@@ -51,13 +50,12 @@ type job struct {
 }
 
 func NewOperations(sink EventSink) *Operations {
-	return &Operations{jobs: map[string]*job{}, sink: sink}
+	return &Operations{jobs: map[string]*job{}, sink: sink, waitTimeout: 10 * time.Second}
 }
 
 func (o *Operations) SetWorkspace(workspaceID string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.gen++
 	o.wsID = workspaceID
 }
 
@@ -81,6 +79,7 @@ func (o *Operations) Start(operation string, format string, run func(ctx context
 		}, false)
 	}
 	go func() {
+		defer cancel()
 		defer close(j.done)
 		msg, err := run(ctx, emitProgress)
 		status := StatusSuccess
@@ -115,10 +114,13 @@ func (o *Operations) CancelAllAndWait() {
 		j.cancel()
 	}
 	o.mu.Unlock()
+	timer := time.NewTimer(o.waitTimeout)
+	defer timer.Stop()
 	for _, j := range jobs {
 		select {
 		case <-j.done:
-		case <-time.After(10 * time.Second):
+		case <-timer.C:
+			return
 		}
 	}
 }

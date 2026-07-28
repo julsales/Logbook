@@ -1,15 +1,37 @@
 package ingest
 
 import (
-	"logbook/internal/notes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"logbook/internal/notes"
 	"logbook/internal/testing/dbtest"
 	"logbook/internal/workspace"
 )
+
+func TestImportDirectoryContextStopsBeforeImportWhenCanceled(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	service := NewService(notes.NewService(provider), provider)
+	sourceDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(sourceDir, "note.md"), []byte("body"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	count, err := service.ImportDirectoryContext(ctx, sourceDir, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ImportDirectoryContext() error = %v, want context.Canceled", err)
+	}
+	if count != 0 {
+		t.Fatalf("count = %d, want 0", count)
+	}
+}
 
 type staticWorkspaceProvider struct {
 	workspace *workspace.Workspace

@@ -71,3 +71,41 @@ func TestOperationsRequiresWorkspace(t *testing.T) {
 		t.Fatal("expected workspace required error")
 	}
 }
+
+func TestCancelAllAndWaitUsesOneDeadlineForAllJobs(t *testing.T) {
+	var terminals atomic.Int32
+	ops := NewOperations(func(_ string, payload OperationEvent) {
+		if payload.Terminal {
+			terminals.Add(1)
+		}
+	})
+	ops.waitTimeout = 50 * time.Millisecond
+	ops.SetWorkspace("ws-1")
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+	for range 2 {
+		if _, err := ops.Start("import", "markdown", func(context.Context, func(int, int, string)) (string, error) {
+			started <- struct{}{}
+			<-release
+			return "done", nil
+		}); err != nil {
+			t.Fatalf("Start() error = %v", err)
+		}
+	}
+	<-started
+	<-started
+
+	start := time.Now()
+	ops.CancelAllAndWait()
+	if elapsed := time.Since(start); elapsed > 90*time.Millisecond {
+		t.Fatalf("CancelAllAndWait() elapsed = %v, want one shared deadline", elapsed)
+	}
+	close(release)
+	deadline := time.Now().Add(time.Second)
+	for terminals.Load() != 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if terminals.Load() != 2 {
+		t.Fatalf("terminal events = %d, want 2", terminals.Load())
+	}
+}
