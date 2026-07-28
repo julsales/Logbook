@@ -3,6 +3,7 @@ import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import App from '../App';
+import {WORKSPACE_ERROR} from '../lib/workspaceErrors';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const paths = {
@@ -255,6 +256,24 @@ describe('Logbook app shell', () => {
     expect(screen.queryByText('Mitochondria & Cellular Respiration')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', {name: 'Markdown editor'})).not.toBeInTheDocument();
     expect(screen.queryByText(/Please enter your name/i)).not.toBeInTheDocument();
+  });
+
+  it('shows recovery guidance when the saved workspace folder is unavailable', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error(`${WORKSPACE_ERROR.FILES_DIR_UNAVAILABLE}: Access is denied.`));
+
+    render(<App />);
+
+    expect(await screen.findByRole('alertdialog', {name: 'Workspace error'})).toBeInTheDocument();
+    expect(screen.getByText(/Markdown folder is missing or inaccessible/i)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'Welcome to Logbook'})).not.toBeInTheDocument();
+  });
+
+  it('shows onboarding when the workspace database has no configuration', async () => {
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error(WORKSPACE_ERROR.NOT_CONFIGURED));
+
+    render(<App />);
+
+    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
   });
 
   it('opens a concrete workspace form from the startup actions', async () => {
