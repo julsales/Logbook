@@ -17,7 +17,7 @@ jobs:
           cache: true
       - name: Prepare embedded frontend assets
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
-      - name: Test
+      - name: Test (pure Go)
         env:
           CGO_ENABLED: "0"
         run: go test ./...
@@ -25,6 +25,10 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: go vet ./...
+      - name: Race
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./internal/notes ./internal/app ./internal/workspace ./internal/export ./internal/ingest ./internal/platform ./internal/tags
 
   frontend:
     name: Frontend typecheck and tests
@@ -45,3 +49,34 @@ jobs:
         run: npm run typecheck
       - name: Test
         run: npm run test
+
+  windows:
+    name: Windows Go path and SQLite
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare embedded frontend assets
+        shell: bash
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
+      - name: Test Windows-safe packages with production SQLite
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
+          go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+      - name: Compile all path and SQLite packages on Windows
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
+      - name: Vet
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: go vet ./...
