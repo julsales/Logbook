@@ -141,7 +141,12 @@ function App() {
   }
 
   async function openNote(id: number) {
-    if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current && isWritableFileStatus(selectedNote.fileStatus)) {
+    if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current) {
+      if (!isWritableFileStatus(selectedNote.fileStatus)) {
+        setSaveState('error');
+        setBannerError(`Could not switch notes: the current note file is ${selectedNote.fileStatus.replaceAll('_', ' ')}.`);
+        return;
+      }
       try {
         await persistNoteNow(selectedNote);
       } catch (err) {
