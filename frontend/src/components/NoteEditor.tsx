@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {RelinkNoteFromPath, RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
+import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
 import {BlockEditor} from './BlockEditor';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
 import {isWritableFileStatus, type Note, type Tag} from './types';
@@ -19,12 +19,13 @@ type NoteEditorProps = {
   onChange: (note: Note) => void;
   onCreateTag: (name: string) => Promise<void>;
   onDelete: () => void;
+  onRemove: () => void;
   onDetachTag: (id: number) => Promise<void>;
   onRecovered?: (note: Note) => void;
   onError?: (message: string) => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onDetachTag, onRecovered, onError}: NoteEditorProps) {
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError}: NoteEditorProps) {
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -59,7 +60,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
   async function removeMissing() {
     try {
       await RemoveNoteFromWorkspace(note.id);
-      onDelete();
+      onRemove();
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Remove failed.');
     }
