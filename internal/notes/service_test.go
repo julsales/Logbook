@@ -71,10 +71,11 @@ func TestUpdateNoteRewritesMarkdownFile(t *testing.T) {
 	}
 
 	time.Sleep(10 * time.Millisecond)
-	updated, err := service.Update(created.ID, "Cell Respiration", "ATP and NADH")
+	updatedResult, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Cell Respiration", BodyMarkdown: "ATP and NADH", ExpectedContentHash: created.ContentHash})
 	if err != nil {
-		t.Fatalf("Update() error = %v", err)
+		t.Fatalf("UpdateWithHash() error = %v", err)
 	}
+	updated := updatedResult.Note
 	if updated.BodyMarkdown != "ATP and NADH" {
 		t.Fatalf("updated.BodyMarkdown = %q, want %q", updated.BodyMarkdown, "ATP and NADH")
 	}
@@ -102,7 +103,7 @@ func TestUpdateNoteDatabaseFailureRestoresPreviousMarkdown(t *testing.T) {
 		t.Fatalf("create failure trigger: %v", err)
 	}
 
-	if _, err := service.Update(created.ID, "Protected", "after"); err == nil {
+	if _, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Protected", BodyMarkdown: "after", ExpectedContentHash: created.ContentHash}); err == nil {
 		t.Fatal("Update() error = nil, want forced database failure")
 	}
 	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
@@ -132,7 +133,7 @@ func TestUpdateWithHashUsesLWWAndPreservesExternalSnapshot(t *testing.T) {
 		t.Fatalf("WriteFile() external edit: %v", err)
 	}
 
-	result, err := service.UpdateWithHash(created.ID, "Conflict", "latest draft", created.ContentHash)
+	result, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Conflict", BodyMarkdown: "latest draft", ExpectedContentHash: created.ContentHash})
 	if err != nil {
 		t.Fatalf("UpdateWithHash() error = %v", err)
 	}
@@ -170,7 +171,7 @@ func TestUpdateWithHashMissingDoesNotRecreateFile(t *testing.T) {
 		t.Fatalf("Remove() error = %v", err)
 	}
 
-	result, err := service.UpdateWithHash(created.ID, "Missing", "draft", created.ContentHash)
+	result, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Missing", BodyMarkdown: "draft", ExpectedContentHash: created.ContentHash})
 	if err != nil {
 		t.Fatalf("UpdateWithHash() error = %v", err)
 	}
@@ -198,7 +199,7 @@ func TestUpdateWithHashSerializesConcurrentSaves(t *testing.T) {
 		go func(body string) {
 			start.Done()
 			start.Wait()
-			result, err := service.UpdateWithHash(created.ID, "Concurrent", body, created.ContentHash)
+			result, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Concurrent", BodyMarkdown: body, ExpectedContentHash: created.ContentHash})
 			results <- result
 			errors <- err
 		}(body)
@@ -716,7 +717,7 @@ func TestUpdateNoteWritesFileBeforeSQLite(t *testing.T) {
 		t.Fatalf("Create() error = %v", err)
 	}
 
-	if _, err := service.Update(created.ID, "Ordering", "after"); err != nil {
+	if _, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Ordering", BodyMarkdown: "after", ExpectedContentHash: created.ContentHash}); err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
 
@@ -932,5 +933,126 @@ func TestValidateVaultPathResolvesThroughExistingSymlinkToOutside(t *testing.T) 
 	_, err := validateVaultPath(filesDir, "linkdir/real.md")
 	if err == nil {
 		t.Fatal("vault path check allowed existing file through symlink parent directory pointing outside vault")
+	}
+}
+
+func TestUpdateWithHashPersistsUnsafeAndUnreadable(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Status", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET source_path = '../outside.md' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("set unsafe path: %v", err)
+	}
+	result, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Status", BodyMarkdown: "draft", ExpectedContentHash: created.ContentHash})
+	if err != nil {
+		t.Fatalf("UpdateWithHash() unsafe error = %v", err)
+	}
+	if result.Outcome != OutcomeUnsafe {
+		t.Fatalf("Outcome = %q, want %q", result.Outcome, OutcomeUnsafe)
+	}
+	var status string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT file_status FROM notes WHERE id = ?`, created.ID).Scan(&status); err != nil {
+		t.Fatalf("read status: %v", err)
+	}
+	if status != string(FileUnsafe) {
+		t.Fatalf("status = %q, want %q", status, FileUnsafe)
+	}
+
+	created, err = service.Create("Unreadable", "body")
+	if err != nil {
+		t.Fatalf("Create() unreadable error = %v", err)
+	}
+	path := filepath.Join(fixture.FilesDir, created.SourcePath)
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("Remove() unreadable fixture error = %v", err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatalf("Mkdir() unreadable fixture error = %v", err)
+	}
+	result, err = service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Unreadable", BodyMarkdown: "draft", ExpectedContentHash: created.ContentHash})
+	if err != nil {
+		t.Fatalf("UpdateWithHash() unreadable error = %v", err)
+	}
+	if result.Outcome != OutcomeUnreadable {
+		t.Fatalf("Outcome = %q, want %q", result.Outcome, OutcomeUnreadable)
+	}
+}
+
+func TestGetRecoverySnapshotReturnsWorkspaceRelativeBody(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Snap", "opened")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture.FilesDir, created.SourcePath), []byte("external"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	result, err := service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Snap", BodyMarkdown: "draft", ExpectedContentHash: created.ContentHash})
+	if err != nil {
+		t.Fatalf("UpdateWithHash() error = %v", err)
+	}
+	if result.RecoverySnapshot == "" {
+		t.Fatal("expected recovery snapshot id")
+	}
+	snap, err := service.GetRecoverySnapshot(result.RecoverySnapshot)
+	if err != nil {
+		t.Fatalf("GetRecoverySnapshot() error = %v", err)
+	}
+	if snap.BodyMarkdown != "external" {
+		t.Fatalf("snapshot body = %q, want external", snap.BodyMarkdown)
+	}
+	if snap.NoteID != created.ID {
+		t.Fatalf("snapshot NoteID = %d, want %d", snap.NoteID, created.ID)
+	}
+	if filepath.IsAbs(snap.ID) || strings.Contains(snap.ID, "..") {
+		t.Fatalf("snapshot id leaked unsafe path: %q", snap.ID)
+	}
+}
+
+func TestListIncludesContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Hashed", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	summaries, err := service.List()
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(summaries) != 1 || summaries[0].ContentHash == "" || summaries[0].ContentHash != created.ContentHash {
+		t.Fatalf("summaries = %+v, want content hash %q", summaries, created.ContentHash)
+	}
+}
+
+func TestReconcilePreservesTags(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Tagged", "original")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`INSERT INTO tags (id, name, created_at) VALUES (1, 'biology', ?)`, "2026-01-01T00:00:00Z"); err != nil {
+		t.Fatalf("insert tag: %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`INSERT INTO note_tags (note_id, tag_id) VALUES (?, 1)`, created.ID); err != nil {
+		t.Fatalf("attach tag: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture.FilesDir, created.SourcePath), []byte("edited outside"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	if _, err := service.ReconcileNote(created.ID); err != nil {
+		t.Fatalf("ReconcileNote() error = %v", err)
+	}
+	var count int
+	if err := fixture.Workspace.DB().QueryRow(`SELECT COUNT(*) FROM note_tags WHERE note_id = ?`, created.ID).Scan(&count); err != nil {
+		t.Fatalf("count tags: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("tag count = %d, want 1", count)
 	}
 }

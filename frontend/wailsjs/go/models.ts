@@ -44,6 +44,42 @@ export namespace notes {
 	        this.Missing = source["Missing"];
 	    }
 	}
+	export class RecoverySnapshot {
+	    ID: string;
+	    NoteID: number;
+	    BodyMarkdown: string;
+	    CreatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RecoverySnapshot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.NoteID = source["NoteID"];
+	        this.BodyMarkdown = source["BodyMarkdown"];
+	        this.CreatedAt = source["CreatedAt"];
+	    }
+	}
+	export class SaveRequest {
+	    ID: number;
+	    Title: string;
+	    BodyMarkdown: string;
+	    ExpectedContentHash: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SaveRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.Title = source["Title"];
+	        this.BodyMarkdown = source["BodyMarkdown"];
+	        this.ExpectedContentHash = source["ExpectedContentHash"];
+	    }
+	}
 	export class SaveResult {
 	    Note: Note;
 	    Outcome: string;
@@ -85,6 +121,7 @@ export namespace notes {
 	    UpdatedAt: string;
 	    Source: string;
 	    SourcePath: string;
+	    ContentHash: string;
 	    FileStatus: string;
 	
 	    static createFrom(source: any = {}) {
@@ -99,6 +136,7 @@ export namespace notes {
 	        this.UpdatedAt = source["UpdatedAt"];
 	        this.Source = source["Source"];
 	        this.SourcePath = source["SourcePath"];
+	        this.ContentHash = source["ContentHash"];
 	        this.FileStatus = source["FileStatus"];
 	    }
 	}

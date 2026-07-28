@@ -66,6 +66,10 @@ export function GetNote(arg1) {
   return window['go']['main']['App']['GetNote'](arg1);
 }
 
+export function GetRecoverySnapshot(arg1) {
+  return window['go']['main']['App']['GetRecoverySnapshot'](arg1);
+}
+
 export function ImportFile(arg1) {
   return window['go']['main']['App']['ImportFile'](arg1);
 }
@@ -130,6 +134,6 @@ export function SyncBodyTags(arg1, arg2) {
   return window['go']['main']['App']['SyncBodyTags'](arg1, arg2);
 }
 
-export function UpdateNoteWithHash(arg1, arg2, arg3, arg4) {
-  return window['go']['main']['App']['UpdateNoteWithHash'](arg1, arg2, arg3, arg4);
+export function UpdateNoteWithHash(arg1) {
+  return window['go']['main']['App']['UpdateNoteWithHash'](arg1);
 }
