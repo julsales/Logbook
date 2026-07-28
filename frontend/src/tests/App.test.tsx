@@ -36,6 +36,10 @@ const mocks = vi.hoisted(() => ({
   syncBodyTags: vi.fn(),
   updateNote: vi.fn(),
   openDefaultWorkspace: vi.fn(),
+  removeNoteFromWorkspace: vi.fn(),
+  restoreCachedCopy: vi.fn(),
+  startExport: vi.fn(async () => "job"),
+  startImport: vi.fn(async () => "job"),
 }));
 
 beforeAll(() => {
@@ -77,6 +81,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   PickWorkspaceFilesFolder: mocks.pickWorkspaceFilesFolder,
   StartObsidianImport: mocks.startObsidianImport,
   SyncBodyTags: mocks.syncBodyTags,
+  StartExport: mocks.startExport,
+  StartImport: mocks.startImport,
+  RestoreCachedCopy: mocks.restoreCachedCopy,
+  RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
   UpdateNoteWithHash: async (req: any) => {
     const value = await mocks.updateNote(req.ID ?? req.id, req.Title ?? req.title, req.BodyMarkdown ?? req.bodyMarkdown, req.ExpectedContentHash ?? req.expectedContentHash);
     return value?.Outcome ? value : {Note: value, Outcome: 'saved', RecoverySnapshot: ''};
@@ -91,6 +99,7 @@ afterEach(() => {
   mocks.listNotes.mockResolvedValue([]);
   mocks.listTagsForNote.mockResolvedValue([]);
   mocks.deleteNote.mockResolvedValue(undefined);
+  mocks.removeNoteFromWorkspace.mockResolvedValue(undefined);
   mocks.syncBodyTags.mockResolvedValue([]);
   mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
   mocks.createTag.mockResolvedValue(undefined);
@@ -147,6 +156,82 @@ describe('Logbook app shell', () => {
     ]);
 
     await waitFor(() => expect(screen.getByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument());
+  });
+
+  it('recovers a missing note without leaving stale error state', async () => {
+    mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'cached body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'cached body',
+      ContentHash: 'cached-hash',
+      FileStatus: 'missing',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    mocks.restoreCachedCopy.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'cached body',
+      ContentHash: 'cached-hash',
+      FileStatus: 'ok',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    expect(screen.getByRole('region', {name: 'Note recovery'})).toBeInTheDocument();
+    expect(screen.getAllByText(/Note is missing/i)).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', {name: 'Restore cached copy'}));
+
+    await waitFor(() => {
+      expect(mocks.restoreCachedCopy).toHaveBeenCalledWith(41);
+      expect(screen.queryByRole('region', {name: 'Note recovery'})).not.toBeInTheDocument();
+      expect(screen.queryByText(/Note is missing/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Saved')).toBeInTheDocument();
+    });
+  });
+
+  it('removes a missing note once and closes its tab', async () => {
+    mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'cached body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'cached body',
+      FileStatus: 'missing',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('button', {name: 'Remove from workspace'}));
+
+    await waitFor(() => {
+      expect(mocks.removeNoteFromWorkspace).toHaveBeenCalledWith(41);
+      expect(mocks.deleteNote).not.toHaveBeenCalled();
+      expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
+    });
+  });
+
+  it('starts an Obsidian import from the sidebar', async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: 'Imports'}));
+
+    expect(mocks.startImport).toHaveBeenCalledWith('obsidian');
   });
 
   it('renders the empty Phase 1 wireframe shell without placeholder or fake notes', async () => {
