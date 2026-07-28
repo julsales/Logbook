@@ -28,7 +28,7 @@ jobs:
       - name: Race
         env:
           CGO_ENABLED: "1"
-        run: go test -race ./internal/notes ./internal/app ./internal/workspace
+        run: go test -race ./internal/notes ./internal/app ./internal/workspace ./internal/export ./internal/ingest ./internal/platform ./internal/tags
 
   frontend:
     name: Frontend typecheck and tests
@@ -65,11 +65,11 @@ jobs:
       - name: Test focused packages
         shell: bash
         env:
-          CGO_ENABLED: "0"
+          CGO_ENABLED: "1"
         run: |
-          go test ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./tests/integration
+          go test ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
       - name: Vet
         shell: bash
         env:
-          CGO_ENABLED: "0"
+          CGO_ENABLED: "1"
         run: go vet ./...
