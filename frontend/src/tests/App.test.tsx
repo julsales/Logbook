@@ -510,6 +510,53 @@ describe('Logbook app shell', () => {
     });
   });
 
+  it('keeps the draft and blocks navigation when the note file is missing', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'opened body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Cell Membrane', preview: 'lipids', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'opened body',
+      ContentHash: 'opened-hash',
+      FileStatus: 'ok',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+    mocks.updateNote.mockResolvedValue({
+      Note: {
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'opened body',
+        ContentHash: 'opened-hash',
+        FileStatus: 'ok',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+      },
+      Outcome: 'missing',
+      RecoverySnapshot: '',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, 'unsaved draft');
+
+    await waitFor(() => {
+      expect(screen.getByText('Save failed')).toBeInTheDocument();
+      expect(screen.getByText(/note file is missing/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
+    expect(mocks.syncBodyTags).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', {name: /Cell Membrane/i}));
+
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(2));
+    expect(mocks.getNote).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
+  });
+
   it('serializes saves and keeps only the latest pending draft', async () => {
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'ATP', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
