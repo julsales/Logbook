@@ -213,6 +213,27 @@ function App() {
     }
   }
 
+  function removeSelectedNoteFromUI() {
+    if (!selectedNote) return;
+    const noteID = selectedNote.id;
+    setOpenTabs((current) => current.filter((tab) => tab.id !== noteID));
+    setNotes((current) => current.filter((note) => note.id !== noteID));
+    setSelectedNote(null);
+    setSelectedTags([]);
+    setSaveState('saved');
+    setNoteListOpen(true);
+    setBannerError(null);
+  }
+
+  function recoverSelectedNote(note: Note) {
+    const recovered = normalizeNote(note as never);
+    lastPersistedNote.current = noteSignature(recovered);
+    setSelectedNote(recovered);
+    setOpenTabs((current) => upsertOpenTab(current, recovered));
+    setSaveState('saved');
+    setBannerError(null);
+  }
+
   async function createNote() {
     try {
       const created = normalizeNote(await CreateNote('Untitled', ''));
@@ -437,8 +458,9 @@ function App() {
                 onChange={setSelectedNote}
                 onCreateTag={createTagForSelected}
                 onDelete={() => { void deleteSelectedNote(); }}
+                onRemove={removeSelectedNoteFromUI}
                 onDetachTag={detachTagFromSelected}
-                onRecovered={(note) => setSelectedNote(normalizeNote(note as never))}
+                onRecovered={recoverSelectedNote}
                 onError={(message) => setBannerError(message)}
               />
             ) : (
