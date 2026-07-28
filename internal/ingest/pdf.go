@@ -1,8 +1,11 @@
 package ingest
 
 import (
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,7 +21,11 @@ import (
 
 var ErrUnsupportedWithoutOCR = fmt.Errorf("unsupported_without_ocr")
 
-var pdfTextLiteral = regexp.MustCompile(`\((?:\\.|[^\\])*\)`)
+var (
+	pdfTextLiteral = regexp.MustCompile(`\((?:\\.|[^\\])*\)`)
+	pdfHexLiteral  = regexp.MustCompile(`<([0-9A-Fa-f\s]+)>`)
+	pdfTextToken   = regexp.MustCompile(`\((?:\\.|[^\\])*\)|<[0-9A-Fa-f\s]+>`)
+)
 
 func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 	if _, err := validateImportPath(sourcePath); err != nil {
@@ -27,7 +34,7 @@ func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 	if strings.ToLower(filepath.Ext(sourcePath)) != ".pdf" {
 		return notes.Note{}, fmt.Errorf("not a PDF file")
 	}
-	text, err := extractPDFText(sourcePath)
+	text, err := s.pdfTextExtractor(sourcePath)
 	if err != nil {
 		return notes.Note{}, err
 	}
@@ -49,14 +56,8 @@ func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 	if err := os.MkdirAll(filepath.Dir(managedAbs), 0o700); err != nil {
 		return notes.Note{}, err
 	}
-	src, err := os.ReadFile(sourcePath)
-	if err != nil {
-		return notes.Note{}, fmt.Errorf("read PDF source: %w", err)
-	}
-	if err := platform.AtomicCreate(managedAbs, src, 0o600); err != nil {
-		if err := platform.AtomicReplace(managedAbs, src, 0o600); err != nil {
-			return notes.Note{}, fmt.Errorf("copy PDF into managed storage: %w", err)
-		}
+	if err := copyManagedPDF(sourcePath, managedAbs, platform.AtomicCreateFromReader, platform.AtomicReplaceFromReader); err != nil {
+		return notes.Note{}, fmt.Errorf("copy PDF into managed storage: %w", err)
 	}
 
 	body := fmt.Sprintf("# %s\n\n%s\n\n---\n\nSource PDF: `%s`\n", title, strings.TrimSpace(text), managedRel)
@@ -69,6 +70,30 @@ func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 		return notes.Note{}, err
 	}
 	return note, nil
+}
+
+type atomicReaderWrite func(string, io.Reader, fs.FileMode) error
+
+func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReaderWrite) error {
+	source, err := os.Open(sourcePath)
+	if err != nil {
+		return fmt.Errorf("read PDF source: %w", err)
+	}
+	createErr := create(managedPath, source, 0o600)
+	closeErr := source.Close()
+	if createErr == nil {
+		return closeErr
+	}
+	if !errors.Is(createErr, fs.ErrExist) {
+		return createErr
+	}
+
+	source, err = os.Open(sourcePath)
+	if err != nil {
+		return fmt.Errorf("reopen PDF source: %w", err)
+	}
+	defer source.Close()
+	return replace(managedPath, source, 0o600)
 }
 
 func extractPDFText(path string) (string, error) {
@@ -85,24 +110,57 @@ func extractPDFText(path string) (string, error) {
 	var b strings.Builder
 	for i := 1; i <= ctx.PageCount; i++ {
 		r, err := pdfcpu.ExtractPageContent(ctx, i)
-		if err != nil || r == nil {
-			continue
-		}
-		raw, err := io.ReadAll(r)
 		if err != nil {
+			return "", fmt.Errorf("extract PDF page %d: %w", i, err)
+		}
+		if r == nil {
 			continue
 		}
-		for _, m := range pdfTextLiteral.FindAll(raw, -1) {
-			s := string(m)
-			s = s[1 : len(s)-1]
-			s = strings.ReplaceAll(s, `\(`, "(")
-			s = strings.ReplaceAll(s, `\)`, ")")
-			s = strings.ReplaceAll(s, `\n`, "\n")
-			s = strings.ReplaceAll(s, `\r`, "")
-			b.WriteString(s)
+		raw, err := readPDFPageContent(r)
+		if err != nil {
+			return "", fmt.Errorf("read PDF page %d: %w", i, err)
+		}
+		pageText, err := extractPDFTextLiterals(raw)
+		if err != nil {
+			return "", fmt.Errorf("decode PDF page %d text: %w", i, err)
+		}
+		if pageText != "" {
+			b.WriteString(pageText)
 			b.WriteByte(' ')
 		}
 		b.WriteString("\n\n")
 	}
 	return strings.TrimSpace(b.String()), nil
+}
+
+func readPDFPageContent(r io.Reader) ([]byte, error) {
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("read page content: %w", err)
+	}
+	return raw, nil
+}
+
+func extractPDFTextLiterals(raw []byte) (string, error) {
+	var b strings.Builder
+	for _, token := range pdfTextToken.FindAll(raw, -1) {
+		value := string(token)
+		if pdfTextLiteral.Match(token) {
+			value = value[1 : len(value)-1]
+			value = strings.ReplaceAll(value, `\(`, "(")
+			value = strings.ReplaceAll(value, `\)`, ")")
+			value = strings.ReplaceAll(value, `\n`, "\n")
+			value = strings.ReplaceAll(value, `\r`, "")
+		} else {
+			encoded := strings.Join(strings.Fields(string(pdfHexLiteral.FindSubmatch(token)[1])), "")
+			decoded, err := hex.DecodeString(encoded)
+			if err != nil {
+				return "", fmt.Errorf("decode hex string: %w", err)
+			}
+			value = string(decoded)
+		}
+		b.WriteString(value)
+		b.WriteByte(' ')
+	}
+	return strings.TrimSuffix(b.String(), " "), nil
 }
