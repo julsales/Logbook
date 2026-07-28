@@ -74,8 +74,9 @@ func TestExportTxtWritesPlainText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
-	if !strings.Contains(string(content), "Mitochondria") || !strings.Contains(string(content), "ATP powers the cell.") || strings.Contains(string(content), "# ") {
-		t.Fatalf("exported plain text = %q", string(content))
+	want := "Mitochondria\n\nATP powers the cell.\n"
+	if string(content) != want {
+		t.Fatalf("exported plain text = %q, want %q", string(content), want)
 	}
 }
 
