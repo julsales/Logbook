@@ -1,6 +1,8 @@
 package notes
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -214,6 +216,17 @@ func TestUpdateWithHashSerializesConcurrentSaves(t *testing.T) {
 	}
 }
 
+func TestRecoverHashSaveCommitPreservesRecoverySnapshot(t *testing.T) {
+	recoverySnapshot := filepath.Join(".logbook", "snapshots", "41-ambiguous.md")
+	err := recoverHashSaveCommit(errors.New("commit outcome is ambiguous"), recoverySnapshot)
+	if err == nil {
+		t.Fatal("recoverHashSaveCommit() error = nil, want ambiguous commit error")
+	}
+	if !strings.Contains(err.Error(), recoverySnapshot) {
+		t.Fatalf("recoverHashSaveCommit() error = %q, want recovery snapshot path", err)
+	}
+}
+
 func TestCreateNoteFileCollisionRollsBackRowAndPreservesFile(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
@@ -323,6 +336,7 @@ func TestListRestoresInterruptedStagedDeletion(t *testing.T) {
 	if _, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath); err != nil {
 		t.Fatalf("stageFile() error = %v", err)
 	}
+	noteTrashDir := filepath.Join(fixture.FilesDir, ".logbook", "trash", fmt.Sprintf("%d", created.ID))
 
 	_, err = service.List()
 	if err != nil {
@@ -334,6 +348,9 @@ func TestListRestoresInterruptedStagedDeletion(t *testing.T) {
 	}
 	if string(content) != "recover me" {
 		t.Fatalf("restored content = %q, want recover me", content)
+	}
+	if _, err := os.Stat(noteTrashDir); !os.IsNotExist(err) {
+		t.Fatalf("restored deletion trash directory still exists: %v", err)
 	}
 }
 
@@ -377,6 +394,25 @@ func TestStageFileRejectsTrashSymlinkEscape(t *testing.T) {
 	content, err := os.ReadFile(fullPath)
 	if err != nil || string(content) != "safe" {
 		t.Fatalf("source changed after rejected stage: content=%q err=%v", content, err)
+	}
+}
+
+func TestRestoreStagedFileRejectsDanglingSymlink(t *testing.T) {
+	filesDir := t.TempDir()
+	stagedPath := filepath.Join(filesDir, ".logbook", "trash", "1", "note.md")
+	if err := os.MkdirAll(filepath.Dir(stagedPath), 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.Symlink("missing-target.md", stagedPath); err != nil {
+		t.Skipf("symlink creation failed: %v", err)
+	}
+
+	err := restoreStagedFile(stagedPath, filesDir, "note.md")
+	if err == nil {
+		t.Fatal("restoreStagedFile() accepted dangling staged symlink")
+	}
+	if !strings.Contains(err.Error(), "staged file must not be a symlink") {
+		t.Fatalf("restoreStagedFile() error = %q, want staged symlink rejection", err)
 	}
 }
 
@@ -440,8 +476,59 @@ func TestReconcileNoteDetectsExternalEdit(t *testing.T) {
 	if stored.BodyMarkdown != "edited outside" {
 		t.Fatalf("Get() body after reconcile = %q, want %q", stored.BodyMarkdown, "edited outside")
 	}
-	if stored.FileStatus != string(FileOK) || stored.LastReconciledAt == "" {
+	if stored.FileStatus != FileOK || stored.LastReconciledAt == "" {
 		t.Fatalf("reconciled status = %q at %q, want ok with timestamp", stored.FileStatus, stored.LastReconciledAt)
+	}
+}
+
+func TestReconcileNoteRestoresInterruptedStagedDeletion(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Interrupted", "recover me")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := stageFile(fixture.FilesDir, created.ID, created.SourcePath); err != nil {
+		t.Fatalf("stageFile() error = %v", err)
+	}
+
+	reconciled, err := service.ReconcileNote(created.ID)
+	if err != nil {
+		t.Fatalf("ReconcileNote() error = %v", err)
+	}
+	if reconciled.FileStatus != FileOK {
+		t.Fatalf("FileStatus = %q, want %q", reconciled.FileStatus, FileOK)
+	}
+	content, err := os.ReadFile(filepath.Join(fixture.FilesDir, created.SourcePath))
+	if err != nil {
+		t.Fatalf("ReadFile() restored note: %v", err)
+	}
+	if string(content) != "recover me" {
+		t.Fatalf("restored content = %q, want recover me", content)
+	}
+}
+
+func TestReconcileNoteBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	reconciled, err := service.ReconcileNote(created.ID)
+	if err != nil {
+		t.Fatalf("ReconcileNote() error = %v", err)
+	}
+	if reconciled.ContentHash == "" {
+		t.Fatal("ContentHash = empty after reconciliation")
+	}
+	if want := hashContent("matching body"); reconciled.ContentHash != want {
+		t.Fatalf("ContentHash = %q, want %q", reconciled.ContentHash, want)
 	}
 }
 
@@ -543,6 +630,35 @@ func TestReconcileAllNotesSkipsNotesWithoutSourcePath(t *testing.T) {
 	}
 }
 
+func TestReconcileAllBackfillsMissingContentHash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+
+	created, err := service.Create("Migrated", "matching body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := fixture.Workspace.DB().Exec(`UPDATE notes SET content_hash = '' WHERE id = ?`, created.ID); err != nil {
+		t.Fatalf("clear content_hash: %v", err)
+	}
+
+	result, err := service.ReconcileAll()
+	if err != nil {
+		t.Fatalf("ReconcileAll() error = %v", err)
+	}
+	if result.Reconciled != 1 {
+		t.Fatalf("Reconciled = %d, want 1", result.Reconciled)
+	}
+
+	var storedHash string
+	if err := fixture.Workspace.DB().QueryRow(`SELECT content_hash FROM notes WHERE id = ?`, created.ID).Scan(&storedHash); err != nil {
+		t.Fatalf("read content_hash: %v", err)
+	}
+	if want := hashContent("matching body"); storedHash != want {
+		t.Fatalf("stored hash = %q, want %q", storedHash, want)
+	}
+}
+
 func TestGetReconcilesFromAuthoritativeMarkdownFile(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
@@ -620,6 +736,37 @@ func TestUpdateNoteWritesFileBeforeSQLite(t *testing.T) {
 	}
 	if stored.BodyMarkdown != "after" {
 		t.Fatalf("stored.BodyMarkdown = %q, want %q", stored.BodyMarkdown, "after")
+	}
+}
+
+func TestResolveUpdateCommitDescribesAttemptedMarkdownContent(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
+	created, err := service.Create("Ambiguous", "durable body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	commitErr := errors.New("commit failed")
+	previous := created
+	previous.ContentHash = "previous-hash"
+	previous.BodyMarkdown = "previous body"
+
+	_, err = resolveUpdateCommit(
+		fixture.Workspace.DB(),
+		previous,
+		"attempted-hash",
+		fixture.FilesDir,
+		created.SourcePath,
+		[]byte(previous.BodyMarkdown),
+		false,
+		commitErr,
+	)
+	if !errors.Is(err, commitErr) {
+		t.Fatalf("resolveUpdateCommit() error = %v, want wrapped commit error", err)
+	}
+	if !strings.Contains(err.Error(), "Markdown file contains the attempted update and was left for reconciliation") {
+		t.Fatalf("resolveUpdateCommit() error = %q, want explicit attempted-update message", err)
 	}
 }
 
@@ -819,10 +966,12 @@ func TestUpdateWithHashPersistsUnsafeAndUnreadable(t *testing.T) {
 		t.Fatalf("Create() unreadable error = %v", err)
 	}
 	path := filepath.Join(fixture.FilesDir, created.SourcePath)
-	if err := os.Chmod(path, 0); err != nil {
-		t.Fatalf("Chmod() error = %v", err)
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("Remove() unreadable fixture error = %v", err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatalf("Mkdir() unreadable fixture error = %v", err)
+	}
 	result, err = service.UpdateWithHash(SaveRequest{ID: created.ID, Title: "Unreadable", BodyMarkdown: "draft", ExpectedContentHash: created.ContentHash})
 	if err != nil {
 		t.Fatalf("UpdateWithHash() unreadable error = %v", err)
@@ -855,6 +1004,9 @@ func TestGetRecoverySnapshotReturnsWorkspaceRelativeBody(t *testing.T) {
 	}
 	if snap.BodyMarkdown != "external" {
 		t.Fatalf("snapshot body = %q, want external", snap.BodyMarkdown)
+	}
+	if snap.NoteID != created.ID {
+		t.Fatalf("snapshot NoteID = %d, want %d", snap.NoteID, created.ID)
 	}
 	if filepath.IsAbs(snap.ID) || strings.Contains(snap.ID, "..") {
 		t.Fatalf("snapshot id leaked unsafe path: %q", snap.ID)
@@ -920,7 +1072,7 @@ func TestRestoreCachedCopyWritesManagedMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RestoreCachedCopy() error = %v", err)
 	}
-	if restored.FileStatus != string(FileOK) {
+	if restored.FileStatus != FileOK {
 		t.Fatalf("status = %q, want ok", restored.FileStatus)
 	}
 	body, err := os.ReadFile(path)
