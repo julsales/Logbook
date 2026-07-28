@@ -65,6 +65,7 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) shutdown(ctx context.Context) {
 	if a.ops != nil {
 		a.ops.CancelAllAndWait()
+		a.ops.SetWorkspace("")
 	}
 	if a.watcher != nil {
 		a.watcher.Stop()
@@ -156,6 +157,7 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 func (a *App) CloseWorkspace() error {
 	if a.ops != nil {
 		a.ops.CancelAllAndWait()
+		a.ops.SetWorkspace("")
 	}
 	if a.watcher != nil {
 		a.watcher.Stop()
@@ -258,12 +260,17 @@ func (a *App) StartExport(noteID int64, kind string) (string, error) {
 		default:
 			return "", fmt.Errorf("unsupported export kind %q", kind)
 		}
-		emit(1, 1, filepath.Base(path))
-		if exportErr != nil {
-			return "", exportErr
-		}
-		return "exported " + filepath.Base(path), nil
+		return finishExport(path, exportErr, emit)
 	})
+}
+
+func finishExport(path string, exportErr error, emit func(int, int, string)) (string, error) {
+	if exportErr != nil {
+		return "", exportErr
+	}
+	filename := filepath.Base(path)
+	emit(1, 1, filename)
+	return "exported " + filename, nil
 }
 
 func (a *App) PickExportDestination(kind string) (string, error) {
@@ -385,17 +392,17 @@ func (a *App) StartObsidianImport(path string) error {
 	if err := a.ensureWorkspaceForImport(); err != nil {
 		return err
 	}
+	if a.ops == nil {
+		return fmt.Errorf("operation coordinator is not ready")
+	}
 	_, err := a.ops.Start("import", "obsidian", func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		count, err := a.ingest.ImportDirectory(path, func(progress ingest.Progress) {
-			if ctx.Err() != nil {
-				return
-			}
-			emit(progress.Current, progress.Total, progress.CurrentFile)
+		count, importErr := a.ingest.ImportDirectoryContext(ctx, path, func(progress ingest.Progress) {
 			runtime.EventsEmit(a.ctx, "import:progress", progress)
+			emit(progress.Current, progress.Total, filepath.Base(progress.CurrentFile))
 		})
-		if err != nil {
-			runtime.EventsEmit(a.ctx, "import:error", map[string]any{"kind": "obsidian", "message": err.Error()})
-			return "", err
+		if importErr != nil {
+			runtime.EventsEmit(a.ctx, "import:error", map[string]any{"kind": "obsidian", "message": importErr.Error()})
+			return "", importErr
 		}
 		runtime.EventsEmit(a.ctx, "import:done", map[string]any{"kind": "obsidian", "imported": count})
 		_, _ = a.notes.ReconcileAll()
