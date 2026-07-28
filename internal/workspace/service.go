@@ -1,10 +1,18 @@
 package workspace
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
+)
+
+var (
+	ErrWorkspaceFilesDirUnavailable = errors.New("workspace files directory is unavailable")
+	ErrWorkspaceNotConfigured       = errors.New("workspace is not configured")
 )
 
 type Service struct {
@@ -126,7 +134,18 @@ func (s *Service) use(opened *Workspace) (WorkspaceMetadata, error) {
 	metadata, err := opened.Metadata()
 	if err != nil {
 		_ = opened.Close()
+		if errors.Is(err, sql.ErrNoRows) {
+			return WorkspaceMetadata{}, ErrWorkspaceNotConfigured
+		}
 		return WorkspaceMetadata{}, err
+	}
+	filesInfo, err := os.Stat(metadata.FilesPath)
+	if err != nil || !filesInfo.IsDir() {
+		_ = opened.Close()
+		if err != nil {
+			return WorkspaceMetadata{}, fmt.Errorf("%w: %w", ErrWorkspaceFilesDirUnavailable, err)
+		}
+		return WorkspaceMetadata{}, ErrWorkspaceFilesDirUnavailable
 	}
 
 	if err := s.replace(opened); err != nil {

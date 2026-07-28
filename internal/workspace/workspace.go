@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 type Workspace struct {
@@ -82,24 +81,9 @@ ON CONFLICT(id) DO UPDATE SET
 }
 
 func OpenWorkspace(path string) (*Workspace, error) {
-	cleanPath, err := filepath.Abs(path)
+	cleanPath, err := resolveWorkspaceDatabasePath(path)
 	if err != nil {
-		return nil, fmt.Errorf("resolve workspace path: %w", err)
-	}
-
-	parts := strings.Split(filepath.ToSlash(path), "/")
-	for _, part := range parts {
-		if part == ".." {
-			return nil, fmt.Errorf("workspace path contains traversal components")
-		}
-	}
-
-	parent := filepath.Dir(cleanPath)
-	resolvedParent, err := filepath.EvalSymlinks(parent)
-	if err == nil {
-		cleanPath = filepath.Join(resolvedParent, filepath.Base(cleanPath))
-	} else if !os.IsNotExist(err) {
-		return nil, fmt.Errorf("resolve workspace parent path: %w", err)
+		return nil, err
 	}
 
 	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o700); err != nil {

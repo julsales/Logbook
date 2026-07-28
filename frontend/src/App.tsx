@@ -8,6 +8,7 @@ import {Titlebar} from './components/Titlebar';
 import type {Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
+import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
 
 type ImportProgressState = {
   current: number;
@@ -118,7 +119,7 @@ function App() {
       await refreshNotes(false);
     } catch (err) {
       const message = errorMessage(err, 'Could not open workspace.');
-      if (/not open|no workspace|does not exist|not found/i.test(message)) {
+      if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         setWorkspaceName('');
         setBannerError(null);
@@ -138,7 +139,7 @@ function App() {
         setNotes([]);
       }
       const message = errorMessage(err, 'Could not load notes.');
-      if (/not open|no workspace|does not exist|not found/i.test(message)) {
+      if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         return;
       }
@@ -484,6 +485,9 @@ function App() {
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
           <div className="max-w-md rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] shadow-lg" role="alertdialog" aria-label="Workspace error">
             <p className="m-0 mb-4 text-[0.9rem]">{bannerError || 'Could not open workspace.'}</p>
+            {workspaceErrorCode(bannerError ?? '') === WORKSPACE_ERROR.FILES_DIR_UNAVAILABLE ? (
+              <p className="m-0 mb-4 text-[0.8125rem] text-[var(--text-secondary)]">Your workspace database exists, but its Markdown folder is missing or inaccessible. Choose a folder or restore access, then retry.</p>
+            ) : null}
             <button className="rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-[0.8125rem]" type="button" onClick={() => { void bootstrapWorkspace(); }}>
               Retry
             </button>
