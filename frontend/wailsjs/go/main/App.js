@@ -6,6 +6,10 @@ export function AttachTag(arg1, arg2) {
   return window['go']['main']['App']['AttachTag'](arg1, arg2);
 }
 
+export function CancelOperation(arg1) {
+  return window['go']['main']['App']['CancelOperation'](arg1);
+}
+
 export function CheckNoteFileStatus(arg1) {
   return window['go']['main']['App']['CheckNoteFileStatus'](arg1);
 }
@@ -78,6 +82,10 @@ export function ListNotes() {
   return window['go']['main']['App']['ListNotes']();
 }
 
+export function ListOrphanMarkdown() {
+  return window['go']['main']['App']['ListOrphanMarkdown']();
+}
+
 export function ListTags() {
   return window['go']['main']['App']['ListTags']();
 }
@@ -126,6 +134,26 @@ export function ReconcileNote(arg1) {
   return window['go']['main']['App']['ReconcileNote'](arg1);
 }
 
+export function RelinkNoteFromPath(arg1, arg2) {
+  return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
+}
+
+export function RemoveNoteFromWorkspace(arg1) {
+  return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
+}
+
+export function RestoreCachedCopy(arg1) {
+  return window['go']['main']['App']['RestoreCachedCopy'](arg1);
+}
+
+export function StartExport(arg1, arg2) {
+  return window['go']['main']['App']['StartExport'](arg1, arg2);
+}
+
+export function StartImport(arg1) {
+  return window['go']['main']['App']['StartImport'](arg1);
+}
+
 export function StartObsidianImport(arg1) {
   return window['go']['main']['App']['StartObsidianImport'](arg1);
 }
@@ -136,29 +164,4 @@ export function SyncBodyTags(arg1, arg2) {
 
 export function UpdateNoteWithHash(arg1) {
   return window['go']['main']['App']['UpdateNoteWithHash'](arg1);
-}
-
-export function RestoreCachedCopy(arg1) {
-  return window['go']['main']['App']['RestoreCachedCopy'](arg1);
-}
-export function RelinkNoteFromPath(arg1, arg2) {
-  return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
-}
-export function RemoveNoteFromWorkspace(arg1) {
-  return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
-}
-export function ListOrphanMarkdown() {
-  return window['go']['main']['App']['ListOrphanMarkdown']();
-}
-
-export function CancelOperation(arg1) {
-  return window['go']['main']['App']['CancelOperation'](arg1);
-}
-
-export function StartImport(arg1) {
-  return window['go']['main']['App']['StartImport'](arg1);
-}
-
-export function StartExport(arg1, arg2) {
-  return window['go']['main']['App']['StartExport'](arg1, arg2);
 }

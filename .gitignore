@@ -46,6 +46,7 @@ coverage/
 build/bin/
 frontend/dist/
 frontend/build/
+frontend/package.json.md5
 wails-build.log
 .wails-build.log
 frontend/.wails-build.log
