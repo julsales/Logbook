@@ -1,9 +1,9 @@
 import CodeMirror from '@uiw/react-codemirror';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
 import {languages} from '@codemirror/language-data';
-import type {Range} from '@codemirror/state';
+import {Prec, type Range} from '@codemirror/state';
 import {syntaxHighlighting, HighlightStyle} from '@codemirror/language';
-import {Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate} from '@codemirror/view';
+import {Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate} from '@codemirror/view';
 import {tags} from '@lezer/highlight';
 
 type BlockEditorProps = {
@@ -23,14 +23,37 @@ const embedText = Decoration.mark({class: 'cm-md-embed'});
 
 const codeFenceLine = Decoration.line({class: 'cm-md-code-fence'});
 const codeBlockLine = Decoration.line({class: 'cm-md-code-block'});
-const unorderedListLine = Decoration.line({class: 'cm-md-list cm-md-unordered-list'});
-const orderedListLine = Decoration.line({class: 'cm-md-list cm-md-ordered-list'});
-const taskListLine = Decoration.line({class: 'cm-md-list cm-md-task'});
+const unorderedListLines = [
+  Decoration.line({class: 'cm-md-list cm-md-unordered-list cm-md-list-level-0'}),
+  Decoration.line({class: 'cm-md-list cm-md-unordered-list cm-md-list-level-1'}),
+  Decoration.line({class: 'cm-md-list cm-md-unordered-list cm-md-list-level-2'}),
+];
+const orderedListLines = [
+  Decoration.line({class: 'cm-md-list cm-md-ordered-list cm-md-list-level-0'}),
+  Decoration.line({class: 'cm-md-list cm-md-ordered-list cm-md-list-level-1'}),
+  Decoration.line({class: 'cm-md-list cm-md-ordered-list cm-md-list-level-2'}),
+];
+const taskListLines = [
+  Decoration.line({class: 'cm-md-list cm-md-task cm-md-list-level-0'}),
+  Decoration.line({class: 'cm-md-list cm-md-task cm-md-list-level-1'}),
+  Decoration.line({class: 'cm-md-list cm-md-task cm-md-list-level-2'}),
+];
 const blockquoteLine = Decoration.line({class: 'cm-md-blockquote'});
 const calloutLine = Decoration.line({class: 'cm-md-blockquote cm-md-callout'});
 const horizontalRuleLine = Decoration.line({class: 'cm-md-hr'});
 const tableLine = Decoration.line({class: 'cm-md-table'});
 const tableDividerLine = Decoration.line({class: 'cm-md-table cm-md-table-divider'});
+
+const MAX_LIST_INDENT_COLUMNS = 4;
+const LIST_INDENT_STEP = 2;
+
+function listNestLevel(indentColumns: number): 0 | 1 | 2 {
+  return Math.min(2, Math.floor(indentColumns / LIST_INDENT_STEP)) as 0 | 1 | 2;
+}
+
+function leadingIndentColumns(indent: string): number {
+  return indent.replaceAll('\t', '    ').length;
+}
 
 const headingLines = [
   Decoration.line({class: 'cm-md-heading cm-md-heading-1'}),
@@ -84,12 +107,20 @@ const livePreview = ViewPlugin.fromClass(class {
   }
 }, {decorations: (plugin) => plugin.decorations});
 
+const listIndentKeymap = Prec.highest(keymap.of([
+  {key: 'Tab', run: indentListItem},
+  {key: 'Shift-Tab', run: outdentListItem},
+]));
+
 const editorExtensions = [
   markdown({base: markdownLanguage, codeLanguages: languages}),
   syntaxHighlighting(markdownHighlight),
   livePreviewTheme,
   EditorView.lineWrapping,
   EditorView.contentAttributes.of({'aria-label': 'Markdown note editor'}),
+  // Highest precedence so list Tab runs before other maps and claims the key
+  // while the caret is on a list line (browser/WebView otherwise moves focus).
+  listIndentKeymap,
   livePreview,
 ];
 
@@ -107,6 +138,60 @@ export function BlockEditor({markdown, onChange}: BlockEditorProps) {
       />
     </div>
   );
+}
+
+const unorderedListMarker = /^(\s*)([-*+]\s+)/;
+const orderedListMarker = /^(\s*)(\d+)([.)]\s+)/;
+
+function indentListItem(view: EditorView): boolean {
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const unordered = line.text.match(unorderedListMarker);
+  if (unordered) {
+    const indentation = leadingIndentColumns(unordered[1]);
+    if (indentation >= MAX_LIST_INDENT_COLUMNS) return true;
+    const nextLevel = Math.min(
+      MAX_LIST_INDENT_COLUMNS,
+      (Math.floor(indentation / LIST_INDENT_STEP) + 1) * LIST_INDENT_STEP,
+    );
+    view.dispatch({
+      changes: {from: line.from, insert: ' '.repeat(nextLevel - indentation)},
+      userEvent: 'input.indent',
+    });
+    return true;
+  }
+
+  const ordered = line.text.match(orderedListMarker);
+  if (!ordered) return false;
+
+  const indentation = leadingIndentColumns(ordered[1]);
+  if (indentation >= MAX_LIST_INDENT_COLUMNS) return true;
+  const nextLevel = Math.min(
+    MAX_LIST_INDENT_COLUMNS,
+    (Math.floor(indentation / LIST_INDENT_STEP) + 1) * LIST_INDENT_STEP,
+  );
+  // Entering a deeper nest always restarts at 1; keep "." or ")" delimiter.
+  const nextPrefix = `${' '.repeat(nextLevel)}1${ordered[3]}`;
+  view.dispatch({
+    changes: {from: line.from, to: line.from + ordered[0].length, insert: nextPrefix},
+    userEvent: 'input.indent',
+  });
+  return true;
+}
+
+function outdentListItem(view: EditorView): boolean {
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const unordered = line.text.match(unorderedListMarker);
+  const ordered = line.text.match(orderedListMarker);
+  const indent = unordered?.[1] ?? ordered?.[1];
+  if (indent === undefined) return false;
+  if (!indent) return true;
+
+  const remove = indent.startsWith('\t') ? 1 : Math.min(LIST_INDENT_STEP, indent.length);
+  view.dispatch({
+    changes: {from: line.from, to: line.from + remove},
+    userEvent: 'delete.dedent',
+  });
+  return true;
 }
 
 function buildLivePreviewDecorations(view: EditorView): DecorationSet {
@@ -250,19 +335,31 @@ function decoratePreviewLine(ranges: Range<Decoration>[], lineStart: number, tex
 }
 
 function decorateBlockSyntax(ranges: Range<Decoration>[], lineStart: number, text: string, hideSyntax: boolean) {
-  const task = text.match(/^\s*([-*+]\s+\[(?: |x|X)]\s+)/);
+  const task = text.match(/^(\s*)([-*+]\s+\[(?: |x|X)]\s+)/);
   if (task) {
-    addLine(ranges, lineStart, taskListLine);
-    if (hideSyntax) addHidden(ranges, lineStart, lineStart + task[0].length);
+    const level = listNestLevel(leadingIndentColumns(task[1]));
+    addLine(ranges, lineStart, taskListLines[level]);
+    // Hide the marker only — keep leading indent so nest depth stays visible.
+    if (hideSyntax) {
+      const markerStart = lineStart + task[1].length;
+      addHidden(ranges, markerStart, markerStart + task[2].length);
+    }
     return;
   }
-  const unordered = text.match(/^\s*([-*+]\s+)/);
+  const unordered = text.match(unorderedListMarker);
   if (unordered) {
-    addLine(ranges, lineStart, unorderedListLine);
-    if (hideSyntax) addHidden(ranges, lineStart, lineStart + unordered[0].length);
+    const level = listNestLevel(leadingIndentColumns(unordered[1]));
+    addLine(ranges, lineStart, unorderedListLines[level]);
+    // Always hide the Markdown marker under the CSS bullet — including the
+    // active caret line — so hyphen and bullet never coexist visually.
+    const markerStart = lineStart + unordered[1].length;
+    addHidden(ranges, markerStart, markerStart + unordered[2].length);
   }
-  const ordered = text.match(/^\s*(\d+[.)]\s+)/);
-  if (ordered) addLine(ranges, lineStart, orderedListLine);
+  const ordered = text.match(orderedListMarker);
+  if (ordered) {
+    const level = listNestLevel(leadingIndentColumns(ordered[1]));
+    addLine(ranges, lineStart, orderedListLines[level]);
+  }
   const callout = text.match(/^\s*>\s*\[![^\]]+]\s*/);
   if (callout) {
     addLine(ranges, lineStart, calloutLine);
