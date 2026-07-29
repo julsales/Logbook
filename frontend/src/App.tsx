@@ -358,8 +358,15 @@ function App() {
       const recoverySnapshot = raw.RecoverySnapshot ?? '';
       if (isCurrentNote) lastPersistedNote.current = snapshot;
       setSelectedNote((current) => {
-        if (!current || current.id !== updated.id || noteSignature(current) !== snapshot) return current;
-        return updated;
+        if (!current || current.id !== updated.id) return current;
+        if (noteSignature(current) === snapshot) return updated;
+        return {
+          ...current,
+          contentHash: updated.contentHash,
+          fileStatus: updated.fileStatus,
+          sourcePath: updated.sourcePath,
+          updatedAt: updated.updatedAt,
+        };
       });
       if (isCurrentNote) {
         setSaveState('saved');

@@ -648,6 +648,93 @@ describe('Logbook app shell', () => {
     });
   });
 
+  it('keeps advancing the content hash while typing through consecutive saves', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'opened body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'opened body',
+      ContentHash: 'hash-0',
+      FileStatus: 'ok',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+    });
+
+    let resolveFirstSave!: (value: unknown) => void;
+    let resolveSecondSave!: (value: unknown) => void;
+    mocks.updateNote
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveFirstSave = resolve;
+      }))
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveSecondSave = resolve;
+      }))
+      .mockImplementationOnce((_id, _title, bodyMarkdown, expectedContentHash) => Promise.resolve({
+        Note: {
+          ID: 41,
+          Title: 'Mitochondria',
+          BodyMarkdown: bodyMarkdown,
+          ContentHash: 'hash-3',
+          FileStatus: 'ok',
+          Source: 'manual',
+          SourcePath: '41-mitochondria.md',
+        },
+        Outcome: expectedContentHash === 'hash-2' ? 'saved' : 'conflict_resolved',
+        RecoverySnapshot: expectedContentHash === 'hash-2' ? '' : '.logbook/snapshots/41-false-conflict.md',
+      }));
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    await replaceMarkdownEditorText(user, 'draft one');
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenNthCalledWith(1, 41, 'Mitochondria', 'draft one', 'hash-0');
+    });
+
+    await replaceMarkdownEditorText(user, 'draft two');
+    await new Promise((resolve) => window.setTimeout(resolve, 600));
+    resolveFirstSave({
+      Note: {
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'draft one',
+        ContentHash: 'hash-1',
+        FileStatus: 'ok',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+      },
+      Outcome: 'saved',
+      RecoverySnapshot: '',
+    });
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenNthCalledWith(2, 41, 'Mitochondria', 'draft two', 'hash-1');
+    });
+
+    await replaceMarkdownEditorText(user, 'draft three');
+    await new Promise((resolve) => window.setTimeout(resolve, 600));
+    resolveSecondSave({
+      Note: {
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'draft two',
+        ContentHash: 'hash-2',
+        FileStatus: 'ok',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+      },
+      Outcome: 'saved',
+      RecoverySnapshot: '',
+    });
+
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenNthCalledWith(3, 41, 'Mitochondria', 'draft three', 'hash-2');
+    });
+    expect(screen.queryByText(/external edit was preserved/i)).not.toBeInTheDocument();
+  });
+
   it('keeps the draft and blocks navigation when the note file is missing', async () => {
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'opened body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
