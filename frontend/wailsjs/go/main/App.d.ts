@@ -6,6 +6,8 @@ import {tags} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
 
+export function CancelOperation(arg1:string):Promise<void>;
+
 export function CheckNoteFileStatus(arg1:number):Promise<notes.FileStatus>;
 
 export function CloseWorkspace():Promise<void>;
@@ -42,6 +44,8 @@ export function ImportFile(arg1:string):Promise<notes.Note>;
 
 export function ListNotes():Promise<Array<notes.Summary>>;
 
+export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
+
 export function ListTags():Promise<Array<tags.Tag>>;
 
 export function ListTagsForNote(arg1:number):Promise<Array<tags.Tag>>;
@@ -66,19 +70,18 @@ export function ReconcileAllNotes():Promise<notes.ReconcileResult>;
 
 export function ReconcileNote(arg1:number):Promise<notes.Note>;
 
+export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
+
+export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
+
+export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
+
+export function StartExport(arg1:number,arg2:string):Promise<string>;
+
+export function StartImport(arg1:string):Promise<string>;
+
 export function StartObsidianImport(arg1:string):Promise<void>;
 
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
 export function UpdateNoteWithHash(arg1:notes.SaveRequest):Promise<notes.SaveResult>;
-
-export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
-export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
-export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
-export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
-
-export function CancelOperation(arg1:string):Promise<void>;
-
-export function StartImport(arg1:string):Promise<string>;
-
-export function StartExport(arg1:number,arg2:string):Promise<string>;

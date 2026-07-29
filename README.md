@@ -18,9 +18,8 @@ Agent and product rules: [`AGENTS.md`](./AGENTS.md). Specs live under [`specs/`]
 
 ## Prerequisites
 
-- Go 1.23+
+- Go 1.25
 - Node.js 20+ (frontend)
-- [Wails v2 CLI](https://wails.io/docs/gettingstarted/installation)
 - On Windows: WebView2 runtime (usually present on modern Windows)
 
 SQLite: with CGO available Logbook uses `go-sqlite3`; with `CGO_ENABLED=0` it falls back to pure Go `modernc.org/sqlite`.
@@ -28,11 +27,11 @@ SQLite: with CGO available Logbook uses `go-sqlite3`; with `CGO_ENABLED=0` it fa
 ## Develop
 
 ```bash
-# Install frontend deps (also run by wails)
-cd frontend && npm install && cd ..
+# Install the exact dependency graph from package-lock.json
+cd frontend && npm ci && cd ..
 
 # Live reload (backend + Vite)
-wails dev
+go tool wails dev
 ```
 
 Browser-only frontend iteration (no Go bindings at runtime unless the Wails dev server is up):
@@ -60,7 +59,7 @@ npm run test
 ## Build
 
 ```bash
-wails build
+go tool wails build
 ```
 
 Artifacts land under `build/bin/`.
@@ -70,10 +69,12 @@ Artifacts land under `build/bin/`.
 After changing exported methods on `App` in Go, regenerate frontend bindings:
 
 ```bash
-wails generate module
+go tool wails generate module
 ```
 
-That updates `frontend/wailsjs/` so TypeScript stays aligned with the backend API.
+The Wails CLI version is pinned in `go.mod`; using `go tool wails` avoids
+depending on a globally installed version. Binding generation updates
+`frontend/wailsjs/` so TypeScript stays aligned with the backend API.
 
 ## Repository layout
 
