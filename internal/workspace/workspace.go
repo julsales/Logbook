@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"logbook/internal/platform"
 )
 
 type Workspace struct {
@@ -86,8 +88,8 @@ func OpenWorkspace(path string) (*Workspace, error) {
 		return nil, err
 	}
 
-	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o700); err != nil {
-		return nil, fmt.Errorf("create workspace directory: %w", err)
+	if err := ensurePrivateStateDir(filepath.Dir(cleanPath)); err != nil {
+		return nil, err
 	}
 	existed, err := prepareWorkspaceDatabase(cleanPath)
 	if err != nil {
@@ -134,10 +136,28 @@ func prepareWorkspaceDatabase(dbPath string) (bool, error) {
 	if err := file.Close(); err != nil {
 		return false, fmt.Errorf("close workspace database file: %w", err)
 	}
-	if err := os.Chmod(dbPath, 0o600); err != nil {
+	if err := platform.RestrictToCurrentUser(dbPath); err != nil {
 		return false, fmt.Errorf("harden workspace database permissions: %w", err)
 	}
 	return existed, nil
+}
+
+func ensurePrivateStateDir(dir string) error {
+	_, err := os.Stat(dir)
+	existed := err == nil
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("inspect workspace directory: %w", err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create workspace directory: %w", err)
+	}
+	if existed {
+		return nil
+	}
+	if err := platform.RestrictToCurrentUser(dir); err != nil {
+		return fmt.Errorf("harden workspace directory permissions: %w", err)
+	}
+	return nil
 }
 
 func runQuickCheck(db *sql.DB) error {
@@ -152,16 +172,14 @@ func runQuickCheck(db *sql.DB) error {
 }
 
 func hardenDBPermissions(dbPath string) error {
-	if err := os.Chmod(dbPath, 0o600); err != nil {
-		return fmt.Errorf("chmod database: %w", err)
+	if err := platform.RestrictToCurrentUser(dbPath); err != nil {
+		return fmt.Errorf("restrict database: %w", err)
 	}
 	for _, suffix := range []string{"-wal", "-shm"} {
 		suffixed := dbPath + suffix
-		if info, err := os.Stat(suffixed); err == nil {
-			if info.Mode().Perm() != 0o600 {
-				if err := os.Chmod(suffixed, 0o600); err != nil {
-					return fmt.Errorf("chmod %s: %w", suffix, err)
-				}
+		if _, err := os.Stat(suffixed); err == nil {
+			if err := platform.RestrictToCurrentUser(suffixed); err != nil {
+				return fmt.Errorf("restrict %s: %w", suffix, err)
 			}
 		} else if !os.IsNotExist(err) {
 			return fmt.Errorf("inspect %s: %w", suffix, err)

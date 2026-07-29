@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
+
+	"logbook/internal/platform"
 )
 
 func TestOpenWorkspaceRejectsFutureSchemaWithoutMutation(t *testing.T) {
@@ -29,9 +32,7 @@ func TestOpenWorkspaceRejectsFutureSchemaWithoutMutation(t *testing.T) {
 	if _, err := OpenWorkspace(workspacePath); !errors.Is(err, ErrUnsupportedSchemaVersion) {
 		t.Fatalf("OpenWorkspace() error = %v, want ErrUnsupportedSchemaVersion", err)
 	}
-	if info, err := os.Stat(workspacePath); err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("future database permissions = %v, err = %v, want 0600 before rejection", info, err)
-	}
+	assertOwnerRestricted(t, workspacePath)
 
 	db, err = sql.Open(sqliteDriverName, workspacePath)
 	if err != nil {
@@ -60,9 +61,7 @@ func TestOpenWorkspaceRejectsCorruptDatabaseWithoutChangingContent(t *testing.T)
 	if !bytes.Equal(content, corrupt) {
 		t.Fatalf("corrupt database changed before rejection: %q", content)
 	}
-	if info, err := os.Stat(workspacePath); err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("corrupt database permissions = %v, err = %v, want 0600", info, err)
-	}
+	assertOwnerRestricted(t, workspacePath)
 }
 
 func TestOpenWorkspaceConfiguresActiveConnection(t *testing.T) {
@@ -425,41 +424,88 @@ func TestOpenWorkspaceHardensDBPermissions(t *testing.T) {
 		}
 	})
 
-	info, err := os.Stat(workspacePath)
-	if err != nil {
-		t.Fatalf("Stat(workspacePath) error = %v", err)
-	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("DB file perm = %04o, want %04o", perm, 0o600)
-	}
+	assertOwnerRestricted(t, workspacePath)
 
 	for _, suffix := range []string{"-wal", "-shm"} {
 		suffixed := workspacePath + suffix
-		info, err := os.Stat(suffixed)
-		if err != nil {
+		if _, err := os.Stat(suffixed); err != nil {
 			t.Skipf("Stat(%s) — WAL/SHM not yet created by SQLite: %v", suffix, err)
 		}
-		if perm := info.Mode().Perm(); perm != 0o600 {
-			t.Fatalf("%s file perm = %04o, want %04o", suffix, perm, 0o600)
-		}
+		assertOwnerRestricted(t, suffixed)
 	}
 }
 
 func TestOpenWorkspaceDoesNotChangeExistingParentPermissions(t *testing.T) {
 	parent := t.TempDir()
-	if err := os.Chmod(parent, 0o750); err != nil {
-		t.Fatalf("Chmod() error = %v", err)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(parent, 0o750); err != nil {
+			t.Fatalf("Chmod() error = %v", err)
+		}
 	}
+	before, err := platform.AccessControlFingerprint(parent)
+	if err != nil {
+		t.Fatalf("AccessControlFingerprint() before open: %v", err)
+	}
+
 	workspace, err := OpenWorkspace(filepath.Join(parent, "notes.sqlite3"))
 	if err != nil {
 		t.Fatalf("OpenWorkspace() error = %v", err)
 	}
 	defer workspace.Close()
-	info, err := os.Stat(parent)
+
+	after, err := platform.AccessControlFingerprint(parent)
 	if err != nil {
-		t.Fatalf("Stat() error = %v", err)
+		t.Fatalf("AccessControlFingerprint() after open: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o750 {
-		t.Fatalf("parent permissions = %04o, want unchanged 0750", got)
+	if before != after {
+		t.Fatalf("parent access control changed: before=%q after=%q", before, after)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(parent)
+		if err != nil {
+			t.Fatalf("Stat() error = %v", err)
+		}
+		if got := info.Mode().Perm(); got != 0o750 {
+			t.Fatalf("parent permissions = %04o, want unchanged 0750", got)
+		}
+	}
+}
+
+func TestOpenWorkspaceRestrictsNewlyCreatedStateDirectory(t *testing.T) {
+	root := t.TempDir()
+	stateDir := filepath.Join(root, "LogbookState")
+	workspacePath := filepath.Join(stateDir, "notes.sqlite3")
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	assertOwnerRestricted(t, stateDir)
+	assertOwnerRestricted(t, workspacePath)
+}
+
+func assertOwnerRestricted(t *testing.T, path string) {
+	t.Helper()
+	ok, err := platform.IsRestrictedToCurrentUser(path)
+	if err != nil {
+		t.Fatalf("IsRestrictedToCurrentUser(%s) error = %v", path, err)
+	}
+	if !ok {
+		t.Fatalf("%s is not restricted to the current user (POSIX 0600 / Windows owner-only ACL)", path)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("Stat(%s) error = %v", path, err)
+		}
+		want := os.FileMode(0o600)
+		if info.IsDir() {
+			want = 0o700
+		}
+		if perm := info.Mode().Perm(); perm != want {
+			t.Fatalf("%s POSIX perm = %04o, want %04o", path, perm, want)
+		}
 	}
 }

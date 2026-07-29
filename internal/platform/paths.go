@@ -48,16 +48,12 @@ func resolveLogbookRoot(configDir string) (string, error) {
 		return "", fmt.Errorf("resolve user config dir: %w", err)
 	}
 
-	resolvedConfig, err := filepath.EvalSymlinks(cleanConfig)
-	if err == nil {
-		cleanConfig = resolvedConfig
-	} else if !os.IsNotExist(err) {
-		if info, statErr := os.Stat(cleanConfig); statErr != nil || !info.IsDir() {
-			return "", fmt.Errorf("resolve user config dir: %w", err)
-		}
+	resolvedConfig, err := ResolveExistingPath(cleanConfig)
+	if err != nil {
+		return "", fmt.Errorf("resolve user config dir: %w", err)
 	}
 
-	return filepath.Join(cleanConfig, "Logbook"), nil
+	return filepath.Join(resolvedConfig, "Logbook"), nil
 }
 
 func resolveWithinRoot(root string, target string) (string, error) {
@@ -66,7 +62,7 @@ func resolveWithinRoot(root string, target string) (string, error) {
 		return "", fmt.Errorf("resolve app data path: %w", err)
 	}
 
-	resolvedTarget, err := resolveExistingPath(cleanTarget)
+	resolvedTarget, err := ResolveExistingPath(cleanTarget)
 	if err != nil {
 		return "", fmt.Errorf("resolve app data path: %w", err)
 	}
@@ -77,29 +73,6 @@ func resolveWithinRoot(root string, target string) (string, error) {
 	}
 
 	return resolvedTarget, nil
-}
-
-func resolveExistingPath(path string) (string, error) {
-	current := filepath.Clean(path)
-	var missing []string
-	for {
-		resolved, err := filepath.EvalSymlinks(current)
-		if err == nil {
-			return filepath.Join(append([]string{resolved}, missing...)...), nil
-		}
-		if !os.IsNotExist(err) {
-			if info, statErr := os.Stat(current); statErr == nil && info.IsDir() {
-				return filepath.Join(append([]string{current}, missing...)...), nil
-			}
-			return "", err
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return "", err
-		}
-		missing = append([]string{filepath.Base(current)}, missing...)
-		current = parent
-	}
 }
 
 func rejectTraversal(path string) error {
