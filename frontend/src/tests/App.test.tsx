@@ -357,21 +357,47 @@ describe('Logbook app shell', () => {
     expect(screen.queryByText('No notes yet')).not.toBeInTheDocument();
   });
 
-  it('shows vault folders inline in compact note rows', async () => {
+  it('opens and edits a nested imported note from the collapsible folder tree', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'obsidian', sourcePath: 'Biology/mitochondria.md'},
-      {id: 42, title: 'Bonds', preview: 'Covalent bonds.', updatedAt: '2026-07-06T12:01:00Z', source: 'obsidian', sourcePath: 'Chemistry/bonds.md'},
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'obsidian', sourcePath: 'imports/obsidian/abcdef0123456789/Biology/mitochondria.md'},
+      {id: 42, title: 'Bonds', preview: 'Covalent bonds.', updatedAt: '2026-07-06T12:01:00Z', source: 'obsidian', sourcePath: 'imports/obsidian/abcdef0123456789/Chemistry/bonds.md'},
       {id: 43, title: 'Notes', preview: 'Root notes.', updatedAt: '2026-07-06T12:02:00Z', source: 'manual', sourcePath: '43-notes.md'},
     ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      ContentHash: 'imported-hash',
+      Source: 'obsidian',
+      SourcePath: 'imports/obsidian/abcdef0123456789/Biology/mitochondria.md',
+    });
+    mocks.updateNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers respiration.',
+      ContentHash: 'edited-hash',
+      Source: 'obsidian',
+      SourcePath: 'imports/obsidian/abcdef0123456789/Biology/mitochondria.md',
+    });
+    const user = userEvent.setup();
 
     render(<App />);
 
-    const mitochondria = await screen.findByRole('button', {name: /Mitochondria/i});
-    const bonds = screen.getByRole('button', {name: /Bonds/i});
-
-    expect(within(mitochondria).getByText('Biology')).toBeInTheDocument();
-    expect(within(bonds).getByText('Chemistry')).toBeInTheDocument();
+    const biology = await screen.findByRole('button', {name: 'Biology'});
+    expect(biology).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', {name: 'Chemistry'})).toBeInTheDocument();
     expect(screen.getByText('Root notes.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Mitochondria/i})).not.toBeInTheDocument();
+
+    await user.click(biology);
+
+    await user.click(screen.getByRole('button', {name: /Mitochondria/i}));
+    expect(screen.queryByRole('button', {name: /Bonds/i})).not.toBeInTheDocument();
+    await replaceMarkdownEditorText(user, 'ATP powers respiration.');
+
+    await waitFor(() => {
+      expect(mocks.updateNote).toHaveBeenCalledWith(41, 'Mitochondria', 'ATP powers respiration.', 'imported-hash');
+    });
   });
 
   it('renders the note as Markdown instead of a raw textarea', async () => {

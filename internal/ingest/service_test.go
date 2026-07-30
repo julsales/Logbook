@@ -125,7 +125,7 @@ func TestImportDirectoryCopiesVaultMarkdownWithoutChangingSourceFiles(t *testing
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
 	vaultDir := t.TempDir()
-	nestedDir := filepath.Join(vaultDir, "Biology")
+	nestedDir := filepath.Join(vaultDir, "Biology", "Cells")
 	if err := os.MkdirAll(nestedDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}

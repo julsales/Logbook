@@ -252,7 +252,7 @@ chips — compact and scannable without competing with body text.
 |--------------|-----------|--------------------------------------------------|
 | Titlebar     | 44px      | Logo, nav tabs (Notes / Sync), Ollama status dot |
 | Icon sidebar | 56px      | Vertical icon nav — Notes, Sync, Settings        |
-| Note list    | 260px     | Search field, filter chips, scrollable note cards |
+| Note list    | 260px     | Search field, filter chips, collapsible folder tree of note cards |
 | Main area    | flex      | Note editor, Sync dashboard, or Settings screen  |
 | AI panel     | 340px     | Lateral drawer, opens on "Study with AI" click   |
 

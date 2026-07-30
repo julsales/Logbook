@@ -1,6 +1,7 @@
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import {List} from 'react-window';
 import {iconButton, scrollArea} from './classes';
+import {flatNoteRows, folderLabel, visibleNoteTreeRows, type NoteTreeRow} from './noteTree';
 import type {NoteSummary} from './types';
 
 type NoteListProps = {
@@ -28,11 +29,26 @@ const SOURCE_FILTERS = [
 
 export function NoteList({open, notes, searchText, sourceFilter, onClose, onCreateNote, onOpenNote, onSearchChange, onSourceFilterChange}: NoteListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
+  const [expandedFolders, setExpandedFolders] = useState<ReadonlySet<string>>(() => new Set<string>());
   const activeFilter = SOURCE_FILTERS.find((filter) => filter.value === sourceFilter) ?? SOURCE_FILTERS[0];
+  // Searching flattens the tree so matches inside collapsed folders stay reachable.
+  const searching = searchText.trim() !== '';
+  const rows = useMemo(
+    () => (searching ? flatNoteRows(notes) : visibleNoteTreeRows(notes, expandedFolders)),
+    [expandedFolders, notes, searching],
+  );
 
   function selectSourceFilter(value: string) {
     onSourceFilterChange(value);
     setFilterOpen(false);
+  }
+
+  function toggleFolder(key: string) {
+    setExpandedFolders((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   }
 
   return (
@@ -110,7 +126,17 @@ export function NoteList({open, notes, searchText, sourceFilter, onClose, onCrea
         </div>
 
         <div className="flex-1 min-h-0 overflow-hidden">
-          {notes.length === 0 ? <EmptyNoteList /> : <NoteCards notes={notes} onOpenNote={onOpenNote} />}
+          {notes.length === 0 ? (
+            <EmptyNoteList />
+          ) : (
+            <NoteRows
+              rows={rows}
+              expandedFolders={expandedFolders}
+              showNoteFolders={searching}
+              onOpenNote={onOpenNote}
+              onToggleFolder={toggleFolder}
+            />
+          )}
         </div>
       </aside>
     </>
@@ -126,55 +152,95 @@ function EmptyNoteList() {
   );
 }
 
-const ROW_HEIGHT = 72;
+const NOTE_ROW_HEIGHT = 72;
+const FOLDER_ROW_HEIGHT = 30;
+const INDENT_PER_DEPTH = 12;
 
-function NoteCards({notes, onOpenNote}: Pick<NoteListProps, 'notes' | 'onOpenNote'>) {
-  const rows = notes.map((note) => ({folder: folderName(note.sourcePath), note}));
+type NoteRowsProps = {
+  rows: NoteTreeRow[];
+  expandedFolders: ReadonlySet<string>;
+  showNoteFolders: boolean;
+  onOpenNote: (id: number) => void;
+  onToggleFolder: (key: string) => void;
+};
 
+function NoteRows({rows, expandedFolders, showNoteFolders, onOpenNote, onToggleFolder}: NoteRowsProps) {
   return (
-    <List<NoteRowProps>
+    <List<NoteRowsProps>
       rowComponent={NoteRow}
       rowCount={rows.length}
-      rowHeight={ROW_HEIGHT}
-      rowProps={{rows, onOpenNote}}
+      rowHeight={(index, rowProps) => (rowProps.rows[index].kind === 'folder' ? FOLDER_ROW_HEIGHT : NOTE_ROW_HEIGHT)}
+      rowProps={{rows, expandedFolders, showNoteFolders, onOpenNote, onToggleFolder}}
       style={{height: '100%', width: '100%', overflowX: 'hidden'}}
       className={scrollArea}
     />
   );
 }
 
-type NoteRowProps = {rows: {folder: string; note: NoteSummary}[]; onOpenNote: (id: number) => void};
-
-function NoteRow({index, style, rows, onOpenNote}: NoteRowProps & {index: number; style: React.CSSProperties}) {
-  const {folder, note} = rows[index];
+function NoteRow({index, style, rows, expandedFolders, showNoteFolders, onOpenNote, onToggleFolder}: NoteRowsProps & {index: number; style: React.CSSProperties}) {
+  const row = rows[index];
   return (
     <div style={style} className="box-border px-2">
-      <button
-        className="group mb-1.5 w-full overflow-hidden rounded-[4px] border border-transparent bg-transparent px-2.5 py-2 text-left text-[var(--text)] transition hover:border-[var(--border)] hover:bg-[var(--surface)] hover:shadow-[var(--shadow-1)]"
-        type="button"
-        onClick={() => onOpenNote(note.id)}
-      >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-muted)] opacity-50 transition group-hover:bg-[var(--warning)] group-hover:opacity-100" aria-hidden="true" />
-          <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[0.8125rem] font-semibold leading-snug">{note.title}</span>
-        </span>
-        <span className="mt-0.5 block overflow-hidden text-ellipsis whitespace-nowrap pl-3 text-[0.7rem] leading-snug text-[var(--text-secondary)]">{note.preview}</span>
-        <span className="mt-1 flex min-w-0 gap-1 pl-3 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
-          {folder ? (
-            <>
-              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{folder}</span>
-              <span className="shrink-0">·</span>
-            </>
-          ) : null}
-          <span className="shrink-0">{note.source}</span>
-        </span>
-      </button>
+      {row.kind === 'folder' ? (
+        <FolderButton row={row} expanded={expandedFolders.has(row.key)} onToggle={onToggleFolder} />
+      ) : (
+        <NoteButton
+          note={row.note}
+          depth={row.depth}
+          folder={showNoteFolders ? folderLabel(row.note.sourcePath) : ''}
+          onOpenNote={onOpenNote}
+        />
+      )}
     </div>
   );
 }
 
-function folderName(path: string): string {
-  const parts = path.replace(/\\/g, '/').split('/');
-  if (parts.length <= 1) return '';
-  return parts.slice(0, -1).join(' / ');
+function FolderButton({row, expanded, onToggle}: {row: Extract<NoteTreeRow, {kind: 'folder'}>; expanded: boolean; onToggle: (key: string) => void}) {
+  return (
+    <button
+      className="group flex w-full items-center gap-1.5 overflow-hidden rounded-[4px] border border-transparent bg-transparent py-1 pr-2.5 text-left text-[var(--text-secondary)] transition hover:border-[var(--border)] hover:bg-[var(--surface)] hover:text-[var(--text)]"
+      style={indentStyle(row.depth)}
+      type="button"
+      aria-expanded={expanded}
+      onClick={() => onToggle(row.key)}
+    >
+      <span className={`shrink-0 text-[0.625rem] text-[var(--text-muted)] transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">
+        ›
+      </span>
+      <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[0.75rem] font-semibold tracking-[0.01em]">{row.name}</span>
+      <span className="shrink-0 text-[0.625rem] font-semibold text-[var(--text-muted)]" aria-hidden="true">
+        {row.noteCount}
+      </span>
+    </button>
+  );
+}
+
+function NoteButton({note, depth, folder, onOpenNote}: {note: NoteSummary; depth: number; folder: string; onOpenNote: (id: number) => void}) {
+  return (
+    <button
+      className="group mb-1.5 w-full overflow-hidden rounded-[4px] border border-transparent bg-transparent py-2 pr-2.5 text-left text-[var(--text)] transition hover:border-[var(--border)] hover:bg-[var(--surface)] hover:shadow-[var(--shadow-1)]"
+      style={indentStyle(depth)}
+      type="button"
+      onClick={() => onOpenNote(note.id)}
+    >
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-muted)] opacity-50 transition group-hover:bg-[var(--warning)] group-hover:opacity-100" aria-hidden="true" />
+        <span className="block min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[0.8125rem] font-semibold leading-snug">{note.title}</span>
+      </span>
+      <span className="mt-0.5 block overflow-hidden text-ellipsis whitespace-nowrap pl-3 text-[0.7rem] leading-snug text-[var(--text-secondary)]">{note.preview}</span>
+      <span className="mt-1 flex min-w-0 gap-1 pl-3 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+        {folder ? (
+          <>
+            <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{folder}</span>
+            <span className="shrink-0">·</span>
+          </>
+        ) : null}
+        <span className="shrink-0">{note.source}</span>
+      </span>
+    </button>
+  );
+}
+
+function indentStyle(depth: number): React.CSSProperties {
+  return {paddingLeft: 10 + depth * INDENT_PER_DEPTH};
 }
