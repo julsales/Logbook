@@ -11,6 +11,7 @@ import {
   StartObsidianImport,
 } from '../../wailsjs/go/main/App';
 import {secondaryButton} from './classes';
+import {Dialog} from './Dialog';
 
 type OnboardingMode = 'welcome' | 'create' | 'open' | 'obsidian' | 'txt';
 
@@ -19,32 +20,44 @@ const welcomeBtn = 'flex items-center justify-center rounded-[4px] border border
 const field = 'w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
 type OnboardingProps = {
   onComplete: () => void;
+  importsOnly?: boolean;
+  onClose?: () => void;
 };
 
-export function Onboarding({onComplete}: OnboardingProps) {
+export function Onboarding({onComplete, importsOnly = false, onClose}: OnboardingProps) {
   const [mode, setMode] = useState<OnboardingMode>('welcome');
 
-  const title = titleForMode(mode);
+  const title = importsOnly && mode === 'welcome' ? 'Import study material' : titleForMode(mode);
+  const content = mode === 'welcome'
+    ? <WelcomeActions importsOnly={importsOnly} onClose={onClose} onSelect={setMode} />
+    : <ActionForm mode={mode} onBack={() => setMode('welcome')} onComplete={onComplete} />;
+
+  if (importsOnly) {
+    return <Dialog key={mode} title={title} open onClose={onClose ?? (() => undefined)}>{content}</Dialog>;
+  }
 
   return (
     <div className="fixed inset-0 z-80 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[2px]">
       <section className="w-full max-w-md rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-6 text-center text-[var(--text)] shadow-[var(--shadow-3)] sm:max-w-lg sm:p-8" role="dialog" aria-labelledby="onboarding-title">
         <h2 className="m-0 mb-2 font-serif text-2xl font-semibold tracking-[-0.02em]" id="onboarding-title">{title}</h2>
-        {mode === 'welcome' ? <WelcomeActions onSelect={setMode} /> : <ActionForm mode={mode} onBack={() => setMode('welcome')} onComplete={onComplete} />}
+        {content}
       </section>
     </div>
   );
 }
 
-function WelcomeActions({onSelect}: {onSelect: (mode: OnboardingMode) => void}) {
+function WelcomeActions({importsOnly, onClose, onSelect}: {importsOnly: boolean; onClose?: () => void; onSelect: (mode: OnboardingMode) => void}) {
   return (
     <>
-      <p className="m-0 mb-6 leading-relaxed text-[var(--text-secondary)]">Create a workspace, open an existing one, or import your study material to get started.</p>
+      <p className="m-0 mb-6 leading-relaxed text-[var(--text-secondary)]">
+        {importsOnly ? 'Choose study material to add to this workspace.' : 'Create a workspace, open an existing one, or import your study material to get started.'}
+      </p>
       <div className="flex flex-col gap-2">
-        <button className={`${primaryButton} w-full`} type="button" onClick={() => onSelect('create')}>Create new workspace</button>
-        <button className={welcomeBtn} type="button" onClick={() => onSelect('open')}>Open existing workspace</button>
+        {!importsOnly ? <button className={`${primaryButton} w-full`} type="button" onClick={() => onSelect('create')}>Create new workspace</button> : null}
+        {!importsOnly ? <button className={welcomeBtn} type="button" onClick={() => onSelect('open')}>Open existing workspace</button> : null}
         <button className={welcomeBtn} type="button" onClick={() => onSelect('obsidian')}>Import Obsidian vault</button>
         <button className={welcomeBtn} type="button" onClick={() => onSelect('txt')}>Import TXT / Markdown</button>
+        {onClose ? <button className={secondaryButton} type="button" onClick={onClose}>Close</button> : null}
       </div>
     </>
   );

@@ -40,7 +40,6 @@ const mocks = vi.hoisted(() => ({
   removeNoteFromWorkspace: vi.fn(),
   restoreCachedCopy: vi.fn(),
   startExport: vi.fn(async () => "job"),
-  startImport: vi.fn(async () => "job"),
 }));
 
 beforeAll(() => {
@@ -83,7 +82,6 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   StartObsidianImport: mocks.startObsidianImport,
   SyncBodyTags: mocks.syncBodyTags,
   StartExport: mocks.startExport,
-  StartImport: mocks.startImport,
   RestoreCachedCopy: mocks.restoreCachedCopy,
   RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
   UpdateNoteWithHash: async (req: any) => {
@@ -226,13 +224,99 @@ describe('Logbook app shell', () => {
     });
   });
 
-  it('starts an Obsidian import from the sidebar', async () => {
+  it('imports an Obsidian vault from the sidebar and edits the imported note end to end', async () => {
+    const importedSummary = {
+      id: 41,
+      title: 'Mitochondria',
+      preview: 'ATP powers the cell.',
+      updatedAt: '2026-07-06T12:00:00Z',
+      source: 'obsidian',
+    };
+    mocks.listNotes.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([importedSummary]);
+    mocks.pickObsidianImportFolder.mockResolvedValue(paths.obsidianVault);
+    mocks.startObsidianImport.mockResolvedValue(undefined);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: '# Mitochondria\n\nATP powers the cell.',
+      ContentHash: 'imported-hash',
+      FileStatus: 'ok',
+      Source: 'obsidian',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.updateNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell and supports respiration.',
+      ContentHash: 'edited-hash',
+      FileStatus: 'ok',
+      Source: 'obsidian',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:01Z',
+    });
     const user = userEvent.setup();
 
     render(<App />);
-    await user.click(await screen.findByRole('button', {name: 'Imports'}));
+    const importsButton = await screen.findByRole('button', {name: 'Imports'});
+    await user.click(importsButton);
 
-    expect(mocks.startImport).toHaveBeenCalledWith('obsidian');
+    expect(screen.getByRole('dialog', {name: 'Import study material'})).toHaveAttribute('aria-modal', 'true');
+    expect(screen.queryByRole('button', {name: 'Create new workspace'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import TXT / Markdown'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import Obsidian vault'})).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', {name: 'Import study material'})).not.toBeInTheDocument();
+    expect(importsButton).toHaveFocus();
+
+    await user.click(importsButton);
+    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+    await user.click(screen.getByRole('button', {name: 'Choose folder'}));
+    expect(mocks.pickObsidianImportFolder).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(paths.obsidianVault)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+    expect(mocks.startObsidianImport).toHaveBeenCalledWith(paths.obsidianVault);
+    expect(screen.queryByRole('button', {name: /Mitochondria/i})).not.toBeInTheDocument();
+
+    emitWailsEvent('import:done', {imported: 1});
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await replaceMarkdownEditorText(user, 'ATP powers the cell and supports respiration.');
+
+    await waitFor(() => expect(mocks.updateNote).toHaveBeenCalled());
+    const [noteID, title, bodyMarkdown, expectedContentHash] = mocks.updateNote.mock.calls[0];
+    expect([noteID, title, bodyMarkdown.trim(), expectedContentHash]).toEqual([
+      41,
+      'Mitochondria',
+      'ATP powers the cell and supports respiration.',
+      'imported-hash',
+    ]);
+  });
+
+  it('keeps import dialog keyboard controls working between steps', async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+    const importsButton = await screen.findByRole('button', {name: 'Imports'});
+    await user.click(importsButton);
+    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+
+    expect(screen.getByRole('button', {name: 'Choose folder'})).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(importsButton).toHaveFocus();
+
+    await user.click(importsButton);
+    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+    await user.click(screen.getByRole('button', {name: 'Back'}));
+
+    expect(screen.getByRole('button', {name: 'Import Obsidian vault'})).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(importsButton).toHaveFocus();
   });
 
   it('renders the empty Phase 1 wireframe shell without placeholder or fake notes', async () => {

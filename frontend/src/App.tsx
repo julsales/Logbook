@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -49,6 +49,7 @@ function App() {
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
   const pendingSaves = useRef(new Map<number, PendingSave>());
@@ -449,7 +450,7 @@ function App() {
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
           <Sidebar
             onToggleNotes={() => setNoteListOpen((open) => !open)}
-            onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
+            onImports={() => setImportDialogOpen(true)}
           />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
@@ -488,6 +489,16 @@ function App() {
       </div>
 
       {workspaceState === 'none' ? <Onboarding onComplete={() => { void bootstrapWorkspace(); }} /> : null}
+      {workspaceState === 'open' && importDialogOpen ? (
+        <Onboarding
+          importsOnly
+          onClose={() => setImportDialogOpen(false)}
+          onComplete={() => {
+            setImportDialogOpen(false);
+            void refreshNotes();
+          }}
+        />
+      ) : null}
       {workspaceState === 'error' ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
           <div className="max-w-md rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] shadow-lg" role="alertdialog" aria-label="Workspace error">
