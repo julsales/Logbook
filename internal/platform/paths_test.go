@@ -16,7 +16,11 @@ func TestAppDataPathHonorsExplicitConfigDirectory(t *testing.T) {
 		t.Fatalf("AppDataPath() error = %v", err)
 	}
 
-	want := filepath.Join(configDir, "Logbook", "workspace.sqlite3")
+	resolvedConfigDir, err := ResolveExistingPath(configDir)
+	if err != nil {
+		t.Fatalf("ResolveExistingPath() error = %v", err)
+	}
+	want := filepath.Join(resolvedConfigDir, "Logbook", "workspace.sqlite3")
 	if got != want {
 		t.Fatalf("AppDataPath() = %q, want %q", got, want)
 	}
