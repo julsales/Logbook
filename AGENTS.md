@@ -146,3 +146,14 @@ Domain documentation uses a single-context layout. Project and phase instruction
 - No blocking the UI.
 - No feature implementation outside the active phase unless the user explicitly changes scope.
 - No stale copied spec blocks. Keep phase files concise and patch drift immediately.
+
+## Cursor Cloud specific instructions
+
+Standard commands (dev/test/build/bindings) live in `README.md`; only the non-obvious cloud gotchas are captured here. Dependency install and the GUI system libraries (GTK3, WebKit2GTK, Xvfb) are handled by the environment (update script + VM snapshot), so they are not repeated here.
+
+- **WebKit build tag is required.** Ubuntu 24.04 ships WebKit2GTK **4.1** (not 4.0), so plain `go tool wails build` / `go tool wails dev` fail to find `webkit2gtk-4.0`. Always pass the `webkit2_41` build tag: `go tool wails dev -tags webkit2_41` and `go tool wails build -tags webkit2_41`.
+- **A display is available at `DISPLAY=:1` (X11).** Export it before launching the GUI (`export DISPLAY=:1`). The native window renders there; `libEGL ... DRI3` warnings on startup are harmless (software-rendering fallback).
+- **Browser-accessible dev bindings.** `wails dev` also serves the full app with working Go bindings at `http://localhost:34115` (Vite is on `:5173` but lacks Go bindings). Use `:34115` for browser-based iteration or headless-ish inspection.
+- **`go` commands need the embed target.** `go build`/`go test`/`go vet` compile `//go:embed all:frontend/dist` in `main.go` and fail if `frontend/dist/index.html` is missing. The update script stubs it; `wails dev`/`wails build` overwrite it with the real build. Recreate the stub (`mkdir -p frontend/dist && touch frontend/dist/index.html`) if you ever clean `frontend/dist`.
+- **Pure-Go tests/vet:** run Go with `CGO_ENABLED=0` (matches CI; uses the `modernc.org/sqlite` fallback so no C toolchain/display is needed). Use `CGO_ENABLED=1` only for the `-race` lane against `go-sqlite3`.
+- **Where data lands at runtime:** note bodies are Markdown files inside the chosen workspace folder (created via a native GTK folder picker), while titles/tags/indexes live in SQLite at `~/.config/Logbook/workspace.sqlite3`. WebView storage (unrelated to app data) is under `~/.local/share/logbook-dev-linux-amd64/`.
