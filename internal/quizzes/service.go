@@ -7,6 +7,17 @@ import (
 	"logbook/internal/workspace"
 )
 
+func usableQuizQuestions(questions []generatedQuestion) []generatedQuestion {
+	usable := make([]generatedQuestion, 0, len(questions))
+	for _, question := range questions {
+		if strings.TrimSpace(question.Prompt) == "" || strings.TrimSpace(question.Answer) == "" {
+			continue
+		}
+		usable = append(usable, question)
+	}
+	return usable
+}
+
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
 }
@@ -30,6 +41,7 @@ func (s *Service) Start(noteID int64) (StartResult, error) {
 	if err != nil {
 		return StartResult{}, err
 	}
+	questions = usableQuizQuestions(questions)
 	if len(questions) == 0 {
 		body, err := repo.getNoteBody(noteID)
 		if err != nil {
@@ -41,18 +53,29 @@ func (s *Service) Start(noteID int64) (StartResult, error) {
 		return StartResult{}, fmt.Errorf("no quiz material found for this note")
 	}
 
-	attempt, err := repo.createAttempt(noteID, len(questions))
+	tx, err := current.DB().Begin()
+	if err != nil {
+		return StartResult{}, fmt.Errorf("begin quiz transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	txRepo := newRepository(tx)
+	attempt, err := txRepo.createAttempt(noteID, len(questions))
 	if err != nil {
 		return StartResult{}, err
 	}
 
 	stored := make([]Question, 0, len(questions))
 	for index, generated := range questions {
-		question, err := repo.insertQuestion(attempt.ID, generated.Prompt, generated.Answer, index)
+		question, err := txRepo.insertQuestion(attempt.ID, generated.Prompt, generated.Answer, index)
 		if err != nil {
 			return StartResult{}, err
 		}
 		stored = append(stored, question)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return StartResult{}, fmt.Errorf("commit quiz transaction: %w", err)
 	}
 
 	return StartResult{Attempt: attempt, Questions: stored}, nil

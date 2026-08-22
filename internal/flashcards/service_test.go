@@ -71,3 +71,31 @@ func TestFlashcardCRUDAndReorder(t *testing.T) {
 		t.Fatalf("remaining cards = %+v", remaining)
 	}
 }
+
+func TestFlashcardCreateRejectsEmptyFields(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	reviewService := review.NewService(provider)
+	service := NewService(provider, reviewService)
+
+	note, err := noteService.Create("Cells", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	if _, err := service.Create(note.ID, " ", "Back"); err == nil {
+		t.Fatal("expected empty front to be rejected")
+	}
+	if _, err := service.Create(note.ID, "Front", " "); err == nil {
+		t.Fatal("expected empty back to be rejected")
+	}
+
+	card, err := service.Create(note.ID, "Question", "Answer")
+	if err != nil {
+		t.Fatalf("Create() valid card error = %v", err)
+	}
+	if _, err := service.Update(card.ID, " ", "Answer"); err == nil {
+		t.Fatal("expected empty front on update to be rejected")
+	}
+}

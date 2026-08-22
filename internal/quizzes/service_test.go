@@ -96,3 +96,34 @@ func TestAnswersMatchIgnoresCaseAndSpacing(t *testing.T) {
 		t.Fatal("expected case-insensitive match")
 	}
 }
+
+func TestStartQuizFallsBackWhenFlashcardsEmpty(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	reviewService := review.NewService(provider)
+	flashcardService := flashcards.NewService(provider, reviewService)
+	quizService := NewService(provider)
+
+	note, err := noteService.Create("Quiz", "## Photosynthesis\nPlants convert light.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	if _, err := flashcardService.Create(note.ID, "  ", " "); err == nil {
+		t.Fatal("expected empty flashcard to be rejected")
+	}
+	if _, err := fixture.Workspace.DB().Exec(
+		`INSERT INTO flashcards (note_id, front, back, sort_order, created_at, updated_at) VALUES (?, '', '', 0, 'now', 'now')`,
+		note.ID,
+	); err != nil {
+		t.Fatalf("seed empty flashcard: %v", err)
+	}
+
+	started, err := quizService.Start(note.ID)
+	if err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if len(started.Questions) == 0 {
+		t.Fatal("expected generated questions from headings when flashcards are empty")
+	}
+}
