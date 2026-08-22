@@ -2,11 +2,13 @@ import {useState} from 'react';
 import {CompleteQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
+import {escapeHtml} from './renderMarkdown';
 import type {QuizAttempt, QuizQuestion} from './types';
 
 type QuizPanelProps = {
   noteId: number;
   onError?: (message: string) => void;
+  onExit?: () => void;
 };
 
 function normalizeQuestion(raw: Record<string, unknown>): QuizQuestion {
@@ -31,7 +33,7 @@ function normalizeAttempt(raw: Record<string, unknown>): QuizAttempt {
   };
 }
 
-export function QuizPanel({noteId, onError}: QuizPanelProps) {
+export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
   const [attemptId, setAttemptId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [index, setIndex] = useState(0);
@@ -39,11 +41,13 @@ export function QuizPanel({noteId, onError}: QuizPanelProps) {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [loading, setLoading] = useState(false);
+  const [awaitingFinish, setAwaitingFinish] = useState(false);
 
   async function begin() {
     setLoading(true);
     setResult(null);
     setFeedback(null);
+    setAwaitingFinish(false);
     try {
       const started = await StartQuiz(noteId) as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
       const attempt = normalizeAttempt((started.attempt ?? started.Attempt ?? {}) as Record<string, unknown>);
@@ -61,6 +65,10 @@ export function QuizPanel({noteId, onError}: QuizPanelProps) {
 
   async function submitCurrent() {
     if (attemptId == null) return;
+    if (awaitingFinish) {
+      await finishQuiz();
+      return;
+    }
     const question = questions[index];
     if (!question) return;
     setLoading(true);
@@ -72,8 +80,7 @@ export function QuizPanel({noteId, onError}: QuizPanelProps) {
       setQuestions(nextQuestions);
       setFeedback(normalized.correct ? 'Correct' : 'Incorrect');
       if (index + 1 >= questions.length) {
-        const completed = await CompleteQuiz(attemptId);
-        setResult(normalizeAttempt(completed as unknown as Record<string, unknown>));
+        setAwaitingFinish(true);
       } else {
         setIndex(index + 1);
         setAnswer('');
@@ -86,6 +93,19 @@ export function QuizPanel({noteId, onError}: QuizPanelProps) {
     }
   }
 
+  async function finishQuiz() {
+    if (attemptId == null) return;
+    setLoading(true);
+    try {
+      const completed = await CompleteQuiz(attemptId);
+      setResult(normalizeAttempt(completed as unknown as Record<string, unknown>));
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Could not complete quiz.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const current = questions[index];
 
   if (result) {
@@ -93,7 +113,10 @@ export function QuizPanel({noteId, onError}: QuizPanelProps) {
       <div className={`${flashcardSurface} mx-auto max-w-[720px] text-center`}>
         <p className="m-0 text-[1.125rem] text-[var(--text)]">Quiz complete</p>
         <p className="mt-2 text-[2rem] font-semibold text-[var(--warning)]">{result.score} / {result.total}</p>
-        <button className={`${secondaryButton} mt-4`} type="button" onClick={() => { void begin(); }}>Retake</button>
+        <div className="mt-4 flex justify-center gap-2">
+          <button className={secondaryButton} type="button" onClick={() => { void begin(); }}>Retake</button>
+          {onExit ? <button className={primaryButton} type="button" onClick={onExit}>Done</button> : null}
+        </div>
       </div>
     );
   }
@@ -102,25 +125,43 @@ export function QuizPanel({noteId, onError}: QuizPanelProps) {
     return (
       <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
         <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text-secondary)]">Generate a quick practice quiz from this note&apos;s flashcards or headings.</p>
-        <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin(); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
+        <div className="flex gap-2">
+          <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin(); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
+          {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Cancel</button> : null}
+        </div>
       </div>
     );
   }
 
   return (
     <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
-      <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Question {index + 1} of {questions.length}</p>
-      <p className="mt-3 mb-4 text-[1rem] leading-relaxed text-[var(--text)]">{current.prompt}</p>
+      <div className="mb-3 flex items-center justify-between">
+        <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Question {index + 1} of {questions.length}</p>
+        {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Exit</button> : null}
+      </div>
+      <p
+        className="mt-3 mb-4 text-[1rem] leading-relaxed text-[var(--text)]"
+        dangerouslySetInnerHTML={{__html: escapeHtml(current.prompt)}}
+      />
       <input
         className="mb-3 w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--warning)]"
         value={answer}
         aria-label="Your answer"
+        disabled={awaitingFinish}
         onChange={(event) => setAnswer(event.target.value)}
-        onKeyDown={(event) => { if (event.key === 'Enter') void submitCurrent(); }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !awaitingFinish) void submitCurrent();
+          if (event.key === 'Enter' && awaitingFinish) void finishQuiz();
+        }}
       />
       {feedback ? <p className="m-0 mb-3 text-[0.8125rem] text-[var(--text-secondary)]">{feedback}</p> : null}
-      <button className={primaryButton} disabled={loading || !answer.trim()} type="button" onClick={() => { void submitCurrent(); }}>
-        {index + 1 >= questions.length ? 'Finish quiz' : 'Next question'}
+      <button
+        className={primaryButton}
+        disabled={loading || (!awaitingFinish && !answer.trim())}
+        type="button"
+        onClick={() => { void submitCurrent(); }}
+      >
+        {awaitingFinish ? 'See results' : index + 1 >= questions.length ? 'Finish quiz' : 'Next question'}
       </button>
     </div>
   );
