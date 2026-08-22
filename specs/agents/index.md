@@ -13,9 +13,9 @@ Always load:
 
 ## Active Phase
 
-**Current phase:** Phase 1 hardening/foundation polish
+**Current phase:** Phase 2 — Flashcards + FSRS Study Loop
 
-Phase 1 was built; we are hardening foundation gaps before Phase 2.
+Phase 1 foundation is complete; Phase 2 adds editable flashcards, FSRS review, due queue, review history, and basic quiz/practice.
 
 Update both this file and root `AGENTS.md` when moving phases.
 

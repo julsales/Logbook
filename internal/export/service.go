@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"logbook/internal/flashcards"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/workspace"
@@ -15,6 +16,10 @@ import (
 
 type notesProvider interface {
 	Get(id int64) (notes.Note, error)
+}
+
+type flashcardsProvider interface {
+	ListByNote(noteID int64) ([]flashcards.Flashcard, error)
 }
 
 type workspaceProvider interface {
@@ -29,11 +34,12 @@ type NoteForExport struct {
 
 type Service struct {
 	notes      notesProvider
+	flashcards flashcardsProvider
 	workspaces workspaceProvider
 }
 
-func NewService(notes notesProvider, workspaces workspaceProvider) *Service {
-	return &Service{notes: notes, workspaces: workspaces}
+func NewService(notes notesProvider, workspaces workspaceProvider, flashcards flashcardsProvider) *Service {
+	return &Service{notes: notes, flashcards: flashcards, workspaces: workspaces}
 }
 
 func validateExportPath(destPath string) (string, error) {
@@ -129,7 +135,20 @@ func (s *Service) ExportAnkiTSV(noteID int64, destPath string) error {
 		return err
 	}
 
-	content := ankiTSV(note.Title, note.BodyMarkdown)
+	var content string
+	if s.flashcards != nil {
+		cards, listErr := s.flashcards.ListByNote(noteID)
+		if listErr != nil {
+			return listErr
+		}
+		exportCards := make([]ankiCard, 0, len(cards))
+		for _, card := range cards {
+			exportCards = append(exportCards, ankiCard{Front: card.Front, Back: card.Back})
+		}
+		content = ankiTSVFromCards(exportCards, note.Title, note.BodyMarkdown)
+	} else {
+		content = ankiTSV(note.Title, note.BodyMarkdown)
+	}
 	safePath, err := validateExportPath(destPath)
 	if err != nil {
 		return fmt.Errorf("export anki tsv: %w", err)

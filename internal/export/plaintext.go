@@ -48,6 +48,31 @@ func ankiTSV(title string, body string) string {
 	return "Front\tBack\n" + front + "\t" + back + "\n"
 }
 
+type ankiCard struct {
+	Front string
+	Back  string
+}
+
+func ankiTSVFromCards(cards []ankiCard, fallbackTitle, fallbackBody string) string {
+	if len(cards) == 0 {
+		return ankiTSV(fallbackTitle, fallbackBody)
+	}
+	var b strings.Builder
+	b.WriteString("Front\tBack\n")
+	for _, card := range cards {
+		front := escapeTSV(card.Front)
+		back := escapeTSV(card.Back)
+		if front == "" || back == "" {
+			continue
+		}
+		b.WriteString(front)
+		b.WriteString("\t")
+		b.WriteString(back)
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
 func escapeTSV(value string) string {
 	value = strings.ReplaceAll(value, "\r\n", "\n")
 	value = strings.ReplaceAll(value, "\r", "\n")
