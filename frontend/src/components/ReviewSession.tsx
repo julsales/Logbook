@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {ListDueCards, PreviewCardRatings, RateCard} from '../../wailsjs/go/main/App';
+import {ListDueCards, RateCard} from '../../wailsjs/go/main/App';
 import {flashcardSurface, ratingAgain, ratingButton} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
 import type {DueCard, ReviewRating} from './types';
@@ -34,6 +34,7 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
   const [revealed, setRevealed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reviewed, setReviewed] = useState(0);
+  const [ratingInFlight, setRatingInFlight] = useState(false);
   const preloadRef = useRef<DueCard[]>([]);
 
   const loadQueue = useCallback(async () => {
@@ -55,32 +56,36 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
     void loadQueue();
   }, [loadQueue]);
 
-  function submitRating(ratingValue: ReviewRating) {
-    if (!current) return;
+  async function submitRating(ratingValue: ReviewRating) {
+    if (!current || ratingInFlight) return;
     const rated = current;
-    const remaining = queue.filter((card) => card.reviewItemId !== rated.reviewItemId);
-    const nextCard = remaining[0] ?? preloadRef.current[0] ?? null;
+    setRatingInFlight(true);
+    try {
+      await RateCard(rated.reviewItemId, ratingValue);
+      const remaining = queue.filter((card) => card.reviewItemId !== rated.reviewItemId);
+      const nextCard = remaining[0] ?? preloadRef.current[0] ?? null;
 
-    setQueue(remaining);
-    setCurrent(nextCard);
-    setRevealed(false);
-    setReviewed((count) => count + 1);
+      setQueue(remaining);
+      setCurrent(nextCard);
+      setRevealed(false);
+      setReviewed((count) => count + 1);
 
-    void RateCard(rated.reviewItemId, ratingValue).catch((err) => {
+      void ListDueCards(20)
+        .then((due) => {
+          const normalized = (due as unknown as Record<string, unknown>[]).map(normalizeDueCard);
+          preloadRef.current = normalized.filter((card) => card.reviewItemId !== rated.reviewItemId);
+          if (!nextCard && preloadRef.current.length > 0) {
+            setCurrent(preloadRef.current[0]);
+            setQueue(preloadRef.current.slice(1));
+            preloadRef.current = [];
+          }
+        })
+        .catch(() => {});
+    } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Could not save review.');
-    });
-
-    void ListDueCards(20)
-      .then((due) => {
-        const normalized = (due as unknown as Record<string, unknown>[]).map(normalizeDueCard);
-        preloadRef.current = normalized.filter((card) => card.reviewItemId !== rated.reviewItemId);
-        if (!nextCard && preloadRef.current.length > 0) {
-          setCurrent(preloadRef.current[0]);
-          setQueue(preloadRef.current.slice(1));
-          preloadRef.current = [];
-        }
-      })
-      .catch(() => {});
+    } finally {
+      setRatingInFlight(false);
+    }
   }
 
   if (loading) {
@@ -127,7 +132,13 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
         {revealed ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Rate card">
             {RATINGS.map((item) => (
-              <button key={item.value} className={item.className} type="button" onClick={() => submitRating(item.value)}>
+              <button
+                key={item.value}
+                className={item.className}
+                type="button"
+                disabled={ratingInFlight}
+                onClick={() => { void submitRating(item.value); }}
+              >
                 {item.label}
               </button>
             ))}
