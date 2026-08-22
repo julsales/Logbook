@@ -41,6 +41,10 @@ const mocks = vi.hoisted(() => ({
   restoreCachedCopy: vi.fn(),
   startExport: vi.fn(async () => "job"),
   startImport: vi.fn(async () => "job"),
+  listFlashcards: vi.fn(async () => []),
+  listReviewHistory: vi.fn(async () => []),
+  listDueCards: vi.fn(async () => []),
+  startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
 }));
 
 beforeAll(() => {
@@ -84,6 +88,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SyncBodyTags: mocks.syncBodyTags,
   StartExport: mocks.startExport,
   StartImport: mocks.startImport,
+  ListFlashcards: mocks.listFlashcards,
+  ListReviewHistory: mocks.listReviewHistory,
+  ListDueCards: mocks.listDueCards,
+  StartQuiz: mocks.startQuiz,
   RestoreCachedCopy: mocks.restoreCachedCopy,
   RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
   UpdateNoteWithHash: async (req: any) => {
@@ -246,7 +254,8 @@ describe('Logbook app shell', () => {
     expect(screen.queryByRole('button', {name: 'Menu'})).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Search notes, tags, or text...')).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', {name: 'Primary'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Notes'})).toHaveClass('active');
+    expect(screen.getByRole('button', {name: 'Notes'})).toHaveClass('bg-[var(--elevated)]');
+    expect(screen.getByRole('button', {name: 'Review'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Exports'})).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', {name: 'Note list'})).toHaveTextContent('No notes yet');
     expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();

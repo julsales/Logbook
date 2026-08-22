@@ -1,6 +1,8 @@
 import {useState} from 'react';
 import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
 import {BlockEditor} from './BlockEditor';
+import {FlashcardEditor} from './FlashcardEditor';
+import {QuizPanel} from './QuizPanel';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
 import {isWritableFileStatus, type Note, type Tag} from './types';
 
@@ -11,6 +13,8 @@ const tabActive = 'font-semibold text-[var(--text)] after:absolute after:left-0 
 
 const cardBtn = 'rounded-[4px] border border-[var(--border)] bg-transparent px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] transition hover:border-[var(--warning)] hover:text-[var(--warning)]';
 const TAG_NAME_MAX_LENGTH = 24;
+
+type NoteTab = 'note' | 'flashcards' | 'quiz';
 
 type NoteEditorProps = {
   note: Note;
@@ -26,6 +30,7 @@ type NoteEditorProps = {
 };
 
 export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError}: NoteEditorProps) {
+  const [activeTab, setActiveTab] = useState<NoteTab>('note');
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -71,7 +76,9 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] px-6 py-3 sm:px-8">
         <div className="flex items-center gap-4">
           <div className="flex gap-4" role="tablist" aria-label="Note views">
-            <button className={`${tabBase} ${tabActive}`} role="tab" aria-selected="true" type="button">Note</button>
+            <button className={`${tabBase} ${activeTab === 'note' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'note'} type="button" onClick={() => setActiveTab('note')}>Note</button>
+            <button className={`${tabBase} ${activeTab === 'flashcards' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'flashcards'} type="button" onClick={() => setActiveTab('flashcards')}>Flashcards</button>
+            <button className={`${tabBase} ${activeTab === 'quiz' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'quiz'} type="button" onClick={() => setActiveTab('quiz')}>Quiz</button>
           </div>
         </div>
 
@@ -128,6 +135,11 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
       ) : null}
 
       <div className={`${scrollArea} flex-1 overflow-y-auto px-6 py-8 sm:px-12`}>
+        {activeTab === 'flashcards' ? (
+          <FlashcardEditor noteId={note.id} onError={onError} />
+        ) : activeTab === 'quiz' ? (
+          <QuizPanel noteId={note.id} onError={onError} />
+        ) : (
         <article className="mx-auto max-w-[720px]" aria-label="Note content">
           <input
             className="w-full border-0 bg-transparent p-0 font-serif text-[2rem] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
@@ -173,6 +185,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
             onChange={(newMarkdown) => onChange({...note, bodyMarkdown: newMarkdown})}
           />
         </article>
+        )}
       </div>
     </section>
   );
