@@ -50,3 +50,11 @@ func TestAnkiTSVFromCardsUsesFlashcardRows(t *testing.T) {
 		t.Fatalf("ankiTSVFromCards() = %q", got)
 	}
 }
+
+func TestAnkiTSVFromCardsFallsBackWhenAllCardsEmpty(t *testing.T) {
+	got := ankiTSVFromCards([]ankiCard{{Front: " ", Back: ""}, {Front: "", Back: " "}}, "Title", "Body text")
+	want := ankiTSV("Title", "Body text")
+	if got != want {
+		t.Fatalf("ankiTSVFromCards() = %q, want %q", got, want)
+	}
+}
