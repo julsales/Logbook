@@ -1,3 +1,34 @@
+export namespace flashcards {
+	
+	export class Flashcard {
+	    id: number;
+	    note_id: number;
+	    front: string;
+	    back: string;
+	    sort_order: number;
+	    created_at: string;
+	    updated_at: string;
+	    review_item_id?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Flashcard(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.note_id = source["note_id"];
+	        this.front = source["front"];
+	        this.back = source["back"];
+	        this.sort_order = source["sort_order"];
+	        this.created_at = source["created_at"];
+	        this.updated_at = source["updated_at"];
+	        this.review_item_id = source["review_item_id"];
+	    }
+	}
+
+}
+
 export namespace notes {
 	
 	export class Note {
@@ -152,6 +183,173 @@ export namespace notes {
 	        this.SourcePath = source["SourcePath"];
 	        this.ContentHash = source["ContentHash"];
 	        this.FileStatus = source["FileStatus"];
+	    }
+	}
+
+}
+
+export namespace quizzes {
+	
+	export class Question {
+	    id: number;
+	    attemptId: number;
+	    prompt: string;
+	    answer: string;
+	    userAnswer?: string;
+	    correct: boolean;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Question(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.attemptId = source["attemptId"];
+	        this.prompt = source["prompt"];
+	        this.answer = source["answer"];
+	        this.userAnswer = source["userAnswer"];
+	        this.correct = source["correct"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	}
+	export class Attempt {
+	    id: number;
+	    noteId: number;
+	    score: number;
+	    total: number;
+	    completedAt: string;
+	    questions?: Question[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Attempt(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.noteId = source["noteId"];
+	        this.score = source["score"];
+	        this.total = source["total"];
+	        this.completedAt = source["completedAt"];
+	        this.questions = this.convertValues(source["questions"], Question);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class StartResult {
+	    attempt: Attempt;
+	    questions: Question[];
+	
+	    static createFrom(source: any = {}) {
+	        return new StartResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.attempt = this.convertValues(source["attempt"], Attempt);
+	        this.questions = this.convertValues(source["questions"], Question);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace review {
+	
+	export class DueCard {
+	    reviewItemId: number;
+	    flashcardId: number;
+	    noteId: number;
+	    front: string;
+	    back: string;
+	    dueAt: string;
+	    state: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DueCard(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.reviewItemId = source["reviewItemId"];
+	        this.flashcardId = source["flashcardId"];
+	        this.noteId = source["noteId"];
+	        this.front = source["front"];
+	        this.back = source["back"];
+	        this.dueAt = source["dueAt"];
+	        this.state = source["state"];
+	    }
+	}
+	export class HistoryEntry {
+	    id: number;
+	    reviewItemId: number;
+	    flashcardId: number;
+	    front: string;
+	    result: string;
+	    reviewedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.reviewItemId = source["reviewItemId"];
+	        this.flashcardId = source["flashcardId"];
+	        this.front = source["front"];
+	        this.result = source["result"];
+	        this.reviewedAt = source["reviewedAt"];
+	    }
+	}
+	export class RatingPreview {
+	    rating: string;
+	    dueAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RatingPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.rating = source["rating"];
+	        this.dueAt = source["dueAt"];
 	    }
 	}
 
