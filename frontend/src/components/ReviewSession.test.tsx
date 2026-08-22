@@ -57,12 +57,12 @@ describe('ReviewSession', () => {
     });
   });
 
-  it('advances to the next card without waiting for the rating save', async () => {
+  it('advances after the rating save succeeds', async () => {
     const secondCard = {...sampleCard, reviewItemId: 6, front: 'Second question', back: 'Second answer'};
     mocks.listDueCards
       .mockResolvedValueOnce([sampleCard, secondCard])
       .mockResolvedValueOnce([secondCard]);
-    mocks.rateCard.mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    mocks.rateCard.mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 50)));
     const user = userEvent.setup();
 
     render(<ReviewSession />);
@@ -72,5 +72,46 @@ describe('ReviewSession', () => {
 
     expect(await screen.findByText('Second question')).toBeInTheDocument();
     expect(mocks.rateCard).toHaveBeenCalledWith(5, 'good');
+  });
+
+  it('keeps the current card when rating save fails', async () => {
+    mocks.listDueCards.mockResolvedValue([sampleCard]);
+    mocks.rateCard.mockRejectedValue(new Error('save failed'));
+    const onError = vi.fn();
+    const user = userEvent.setup();
+
+    render(<ReviewSession onError={onError} />);
+    await screen.findByText('What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Reveal answer'}));
+    await user.click(screen.getByRole('button', {name: 'Good'}));
+
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith('save failed');
+    });
+    expect(screen.getByText('Adenosine triphosphate')).toBeInTheDocument();
+    expect(mocks.rateCard).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores duplicate rating clicks while save is in flight', async () => {
+    mocks.listDueCards.mockResolvedValue([sampleCard]);
+    let resolveRate: (() => void) | undefined;
+    mocks.rateCard.mockImplementation(() => new Promise<void>((resolve) => {
+      resolveRate = resolve;
+    }));
+    const user = userEvent.setup();
+
+    render(<ReviewSession />);
+    await screen.findByText('What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Reveal answer'}));
+
+    const goodButton = screen.getByRole('button', {name: 'Good'});
+    await user.click(goodButton);
+    await user.click(goodButton);
+
+    expect(mocks.rateCard).toHaveBeenCalledTimes(1);
+    resolveRate?.();
+    await waitFor(() => {
+      expect(mocks.rateCard).toHaveBeenCalledTimes(1);
+    });
   });
 });
