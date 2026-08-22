@@ -30,6 +30,12 @@ func (s *Service) ListByNote(noteID int64) ([]Flashcard, error) {
 }
 
 func (s *Service) Create(noteID int64, front, back string) (Flashcard, error) {
+	front = normalizeText(front)
+	back = normalizeText(back)
+	if front == "" || back == "" {
+		return Flashcard{}, fmt.Errorf("flashcard front and back are required")
+	}
+
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return Flashcard{}, err
@@ -62,6 +68,12 @@ func (s *Service) Create(noteID int64, front, back string) (Flashcard, error) {
 }
 
 func (s *Service) Update(id int64, front, back string) (Flashcard, error) {
+	front = normalizeText(front)
+	back = normalizeText(back)
+	if front == "" || back == "" {
+		return Flashcard{}, fmt.Errorf("flashcard front and back are required")
+	}
+
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return Flashcard{}, err
@@ -95,7 +107,17 @@ func (s *Service) Reorder(noteID int64, orderedIDs []int64) error {
 	if err != nil {
 		return err
 	}
-	return newRepository(current.DB()).reorder(noteID, orderedIDs)
+
+	tx, err := current.DB().Begin()
+	if err != nil {
+		return fmt.Errorf("begin reorder transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := newRepository(tx).reorder(noteID, orderedIDs); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Service) currentWorkspace() (*workspace.Workspace, error) {

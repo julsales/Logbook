@@ -44,6 +44,14 @@ const mocks = vi.hoisted(() => ({
   listFlashcards: vi.fn(async () => []),
   listReviewHistory: vi.fn(async () => []),
   listDueCards: vi.fn(async () => []),
+  rateCard: vi.fn(async () => ({})),
+  previewCardRatings: vi.fn(async () => []),
+  createFlashcard: vi.fn(),
+  updateFlashcard: vi.fn(),
+  deleteFlashcard: vi.fn(),
+  reorderFlashcards: vi.fn(),
+  submitQuizAnswer: vi.fn(),
+  completeQuiz: vi.fn(),
   startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
 }));
 
@@ -91,6 +99,14 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: mocks.listReviewHistory,
   ListDueCards: mocks.listDueCards,
+  RateCard: mocks.rateCard,
+  PreviewCardRatings: mocks.previewCardRatings,
+  CreateFlashcard: mocks.createFlashcard,
+  UpdateFlashcard: mocks.updateFlashcard,
+  DeleteFlashcard: mocks.deleteFlashcard,
+  ReorderFlashcards: mocks.reorderFlashcards,
+  SubmitQuizAnswer: mocks.submitQuizAnswer,
+  CompleteQuiz: mocks.completeQuiz,
   StartQuiz: mocks.startQuiz,
   RestoreCachedCopy: mocks.restoreCachedCopy,
   RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
@@ -255,7 +271,7 @@ describe('Logbook app shell', () => {
     expect(screen.queryByPlaceholderText('Search notes, tags, or text...')).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', {name: 'Primary'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Notes'})).toHaveClass('bg-[var(--elevated)]');
-    expect(screen.getByRole('button', {name: 'Review'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Study'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Exports'})).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', {name: 'Note list'})).toHaveTextContent('No notes yet');
     expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();

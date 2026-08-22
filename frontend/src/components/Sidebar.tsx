@@ -1,7 +1,7 @@
 type SidebarProps = {
-  activeView?: 'notes' | 'review';
+  activeView?: 'notes' | 'review' | 'quiz';
   onToggleNotes?: () => void;
-  onReview?: () => void;
+  onStudy?: () => void;
   onImports?: () => void;
 };
 
@@ -9,7 +9,8 @@ const navItem = 'group relative flex h-10 w-10 items-center justify-center round
 const navItemActive = `${navItem} bg-[var(--elevated)] text-[var(--text)]`;
 const tooltip = 'pointer-events-none absolute left-[calc(100%+8px)] top-1/2 z-50 -translate-y-1/2 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] opacity-0 shadow-[var(--shadow-1)] transition group-hover:opacity-100';
 
-export function Sidebar({activeView = 'notes', onToggleNotes, onReview, onImports}: SidebarProps) {
+export function Sidebar({activeView = 'notes', onToggleNotes, onStudy, onImports}: SidebarProps) {
+  const studyActive = activeView === 'review' || activeView === 'quiz';
   const secondaryItems = [
     {label: 'Imports', icon: '↧', onClick: onImports},
   ];
@@ -20,6 +21,7 @@ export function Sidebar({activeView = 'notes', onToggleNotes, onReview, onImport
         className={activeView === 'notes' ? navItemActive : navItem}
         type="button"
         aria-label="Notes"
+        aria-current={activeView === 'notes' ? 'page' : undefined}
         title="Notes"
         onClick={onToggleNotes}
       >
@@ -32,18 +34,20 @@ export function Sidebar({activeView = 'notes', onToggleNotes, onReview, onImport
         <span className={tooltip}>Notes</span>
       </button>
       <button
-        className={activeView === 'review' ? navItemActive : navItem}
+        className={studyActive ? navItemActive : navItem}
         type="button"
-        aria-label="Review"
-        title="Review"
-        onClick={onReview}
+        aria-label="Study"
+        aria-current={studyActive ? 'page' : undefined}
+        title="Study"
+        onClick={onStudy}
       >
         <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <path d="M7 9h10" />
-          <path d="M7 13h6" />
+          <rect x="2" y="4" width="14" height="16" rx="2" />
+          <path d="M16 8h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6" />
+          <path d="M6 12h6" />
+          <path d="M6 16h4" />
         </svg>
-        <span className={tooltip}>Review</span>
+        <span className={tooltip}>Study</span>
       </button>
       {secondaryItems.map((item) => (
         <button className={navItem} type="button" aria-label={item.label} title={item.label} key={item.label} onClick={item.onClick}>
