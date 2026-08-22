@@ -9,6 +9,8 @@ const field = 'w-full rounded-[6px] border border-[var(--border)] bg-[var(--surf
 type FlashcardEditorProps = {
   noteId: number;
   onError?: (message: string) => void;
+  onStartReview?: () => void;
+  onStartQuiz?: () => void;
 };
 
 function normalizeFlashcard(raw: Record<string, unknown>): Flashcard {
@@ -35,7 +37,7 @@ function normalizeHistory(raw: Record<string, unknown>): ReviewHistoryEntry {
   };
 }
 
-export function FlashcardEditor({noteId, onError}: FlashcardEditorProps) {
+export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: FlashcardEditorProps) {
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [history, setHistory] = useState<ReviewHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -119,6 +121,12 @@ export function FlashcardEditor({noteId, onError}: FlashcardEditorProps) {
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-6">
+      {(onStartReview || onStartQuiz) ? (
+        <div className="flex flex-wrap gap-2">
+          {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
+          {onStartQuiz ? <button className={secondaryButton} type="button" onClick={onStartQuiz}>Start quiz</button> : null}
+        </div>
+      ) : null}
       <section aria-label="Flashcard list" className="flex flex-col gap-3">
         {cards.length === 0 ? (
           <p className="m-0 text-[0.875rem] italic text-[var(--text-secondary)]">No flashcards yet. Add your first card below.</p>

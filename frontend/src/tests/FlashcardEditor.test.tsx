@@ -1,23 +1,85 @@
 import '@testing-library/jest-dom/vitest';
-import {render, screen, waitFor} from '@testing-library/react';
-import {describe, expect, it, vi} from 'vitest';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {FlashcardEditor} from '../components/FlashcardEditor';
 
-vi.mock('../../wailsjs/go/main/App', () => ({
-  CreateFlashcard: vi.fn(),
-  DeleteFlashcard: vi.fn(),
-  ListFlashcards: vi.fn(async () => [{id: 1, noteId: 7, front: 'Q', back: 'A', sortOrder: 0}]),
-  ListReviewHistory: vi.fn(async () => []),
-  ReorderFlashcards: vi.fn(),
-  UpdateFlashcard: vi.fn(),
+const mocks = vi.hoisted(() => ({
+  listFlashcards: vi.fn(),
+  listReviewHistory: vi.fn(),
+  createFlashcard: vi.fn(),
+  updateFlashcard: vi.fn(),
+  deleteFlashcard: vi.fn(),
+  reorderFlashcards: vi.fn(),
 }));
+
+vi.mock('../../wailsjs/go/main/App', () => ({
+  CreateFlashcard: mocks.createFlashcard,
+  DeleteFlashcard: mocks.deleteFlashcard,
+  ListFlashcards: mocks.listFlashcards,
+  ListReviewHistory: mocks.listReviewHistory,
+  ReorderFlashcards: mocks.reorderFlashcards,
+  UpdateFlashcard: mocks.updateFlashcard,
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  mocks.listFlashcards.mockResolvedValue([]);
+  mocks.listReviewHistory.mockResolvedValue([]);
+});
+
+mocks.listFlashcards.mockResolvedValue([]);
+mocks.listReviewHistory.mockResolvedValue([]);
 
 describe('FlashcardEditor', () => {
   it('renders flashcards for a note', async () => {
+    mocks.listFlashcards.mockResolvedValue([
+      {id: 1, noteId: 7, front: 'Q', back: 'A', sortOrder: 0},
+    ]);
+
     render(<FlashcardEditor noteId={7} />);
+
     await waitFor(() => {
       expect(screen.getByText('Q')).toBeInTheDocument();
       expect(screen.getByText('A')).toBeInTheDocument();
     });
+    expect(mocks.listFlashcards).toHaveBeenCalledWith(7);
+  });
+
+  it('creates a flashcard from the add form', async () => {
+    mocks.listFlashcards.mockResolvedValue([]);
+    mocks.createFlashcard.mockResolvedValue({id: 2, noteId: 7, front: 'New Q', back: 'New A', sortOrder: 0});
+    mocks.listFlashcards
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{id: 2, noteId: 7, front: 'New Q', back: 'New A', sortOrder: 0}]);
+    const user = userEvent.setup();
+
+    render(<FlashcardEditor noteId={7} />);
+    await screen.findByText(/No flashcards yet/i);
+
+    await user.type(screen.getByPlaceholderText('Question or prompt'), 'New Q');
+    await user.type(screen.getByPlaceholderText('Answer'), 'New A');
+    await user.click(screen.getByRole('button', {name: 'Add flashcard'}));
+
+    await waitFor(() => {
+      expect(mocks.createFlashcard).toHaveBeenCalledWith(7, 'New Q', 'New A');
+    });
+  });
+
+  it('shows study action buttons when callbacks are provided', async () => {
+    mocks.listFlashcards.mockResolvedValue([]);
+    const onStartReview = vi.fn();
+    const onStartQuiz = vi.fn();
+    const user = userEvent.setup();
+
+    render(<FlashcardEditor noteId={7} onStartReview={onStartReview} onStartQuiz={onStartQuiz} />);
+    await screen.findByRole('button', {name: 'Review due'});
+
+    await user.click(screen.getByRole('button', {name: 'Review due'}));
+    await user.click(screen.getByRole('button', {name: 'Start quiz'}));
+
+    expect(onStartReview).toHaveBeenCalled();
+    expect(onStartQuiz).toHaveBeenCalled();
   });
 });
