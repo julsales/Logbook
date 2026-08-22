@@ -27,9 +27,11 @@ type NoteEditorProps = {
   onDetachTag: (id: number) => Promise<void>;
   onRecovered?: (note: Note) => void;
   onError?: (message: string) => void;
+  onStartReview?: () => void;
+  onStartQuiz?: () => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError}: NoteEditorProps) {
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz}: NoteEditorProps) {
   const [activeTab, setActiveTab] = useState<NoteTab>('note');
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
@@ -136,7 +138,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
 
       <div className={`${scrollArea} flex-1 overflow-y-auto px-6 py-8 sm:px-12`}>
         {activeTab === 'flashcards' ? (
-          <FlashcardEditor noteId={note.id} onError={onError} />
+          <FlashcardEditor noteId={note.id} onError={onError} onStartReview={onStartReview} onStartQuiz={onStartQuiz} />
         ) : activeTab === 'quiz' ? (
           <QuizPanel noteId={note.id} onError={onError} />
         ) : (
