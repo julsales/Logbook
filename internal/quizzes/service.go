@@ -1,0 +1,133 @@
+package quizzes
+
+import (
+	"fmt"
+	"strings"
+
+	"logbook/internal/workspace"
+)
+
+type workspaceProvider interface {
+	Current() (*workspace.Workspace, error)
+}
+
+type Service struct {
+	workspaces workspaceProvider
+}
+
+func NewService(workspaces workspaceProvider) *Service {
+	return &Service{workspaces: workspaces}
+}
+
+func (s *Service) Start(noteID int64) (StartResult, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return StartResult{}, err
+	}
+	repo := newRepository(current.DB())
+
+	questions, err := repo.listFlashcards(noteID)
+	if err != nil {
+		return StartResult{}, err
+	}
+	if len(questions) == 0 {
+		body, err := repo.getNoteBody(noteID)
+		if err != nil {
+			return StartResult{}, err
+		}
+		questions = generateFromBody(body)
+	}
+	if len(questions) == 0 {
+		return StartResult{}, fmt.Errorf("no quiz material found for this note")
+	}
+
+	attempt, err := repo.createAttempt(noteID, len(questions))
+	if err != nil {
+		return StartResult{}, err
+	}
+
+	stored := make([]Question, 0, len(questions))
+	for index, generated := range questions {
+		question, err := repo.insertQuestion(attempt.ID, generated.Prompt, generated.Answer, index)
+		if err != nil {
+			return StartResult{}, err
+		}
+		stored = append(stored, question)
+	}
+
+	return StartResult{Attempt: attempt, Questions: stored}, nil
+}
+
+func (s *Service) SubmitAnswer(attemptID, questionID int64, userAnswer string) (Question, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Question{}, err
+	}
+	repo := newRepository(current.DB())
+
+	questions, err := repo.listQuestions(attemptID)
+	if err != nil {
+		return Question{}, err
+	}
+	var target Question
+	found := false
+	for _, question := range questions {
+		if question.ID == questionID {
+			target = question
+			found = true
+			break
+		}
+	}
+	if !found {
+		return Question{}, fmt.Errorf("quiz question not found")
+	}
+
+	correct := answersMatch(target.Answer, userAnswer)
+	if err := repo.submitAnswer(questionID, userAnswer, correct); err != nil {
+		return Question{}, err
+	}
+	target.UserAnswer = strings.TrimSpace(userAnswer)
+	target.Correct = correct
+	return target, nil
+}
+
+func (s *Service) Complete(attemptID int64) (Attempt, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Attempt{}, err
+	}
+	repo := newRepository(current.DB())
+
+	questions, err := repo.listQuestions(attemptID)
+	if err != nil {
+		return Attempt{}, err
+	}
+	score := 0
+	for _, question := range questions {
+		if question.Correct {
+			score++
+		}
+	}
+	attempt, err := repo.completeAttempt(attemptID, score)
+	if err != nil {
+		return Attempt{}, err
+	}
+	attempt.Questions = questions
+	return attempt, nil
+}
+
+func (s *Service) ListAttempts(noteID int64) ([]Attempt, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	return newRepository(current.DB()).listAttempts(noteID)
+}
+
+func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return nil, fmt.Errorf("current workspace: %w", err)
+	}
+	return current, nil
+}

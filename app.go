@@ -9,9 +9,12 @@ import (
 
 	appinfra "logbook/internal/app"
 	"logbook/internal/export"
+	"logbook/internal/flashcards"
 	"logbook/internal/ingest"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
+	"logbook/internal/quizzes"
+	"logbook/internal/review"
 	"logbook/internal/tags"
 	"logbook/internal/workspace"
 
@@ -21,10 +24,13 @@ import (
 type App struct {
 	ctx        context.Context
 	export     *export.Service
+	flashcards *flashcards.Service
 	ingest     *ingest.Service
 	logger     *slog.Logger
 	notes      *notes.Service
 	ops        *appinfra.Operations
+	quizzes    *quizzes.Service
+	review     *review.Service
 	tags       *tags.Service
 	watcher    *notes.Watcher
 	workspaces *workspace.Service
@@ -42,11 +48,15 @@ func newApp(logger *slog.Logger) *App {
 
 	workspaces := workspace.NewService(logger)
 	noteService := notes.NewService(workspaces)
+	reviewService := review.NewService(workspaces)
 	app := &App{
 		export:     export.NewService(noteService, workspaces),
+		flashcards: flashcards.NewService(workspaces, reviewService),
 		ingest:     ingest.NewService(noteService, workspaces),
 		logger:     logger,
 		notes:      noteService,
+		quizzes:    quizzes.NewService(workspaces),
+		review:     reviewService,
 		tags:       tags.NewService(workspaces),
 		workspaces: workspaces,
 	}
@@ -425,4 +435,56 @@ func (a *App) PickPDFImportFile() (string, error) {
 
 func (a *App) PickTXTImportFile() (string, error) {
 	return platform.PickTXTImportFile(a.ctx)
+}
+
+func (a *App) ListFlashcards(noteID int64) ([]flashcards.Flashcard, error) {
+	return a.flashcards.ListByNote(noteID)
+}
+
+func (a *App) CreateFlashcard(noteID int64, front string, back string) (flashcards.Flashcard, error) {
+	return a.flashcards.Create(noteID, front, back)
+}
+
+func (a *App) UpdateFlashcard(id int64, front string, back string) (flashcards.Flashcard, error) {
+	return a.flashcards.Update(id, front, back)
+}
+
+func (a *App) DeleteFlashcard(id int64) error {
+	return a.flashcards.Delete(id)
+}
+
+func (a *App) ReorderFlashcards(noteID int64, orderedIDs []int64) error {
+	return a.flashcards.Reorder(noteID, orderedIDs)
+}
+
+func (a *App) ListDueCards(limit int) ([]review.DueCard, error) {
+	return a.review.ListDue(limit)
+}
+
+func (a *App) RateCard(reviewItemID int64, rating string) (review.DueCard, error) {
+	return a.review.Rate(reviewItemID, rating)
+}
+
+func (a *App) PreviewCardRatings(reviewItemID int64) ([]review.RatingPreview, error) {
+	return a.review.PreviewRatings(reviewItemID)
+}
+
+func (a *App) ListReviewHistory(noteID int64) ([]review.HistoryEntry, error) {
+	return a.review.ListHistory(noteID)
+}
+
+func (a *App) StartQuiz(noteID int64) (quizzes.StartResult, error) {
+	return a.quizzes.Start(noteID)
+}
+
+func (a *App) SubmitQuizAnswer(attemptID int64, questionID int64, userAnswer string) (quizzes.Question, error) {
+	return a.quizzes.SubmitAnswer(attemptID, questionID, userAnswer)
+}
+
+func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
+	return a.quizzes.Complete(attemptID)
+}
+
+func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
+	return a.quizzes.ListAttempts(noteID)
 }

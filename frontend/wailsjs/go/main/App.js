@@ -18,12 +18,20 @@ export function CloseWorkspace() {
   return window['go']['main']['App']['CloseWorkspace']();
 }
 
+export function CompleteQuiz(arg1) {
+  return window['go']['main']['App']['CompleteQuiz'](arg1);
+}
+
 export function CreateDefaultWorkspace(arg1) {
   return window['go']['main']['App']['CreateDefaultWorkspace'](arg1);
 }
 
 export function CreateDefaultWorkspaceWithFilesDir(arg1, arg2) {
   return window['go']['main']['App']['CreateDefaultWorkspaceWithFilesDir'](arg1, arg2);
+}
+
+export function CreateFlashcard(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CreateFlashcard'](arg1, arg2, arg3);
 }
 
 export function CreateNote(arg1, arg2) {
@@ -40,6 +48,10 @@ export function CreateWorkspace(arg1, arg2) {
 
 export function DefaultWorkspacePath() {
   return window['go']['main']['App']['DefaultWorkspacePath']();
+}
+
+export function DeleteFlashcard(arg1) {
+  return window['go']['main']['App']['DeleteFlashcard'](arg1);
 }
 
 export function DeleteNote(arg1) {
@@ -78,12 +90,28 @@ export function ImportFile(arg1) {
   return window['go']['main']['App']['ImportFile'](arg1);
 }
 
+export function ListDueCards(arg1) {
+  return window['go']['main']['App']['ListDueCards'](arg1);
+}
+
+export function ListFlashcards(arg1) {
+  return window['go']['main']['App']['ListFlashcards'](arg1);
+}
+
 export function ListNotes() {
   return window['go']['main']['App']['ListNotes']();
 }
 
 export function ListOrphanMarkdown() {
   return window['go']['main']['App']['ListOrphanMarkdown']();
+}
+
+export function ListQuizAttempts(arg1) {
+  return window['go']['main']['App']['ListQuizAttempts'](arg1);
+}
+
+export function ListReviewHistory(arg1) {
+  return window['go']['main']['App']['ListReviewHistory'](arg1);
 }
 
 export function ListTags() {
@@ -126,6 +154,14 @@ export function PickWorkspaceFilesFolder() {
   return window['go']['main']['App']['PickWorkspaceFilesFolder']();
 }
 
+export function PreviewCardRatings(arg1) {
+  return window['go']['main']['App']['PreviewCardRatings'](arg1);
+}
+
+export function RateCard(arg1, arg2) {
+  return window['go']['main']['App']['RateCard'](arg1, arg2);
+}
+
 export function ReconcileAllNotes() {
   return window['go']['main']['App']['ReconcileAllNotes']();
 }
@@ -140,6 +176,10 @@ export function RelinkNoteFromPath(arg1, arg2) {
 
 export function RemoveNoteFromWorkspace(arg1) {
   return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
+}
+
+export function ReorderFlashcards(arg1, arg2) {
+  return window['go']['main']['App']['ReorderFlashcards'](arg1, arg2);
 }
 
 export function RestoreCachedCopy(arg1) {
@@ -158,8 +198,20 @@ export function StartObsidianImport(arg1) {
   return window['go']['main']['App']['StartObsidianImport'](arg1);
 }
 
+export function StartQuiz(arg1) {
+  return window['go']['main']['App']['StartQuiz'](arg1);
+}
+
+export function SubmitQuizAnswer(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SubmitQuizAnswer'](arg1, arg2, arg3);
+}
+
 export function SyncBodyTags(arg1, arg2) {
   return window['go']['main']['App']['SyncBodyTags'](arg1, arg2);
+}
+
+export function UpdateFlashcard(arg1, arg2, arg3) {
+  return window['go']['main']['App']['UpdateFlashcard'](arg1, arg2, arg3);
 }
 
 export function UpdateNoteWithHash(arg1) {

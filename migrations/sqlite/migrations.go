@@ -13,7 +13,11 @@ var migration001 string
 //go:embed 002_reconciliation_fields.sql
 var migration002 string
 
+//go:embed 003_phase_two.sql
+var migration003 string
+
 var Migrations = []Migration{
 	{Version: 1, SQL: migration001},
 	{Version: 2, SQL: migration002},
+	{Version: 3, SQL: migration003},
 }
