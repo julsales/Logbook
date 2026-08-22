@@ -59,6 +59,7 @@ func ankiTSVFromCards(cards []ankiCard, fallbackTitle, fallbackBody string) stri
 	}
 	var b strings.Builder
 	b.WriteString("Front\tBack\n")
+	wrote := 0
 	for _, card := range cards {
 		front := escapeTSV(card.Front)
 		back := escapeTSV(card.Back)
@@ -69,6 +70,10 @@ func ankiTSVFromCards(cards []ankiCard, fallbackTitle, fallbackBody string) stri
 		b.WriteString("\t")
 		b.WriteString(back)
 		b.WriteString("\n")
+		wrote++
+	}
+	if wrote == 0 {
+		return ankiTSV(fallbackTitle, fallbackBody)
 	}
 	return b.String()
 }
