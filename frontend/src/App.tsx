@@ -3,6 +3,7 @@ import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNo
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
+import {ReviewSession} from './components/ReviewSession';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
 import type {Note, NoteSummary, Tag, Theme} from './components/types';
@@ -49,6 +50,7 @@ function App() {
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
+  const [studyView, setStudyView] = useState<'notes' | 'review'>('notes');
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
   const pendingSaves = useRef(new Map<number, PendingSave>());
@@ -448,13 +450,20 @@ function App() {
 
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
           <Sidebar
-            onToggleNotes={() => setNoteListOpen((open) => !open)}
+            activeView={studyView}
+            onToggleNotes={() => {
+              setStudyView('notes');
+              setNoteListOpen(true);
+            }}
+            onReview={() => setStudyView('review')}
             onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
           />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
-            {loadingNote ? (
+            {studyView === 'review' ? (
+              <ReviewSession onError={(message) => setBannerError(message)} />
+            ) : loadingNote ? (
               <NoteLoading />
             ) : selectedNote ? (
               <NoteEditor

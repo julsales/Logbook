@@ -1,12 +1,15 @@
 type SidebarProps = {
+  activeView?: 'notes' | 'review';
   onToggleNotes?: () => void;
+  onReview?: () => void;
   onImports?: () => void;
 };
 
 const navItem = 'group relative flex h-10 w-10 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]';
+const navItemActive = `${navItem} bg-[var(--elevated)] text-[var(--text)]`;
 const tooltip = 'pointer-events-none absolute left-[calc(100%+8px)] top-1/2 z-50 -translate-y-1/2 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] opacity-0 shadow-[var(--shadow-1)] transition group-hover:opacity-100';
 
-export function Sidebar({onToggleNotes, onImports}: SidebarProps) {
+export function Sidebar({activeView = 'notes', onToggleNotes, onReview, onImports}: SidebarProps) {
   const secondaryItems = [
     {label: 'Imports', icon: '↧', onClick: onImports},
   ];
@@ -14,7 +17,7 @@ export function Sidebar({onToggleNotes, onImports}: SidebarProps) {
   return (
     <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-[var(--border)] bg-[var(--surface)] px-1.5 py-2" aria-label="Primary">
       <button
-        className={`${navItem} active bg-[var(--elevated)] text-[var(--text)]`}
+        className={activeView === 'notes' ? navItemActive : navItem}
         type="button"
         aria-label="Notes"
         title="Notes"
@@ -27,6 +30,20 @@ export function Sidebar({onToggleNotes, onImports}: SidebarProps) {
           <path d="M8 17h5" />
         </svg>
         <span className={tooltip}>Notes</span>
+      </button>
+      <button
+        className={activeView === 'review' ? navItemActive : navItem}
+        type="button"
+        aria-label="Review"
+        title="Review"
+        onClick={onReview}
+      >
+        <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M7 9h10" />
+          <path d="M7 13h6" />
+        </svg>
+        <span className={tooltip}>Review</span>
       </button>
       {secondaryItems.map((item) => (
         <button className={navItem} type="button" aria-label={item.label} title={item.label} key={item.label} onClick={item.onClick}>

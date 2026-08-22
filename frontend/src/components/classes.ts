@@ -15,3 +15,19 @@ export const tabItemActive = 'bg-[var(--bg)] text-[var(--text)] shadow-[inset_0_
 export const tabButton = 'flex h-full min-w-0 flex-1 items-center px-3 text-left text-[0.8125rem] bg-transparent border-0 cursor-pointer';
 
 export const tabClose = 'mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-muted)] opacity-55 transition hover:bg-[var(--elevated)] hover:text-[var(--danger)] group-hover:opacity-100';
+
+export const indexCard = 'rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-1)] transition hover:border-[color-mix(in_srgb,var(--warning)_35%,var(--border))]';
+
+export const indexCardAccent = 'border-l-[3px] border-l-[var(--warning)]';
+
+export const ratingAgain = 'rounded-[4px] border border-[var(--danger)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--danger)] transition hover:bg-[var(--danger)]/10';
+
+export const ratingHard = 'rounded-[4px] border border-[var(--warning)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--warning)] transition hover:bg-[var(--warning)]/10';
+
+export const ratingGood = 'rounded-[4px] border border-[var(--success)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--success)] transition hover:bg-[var(--success)]/10';
+
+export const ratingEasy = 'rounded-[4px] border border-[var(--info)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--info)] transition hover:bg-[var(--info)]/10';
+
+export const studyTabBase = 'relative border-0 bg-transparent px-1 pb-2 text-[0.8125rem] text-[var(--text-secondary)] transition hover:text-[var(--text)]';
+
+export const studyTabActive = 'font-semibold text-[var(--text)] after:absolute after:left-0 after:right-0 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--warning)]';
