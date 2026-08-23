@@ -41,7 +41,7 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
     setLoading(true);
     try {
       const due = await ListDueCards(20);
-      const normalized = (due as unknown as Record<string, unknown>[]).map(normalizeDueCard);
+      const normalized = ((due ?? []) as unknown as Record<string, unknown>[]).map(normalizeDueCard);
       setQueue(normalized);
       setCurrent(normalized[0] ?? null);
       setRevealed(false);
@@ -72,7 +72,7 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
 
       void ListDueCards(20)
         .then((due) => {
-          const normalized = (due as unknown as Record<string, unknown>[]).map(normalizeDueCard);
+          const normalized = ((due ?? []) as unknown as Record<string, unknown>[]).map(normalizeDueCard);
           preloadRef.current = normalized.filter((card) => card.reviewItemId !== rated.reviewItemId);
           if (!nextCard && preloadRef.current.length > 0) {
             setCurrent(preloadRef.current[0]);

@@ -54,8 +54,8 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
         ListFlashcards(noteId),
         ListReviewHistory(noteId),
       ]);
-      setCards((listed as unknown as Record<string, unknown>[]).map(normalizeFlashcard));
-      setHistory((reviewHistory as unknown as Record<string, unknown>[]).map(normalizeHistory));
+      setCards(((listed ?? []) as unknown as Record<string, unknown>[]).map(normalizeFlashcard));
+      setHistory(((reviewHistory ?? []) as unknown as Record<string, unknown>[]).map(normalizeHistory));
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Could not load flashcards.');
     } finally {

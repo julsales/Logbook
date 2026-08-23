@@ -88,7 +88,7 @@ func (r *repository) listByNote(noteID int64) ([]Flashcard, error) {
 	}
 	defer rows.Close()
 
-	var cards []Flashcard
+	cards := make([]Flashcard, 0)
 	for rows.Next() {
 		var card Flashcard
 		if err := rows.Scan(&card.ID, &card.NoteID, &card.Front, &card.Back, &card.SortOrder, &card.CreatedAt, &card.UpdatedAt); err != nil {
