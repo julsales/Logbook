@@ -119,7 +119,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[960px] flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
       {(onStartReview || onStartQuiz) ? (
         <div className="flex flex-wrap gap-2">
           {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
@@ -131,11 +131,11 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
           <p className="m-0 sm:col-span-2 text-[0.875rem] italic text-[var(--text-secondary)]">No flashcards yet. Add your first card below.</p>
         ) : null}
         {cards.map((card, index) => (
-          <article className={`${flashcardTile} flex min-h-0 flex-col`} key={card.id}>
+          <article className={`${flashcardTile} flex min-h-0 flex-col overflow-hidden`} key={card.id}>
             {editingId === card.id ? (
-              <div className="flex flex-col gap-1.5">
+              <div className="flex h-full flex-col gap-1.5">
                 <input className={field} value={editFront} aria-label="Flashcard front" onChange={(e) => setEditFront(e.target.value)} />
-                <textarea className={`${field} min-h-[64px]`} value={editBack} aria-label="Flashcard back" onChange={(e) => setEditBack(e.target.value)} />
+                <textarea className={`${field} min-h-0 flex-1`} value={editBack} aria-label="Flashcard back" onChange={(e) => setEditBack(e.target.value)} />
                 <div className="flex gap-1.5">
                   <button className={primaryButton} type="button" onClick={() => { void saveEdit(); }}>Save</button>
                   <button className={secondaryButton} type="button" onClick={() => setEditingId(null)}>Cancel</button>
@@ -143,17 +143,17 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
               </div>
             ) : (
               <>
-                <div className="mb-2 grid flex-1 grid-cols-2 gap-2">
-                  <div className="min-w-0">
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                  <div className="min-h-0 flex-1">
                     <p className="m-0 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
-                    <p className="mt-0.5 mb-0 line-clamp-4 text-[0.8125rem] leading-snug text-[var(--text)]">{card.front}</p>
+                    <p className="mt-1 mb-0 line-clamp-3 text-[0.875rem] leading-snug text-[var(--text)]">{card.front}</p>
                   </div>
-                  <div className="min-w-0 border-l border-[var(--border)] pl-2">
+                  <div className="min-h-0 flex-1 border-t border-[var(--border)] pt-2">
                     <p className="m-0 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Back</p>
-                    <p className="mt-0.5 mb-0 line-clamp-4 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">{card.back}</p>
+                    <p className="mt-1 mb-0 line-clamp-3 text-[0.875rem] leading-snug text-[var(--text-secondary)]">{card.back}</p>
                   </div>
                 </div>
-                <div className="mt-auto flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-1.5">
                   <button className={ratingButton} type="button" onClick={() => { setEditingId(card.id); setEditFront(card.front); setEditBack(card.back); }}>Edit</button>
                   <button className={ratingButton} type="button" disabled={index === 0} onClick={() => { void moveCard(index, -1); }}>Up</button>
                   <button className={ratingButton} type="button" disabled={index === cards.length - 1} onClick={() => { void moveCard(index, 1); }}>Down</button>
@@ -165,10 +165,10 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
         ))}
       </section>
 
-      <section aria-label="Add flashcard" className={`${flashcardTile} flex flex-col gap-1.5 sm:max-w-[calc(50%-0.375rem)]`}>
+      <section aria-label="Add flashcard" className={`${flashcardTile} flex aspect-auto flex-col gap-1.5 sm:max-w-[calc(50%-0.375rem)]`}>
         <h3 className="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">New card</h3>
         <input className={field} placeholder="Question or prompt" value={draftFront} onChange={(e) => setDraftFront(e.target.value)} />
-        <textarea className={`${field} min-h-[64px]`} placeholder="Answer" value={draftBack} onChange={(e) => setDraftBack(e.target.value)} />
+        <textarea className={`${field} min-h-[72px]`} placeholder="Answer" value={draftBack} onChange={(e) => setDraftBack(e.target.value)} />
         <button className={`${primaryButton} self-start`} type="button" onClick={() => { void addCard(); }}>Add flashcard</button>
       </section>
 
