@@ -1,7 +1,7 @@
 export const flashcardSurface = 'rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-1)]';
 
-/** Deck grid — four cards per row on typical note editor width. */
-export const flashcardDeckGrid = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4';
+/** Deck grid — four cards per row. */
+export const flashcardDeckGrid = 'grid grid-cols-4 gap-3';
 
 /** Square index-card tile; width comes from the grid column. */
 export const flashcardTile = 'aspect-square w-full rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-1)]';
