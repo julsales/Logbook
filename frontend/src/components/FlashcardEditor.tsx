@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
-import {flashcardAddTile, flashcardDeckGrid, flashcardTile, ratingButton} from './studyClasses';
+import {flashcardAddTile, flashcardDeckGrid, flashcardTile, flashcardTileAction, ratingButton} from './studyClasses';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
 import type {Flashcard, ReviewHistoryEntry} from './types';
 
@@ -118,15 +118,21 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
     }
   }
 
-  async function removeSelected() {
-    if (typeof selection !== 'number') return;
+  async function removeCard(id: number) {
     try {
-      await DeleteFlashcard(selection);
+      await DeleteFlashcard(id);
+      if (selection === id) {
+        closeEditPanel();
+      }
       await refresh();
-      closeEditPanel();
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Could not delete flashcard.');
     }
+  }
+
+  async function removeSelected() {
+    if (typeof selection !== 'number') return;
+    await removeCard(selection);
   }
 
   async function moveSelected(direction: -1 | 1) {
@@ -180,11 +186,29 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
         {cards.map((card) => (
           <article
             aria-label={`Flashcard: ${card.front}`}
-            className={`${flashcardTile} flex min-h-0 flex-col overflow-hidden`}
+            className={`${flashcardTile} group relative flex min-h-0 flex-col overflow-hidden`}
             key={card.id}
           >
-            <p className="m-0 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
-            <p className="mt-1.5 mb-0 line-clamp-[8] flex-1 text-[0.875rem] leading-snug text-[var(--text)]">{card.front}</p>
+            <div className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+              <button
+                className={flashcardTileAction}
+                type="button"
+                aria-label={`Edit ${card.front}`}
+                onClick={() => openEditPanel(card.id)}
+              >
+                Edit
+              </button>
+              <button
+                className={`${flashcardTileAction} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                type="button"
+                aria-label={`Delete ${card.front}`}
+                onClick={() => { void removeCard(card.id); }}
+              >
+                Del
+              </button>
+            </div>
+            <p className="m-0 pr-12 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
+            <p className="mt-1.5 mb-0 line-clamp-[7] flex-1 text-[0.8125rem] leading-snug text-[var(--text)]">{card.front}</p>
           </article>
         ))}
         <button
