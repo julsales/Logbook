@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useState} from 'react';
 import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
-import {flashcardAddTile, flashcardTile, ratingButton} from './studyClasses';
+import {flashcardAddTile, flashcardDeckGrid, flashcardTile, ratingButton} from './studyClasses';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
 import type {Flashcard, ReviewHistoryEntry} from './types';
 
-const field = 'w-full rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[0.75rem] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
+const field = 'w-full rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[0.8125rem] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
 
 type FlashcardEditorProps = {
   noteId: number;
@@ -145,15 +145,21 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
     }
   }
 
+  const selectedIndex = typeof selection === 'number'
+    ? cards.findIndex((card) => card.id === selection)
+    : -1;
+
   if (loading) {
     return <p className="text-[0.875rem] italic text-[var(--text-secondary)]">Loading flashcards...</p>;
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
-        {onStartQuiz ? <button className={secondaryButton} type="button" onClick={onStartQuiz}>Start quiz</button> : null}
+    <div className="flex w-full flex-col gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
+          {onStartQuiz ? <button className={secondaryButton} type="button" onClick={onStartQuiz}>Start quiz</button> : null}
+        </div>
         <button
           className={editOpen ? primaryButton : secondaryButton}
           type="button"
@@ -166,11 +172,11 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
             openEditPanel(cards[0]?.id ?? 'new');
           }}
         >
-          {editOpen ? 'Done editing' : 'Edit cards'}
+          {editOpen ? 'Done' : 'Edit cards'}
         </button>
-      </div>
+      </header>
 
-      <section aria-label="Flashcard deck" className="grid grid-cols-2 gap-2.5">
+      <section aria-label="Flashcard deck" className={flashcardDeckGrid}>
         {cards.map((card) => (
           <article
             aria-label={`Flashcard: ${card.front}`}
@@ -178,7 +184,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
             key={card.id}
           >
             <p className="m-0 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
-            <p className="mt-1 mb-0 line-clamp-6 flex-1 text-[0.8125rem] leading-snug text-[var(--text)]">{card.front}</p>
+            <p className="mt-1.5 mb-0 line-clamp-[8] flex-1 text-[0.875rem] leading-snug text-[var(--text)]">{card.front}</p>
           </article>
         ))}
         <button
@@ -187,7 +193,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
           type="button"
           onClick={() => openEditPanel('new')}
         >
-          <span aria-hidden className="text-[1.75rem] font-light leading-none text-[var(--text-muted)]">+</span>
+          <span aria-hidden className="text-[2rem] font-light leading-none text-[var(--text-muted)]">+</span>
         </button>
       </section>
 
@@ -198,13 +204,60 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
       ) : null}
 
       {editOpen ? (
-        <section aria-label="Edit flashcards" className={`${flashcardTile} aspect-auto flex max-h-[min(420px,60vh)] flex-col gap-3 p-3`}>
-          <div className="flex min-h-0 flex-1 gap-3">
-            <ul className={`${scrollArea} m-0 w-[38%] shrink-0 list-none overflow-y-auto rounded-[6px] border border-[var(--border)] p-1`}>
+        <section
+          aria-label="Edit flashcards"
+          className="flex max-h-[min(480px,65vh)] w-full flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-2.5">
+            <p className="m-0 text-[0.8125rem] font-semibold text-[var(--text)]">
+              {selection === 'new'
+                ? 'New card'
+                : selectedIndex >= 0
+                  ? `Card ${selectedIndex + 1} of ${cards.length}`
+                  : 'Edit card'}
+            </p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {typeof selection === 'number' ? (
+                <>
+                  <button
+                    className={ratingButton}
+                    type="button"
+                    aria-label="Move card up"
+                    disabled={selectedIndex <= 0}
+                    onClick={() => { void moveSelected(-1); }}
+                  >
+                    Up
+                  </button>
+                  <button
+                    className={ratingButton}
+                    type="button"
+                    aria-label="Move card down"
+                    disabled={selectedIndex >= cards.length - 1}
+                    onClick={() => { void moveSelected(1); }}
+                  >
+                    Down
+                  </button>
+                  <button
+                    className={`${ratingButton} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                    type="button"
+                    onClick={() => { void removeSelected(); }}
+                  >
+                    Delete
+                  </button>
+                </>
+              ) : null}
+              <button className={primaryButton} type="button" onClick={() => { void saveDraft(); }}>
+                {selection === 'new' ? 'Add' : 'Save'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 gap-4 p-4">
+            <ul className={`${scrollArea} m-0 w-[min(12rem,28%)] shrink-0 list-none overflow-y-auto rounded-[6px] border border-[var(--border)] p-1.5`}>
               {cards.map((card, index) => (
                 <li key={card.id}>
                   <button
-                    className={`${ratingButton} mb-1 w-full truncate px-2 py-1 text-left normal-case tracking-normal ${selection === card.id ? 'border-[var(--warning)] text-[var(--warning)]' : ''}`}
+                    className={`${ratingButton} mb-1 w-full truncate px-2 py-1.5 text-left normal-case tracking-normal ${selection === card.id ? 'border-[var(--warning)] text-[var(--warning)]' : ''}`}
                     type="button"
                     aria-current={selection === card.id ? 'true' : undefined}
                     onClick={() => openEditPanel(card.id)}
@@ -215,7 +268,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
               ))}
               <li>
                 <button
-                  className={`${ratingButton} w-full px-2 py-1 text-left normal-case tracking-normal ${selection === 'new' ? 'border-[var(--warning)] text-[var(--warning)]' : ''}`}
+                  className={`${ratingButton} w-full px-2 py-1.5 text-left normal-case tracking-normal ${selection === 'new' ? 'border-[var(--warning)] text-[var(--warning)]' : ''}`}
                   type="button"
                   aria-current={selection === 'new' ? 'true' : undefined}
                   onClick={() => openEditPanel('new')}
@@ -225,21 +278,21 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
               </li>
             </ul>
 
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-              <label className="flex flex-col gap-1">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+              <label className="flex min-h-0 flex-1 flex-col gap-1.5">
                 <span className="text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</span>
                 <textarea
-                  className={`${field} min-h-[72px] flex-1 resize-none`}
+                  className={`${field} min-h-[88px] flex-1 resize-none`}
                   placeholder="Question or prompt"
                   value={draftFront}
                   aria-label="Flashcard front"
                   onChange={(e) => setDraftFront(e.target.value)}
                 />
               </label>
-              <label className="flex flex-col gap-1">
+              <label className="flex min-h-0 flex-1 flex-col gap-1.5">
                 <span className="text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Back</span>
                 <textarea
-                  className={`${field} min-h-[72px] flex-1 resize-none`}
+                  className={`${field} min-h-[88px] flex-1 resize-none`}
                   placeholder="Answer"
                   value={draftBack}
                   aria-label="Flashcard back"
@@ -247,19 +300,6 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                 />
               </label>
             </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button className={primaryButton} type="button" onClick={() => { void saveDraft(); }}>
-              {selection === 'new' ? 'Add card' : 'Save'}
-            </button>
-            {typeof selection === 'number' ? (
-              <>
-                <button className={secondaryButton} type="button" disabled={cards.findIndex((c) => c.id === selection) <= 0} onClick={() => { void moveSelected(-1); }}>Move up</button>
-                <button className={secondaryButton} type="button" disabled={cards.findIndex((c) => c.id === selection) >= cards.length - 1} onClick={() => { void moveSelected(1); }}>Move down</button>
-                <button className={secondaryButton} type="button" onClick={() => { void removeSelected(); }}>Delete</button>
-              </>
-            ) : null}
           </div>
         </section>
       ) : null}
