@@ -79,7 +79,7 @@ describe('FlashcardEditor', () => {
 
     await user.type(screen.getByLabelText('Flashcard front'), 'New Q');
     await user.type(screen.getByLabelText('Flashcard back'), 'New A');
-    await user.click(screen.getByRole('button', {name: 'Add card'}));
+    await user.click(screen.getByRole('button', {name: 'Add'}));
 
     await waitFor(() => {
       expect(mocks.createFlashcard).toHaveBeenCalledWith(7, 'New Q', 'New A');
