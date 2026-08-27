@@ -33,21 +33,37 @@ mocks.listFlashcards.mockResolvedValue([]);
 mocks.listReviewHistory.mockResolvedValue([]);
 
 describe('FlashcardEditor', () => {
-  it('renders flashcards for a note', async () => {
+  it('renders card previews in the deck grid', async () => {
     mocks.listFlashcards.mockResolvedValue([
-      {id: 1, noteId: 7, front: 'Q', back: 'A', sortOrder: 0},
+      {id: 1, noteId: 7, front: 'What is a chloroplast?', back: 'Organelle', sortOrder: 0},
     ]);
 
     render(<FlashcardEditor noteId={7} />);
 
     await waitFor(() => {
-      expect(screen.getByText('Q')).toBeInTheDocument();
-      expect(screen.getByText('A')).toBeInTheDocument();
+      expect(screen.getByText('What is a chloroplast?')).toBeInTheDocument();
     });
+    expect(screen.queryByText('Organelle')).not.toBeInTheDocument();
     expect(mocks.listFlashcards).toHaveBeenCalledWith(7);
   });
 
-  it('creates a flashcard from the add form', async () => {
+  it('opens the edit panel from Edit cards', async () => {
+    mocks.listFlashcards.mockResolvedValue([
+      {id: 1, noteId: 7, front: 'Q', back: 'A', sortOrder: 0},
+    ]);
+    const user = userEvent.setup();
+
+    render(<FlashcardEditor noteId={7} />);
+    await screen.findByText('Q');
+
+    await user.click(screen.getByRole('button', {name: 'Edit cards'}));
+
+    expect(screen.getByRole('region', {name: 'Edit flashcards'})).toBeInTheDocument();
+    expect(screen.getByLabelText('Flashcard front')).toHaveValue('Q');
+    expect(screen.getByLabelText('Flashcard back')).toHaveValue('A');
+  });
+
+  it('creates a flashcard from the add tile and edit panel', async () => {
     mocks.listFlashcards.mockResolvedValue([]);
     mocks.createFlashcard.mockResolvedValue({id: 2, noteId: 7, front: 'New Q', back: 'New A', sortOrder: 0});
     mocks.listFlashcards
@@ -58,9 +74,12 @@ describe('FlashcardEditor', () => {
     render(<FlashcardEditor noteId={7} />);
     await screen.findByText(/No flashcards yet/i);
 
-    await user.type(screen.getByPlaceholderText('Question or prompt'), 'New Q');
-    await user.type(screen.getByPlaceholderText('Answer'), 'New A');
     await user.click(screen.getByRole('button', {name: 'Add flashcard'}));
+    expect(screen.getByRole('region', {name: 'Edit flashcards'})).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Flashcard front'), 'New Q');
+    await user.type(screen.getByLabelText('Flashcard back'), 'New A');
+    await user.click(screen.getByRole('button', {name: 'Add card'}));
 
     await waitFor(() => {
       expect(mocks.createFlashcard).toHaveBeenCalledWith(7, 'New Q', 'New A');
