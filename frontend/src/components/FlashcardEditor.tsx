@@ -160,7 +160,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
   }
 
   return (
-    <div className="flex w-full flex-col gap-4">
+    <div className="flex w-full flex-col gap-4" aria-label="Flashcard manager">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
@@ -208,7 +208,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
               </button>
             </div>
             <p className="m-0 pr-12 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
-            <p className="mt-1.5 mb-0 line-clamp-[7] flex-1 text-[0.8125rem] leading-snug text-[var(--text)]">{card.front}</p>
+            <p className="mt-2 mb-0 line-clamp-[8] flex-1 text-[0.875rem] leading-snug text-[var(--text)]">{card.front}</p>
           </article>
         ))}
         <button
