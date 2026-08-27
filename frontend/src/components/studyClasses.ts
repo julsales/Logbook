@@ -1,7 +1,7 @@
 export const flashcardSurface = 'rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-1)]';
 
-/** Responsive deck grid — fills available width with multiple cards per row. */
-export const flashcardDeckGrid = 'grid grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] gap-3';
+/** Responsive deck grid — fills available width; cards grow to use the row. */
+export const flashcardDeckGrid = 'grid grid-cols-[repeat(auto-fit,minmax(11.5rem,1fr))] gap-3';
 
 /** Small square index-card for the flashcard list grid. */
 export const flashcardTile = 'aspect-square rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-1)]';
