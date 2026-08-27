@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {FlashcardEditor} from '../components/FlashcardEditor';
+import {FlashcardEditor, previewFontSize} from '../components/FlashcardEditor';
 
 const mocks = vi.hoisted(() => ({
   listFlashcards: vi.fn(),
@@ -115,5 +115,13 @@ describe('FlashcardEditor', () => {
 
     expect(onStartReview).toHaveBeenCalled();
     expect(onStartQuiz).toHaveBeenCalled();
+  });
+
+  it('scales preview type down as the front gets longer', () => {
+    expect(previewFontSize('ATP')).toBe('1.375rem');
+    expect(previewFontSize('What is a chloroplast?')).toBe('1.375rem');
+    expect(previewFontSize('A'.repeat(40))).toBe('1.125rem');
+    expect(previewFontSize('A'.repeat(80))).toBe('0.9375rem');
+    expect(previewFontSize('A'.repeat(200))).toBe('0.6875rem');
   });
 });

@@ -45,6 +45,16 @@ function truncate(text: string, max = 80): string {
   return `${trimmed.slice(0, max - 1)}…`;
 }
 
+/** Scale preview type so short prompts read large and long fronts still fit. */
+export function previewFontSize(text: string): string {
+  const len = text.trim().length;
+  if (len <= 28) return '1.375rem';
+  if (len <= 56) return '1.125rem';
+  if (len <= 96) return '0.9375rem';
+  if (len <= 160) return '0.8125rem';
+  return '0.6875rem';
+}
+
 export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: FlashcardEditorProps) {
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [history, setHistory] = useState<ReviewHistoryEntry[]>([]);
@@ -207,8 +217,13 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                 Del
               </button>
             </div>
-            <p className="m-0 pr-12 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
-            <p className="mt-2 mb-0 line-clamp-[8] flex-1 text-[0.875rem] leading-snug text-[var(--text)]">{card.front}</p>
+            <p className="pointer-events-none absolute top-2 left-3 m-0 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
+            <p
+              className="m-0 flex flex-1 items-center justify-center overflow-hidden px-2 text-center font-medium leading-snug break-words text-[var(--text)]"
+              style={{fontSize: previewFontSize(card.front)}}
+            >
+              {card.front}
+            </p>
           </article>
         ))}
         <button
