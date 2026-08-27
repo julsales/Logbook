@@ -47,6 +47,21 @@ describe('FlashcardEditor', () => {
     expect(mocks.listFlashcards).toHaveBeenCalledWith(7);
   });
 
+  it('opens the edit panel from a card corner Edit button', async () => {
+    mocks.listFlashcards.mockResolvedValue([
+      {id: 1, noteId: 7, front: 'Q', back: 'A', sortOrder: 0},
+    ]);
+    const user = userEvent.setup();
+
+    render(<FlashcardEditor noteId={7} />);
+    await screen.findByText('Q');
+
+    await user.click(screen.getByRole('button', {name: 'Edit Q'}));
+
+    expect(screen.getByRole('region', {name: 'Edit flashcards'})).toBeInTheDocument();
+    expect(screen.getByLabelText('Flashcard front')).toHaveValue('Q');
+  });
+
   it('opens the edit panel from Edit cards', async () => {
     mocks.listFlashcards.mockResolvedValue([
       {id: 1, noteId: 7, front: 'Q', back: 'A', sortOrder: 0},
