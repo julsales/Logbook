@@ -230,6 +230,10 @@ export function SetChatPreprompt(arg1) {
   return window['go']['main']['App']['SetChatPreprompt'](arg1);
 }
 
+export function StartChat(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['StartChat'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function StartExport(arg1, arg2) {
   return window['go']['main']['App']['StartExport'](arg1, arg2);
 }

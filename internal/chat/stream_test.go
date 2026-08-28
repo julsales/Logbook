@@ -1,0 +1,295 @@
+package chat
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"logbook/internal/notes"
+	"logbook/internal/testing/dbtest"
+)
+
+type recordingEmit struct {
+	mu     sync.Mutex
+	events []recordedEvent
+}
+
+type recordedEvent struct {
+	name    string
+	payload any
+}
+
+func (r *recordingEmit) record(event string, payload any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, recordedEvent{name: event, payload: payload})
+}
+
+func (r *recordingEmit) snapshot() []recordedEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]recordedEvent, len(r.events))
+	copy(out, r.events)
+	return out
+}
+
+type errorCompleter struct {
+	err error
+}
+
+func (e *errorCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+	return "", e.err
+}
+
+type blockingCompleter struct {
+	entered chan struct{}
+	proceed chan struct{}
+	reply   string
+}
+
+func newBlockingCompleter(reply string) *blockingCompleter {
+	return &blockingCompleter{
+		entered: make(chan struct{}),
+		proceed: make(chan struct{}),
+		reply:   reply,
+	}
+}
+
+func (b *blockingCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+	close(b.entered)
+	select {
+	case <-b.proceed:
+		return b.reply, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
+	noteService, service, completer, fixture := newTestServices(t)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Mitochondria produce ATP.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	got, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, "What do mitochondria do?", "")
+	if err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+
+	events := rec.snapshot()
+	var sawToken, sawDone bool
+	var donePayload DonePayload
+	for _, ev := range events {
+		switch ev.name {
+		case EventToken:
+			sawToken = true
+			payload, ok := ev.payload.(TokenPayload)
+			if !ok {
+				t.Fatalf("token payload type = %T, want TokenPayload", ev.payload)
+			}
+			if payload.ThreadID != got.ThreadID {
+				t.Fatalf("token threadId = %d, want %d", payload.ThreadID, got.ThreadID)
+			}
+			if payload.MessageID != got.ID {
+				t.Fatalf("token messageId = %d, want %d", payload.MessageID, got.ID)
+			}
+			if payload.Token == "" {
+				t.Fatal("token payload must not be empty")
+			}
+		case EventDone:
+			sawDone = true
+			var ok bool
+			donePayload, ok = ev.payload.(DonePayload)
+			if !ok {
+				t.Fatalf("done payload type = %T, want DonePayload", ev.payload)
+			}
+		case EventError:
+			t.Fatalf("unexpected %s event: %+v", EventError, ev.payload)
+		}
+	}
+	if !sawToken {
+		t.Fatalf("events = %+v, want at least one %s", events, EventToken)
+	}
+	if !sawDone {
+		t.Fatalf("events = %+v, want %s", events, EventDone)
+	}
+	if donePayload.ThreadID != got.ThreadID || donePayload.MessageID != got.ID {
+		t.Fatalf("done payload = %+v, want threadId=%d messageId=%d", donePayload, got.ThreadID, got.ID)
+	}
+	if got.Role != "assistant" || got.Body != completer.reply {
+		t.Fatalf("Send() returned %+v, want assistant body %q", got, completer.reply)
+	}
+	if countAssistantMessagesForNote(t, fixture.DB(), note.ID) != 1 {
+		t.Fatalf("assistant message count for note should be 1")
+	}
+}
+
+func TestSend_completerError_emitsErrorAndNoAssistantRow(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	completer := &errorCompleter{err: errors.New("model exploded with secret output")}
+	service := NewService(provider, noteService, completer, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	_, err = service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", "")
+	if err == nil {
+		t.Fatal("Send() error = nil, want error")
+	}
+
+	events := rec.snapshot()
+	var sawError, sawDone bool
+	for _, ev := range events {
+		switch ev.name {
+		case EventError:
+			sawError = true
+			payload, ok := ev.payload.(ErrorPayload)
+			if !ok {
+				t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+			}
+			if payload.Message == "" {
+				t.Fatal("error payload message must not be empty")
+			}
+			if strings.Contains(payload.Message, "secret") || strings.Contains(payload.Message, "model exploded") {
+				t.Fatalf("error payload leaked completer text: %q", payload.Message)
+			}
+		case EventDone:
+			sawDone = true
+		}
+	}
+	if !sawError {
+		t.Fatalf("events = %+v, want %s", events, EventError)
+	}
+	if sawDone {
+		t.Fatalf("events = %+v, must not emit %s on completer error", events, EventDone)
+	}
+	if countAssistantMessagesForNote(t, fixture.DB(), note.ID) != 0 {
+		t.Fatalf("assistant messages for note should be 0 on completer error")
+	}
+}
+
+func TestSend_logsOmitTokenText(t *testing.T) {
+	const secretToken = "SECRET_TOKEN_stream_xyz"
+
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	completer := &fakeCompleter{reply: secretToken}
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	service := NewService(provider, noteService, completer, logger)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Note body.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	if _, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", ""); err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+
+	out := buf.String()
+	if strings.Contains(out, secretToken) {
+		t.Fatalf("log leaked token text: %s", out)
+	}
+	if !strings.Contains(out, "gemma3:4b") {
+		t.Fatalf("log should include model id: %s", out)
+	}
+	if !strings.Contains(out, EventToken) && !strings.Contains(out, "chat event") {
+		t.Fatalf("log should mention chat events: %s", out)
+	}
+}
+
+func TestStartSend_returnsBeforeCompleterFinishes(t *testing.T) {
+	noteService, service, _, _ := newTestServices(t)
+	blocker := newBlockingCompleter("Async assistant reply.")
+	service.completer = blocker
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	type startResult struct {
+		jobID string
+		err   error
+	}
+	started := make(chan startResult, 1)
+	go func() {
+		jobID, err := service.StartSend(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", "")
+		started <- startResult{jobID: jobID, err: err}
+	}()
+
+	select {
+	case <-blocker.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("completer was not invoked")
+	}
+
+	var result startResult
+	select {
+	case result = <-started:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("StartSend did not return while completer was blocked")
+	}
+	if result.err != nil {
+		t.Fatalf("StartSend() error = %v", result.err)
+	}
+	if result.jobID == "" {
+		t.Fatal("StartSend() job id is empty")
+	}
+
+	close(blocker.proceed)
+
+	deadline := time.After(2 * time.Second)
+	for {
+		events := rec.snapshot()
+		for _, ev := range events {
+			if ev.name == EventDone {
+				return
+			}
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s, events=%+v", EventDone, events)
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+func countAssistantMessagesForNote(t *testing.T, db *sql.DB, noteID int64) int {
+	t.Helper()
+	var count int
+	err := db.QueryRow(`
+		SELECT COUNT(*)
+		FROM chat_messages m
+		JOIN chat_threads t ON t.id = m.thread_id
+		WHERE t.note_id = ? AND m.role = 'assistant'`,
+		noteID,
+	).Scan(&count)
+	if err != nil {
+		t.Fatalf("count assistant messages: %v", err)
+	}
+	return count
+}
