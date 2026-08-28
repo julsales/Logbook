@@ -137,8 +137,8 @@ PRAGMA user_version = 1;
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 3 {
-		t.Fatalf("user_version = %d, want 3", version)
+	if version != 4 {
+		t.Fatalf("user_version = %d, want 4", version)
 	}
 }
 
@@ -176,8 +176,8 @@ func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 3 {
-		t.Fatalf("user_version = %d, want 3", version)
+	if version != 4 {
+		t.Fatalf("user_version = %d, want 4", version)
 	}
 }
 
@@ -268,12 +268,17 @@ func TestOpenWorkspaceCreatesPhaseOneSchema(t *testing.T) {
 	assertTableExists(t, workspace.DB(), "flashcards")
 	assertTableExists(t, workspace.DB(), "quiz_attempts")
 	assertTableExists(t, workspace.DB(), "quiz_questions")
+	assertTableExists(t, workspace.DB(), "note_summaries")
+	assertTableExists(t, workspace.DB(), "ai_study_artifacts")
+	assertTableExists(t, workspace.DB(), "ai_source_documents")
 
 	assertIndexExists(t, workspace.DB(), "idx_notes_updated_at")
 	assertIndexExists(t, workspace.DB(), "idx_notes_source_path")
 	assertIndexExists(t, workspace.DB(), "idx_note_tags_tag_id")
 	assertIndexExists(t, workspace.DB(), "idx_review_items_due_at")
 	assertIndexExists(t, workspace.DB(), "idx_review_logs_item_id")
+	assertIndexExists(t, workspace.DB(), "idx_ai_study_artifacts_note_kind")
+	assertIndexExists(t, workspace.DB(), "idx_ai_source_documents_rel_path")
 }
 
 func TestCreateWorkspacePersistsMetadata(t *testing.T) {
