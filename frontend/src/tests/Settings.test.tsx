@@ -82,13 +82,16 @@ describe('Settings wireframe', () => {
     await openAI(user);
 
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
+    expect(screen.getByText('Download models here. The titlebar chip chooses which chat model is active.')).toBeInTheDocument();
     const list = screen.getByRole('region', {name: 'Available to download'});
-    expect(list.className).toMatch(/\bh-36\b/);
+    expect(list.className).toMatch(/\bh-52\b/);
     expect(list.className).toMatch(/overflow-y-scroll/);
     expect(within(list).getByText('qwen3:4b')).toBeInTheDocument();
     expect(within(list).getByText('qwen3:30b')).toBeInTheDocument();
     expect(within(list).getByText('llama3.1:8b')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
+    expect(screen.getByText('Active Model').parentElement?.className).not.toMatch(/max-w-sm/);
+    expect(screen.getByText('Active Model').parentElement?.className).toMatch(/rounded-\[6px\]/);
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();

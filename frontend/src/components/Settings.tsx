@@ -12,12 +12,13 @@ import {
   backendRow,
   installedModelList,
   installedModelRow,
-  modelDownloadBox,
   modelDownloadGroup,
   modelDownloadIconButton,
+  modelDownloadMeta,
   modelDownloadName,
   modelDownloadRow,
-  modelDownloadScroll,
+  modelDownloadStatus,
+  modelListScroll,
   secondaryButton,
   settingDesc,
   settingHint,
@@ -83,6 +84,11 @@ function normalizeModel(raw: unknown): DownloadableModel | null {
   };
 }
 
+function formatSize(gb: number): string {
+  if (!Number.isFinite(gb) || gb <= 0) return '';
+  return `${gb.toFixed(1)} GB`;
+}
+
 function groupForDownload(models: DownloadableModel[]) {
   const groups = [
     {label: 'Recommended', items: models.filter((model) => model.recommended && !model.embed)},
@@ -95,7 +101,7 @@ function groupForDownload(models: DownloadableModel[]) {
 
 function DownloadIcon() {
   return (
-    <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 3v12" />
       <path d="m8 11 4 4 4-4" />
       <path d="M5 21h14" />
@@ -292,29 +298,31 @@ export function Settings({
                 </div>
               </div>
 
-              {errorText ? <p className="mb-4 mt-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
-              {progressText ? <p className="mb-4 mt-0 text-[0.8125rem] text-[var(--text-secondary)]">{progressText}</p> : null}
-
-              <div className={modelDownloadBox}>
+              <div className={settingsCard}>
                 <div className={settingsCardHeader}>Active Model</div>
+                <p className={settingHint}>Download models here. The titlebar chip chooses which chat model is active.</p>
+                {errorText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
+                {progressText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--text-secondary)]">{progressText}</p> : null}
                 {models.length === 0 ? (
-                  <p className={`${settingDesc} px-3 py-2`}>No catalog models.</p>
+                  <p className={`${settingDesc} px-4 py-4`}>No catalog models.</p>
                 ) : (
-                  <div className={modelDownloadScroll} role="region" aria-label="Available to download">
+                  <div className={modelListScroll} role="region" aria-label="Available to download">
                     {installed.length > 0 ? (
                       <ul className={installedModelList} aria-label="Installed models">
                         {installed.map((model) => (
                           <li className={installedModelRow} key={model.id}>
-                            <span className="min-w-0 flex-1 truncate px-1.5 font-semibold">{model.id}</span>
-                            <span className="shrink-0 px-1.5 text-[0.6875rem] text-[var(--text-muted)]">
+                            <span className={modelDownloadName}>{model.id}</span>
+                            {formatSize(model.weightGB) ? <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span> : <span className={modelDownloadMeta} />}
+                            <span className={modelDownloadStatus}>
                               {!model.embed && model.id === activeModel ? 'Active' : 'Downloaded'}
                             </span>
+                            <span className="inline-flex h-11 w-11 shrink-0" aria-hidden="true" />
                           </li>
                         ))}
                       </ul>
                     ) : null}
                     {downloadable.length === 0 ? (
-                      <p className={`${settingDesc} px-2 py-1`}>All catalog models are downloaded.</p>
+                      <p className={`${settingDesc} px-4 py-4`}>All catalog models are downloaded.</p>
                     ) : (
                       groupForDownload(downloadable).map((group) => (
                         <div key={group.label}>
@@ -322,6 +330,8 @@ export function Settings({
                           {group.items.map((model) => (
                             <div className={modelDownloadRow} key={model.id}>
                               <span className={modelDownloadName}>{model.id}</span>
+                              {formatSize(model.weightGB) ? <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span> : <span className={modelDownloadMeta} />}
+                              <span className={modelDownloadStatus} />
                               <button
                                 className={modelDownloadIconButton}
                                 type="button"

@@ -108,20 +108,22 @@ export const settingHint = 'mt-[-8px] px-4 pb-2 text-[0.75rem] italic text-[var(
 
 export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
 
-export const modelDownloadBox = 'mb-4 flex w-full max-w-sm flex-col overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
+export const modelListScroll = 'paper-scrollbar h-52 overflow-y-scroll overscroll-contain border-t border-[var(--border)]';
 
-export const modelDownloadScroll = 'paper-scrollbar h-36 overflow-y-scroll overscroll-contain';
+export const modelDownloadGroup = 'px-4 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]';
 
-export const modelDownloadGroup = 'px-2 pt-1.5 pb-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
+export const modelDownloadRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0';
 
-export const modelDownloadRow = 'flex items-center gap-1 border-t border-[var(--border)] px-1 py-0.5 first:border-t-0';
+export const modelDownloadName = 'min-w-0 flex-1 truncate font-semibold text-[var(--text)]';
 
-export const modelDownloadName = 'min-w-0 flex-1 truncate px-1.5 text-[0.75rem] text-[var(--text)]';
+export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-muted)]';
 
-export const modelDownloadIconButton = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
+export const modelDownloadStatus = 'w-24 shrink-0 text-right text-[0.6875rem] text-[var(--text-muted)]';
+
+export const modelDownloadIconButton = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
 
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
 
-export const installedModelRow = 'flex items-center gap-1 border-t border-[var(--border)] px-1 py-0.5 first:border-t-0 text-[0.75rem] text-[var(--text)]';
+export const installedModelRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0 text-[var(--text)]';
 
 export const backendRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 last:border-b-0';
