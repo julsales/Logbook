@@ -1,0 +1,25 @@
+# Phase 3 Task 04 — Model download progress
+
+## Goal
+
+Pull the selected allowlisted chat model plus `nomic-embed-text` asynchronously and emit progress events. No UI panel yet (events only). Skip pull when the model already exists unless a version policy requires it (MVP: skip if tags list already contains the name).
+
+## Behavior
+
+- `PullModels(ctx, chatID string) error` validates IDs via allowlist then pulls `chatID` then `nomic-embed-text`.
+- Progress parsed from `ollama pull` output/API becomes callbacks or a `func(event PullProgress)`.
+- Event payload: `{model, status, completed, total}` — no prompt/note body fields.
+- Do not re-download if `/api/tags` already lists the model.
+- Reject unknown IDs / GGUF URLs before spawning pull.
+- Pull command args allowlisted: `pull`, modelID. BinPath injected.
+- Never bind 0.0.0.0.
+
+## Tests first
+
+1. Unknown ID rejected, pull not invoked
+2. Existing model skipped
+3. Progress callback receives at least one event for a fake pull stream
+4. After chat pull, embed model is also requested
+5. Logs omit planted note/prompt strings
+
+Use fake Serve/Pull func or httptest; do not hit the network.
