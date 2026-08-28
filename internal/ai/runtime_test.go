@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -24,8 +26,8 @@ func TestStartRejectsWildcardBind(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for 0.0.0.0 bind")
 	}
-	if !strings.Contains(err.Error(), "0.0.0.0") {
-		t.Fatalf("expected 0.0.0.0 in error, got %v", err)
+	if !errors.Is(err, ErrWildcardBind) {
+		t.Fatalf("expected ErrWildcardBind, got %v", err)
 	}
 	if r.Ready() {
 		t.Fatal("runtime should not be ready after wildcard bind rejection")
@@ -172,5 +174,103 @@ func TestLifecycleLogsOmitNoteBodies(t *testing.T) {
 	}
 	if !strings.Contains(out, "ollama runtime") {
 		t.Fatalf("expected lifecycle log markers, got %s", out)
+	}
+}
+
+func TestSpawnFailureWrapsErrNotReady(t *testing.T) {
+	r := NewRuntime(RuntimeConfig{
+		BinPath: "/nonexistent/ollama-binary",
+		Serve:   defaultServe,
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	err := r.Start(context.Background())
+	if err == nil {
+		t.Fatal("expected spawn error")
+	}
+	if !errors.Is(err, ErrNotReady) {
+		t.Fatalf("expected ErrNotReady, got %v", err)
+	}
+}
+
+func TestHealthTimeoutWrapsErrNotReady(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+
+	r := NewRuntime(RuntimeConfig{
+		HealthCheckURL:     srv.URL + "/api/tags",
+		HealthPollInterval: 10 * time.Millisecond,
+		HealthTimeout:      50 * time.Millisecond,
+		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
+			return &noopProcessHandle{}, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	err := r.Start(context.Background())
+	if err == nil {
+		t.Fatal("expected health timeout error")
+	}
+	if !errors.Is(err, ErrNotReady) {
+		t.Fatalf("expected ErrNotReady, got %v", err)
+	}
+}
+
+func TestShutdownDuringHealthPollDoesNotDeadlock(t *testing.T) {
+	serveStarted := make(chan struct{})
+	serveRelease := make(chan struct{})
+	var serveOnce sync.Once
+
+	blockingSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-serveRelease:
+		case <-time.After(5 * time.Second):
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+	}))
+	t.Cleanup(blockingSrv.Close)
+
+	r := NewRuntime(RuntimeConfig{
+		HealthCheckURL:     blockingSrv.URL + "/api/tags",
+		HealthPollInterval: 20 * time.Millisecond,
+		HealthTimeout:      2 * time.Second,
+		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
+			serveOnce.Do(func() { close(serveStarted) })
+			return &noopProcessHandle{}, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	startDone := make(chan error, 1)
+	go func() {
+		startDone <- r.Start(context.Background())
+	}()
+
+	select {
+	case <-serveStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("serve did not start")
+	}
+
+	shutdownDone := make(chan error, 1)
+	go func() {
+		shutdownDone <- r.Shutdown(context.Background())
+	}()
+
+	select {
+	case err := <-shutdownDone:
+		if err != nil {
+			t.Fatalf("Shutdown() error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("deadlock: Shutdown blocked while Start held health poll")
+	}
+
+	close(serveRelease)
+
+	select {
+	case <-startDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Start did not return after shutdown")
 	}
 }
