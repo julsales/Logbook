@@ -74,6 +74,18 @@ export const modelPickerOption = 'flex w-full flex-col items-start gap-0.5 round
 
 export const modelPickerOptionActive = 'bg-[var(--elevated)]';
 
-export const modelDownloadList = 'm-0 flex list-none flex-col gap-2 p-0';
+export const modelDownloadBox = 'flex flex-col overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
 
-export const modelDownloadRow = 'flex items-center justify-between gap-3 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-1)]';
+export const modelDownloadScroll = 'paper-scrollbar max-h-56 overflow-y-auto p-1';
+
+export const modelDownloadGroup = 'px-2 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
+
+export const modelDownloadOption = 'flex w-full items-center justify-between gap-3 rounded-[4px] border-0 bg-transparent px-2 py-1.5 text-left text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]';
+
+export const modelDownloadOptionActive = 'bg-[var(--elevated)]';
+
+export const modelDownloadFooter = 'flex items-center justify-end border-t border-[var(--border)] px-3 py-2';
+
+export const installedModelList = 'm-0 flex list-none flex-col gap-1 p-0';
+
+export const installedModelRow = 'flex items-center justify-between gap-3 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)]';

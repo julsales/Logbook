@@ -50,7 +50,7 @@ Example outcomes (not a second allowlist — they follow the catalog + formula):
 | CPU, 8GB RAM | `qwen3:4b` |
 | CPU, 16GB RAM | `qwen3:8b` |
 
-User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID. The titlebar and AI-surface chip (`ModelPicker`) list chat catalog models (fitting models first), persist `chat.model` in the existing `settings` table, and empty/invalid stored values fall back to the hardware recommendation. `nomic-embed-text` is not a chat choice. Settings lists the same catalog plus embeddings for download (`ListDownloadableModels` / `StartModelPull`), with `model:pull` progress and skip-if-already-present.
+User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID. The titlebar and AI-surface chip (`ModelPicker`) list chat catalog models (fitting models first), persist `chat.model` in the existing `settings` table, and empty/invalid stored values fall back to the hardware recommendation. `nomic-embed-text` is not a chat choice. Settings downloads the same catalog plus embeddings (`ListDownloadableModels` / `StartModelPull`) in a contained scroll box grouped by fit (`Recommended` / `Fits this machine` / `May not fit` / `Embeddings`), with `model:pull` progress and skip-if-already-present. Already-downloaded models leave the box and appear in a short `Installed` list; do not render a native `<select>` or a card per catalog entry.
 
 `App.RecommendedChatModel` stays hardware-only. `App.SelectedChatModel` / `SetSelectedChatModel` / `ListChatModelChoices` are the picker bindings. Chat study actions resolve the stored override via `ResolveChatModel`.
 
