@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os/exec"
 	"strings"
+
+	"logbook/internal/platform"
 )
 
 // PullProgress describes one ollama pull progress event.
@@ -357,7 +359,16 @@ func (p *Puller) cliPull(ctx context.Context, modelID string, onProgress func(Pu
 		return fmt.Errorf("ollama binary path is required")
 	}
 
-	cmd := exec.CommandContext(ctx, p.BinPath, "pull", modelID)
+	appData, err := platform.AppDataPath()
+	if err != nil {
+		return fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+	}
+	resolvedBin, err := validateOllamaBinary(appData, p.BinPath)
+	if err != nil {
+		return err
+	}
+
+	cmd := exec.CommandContext(ctx, resolvedBin, "pull", modelID)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("stdout pipe: %w", err)

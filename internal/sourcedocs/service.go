@@ -50,9 +50,12 @@ func (s *Service) Import(sourcePath string) (Document, error) {
 		return Document{}, fmt.Errorf("not a PDF file")
 	}
 
-	info, err := os.Stat(sourcePath)
+	info, err := os.Lstat(sourcePath)
 	if err != nil {
-		return Document{}, fmt.Errorf("source does not exist: %s", sourcePath)
+		return Document{}, fmt.Errorf("source does not exist: %s", filepath.Base(sourcePath))
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return Document{}, fmt.Errorf("source must be a regular file")
 	}
 	if info.Size() > ingest.MaxPDFFileBytes {
 		return Document{}, fmt.Errorf("PDF exceeds %d byte limit", ingest.MaxPDFFileBytes)
@@ -156,7 +159,7 @@ func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 }
 
 func hashFile(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := platform.OpenRegularNoFollow(path)
 	if err != nil {
 		return "", fmt.Errorf("read source file: %w", err)
 	}
@@ -174,7 +177,7 @@ func hashFile(path string) (string, error) {
 }
 
 func copyManagedFile(sourcePath, managedPath string) error {
-	source, err := os.Open(sourcePath)
+	source, err := platform.OpenRegularNoFollow(sourcePath)
 	if err != nil {
 		return fmt.Errorf("read source: %w", err)
 	}

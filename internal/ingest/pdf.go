@@ -44,9 +44,12 @@ func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 	if strings.ToLower(filepath.Ext(sourcePath)) != ".pdf" {
 		return notes.Note{}, fmt.Errorf("not a PDF file")
 	}
-	info, err := os.Stat(sourcePath)
+	info, err := os.Lstat(sourcePath)
 	if err != nil {
 		return notes.Note{}, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return notes.Note{}, fmt.Errorf("PDF source must be a regular file")
 	}
 	if info.Size() > MaxPDFFileBytes {
 		return notes.Note{}, fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
@@ -92,7 +95,7 @@ func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 type atomicReaderWrite func(string, io.Reader, fs.FileMode) error
 
 func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReaderWrite) error {
-	source, err := os.Open(sourcePath)
+	source, err := platform.OpenRegularNoFollow(sourcePath)
 	if err != nil {
 		return fmt.Errorf("read PDF source: %w", err)
 	}
@@ -105,7 +108,7 @@ func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReader
 		return createErr
 	}
 
-	source, err = os.Open(sourcePath)
+	source, err = platform.OpenRegularNoFollow(sourcePath)
 	if err != nil {
 		return fmt.Errorf("reopen PDF source: %w", err)
 	}
@@ -114,7 +117,7 @@ func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReader
 }
 
 func ExtractPDFText(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := platform.OpenRegularNoFollow(path)
 	if err != nil {
 		return "", err
 	}

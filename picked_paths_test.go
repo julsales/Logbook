@@ -2,6 +2,9 @@ package main
 
 import (
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -115,5 +118,52 @@ func TestImportFileRejectsPathNotChosenByPicker(t *testing.T) {
 
 	if _, err := app.ImportFile(sourcePath); err == nil {
 		t.Fatal("ImportFile() error = nil, want picker-approval rejection")
+	}
+}
+
+func TestStartJobsDoNotRememberPickerPathsReturnedOnlyToClosures(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "app.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse app.go: %v", err)
+	}
+
+	mustNotRemember := map[string]struct{}{
+		"StartImport":               {},
+		"StartExport":               {},
+		"StartSourceDocumentImport": {},
+	}
+	found := make(map[string]bool, len(mustNotRemember))
+
+	ast.Inspect(file, func(n ast.Node) bool {
+		fn, ok := n.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil || fn.Name == nil {
+			return true
+		}
+		if _, watch := mustNotRemember[fn.Name.Name]; !watch {
+			return true
+		}
+		found[fn.Name.Name] = true
+		ast.Inspect(fn, func(inner ast.Node) bool {
+			call, ok := inner.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || sel.Sel == nil {
+				return true
+			}
+			if sel.Sel.Name == "rememberPickedPath" || sel.Sel.Name == "rememberPickedResult" {
+				t.Errorf("%s must not remember picker paths that stay in a Go closure; XSS could reuse them after the job", fn.Name.Name)
+			}
+			return true
+		})
+		return true
+	})
+
+	for name := range mustNotRemember {
+		if !found[name] {
+			t.Errorf("did not find %s in app.go", name)
+		}
 	}
 }

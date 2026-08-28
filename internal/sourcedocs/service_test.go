@@ -229,3 +229,31 @@ func TestSourceDocs_logsOmitExtractedText(t *testing.T) {
 		t.Fatalf("log should include rel_path for observability: %s", out)
 	}
 }
+
+func TestHashFileRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.pdf")
+	writeTestPDF(t, real, []byte("%PDF-1.4 real"))
+	link := filepath.Join(dir, "escaped.pdf")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if _, err := hashFile(link); err == nil {
+		t.Fatal("hashFile() error = nil, want symlink rejection")
+	}
+}
+
+func TestCopyManagedFileRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.pdf")
+	writeTestPDF(t, real, []byte("%PDF-1.4 real"))
+	link := filepath.Join(dir, "escaped.pdf")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if err := copyManagedFile(link, filepath.Join(dir, "managed.pdf")); err == nil {
+		t.Fatal("copyManagedFile() error = nil, want symlink rejection")
+	}
+}
