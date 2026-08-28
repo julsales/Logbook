@@ -74,7 +74,7 @@ export const modelPickerOption = 'flex w-full flex-col items-start gap-0.5 round
 
 export const modelPickerOptionActive = 'bg-[var(--elevated)]';
 
-export const modelDownloadBox = 'flex w-full max-w-lg flex-col self-start overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
+export const modelDownloadBox = 'flex w-full max-w-sm flex-col self-start overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
 
 export const modelDownloadScroll = 'paper-scrollbar max-h-36 overflow-y-auto';
 

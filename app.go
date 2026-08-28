@@ -641,7 +641,8 @@ func (a *App) StartModelPull(id string) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		if err := a.runtime.Start(ctx); err != nil {
-			return "", fmt.Errorf("local AI is not ready: %w", err)
+			a.logger.Warn("ollama runtime start failed")
+			return "", fmt.Errorf("local AI is not ready: could not start Ollama")
 		}
 	}
 	if a.ops == nil {

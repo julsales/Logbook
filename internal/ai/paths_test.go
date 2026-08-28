@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -24,5 +25,20 @@ func TestDefaultModelsDir(t *testing.T) {
 	want := filepath.Join(root, "models")
 	if got != want {
 		t.Fatalf("DefaultModelsDir() = %q, want %q", got, want)
+	}
+}
+
+func TestDiscoverOllamaBin_prefersBundledBinary(t *testing.T) {
+	root := t.TempDir()
+	bundled := DefaultOllamaBinPath(root)
+	if err := os.MkdirAll(filepath.Dir(bundled), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bundled, []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := DiscoverOllamaBin(root)
+	if got != bundled {
+		t.Fatalf("DiscoverOllamaBin() = %q, want bundled %q", got, bundled)
 	}
 }
