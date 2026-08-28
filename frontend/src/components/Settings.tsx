@@ -87,6 +87,15 @@ function normalizeModel(raw: unknown): DownloadableModel | null {
   };
 }
 
+function safeCall<T>(fn: unknown, fallback: T): Promise<T> {
+  if (typeof fn !== 'function') return Promise.resolve(fallback);
+  try {
+    return Promise.resolve((fn as () => T | Promise<T>)()).catch(() => fallback);
+  } catch {
+    return Promise.resolve(fallback);
+  }
+}
+
 function formatSize(gb: number): string {
   if (!Number.isFinite(gb) || gb <= 0) return '';
   return `${gb.toFixed(1)} GB`;
@@ -115,19 +124,26 @@ function CatalogDownloadRow({
 }) {
   const busy = pulling === model.id;
   const unfit = !model.compatible && !model.embed;
-  const needsConfirm = unfit && confirmId !== model.id;
+  const awaitingConfirm = unfit && confirmId === model.id;
   const label = busy
     ? `Downloading ${model.id}`
-    : needsConfirm
-      ? `Confirm download ${model.id} (may not fit this machine)`
-      : `Download ${model.id}`;
+    : awaitingConfirm
+      ? `Confirm download ${model.id}`
+      : unfit
+        ? `Download ${model.id} (may not fit this machine)`
+        : `Download ${model.id}`;
+  const flag = awaitingConfirm
+    ? 'Click again'
+    : unfit
+      ? 'May not fit'
+      : model.recommended
+        ? 'Recommended'
+        : '';
   return (
     <div className={modelDownloadRow}>
       <span className={modelDownloadName}>{model.id}</span>
       <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-      <span className={modelDownloadFlag}>
-        {needsConfirm ? 'Click again' : unfit ? 'May not fit' : model.recommended ? 'Recommended' : ''}
-      </span>
+      <span className={modelDownloadFlag}>{flag}</span>
       <button
         className={modelDownloadIconButton}
         type="button"
@@ -182,7 +198,7 @@ export function Settings({
 
   async function loadModels() {
     try {
-      const raw = await ListDownloadableModels();
+      const raw = await safeCall(ListDownloadableModels, [] as unknown[]);
       const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
       setModels(next);
       setMoreOpen(!next.some((model) => model.installed && !model.embed));
@@ -190,32 +206,22 @@ export function Settings({
       setModels([]);
     }
     try {
-      setActiveModel(String(await SelectedChatModel() ?? ''));
+      setActiveModel(String(await safeCall(SelectedChatModel, '') ?? ''));
     } catch {
       setActiveModel('');
     }
   }
 
   useEffect(() => {
-    if (typeof LogFilePath !== 'function') {
-      setLogPath('');
-      return;
-    }
-    void Promise.resolve()
-      .then(() => LogFilePath())
-      .then(setLogPath)
-      .catch(() => setLogPath(''));
+    void safeCall(LogFilePath, '').then(setLogPath);
   }, []);
 
   useEffect(() => {
     if (section !== 'ai') return;
     void loadModels();
-    void GetChatPreprompt().then((value) => {
+    void safeCall(GetChatPreprompt, '').then((value) => {
       setPreprompt(value);
       setSavedPreprompt(value);
-    }).catch(() => {
-      setPreprompt('');
-      setSavedPreprompt('');
     });
   }, [section]);
 
