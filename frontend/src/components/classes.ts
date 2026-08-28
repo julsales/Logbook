@@ -103,9 +103,8 @@ export const settingsNavItemIdle = 'text-[var(--text-secondary)] hover:text-[var
 // stays for structure without repeating the label a second time.
 export const settingsSectionTitle = 'sr-only';
 
-// Sits directly above the disclosed list and wears the group-label surface, so
-// it reads as that list's header rather than part of the row above it.
-export const modelFilterRow = 'flex items-center gap-3 border-y border-[var(--border)] bg-[var(--elevated)] px-4 py-2';
+// Lives inside the disclosed list, so proximity alone says what it filters.
+export const modelFilterRow = 'flex items-center gap-3 border-b border-[var(--border)] px-4 py-2';
 
 export const modelFilterInput = 'w-full rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none placeholder:italic focus:border-[var(--warning)]';
 
