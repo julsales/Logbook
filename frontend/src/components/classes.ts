@@ -102,6 +102,8 @@ export const settingRow = 'flex items-center justify-between gap-6 border-b bord
 
 export const settingRowVertical = 'flex flex-col items-stretch gap-4 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
 
+export const settingRowText = 'flex min-w-0 flex-col gap-0.5';
+
 export const settingLabel = 'text-[0.8125rem] font-semibold text-[var(--text)]';
 
 export const settingDesc = 'text-[0.75rem] italic text-[var(--text-secondary)]';

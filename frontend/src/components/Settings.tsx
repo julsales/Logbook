@@ -28,6 +28,7 @@ import {
   settingHint,
   settingLabel,
   settingRow,
+  settingRowText,
   settingRowVertical,
   settingTextarea,
   settingValue,
@@ -437,13 +438,13 @@ export function Settings({
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Storage</div>
                 <div className={settingRow}>
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className={settingRowText}>
                     <span className={settingLabel}>Current workspace</span>
                     <span className={`${settingDesc} font-mono`}>{workspaceLabel}</span>
                   </div>
                 </div>
                 <div className={settingRow}>
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className={settingRowText}>
                     <span className={settingLabel}>Logs</span>
                     <span className={`${settingDesc} font-mono`}>{logPath || 'Not available'}</span>
                   </div>
@@ -468,7 +469,7 @@ export function Settings({
                 <div className={settingsCardHeader}>AI Backends</div>
                 <div className={backendRow}>
                   <span className={ollamaReady ? statusDotOnline : statusDotOffline} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <div className={`${settingRowText} flex-1`}>
                     <span className={settingLabel}>Ollama (embedded)</span>
                     <span className={settingDesc}>
                       {ollamaReady ? 'Runs locally. Nothing leaves this machine.' : 'Starts on its own with the first download.'}
@@ -481,7 +482,7 @@ export function Settings({
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Active Model</div>
                 <div className={settingRow}>
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className={settingRowText}>
                     <span className={settingLabel}>Chat model</span>
                     <span className={settingDesc}>Chosen from the model chip in the titlebar.</span>
                   </div>
@@ -607,7 +608,7 @@ export function Settings({
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Chat Pre-Prompt</div>
                 <p className={settingHint}>Applies to chat only — does not affect summaries, flashcards, or quizzes.</p>
-                {prepromptError ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--danger)]" role="alert">{prepromptError}</p> : null}
+                {prepromptError ? <p className={settingsAlert} role="alert">{prepromptError}</p> : null}
                 <div className={settingRowVertical}>
                   <textarea
                     className={settingTextarea}
