@@ -7,7 +7,10 @@ import (
 	"strings"
 
 	"logbook/internal/ai"
+	"logbook/internal/flashcards"
 	"logbook/internal/notes"
+	"logbook/internal/quizzes"
+	"logbook/internal/studyactions"
 	"logbook/internal/workspace"
 
 	"github.com/google/uuid"
@@ -18,11 +21,14 @@ type workspaceProvider interface {
 }
 
 type Service struct {
-	workspaces workspaceProvider
-	notes      *notes.Service
-	completer  Completer
-	logger     *slog.Logger
-	emit       func(event string, payload any)
+	workspaces   workspaceProvider
+	notes        *notes.Service
+	completer    Completer
+	studyactions *studyactions.Service
+	flashcards   *flashcards.Service
+	quizzes      *quizzes.Service
+	logger       *slog.Logger
+	emit         func(event string, payload any)
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {

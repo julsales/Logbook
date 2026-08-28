@@ -62,6 +62,8 @@ func newApp(logger *slog.Logger) *App {
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	completer := &ai.ChatClient{Logger: logger}
 	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
+	quizService := quizzes.NewService(workspaces)
+	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
 	app := &App{
 		chat:         chatService,
 		export:       export.NewService(noteService, workspaces, flashcardService),
@@ -69,15 +71,16 @@ func newApp(logger *slog.Logger) *App {
 		ingest:       ingest.NewService(noteService, workspaces),
 		logger:       logger,
 		notes:        noteService,
-		quizzes:      quizzes.NewService(workspaces),
+		quizzes:      quizService,
 		review:       reviewService,
 		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
 		sourcedocs:   sourcedocs.NewService(workspaces, logger),
-		studyactions: studyactions.NewService(workspaces, noteService, completer, logger),
+		studyactions: studyactionsService,
 		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
 		tags:         tags.NewService(workspaces),
 		workspaces:   workspaces,
 	}
+	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetEmit(func(event string, payload any) {
 		app.emitEvent(event, payload)
 	})
@@ -561,6 +564,20 @@ func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) 
 		return "", fmt.Errorf("chat service is not ready")
 	}
 	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
+}
+
+func (a *App) ProposeChatAction(noteID int64, kind, selection string) (chat.Proposal, error) {
+	if a.chat == nil {
+		return chat.Proposal{}, fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ProposeAction(context.Background(), noteID, kind, selection)
+}
+
+func (a *App) ConfirmChatFlashcards(noteID, proposalID int64) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ConfirmFlashcards(context.Background(), noteID, proposalID)
 }
 
 func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {

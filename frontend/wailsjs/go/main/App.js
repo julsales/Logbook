@@ -22,6 +22,10 @@ export function CompleteQuiz(arg1) {
   return window['go']['main']['App']['CompleteQuiz'](arg1);
 }
 
+export function ConfirmChatFlashcards(arg1, arg2) {
+  return window['go']['main']['App']['ConfirmChatFlashcards'](arg1, arg2);
+}
+
 export function CreateDefaultWorkspace(arg1) {
   return window['go']['main']['App']['CreateDefaultWorkspace'](arg1);
 }
@@ -192,6 +196,10 @@ export function PickWorkspaceFilesFolder() {
 
 export function PreviewCardRatings(arg1) {
   return window['go']['main']['App']['PreviewCardRatings'](arg1);
+}
+
+export function ProposeChatAction(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ProposeChatAction'](arg1, arg2, arg3);
 }
 
 export function RateCard(arg1, arg2) {

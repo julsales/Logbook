@@ -136,6 +136,14 @@ func (s *Service) runSelectionAction(ctx context.Context, noteID int64, modelID,
 	return artifact, nil
 }
 
+func (s *Service) Get(id int64) (Artifact, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Artifact{}, err
+	}
+	return newRepository(current.DB()).get(id)
+}
+
 func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
 	current, err := s.workspaces.Current()
 	if err != nil {

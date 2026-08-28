@@ -9,6 +9,7 @@ import {studyactions} from '../models';
 import {summaries} from '../models';
 import {sourcedocs} from '../models';
 import {review} from '../models';
+import {chat} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
 
@@ -19,6 +20,8 @@ export function CheckNoteFileStatus(arg1:number):Promise<notes.FileStatus>;
 export function CloseWorkspace():Promise<void>;
 
 export function CompleteQuiz(arg1:number):Promise<quizzes.Attempt>;
+
+export function ConfirmChatFlashcards(arg1:number,arg2:number):Promise<void>;
 
 export function CreateDefaultWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 
@@ -105,6 +108,8 @@ export function PickTXTImportFile():Promise<string>;
 export function PickWorkspaceFilesFolder():Promise<string>;
 
 export function PreviewCardRatings(arg1:number):Promise<Array<review.RatingPreview>>;
+
+export function ProposeChatAction(arg1:number,arg2:string,arg3:string):Promise<chat.Proposal>;
 
 export function RateCard(arg1:number,arg2:string):Promise<review.DueCard>;
 
