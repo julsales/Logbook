@@ -58,3 +58,17 @@ func TestAnkiTSVFromCardsFallsBackWhenAllCardsEmpty(t *testing.T) {
 		t.Fatalf("ankiTSVFromCards() = %q, want %q", got, want)
 	}
 }
+
+func TestAnkiCardsForExportFallsBackWhenNoCards(t *testing.T) {
+	got := ankiCardsForExport(nil, "Title", "Body text")
+	if len(got) != 1 || got[0].Front != "Title" || got[0].Back != "Body text" {
+		t.Fatalf("ankiCardsForExport() = %+v", got)
+	}
+}
+
+func TestAnkiCardsForExportSkipsEmptyCards(t *testing.T) {
+	got := ankiCardsForExport([]ankiCard{{Front: "Q", Back: "A"}, {Front: " ", Back: ""}}, "Title", "Body")
+	if len(got) != 1 || got[0].Front != "Q" || got[0].Back != "A" {
+		t.Fatalf("ankiCardsForExport() = %+v", got)
+	}
+}
