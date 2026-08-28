@@ -563,7 +563,7 @@ export function Settings({
                 <div className={settingRow}>
                   <div className={settingRowText}>
                     <span className={settingLabel}>Chat model</span>
-                    <span className={settingDesc}>Chosen from the model chip in the titlebar.</span>
+                    <span className={settingDesc}>Chosen from the model name at the top right of the window.</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-4">
                     <div className="flex flex-col items-end gap-0.5">
@@ -663,7 +663,10 @@ export function Settings({
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Models</div>
-                <p className={settingHint}>A model is the local AI behind chat and summaries. Bigger answers better, smaller runs faster.</p>
+                <p className={settingHint}>
+                  A model is the local AI behind chat and summaries: bigger answers better, smaller runs faster.
+                  Downloading installs one here, and the model name at the top right decides which one chat uses.
+                </p>
                 {errorText ? (
                   <div className={settingsAlert} role="alert">
                     <span>{errorText}</span>
@@ -751,13 +754,7 @@ export function Settings({
                     ) : null}
                     {recommended.length > 0 ? (
                       <ModelGroup label={activeMissing ? 'Also fits this machine' : 'Recommended'}>
-                        {/* Downloading from the library installs a model; it does not
-                            move the chip. Saying so here is cheaper than a wrong 5 GB. */}
-                        <p className={`${settingDesc} border-b border-[var(--border)] px-4 py-2`}>
-                          {activeModel
-                            ? `Downloading only installs it. Chat keeps using ${activeModel} until you switch in the titlebar.`
-                            : 'Downloading only installs a model. Chat uses the one chosen in the titlebar.'}
-                        </p>
+
                         {recommended.map((model) => (
                           <CatalogDownloadRow
                             key={model.id}

@@ -89,7 +89,7 @@ describe('Settings wireframe', () => {
     await openAI(user);
 
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
-    expect(screen.getByText('Chosen from the model chip in the titlebar.')).toBeInTheDocument();
+    expect(screen.getByText('Chosen from the model name at the top right of the window.')).toBeInTheDocument();
     expect(screen.getByText('qwen3:8b', {selector: 'span.shrink-0'})).toBeInTheDocument();
     expect(await screen.findByText(/Balanced study companion · 5.2 GB · On this machine/)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
