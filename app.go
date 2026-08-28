@@ -207,7 +207,7 @@ func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
 }
 
 func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMetadata, error) {
-	if err := a.requirePickedPath(path); err != nil {
+	if err := a.requirePickedWorkspacePath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
@@ -219,7 +219,7 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 }
 
 func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
-	if err := a.requirePickedPath(path); err != nil {
+	if err := a.requirePickedWorkspacePath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
 	metadata, err := a.workspaces.OpenWorkspace(path)
