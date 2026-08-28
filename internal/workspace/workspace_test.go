@@ -137,8 +137,8 @@ PRAGMA user_version = 1;
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 5 {
-		t.Fatalf("user_version = %d, want 5", version)
+	if version != 6 {
+		t.Fatalf("user_version = %d, want 6", version)
 	}
 }
 
@@ -176,8 +176,8 @@ func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 5 {
-		t.Fatalf("user_version = %d, want 5", version)
+	if version != 6 {
+		t.Fatalf("user_version = %d, want 6", version)
 	}
 }
 
@@ -273,6 +273,11 @@ func TestOpenWorkspaceCreatesPhaseOneSchema(t *testing.T) {
 	assertTableExists(t, workspace.DB(), "ai_source_documents")
 	assertTableExists(t, workspace.DB(), "chat_threads")
 	assertTableExists(t, workspace.DB(), "chat_messages")
+	assertTableExists(t, workspace.DB(), "rag_chunks")
+	assertTableExists(t, workspace.DB(), "rag_embeddings")
+	assertTableExists(t, workspace.DB(), "general_chat_threads")
+	assertTableExists(t, workspace.DB(), "general_chat_messages")
+	assertTableExists(t, workspace.DB(), "general_chat_citations")
 
 	assertIndexExists(t, workspace.DB(), "idx_notes_updated_at")
 	assertIndexExists(t, workspace.DB(), "idx_notes_source_path")
@@ -283,6 +288,9 @@ func TestOpenWorkspaceCreatesPhaseOneSchema(t *testing.T) {
 	assertIndexExists(t, workspace.DB(), "idx_ai_source_documents_rel_path")
 	assertIndexExists(t, workspace.DB(), "idx_chat_threads_note_id")
 	assertIndexExists(t, workspace.DB(), "idx_chat_messages_thread_created_at")
+	assertIndexExists(t, workspace.DB(), "idx_rag_chunks_source")
+	assertIndexExists(t, workspace.DB(), "idx_general_chat_messages_thread_created_at")
+	assertIndexExists(t, workspace.DB(), "idx_general_chat_citations_message_id")
 }
 
 func TestCreateWorkspacePersistsMetadata(t *testing.T) {
