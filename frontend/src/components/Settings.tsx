@@ -19,6 +19,7 @@ import {
   modelDownloadName,
   modelDownloadRow,
   modelListBrowse,
+  modelListMoreButton,
   modelListScroll,
   settingDesc,
   settingHint,
@@ -104,28 +105,34 @@ function groupForDownload(models: DownloadableModel[]) {
 function CatalogDownloadRow({
   model,
   pulling,
+  confirmId,
   onDownload,
 }: {
   model: DownloadableModel;
   pulling: string;
+  confirmId: string;
   onDownload: (id: string) => void;
 }) {
   const busy = pulling === model.id;
   const unfit = !model.compatible && !model.embed;
-  const label = busy ? `Downloading ${model.id}` : `Download ${model.id}`;
-  const title = unfit ? `Download ${model.id} (may not fit this machine)` : label;
+  const needsConfirm = unfit && confirmId !== model.id;
+  const label = busy
+    ? `Downloading ${model.id}`
+    : needsConfirm
+      ? `Confirm download ${model.id} (may not fit this machine)`
+      : `Download ${model.id}`;
   return (
     <div className={modelDownloadRow}>
       <span className={modelDownloadName}>{model.id}</span>
       <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
       <span className={modelDownloadFlag}>
-        {unfit ? 'May not fit' : model.recommended ? 'Recommended' : ''}
+        {needsConfirm ? 'Click again' : unfit ? 'May not fit' : model.recommended ? 'Recommended' : ''}
       </span>
       <button
         className={modelDownloadIconButton}
         type="button"
-        title={title}
-        aria-label={title}
+        title={label}
+        aria-label={label}
         aria-busy={busy}
         disabled={pulling !== ''}
         onClick={() => { onDownload(model.id); }}
@@ -163,11 +170,13 @@ export function Settings({
   const [models, setModels] = useState<DownloadableModel[]>([]);
   const [activeModel, setActiveModel] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [confirmId, setConfirmId] = useState('');
   const [pulling, setPulling] = useState('');
   const [progressText, setProgressText] = useState('');
   const [errorText, setErrorText] = useState('');
   const [prepromptError, setPrepromptError] = useState('');
   const [preprompt, setPreprompt] = useState('');
+  const [savedPreprompt, setSavedPreprompt] = useState('');
   const [prepromptSaved, setPrepromptSaved] = useState(false);
   const [logPath, setLogPath] = useState('');
 
@@ -188,13 +197,26 @@ export function Settings({
   }
 
   useEffect(() => {
-    void LogFilePath().then(setLogPath).catch(() => setLogPath(''));
+    if (typeof LogFilePath !== 'function') {
+      setLogPath('');
+      return;
+    }
+    void Promise.resolve()
+      .then(() => LogFilePath())
+      .then(setLogPath)
+      .catch(() => setLogPath(''));
   }, []);
 
   useEffect(() => {
     if (section !== 'ai') return;
     void loadModels();
-    void GetChatPreprompt().then(setPreprompt).catch(() => setPreprompt(''));
+    void GetChatPreprompt().then((value) => {
+      setPreprompt(value);
+      setSavedPreprompt(value);
+    }).catch(() => {
+      setPreprompt('');
+      setSavedPreprompt('');
+    });
   }, [section]);
 
   useEffect(() => {
@@ -231,7 +253,13 @@ export function Settings({
   const extra = downloadable.filter((model) => !model.recommended || model.embed);
 
   async function download(id: string) {
+    const model = models.find((item) => item.id === id);
+    if (model && !model.compatible && !model.embed && confirmId !== id) {
+      setConfirmId(id);
+      return;
+    }
     if (pulling) return;
+    setConfirmId('');
     setErrorText('');
     setPulling(id);
     setProgressText(`Starting ${id}…`);
@@ -249,6 +277,7 @@ export function Settings({
       await SetChatPreprompt(preprompt);
       setPrepromptSaved(true);
       setPrepromptError('');
+      setSavedPreprompt(preprompt);
     } catch (err) {
       setPrepromptError(err instanceof Error ? err.message : 'Could not save pre-prompt.');
     }
@@ -368,7 +397,7 @@ export function Settings({
                       <>
                         <p className={modelDownloadGroup}>Recommended</p>
                         {recommended.map((model) => (
-                          <CatalogDownloadRow key={model.id} model={model} pulling={pulling} onDownload={(id) => { void download(id); }} />
+                          <CatalogDownloadRow key={model.id} model={model} pulling={pulling} confirmId={confirmId} onDownload={(id) => { void download(id); }} />
                         ))}
                       </>
                     ) : null}
@@ -383,7 +412,7 @@ export function Settings({
                               <div key={group.label}>
                                 <p className={modelDownloadGroup}>{group.label}</p>
                                 {group.items.map((model) => (
-                                  <CatalogDownloadRow key={model.id} model={model} pulling={pulling} onDownload={(id) => { void download(id); }} />
+                                  <CatalogDownloadRow key={model.id} model={model} pulling={pulling} confirmId={confirmId} onDownload={(id) => { void download(id); }} />
                                 ))}
                               </div>
                             ))}
@@ -391,7 +420,7 @@ export function Settings({
                         ) : null}
                         <div className={modelListBrowse}>
                           <button
-                            className={`${settingsActionButton} w-full justify-start`}
+                            className={modelListMoreButton}
                             type="button"
                             aria-expanded={moreOpen}
                             aria-controls="more-models"
@@ -421,9 +450,23 @@ export function Settings({
                       setPrepromptSaved(false);
                     }}
                   />
-                  <button className={`${settingsActionButton} self-start`} type="button" onClick={() => { void savePreprompt(); }}>
-                    {prepromptSaved ? 'Saved' : 'Save'}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button className={settingsActionButton} type="button" onClick={() => { void savePreprompt(); }}>
+                      {prepromptSaved ? 'Saved' : 'Save'}
+                    </button>
+                    {preprompt !== savedPreprompt ? (
+                      <button
+                        className={settingsActionButton}
+                        type="button"
+                        onClick={() => {
+                          setPreprompt(savedPreprompt);
+                          setPrepromptSaved(false);
+                        }}
+                      >
+                        Revert
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </section>
