@@ -1,0 +1,148 @@
+package studyactions
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"logbook/internal/ai"
+	"logbook/internal/notes"
+	"logbook/internal/workspace"
+)
+
+var ErrEmptySelection = errors.New("empty selection")
+
+type workspaceProvider interface {
+	Current() (*workspace.Workspace, error)
+}
+
+type Service struct {
+	workspaces workspaceProvider
+	notes      *notes.Service
+	completer  Completer
+	logger     *slog.Logger
+}
+
+func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {
+	return &Service{
+		workspaces: workspaces,
+		notes:      noteService,
+		completer:  completer,
+		logger:     logger,
+	}
+}
+
+func (s *Service) SummarizeSelection(ctx context.Context, noteID int64, modelID, selection string) (Artifact, error) {
+	return s.runSelectionAction(ctx, noteID, modelID, selection, KindSelectionSummary, "selection summary")
+}
+
+func (s *Service) ExplainSelection(ctx context.Context, noteID int64, modelID, selection string) (Artifact, error) {
+	return s.runSelectionAction(ctx, noteID, modelID, selection, KindExplain, "selection explain")
+}
+
+func (s *Service) DraftFlashcards(ctx context.Context, noteID int64, modelID, selectionOrBody string) (Artifact, error) {
+	if err := ai.ValidateModelID(modelID); err != nil {
+		if s.logger != nil {
+			s.logger.Warn("flashcard draft rejected", "reason", "unknown model")
+		}
+		return Artifact{}, err
+	}
+
+	document := strings.TrimSpace(selectionOrBody)
+	if document == "" {
+		return Artifact{}, ErrEmptySelection
+	}
+
+	note, err := s.notes.Get(noteID)
+	if err != nil {
+		return Artifact{}, err
+	}
+
+	if s.logger != nil {
+		s.logger.Info("flashcard draft started", "model", modelID, "note_id", noteID)
+	}
+
+	markdown, err := s.completer.Complete(ctx, modelID, document)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Error("flashcard draft failed", "model", modelID, "note_id", noteID, "err", err)
+		}
+		return Artifact{}, fmt.Errorf("draft flashcards: %w", err)
+	}
+
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Artifact{}, err
+	}
+
+	artifact, err := newRepository(current.DB()).insert(noteID, KindFlashcardDraft, markdown, note.ContentHash)
+	if err != nil {
+		return Artifact{}, err
+	}
+
+	if s.logger != nil {
+		s.logger.Info("flashcard draft finished", "model", modelID, "note_id", noteID)
+	}
+
+	return artifact, nil
+}
+
+func (s *Service) runSelectionAction(ctx context.Context, noteID int64, modelID, selection, kind, action string) (Artifact, error) {
+	if err := ai.ValidateModelID(modelID); err != nil {
+		if s.logger != nil {
+			s.logger.Warn(action+" rejected", "reason", "unknown model")
+		}
+		return Artifact{}, err
+	}
+
+	trimmed := strings.TrimSpace(selection)
+	if trimmed == "" {
+		return Artifact{}, ErrEmptySelection
+	}
+
+	note, err := s.notes.Get(noteID)
+	if err != nil {
+		return Artifact{}, err
+	}
+
+	if s.logger != nil {
+		s.logger.Info(action+" started", "model", modelID, "note_id", noteID)
+	}
+
+	markdown, err := s.completer.Complete(ctx, modelID, trimmed)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Error(action+" failed", "model", modelID, "note_id", noteID, "err", err)
+		}
+		return Artifact{}, fmt.Errorf("%s: %w", action, err)
+	}
+
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Artifact{}, err
+	}
+
+	artifact, err := newRepository(current.DB()).insert(noteID, kind, markdown, note.ContentHash)
+	if err != nil {
+		return Artifact{}, err
+	}
+
+	if s.logger != nil {
+		s.logger.Info(action+" finished", "model", modelID, "note_id", noteID)
+	}
+
+	return artifact, nil
+}
+
+func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return nil, err
+	}
+	if current == nil {
+		return nil, fmt.Errorf("workspace not open")
+	}
+	return current, nil
+}
