@@ -14,6 +14,7 @@ import (
 func TestAppCreatesAndOpensWorkspace(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	created, err := app.CreateWorkspace(workspacePath, "Field Notes")
 	if err != nil {
@@ -54,7 +55,9 @@ func TestAppDialogMethodsRequireStartupContext(t *testing.T) {
 	if _, err := app.PickObsidianImportFolder(); err == nil {
 		t.Fatal("PickObsidianImportFolder() error = nil, want startup context error")
 	}
-	if err := app.StartObsidianImport(t.TempDir()); err == nil {
+	vaultDir := t.TempDir()
+	app.rememberPickedPath(vaultDir)
+	if err := app.StartObsidianImport(vaultDir); err == nil {
 		t.Fatal("StartObsidianImport() error = nil, want startup context error")
 	}
 	if _, err := app.StartSourceDocumentImport(); err == nil {
@@ -70,6 +73,7 @@ func TestAppCreatesDefaultWorkspaceWithSelectedFilesDir(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", configDir)
 	app := NewApp()
 	filesDir := filepath.Join(t.TempDir(), "chosen-md-folder")
+	app.rememberPickedPath(filesDir)
 
 	created, err := app.CreateDefaultWorkspaceWithFilesDir("Field Notes", filesDir)
 	if err != nil {
@@ -93,6 +97,7 @@ func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
@@ -158,6 +163,7 @@ func TestAppCreatesAndAttachesTagsToNotes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
@@ -207,6 +213,7 @@ func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
@@ -221,6 +228,7 @@ func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
 	if err := os.WriteFile(sourcePath, []byte("# Mitochondria\n\nATP powers the cell."), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
+	app.rememberPickedPath(sourcePath)
 
 	imported, err := app.ImportFile(sourcePath)
 	if err != nil {
@@ -255,6 +263,7 @@ func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	workspacePath := filepath.Join(t.TempDir(), "private-study", "notes.sqlite3")
 	workspaceName := "Julia Private Notes"
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, workspaceName); err != nil {
 		t.Fatalf("CreateWorkspace() setup error = %v", err)
 	}
@@ -264,7 +273,9 @@ func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 		}
 	})
 
-	_, err := app.OpenWorkspace(filepath.Join(workspacePath, "nested.sqlite3"))
+	nestedPath := filepath.Join(workspacePath, "nested.sqlite3")
+	app.rememberPickedPath(nestedPath)
+	_, err := app.OpenWorkspace(nestedPath)
 	if err == nil {
 		t.Fatal("OpenWorkspace() error = nil, want failure")
 	}
