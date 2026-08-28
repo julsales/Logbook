@@ -108,9 +108,11 @@ export const settingHint = 'mt-[-8px] px-4 pb-2 text-[0.75rem] italic text-[var(
 
 export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
 
+export const modelListScroll = 'paper-scrollbar max-h-36 overflow-y-auto';
+
 export const modelListItem = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0';
 
-export const modelListBrowse = 'flex items-center justify-center border-b-0 px-4 py-2';
+export const modelListBrowse = 'flex items-center justify-center border-t border-b-0 border-[var(--border)] px-4 py-2';
 
 export const modelName = 'min-w-0 flex-1 truncate font-semibold text-[var(--text)]';
 
