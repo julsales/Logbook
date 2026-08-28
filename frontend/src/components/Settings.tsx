@@ -43,6 +43,7 @@ import {
   settingsAlert,
   settingsCard,
   settingsCardHeader,
+  settingsDangerButton,
   settingsHeader,
   settingsHeaderLead,
   settingsHeaderTitle,
@@ -303,6 +304,7 @@ export function Settings({
   const [preprompt, setPreprompt] = useState('');
   const [savedPreprompt, setSavedPreprompt] = useState('');
   const [prepromptSaved, setPrepromptSaved] = useState(false);
+  const [prepromptOpened, setPrepromptOpened] = useState(false);
   const [logPath, setLogPath] = useState('');
 
   async function loadModels() {
@@ -394,6 +396,9 @@ export function Settings({
   const activeMissing = Boolean(activeModel) && models.length > 0 && !activeInstalled;
   const activeUnfit = Boolean(activeEntry && !activeEntry.compatible && !activeEntry.embed);
   const prepromptLong = preprompt.trim().split(/\s+/).filter(Boolean).length > 300;
+  // A blank pre-prompt is optional work; it stays folded away until the user
+  // asks for it, or until they already have one saved.
+  const prepromptOpen = prepromptOpened || savedPreprompt.trim() !== '';
   const downloadable = models.filter((model) => !model.installed);
   const recommended = downloadable.filter((model) => model.recommended && !model.embed && model.id !== activeModel);
   // The active model already has its own row and download, so it never appears
@@ -544,14 +549,18 @@ export function Settings({
                   </div>
                   <div className="flex shrink-0 items-center gap-4">
                     <div className="flex flex-col items-end gap-0.5">
-                      <span className={settingValue}>{activeModel || 'Not selected'}</span>
+                      <span className={`${settingValue} machine-text`}>{activeModel || 'Not selected'}</span>
                       {activeModel && models.length > 0 ? (
                         <span className={settingDesc}>
-                          {activeInstalled
-                            ? 'On this machine'
-                            : activeUnfit
-                              ? 'Not downloaded, and larger than this machine fits'
-                              : 'Not downloaded yet'}
+                          {[
+                            activeEntry?.summary,
+                            formatSize(activeEntry?.weightGB ?? 0),
+                            activeInstalled
+                              ? 'On this machine'
+                              : activeUnfit
+                                ? 'Not downloaded, larger than this machine fits'
+                                : 'Not downloaded yet',
+                          ].filter(Boolean).join(' · ')}
                         </span>
                       ) : null}
                     </div>
@@ -561,7 +570,7 @@ export function Settings({
                         type="button"
                         aria-label={`Download ${activeModel} for chat`}
                         disabled={pulling !== ''}
-                        onClick={() => { void download(activeModel, true); }}
+                        onClick={() => { void download(activeModel); }}
                       >
                         <DownloadIcon />
                         Download
@@ -569,6 +578,30 @@ export function Settings({
                     ) : null}
                   </div>
                 </div>
+                {activeMissing && confirmId === activeModel ? (
+                  <div className={modelConfirmStrip}>
+                    <span>{activeModel} is larger than this machine comfortably runs. Downloading is allowed, but chat may be slow.</span>
+                    <span className="flex gap-2">
+                      <button
+                        className={settingsInlineButton}
+                        type="button"
+                        aria-label={`Confirm download ${activeModel}`}
+                        onClick={() => { void download(activeModel, true); }}
+                      >
+                        Download anyway
+                      </button>
+                      <button
+                        className={settingsInlineButton}
+                        type="button"
+                        aria-label={`Cancel download ${activeModel}`}
+                        autoFocus
+                        onClick={() => setConfirmId('')}
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  </div>
+                ) : null}
                 <div className={backendRow}>
                   <span className={ollamaReady ? statusDotOnline : statusDotStandby} aria-hidden="true" />
                   <span className={settingDesc}>
@@ -643,7 +676,7 @@ export function Settings({
                                   </span>
                                   <span className="flex gap-2">
                                     <button
-                                      className={settingsInlineButton}
+                                      className={settingsDangerButton}
                                       type="button"
                                       aria-label={`Confirm removing ${model.id}`}
                                       onClick={() => { void remove(model.id); }}
@@ -740,7 +773,7 @@ export function Settings({
                           onClick={() => { setMoreOpen((open) => !open); }}
                         >
                           <ChevronIcon open={moreOpen} />
-                          {moreOpen ? 'Hide other models' : `More models (${extra.length})`}
+                          {moreOpen ? `Hide other models (${matchedExtra.length})` : `More models (${extra.length})`}
                         </button>
                       </>
                     ) : null}
@@ -752,6 +785,7 @@ export function Settings({
                 <div className={settingsCardHeader}>Chat Pre-Prompt</div>
                 <p className={settingHint}>Applies to chat only, not to summaries, flashcards, or quizzes.</p>
                 {prepromptError ? <p className={settingsAlert} role="alert">{prepromptError}</p> : null}
+                {prepromptOpen ? (
                 <div className={settingRowVertical}>
                   <textarea
                     className={settingTextarea}
@@ -801,6 +835,14 @@ export function Settings({
                     ) : null}
                   </div>
                 </div>
+                ) : (
+                  <div className={settingRow}>
+                    <span className={settingDesc}>Chat answers in its own voice until you set one.</span>
+                    <button className={settingsActionButton} type="button" onClick={() => setPrepromptOpened(true)}>
+                      Add a pre-prompt
+                    </button>
+                  </div>
+                )}
               </div>
             </section>
           ) : null}
