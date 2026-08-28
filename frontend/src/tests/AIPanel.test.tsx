@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   explainSelection: vi.fn(),
   generateNoteSummary: vi.fn(),
   getNoteSummary: vi.fn(),
+  listChatMessages: vi.fn(),
   ollamaReady: vi.fn(),
   recommendedChatModel: vi.fn(),
   summarizeSelection: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
+  ListChatMessages: mocks.listChatMessages,
   OllamaReady: mocks.ollamaReady,
   RecommendedChatModel: mocks.recommendedChatModel,
   SummarizeSelection: mocks.summarizeSelection,
@@ -49,6 +51,7 @@ afterEach(() => {
   resetWailsEventMock();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatMessages.mockResolvedValue([]);
   mocks.generateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Generated summary', Stale: false});
   mocks.updateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Edited summary', Stale: false});
   mocks.summarizeSelection.mockResolvedValue({ID: 1, Markdown: 'Selection summary'});

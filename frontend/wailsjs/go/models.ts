@@ -1,5 +1,27 @@
 export namespace chat {
 	
+	export class Message {
+	    id: number;
+	    threadId: number;
+	    role: string;
+	    mode: string;
+	    body: string;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Message(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.threadId = source["threadId"];
+	        this.role = source["role"];
+	        this.mode = source["mode"];
+	        this.body = source["body"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
 	export class Proposal {
 	    id: number;
 	    noteId: number;
