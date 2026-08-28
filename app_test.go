@@ -400,3 +400,15 @@ func TestAppImportSourceDocumentRejectsPickedSymlink(t *testing.T) {
 		t.Fatalf("ImportSourceDocument() error = %v, want validateSourcePath symlink rejection", err)
 	}
 }
+
+func TestAppExportAnkiApkgRejectsUnpickedPath(t *testing.T) {
+	app := NewApp()
+	dest := filepath.Join(t.TempDir(), "deck.apkg")
+	err := app.ExportAnkiApkg(1, dest)
+	if err == nil {
+		t.Fatal("ExportAnkiApkg() error = nil, want picker-approval rejection")
+	}
+	if !strings.Contains(err.Error(), "picker") {
+		t.Fatalf("ExportAnkiApkg() error = %v, want picker-approval rejection", err)
+	}
+}
