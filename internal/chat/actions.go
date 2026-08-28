@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"logbook/internal/ai"
 	"logbook/internal/flashcards"
 	"logbook/internal/quizzes"
 	"logbook/internal/studyactions"

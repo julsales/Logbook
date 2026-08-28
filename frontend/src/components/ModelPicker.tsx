@@ -3,11 +3,15 @@ import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../
 import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
 import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
 
-function normalizeChoice(raw: Record<string, unknown>): ChatModelChoice {
+function normalizeChoice(raw: unknown): ChatModelChoice | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  const id = String(rec.id ?? rec.ID ?? '');
+  if (!id) return null;
   return {
-    id: String(raw.id ?? raw.ID ?? ''),
-    compatible: Boolean(raw.compatible ?? raw.Compatible ?? false),
-    recommended: Boolean(raw.recommended ?? raw.Recommended ?? false),
+    id,
+    compatible: Boolean(rec.compatible ?? rec.Compatible ?? false),
+    recommended: Boolean(rec.recommended ?? rec.Recommended ?? false),
   };
 }
 
@@ -28,7 +32,7 @@ export function ModelPicker() {
         ]);
         if (!active) return;
         setModelID(String(selected ?? ''));
-        setChoices(((rawChoices ?? []) as Record<string, unknown>[]).map(normalizeChoice).filter((choice) => choice.id));
+        setChoices((rawChoices ?? []).map(normalizeChoice).filter((choice): choice is ChatModelChoice => choice !== null));
       } catch {
         if (active) {
           setModelID('');
