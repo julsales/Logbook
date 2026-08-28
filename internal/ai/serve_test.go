@@ -21,14 +21,29 @@ func writeServeStub(t *testing.T, recordDir string) string {
 	envFile := filepath.Join(recordDir, "env.txt")
 	scriptPath := filepath.Join(recordDir, "ollama-stub.sh")
 	script := "#!/bin/sh\n" +
-		"printf '%s\\n' \"$@\" > " + argsFile + "\n" +
-		"echo \"OLLAMA_HOST=$OLLAMA_HOST\" > " + envFile + "\n" +
-		"echo \"OLLAMA_MODELS=$OLLAMA_MODELS\" >> " + envFile + "\n" +
+		"printf '%s\\n' \"$@\" > '" + argsFile + "'\n" +
+		"echo \"OLLAMA_HOST=$OLLAMA_HOST\" > '" + envFile + "'\n" +
+		"echo \"OLLAMA_MODELS=$OLLAMA_MODELS\" >> '" + envFile + "'\n" +
 		"exec sleep 60\n"
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub script: %v", err)
 	}
 	return scriptPath
+}
+
+func waitForFile(t *testing.T, path string) []byte {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		data, err := os.ReadFile(path)
+		if err == nil && len(strings.TrimSpace(string(data))) > 0 {
+			return data
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("read %s: err=%v data=%q", path, err, data)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func TestDefaultServeDoesNotBindCommandToContext(t *testing.T) {
@@ -54,10 +69,7 @@ func TestDefaultServeDoesNotBindCommandToContext(t *testing.T) {
 	})
 
 	time.Sleep(50 * time.Millisecond)
-	args, readErr := os.ReadFile(filepath.Join(recordDir, "args.txt"))
-	if readErr != nil {
-		t.Fatalf("stub did not record args: %v", readErr)
-	}
+	args := waitForFile(t, filepath.Join(recordDir, "args.txt"))
 	if strings.TrimSpace(string(args)) != "serve" {
 		t.Fatalf("args = %q, want serve only", strings.TrimSpace(string(args)))
 	}
@@ -88,18 +100,12 @@ func TestDefaultServeRecordsArgsAndEnv(t *testing.T) {
 		_ = r.Shutdown(context.Background())
 	})
 
-	args, err := os.ReadFile(filepath.Join(recordDir, "args.txt"))
-	if err != nil {
-		t.Fatalf("read args file: %v", err)
-	}
+	args := waitForFile(t, filepath.Join(recordDir, "args.txt"))
 	if got := strings.Split(strings.TrimSpace(string(args)), "\n"); len(got) != 1 || got[0] != "serve" {
 		t.Fatalf("args = %q, want only serve", strings.TrimSpace(string(args)))
 	}
 
-	envBytes, err := os.ReadFile(filepath.Join(recordDir, "env.txt"))
-	if err != nil {
-		t.Fatalf("read env file: %v", err)
-	}
+	envBytes := waitForFile(t, filepath.Join(recordDir, "env.txt"))
 	env := strings.Split(strings.TrimSpace(string(envBytes)), "\n")
 	if len(env) != 2 {
 		t.Fatalf("env lines = %v, want 2 OLLAMA vars", env)
