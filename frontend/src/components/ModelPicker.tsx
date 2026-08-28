@@ -40,7 +40,9 @@ export function ModelPicker() {
   const [open, setOpen] = useState(false);
   const [modelID, setModelID] = useState('');
   const [choices, setChoices] = useState<ChatModelChoice[]>([]);
+  const [chooseError, setChooseError] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef(new Map<string, HTMLButtonElement>());
 
   useEffect(() => {
     let active = true;
@@ -94,23 +96,36 @@ export function ModelPicker() {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') setOpen(false);
     }
+    const focusTarget = optionRefs.current.get(modelID);
+    if (focusTarget) focusTarget.focus();
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, modelID]);
 
   async function choose(id: string) {
     try {
       await SetSelectedChatModel(id);
       setModelID(id);
+      setChooseError('');
       emitChatModelChange(id);
       setOpen(false);
     } catch {
-      setOpen(false);
+      // Closing on failure hid the fact that nothing changed.
+      setChooseError('Could not switch the chat model.');
     }
+  }
+
+  // role="listbox" promises arrow keys, so it has to keep that promise.
+  function moveFocus(from: string, delta: number) {
+    const order = groupChoices(choices).flatMap((group) => group.items.map((item) => item.id));
+    if (order.length === 0) return;
+    const current = order.indexOf(from);
+    const next = delta === 0 ? 0 : delta === Infinity ? order.length - 1 : Math.min(Math.max(current + delta, 0), order.length - 1);
+    optionRefs.current.get(order[next])?.focus();
   }
 
   const label = modelID || 'Model';
@@ -132,6 +147,7 @@ export function ModelPicker() {
       >
         {missing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
         <span className="truncate">{label}</span>
+        {missing ? <span className="shrink-0 text-[0.625rem] text-[var(--text-secondary)]">not here</span> : null}
         <svg aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 4.5 6 8l3-3.5" />
         </svg>
@@ -139,6 +155,9 @@ export function ModelPicker() {
       {missing ? <span className="sr-only" id="chat-model-state">Not on this machine yet</span> : null}
       {open ? (
         <ul className={modelPickerMenu} role="listbox" aria-label="Chat models">
+          {chooseError ? (
+            <li className="px-2 py-1.5 text-[0.75rem] text-[var(--danger)]" role="alert">{chooseError}</li>
+          ) : null}
           {choices.length === 0 ? (
             <li className="px-2 py-1.5 text-[0.75rem] text-[var(--text-muted)]">No catalog models.</li>
           ) : (
@@ -155,9 +174,22 @@ export function ModelPicker() {
                           type="button"
                           role="option"
                           aria-selected={selected}
+                          ref={(node) => {
+                            if (node) optionRefs.current.set(choice.id, node);
+                            else optionRefs.current.delete(choice.id);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'ArrowDown') { event.preventDefault(); moveFocus(choice.id, 1); }
+                            if (event.key === 'ArrowUp') { event.preventDefault(); moveFocus(choice.id, -1); }
+                            if (event.key === 'Home') { event.preventDefault(); moveFocus(choice.id, 0); }
+                            if (event.key === 'End') { event.preventDefault(); moveFocus(choice.id, Infinity); }
+                          }}
                           onClick={() => { void choose(choice.id); }}
                         >
-                          <span className="machine-text font-semibold">{choice.id}</span>
+                          <span className="machine-text font-semibold">
+                            {choice.id}
+                            {selected ? <span className="ml-1.5 text-[0.6875rem] font-normal text-[var(--text-secondary)]">Using this</span> : null}
+                          </span>
                           <span className="text-[0.6875rem] text-[var(--text-secondary)]">{choice.summary}</span>
                           <span className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
                             {choice.installed ? null : <span className={statusDotMissing} aria-hidden="true" />}
@@ -173,6 +205,11 @@ export function ModelPicker() {
               </li>
             ))
           )}
+          {missing ? (
+            <li className="border-t border-[var(--border)] px-2 py-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
+              Download models in Settings, under AI and Chat.
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

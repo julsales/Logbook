@@ -618,7 +618,7 @@ export function Settings({
                             : activeUnfit
                               ? 'Not on this machine yet, and larger than it fits'
                               : 'Not on this machine yet',
-                          activeEntry?.recommended ? 'Pick for this machine' : activeEntry ? 'Not the pick for this machine' : '',
+                          activeEntry?.recommended ? 'Best for this machine' : activeEntry ? 'Not the best for this machine' : '',
                         ].filter(Boolean).join(' · ')}
                       </span>
                     ) : null}
@@ -707,7 +707,10 @@ export function Settings({
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Models</h4>
                 <p className={settingHint}>
-                  Bigger models answer better, smaller ones run faster. Downloading installs one here without changing what chat uses.
+                  Bigger models answer better, smaller ones run faster.
+                  {activeMissing
+                    ? ` Chat is waiting on ${activeModel}, so downloading anything else here installs it without unblocking chat.`
+                    : ' Downloading installs one here without changing what chat uses.'}
                 </p>
                 {pulling ? (
                   <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>

@@ -52,6 +52,34 @@ describe('ModelPicker', () => {
     expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:8b');
   });
 
+  it('moves between options with the arrow keys it promises', async () => {
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+    const options = screen.getAllByRole('option');
+    expect(options[0]).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(options[1]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(options[options.length - 1]).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(options[0]).toHaveFocus();
+  });
+
+  it('keeps the menu open and says so when switching fails', async () => {
+    const user = userEvent.setup();
+    mocks.setSelectedChatModel.mockRejectedValue(new Error('workspace is not open'));
+    render(<ModelPicker />);
+
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+    await user.click(screen.getByRole('option', {name: /qwen3:4b/i}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not switch the chat model.');
+    expect(screen.getByRole('listbox', {name: 'Chat models'})).toBeInTheDocument();
+  });
+
   it('names the selection and its missing state for screen readers', async () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
     render(<ModelPicker />);

@@ -101,7 +101,7 @@ describe('Settings wireframe', () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
     await openAI(user);
 
-    expect(await screen.findByText(/Not the pick for this machine/)).toBeInTheDocument();
+    expect(await screen.findByText(/Not the best for this machine/)).toBeInTheDocument();
   });
 
   it('confirms before downloading a chat model that will not fit', async () => {
