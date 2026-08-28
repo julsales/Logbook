@@ -70,6 +70,8 @@ const mocks = vi.hoisted(() => ({
     {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true},
   ]),
   startModelPull: vi.fn(async () => 'job-pull'),
+  getChatPreprompt: vi.fn(async () => ''),
+  setChatPreprompt: vi.fn(async () => undefined),
 	startChat: vi.fn(async () => 'job-1'),
   startGeneralChat: vi.fn(async () => 'job-g1'),
   listGeneralChatMessages: vi.fn(async () => []),
@@ -144,6 +146,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SetSelectedChatModel: mocks.setSelectedChatModel,
   ListDownloadableModels: mocks.listDownloadableModels,
   StartModelPull: mocks.startModelPull,
+  GetChatPreprompt: mocks.getChatPreprompt,
+  SetChatPreprompt: mocks.setChatPreprompt,
   StartChat: mocks.startChat,
   StartGeneralChat: mocks.startGeneralChat,
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
@@ -180,6 +184,8 @@ afterEach(() => {
     {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true},
   ]);
   mocks.startModelPull.mockResolvedValue('job-pull');
+  mocks.getChatPreprompt.mockResolvedValue('');
+  mocks.setChatPreprompt.mockResolvedValue(undefined);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startChat.mockResolvedValue('job-1');
   mocks.startGeneralChat.mockResolvedValue('job-g1');
@@ -1321,17 +1327,19 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:4b');
   });
 
-  it('opens Settings from the sidebar as a compact model download picker', async () => {
+  it('opens Settings from the sidebar as the wireframe settings page', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     await user.click(await screen.findByRole('button', {name: 'Settings'}));
 
     expect(await screen.findByRole('heading', {name: 'Settings'})).toBeInTheDocument();
-    expect(screen.getByRole('heading', {name: 'Local AI'})).toBeInTheDocument();
-    const box = await screen.findByRole('region', {name: 'Available to download'});
-    expect(within(box).getByRole('button', {name: 'Download gemma3:4b'})).toBeEnabled();
-    expect(within(box).getByRole('button', {name: 'Download nomic-embed-text'})).toBeEnabled();
+    expect(screen.getByRole('navigation', {name: 'Settings sections'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Personalization'})).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
+    expect(await screen.findByText('Active Model')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Download gemma3:4b'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Download nomic-embed-text'})).toBeEnabled();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', {name: 'Chat model'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');

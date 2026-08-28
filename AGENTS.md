@@ -14,7 +14,7 @@ Agents working on Logbook must load files in this order:
    - Phase 4: `specs/agents/phase-4/AGENTS.md`
    - Phase 5: `specs/agents/phase-5/AGENTS.md`
 3. Consolidated spec sections only when needed for the task
-4. `DESIGN.md` only for UI/layout/visual work
+4. `wireframe/index.html` for new UI layout, then `DESIGN.md` for tokens
 
 ## Active Build Phase
 
@@ -31,9 +31,10 @@ Update this line and `specs/agents/index.md` when moving phases.
 - Technical architecture: `specs/technical/consolidated.md`
 - Repository/package structure: `specs/technical/consolidated.md` → `1.0 Repository Structure Conventions`
 - Design tokens and visual system: `DESIGN.md`
+- UI layout for new surfaces: `wireframe/index.html` first, then `DESIGN.md` tokens
 - Agent loading map: `specs/agents/index.md`
 
-If files disagree, prefer the consolidated spec for that domain. Patch stale agent notes instead of copying large spec sections.
+If files disagree, prefer the consolidated spec for that domain. For new UI, prefer `wireframe/index.html` over ad-hoc layouts. Patch stale agent notes instead of copying large spec sections.
 
 ## Universal Build Contract
 
@@ -45,6 +46,7 @@ If files disagree, prefer the consolidated spec for that domain. Patch stale age
 - Split source of truth: Markdown files are authoritative for note body content; SQLite is authoritative for app-managed state, indexes, flashcards, reviews, FSRS scheduling, AI caches, and settings. Reconcile mismatches instead of silently deleting or overwriting data.
 - UI must never block. Long work uses async Wails events.
 - Design tokens live only in the root `DESIGN.md`.
+- New UI follows `wireframe/index.html` for layout and chrome. `DESIGN.md` supplies tokens only. Do not invent a different Settings, sidebar, or page structure for a new feature.
 - Phase files are standalone execution instructions and repeat their own security, TDD, validation, and forbidden rules.
 
 ## Durable Product Invariants
