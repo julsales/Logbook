@@ -176,7 +176,7 @@ describe('Settings wireframe', () => {
     const user = userEvent.setup();
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
-    expect(screen.queryByRole('searchbox', {name: 'Filter models'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', {name: 'Filter other models'})).not.toBeInTheDocument();
 
     cleanup();
     mocks.listDownloadableModels.mockResolvedValue([
@@ -189,13 +189,13 @@ describe('Settings wireframe', () => {
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (8)'}));
 
-    await user.type(screen.getByRole('searchbox', {name: 'Filter models'}), 'llama');
+    await user.type(screen.getByRole('searchbox', {name: 'Filter other models'}), 'llama');
     const list = screen.getByRole('region', {name: 'More models'});
     expect(within(list).getByText('llama3.1:8b')).toBeInTheDocument();
     expect(within(list).queryByText('qwen3:4b')).not.toBeInTheDocument();
 
-    await user.clear(screen.getByRole('searchbox', {name: 'Filter models'}));
-    await user.type(screen.getByRole('searchbox', {name: 'Filter models'}), 'nothing here');
+    await user.clear(screen.getByRole('searchbox', {name: 'Filter other models'}));
+    await user.type(screen.getByRole('searchbox', {name: 'Filter other models'}), 'nothing here');
     expect(within(screen.getByRole('region', {name: 'More models'})).getByText('No models match that filter.')).toBeInTheDocument();
   });
 
@@ -230,6 +230,26 @@ describe('Settings wireframe', () => {
 
     await waitFor(() => {
       expect(mocks.setChatPreprompt).toHaveBeenCalledWith('Be concise.');
+    });
+  });
+
+  it('shows progress and a stop on the chat model download', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b for chat'}));
+    await waitFor(() => {
+      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
+    });
+
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'pulling', completed: 40, total: 100});
+    expect(await screen.findByText('40%')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', {name: 'Downloading qwen3:4b'})).toHaveAttribute('aria-valuenow', '40');
+
+    await user.click(screen.getByRole('button', {name: 'Stop downloading qwen3:4b'}));
+    await waitFor(() => {
+      expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-pull');
     });
   });
 

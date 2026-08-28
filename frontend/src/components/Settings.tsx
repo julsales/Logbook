@@ -48,6 +48,7 @@ import {
   settingsHeaderLead,
   settingsHeaderTitle,
   settingsInlineButton,
+  settingsWarningButton,
   settingsNav,
   settingsNavItem,
   settingsNavItemActive,
@@ -226,7 +227,7 @@ function CatalogDownloadRow({
           <span>{model.id} is larger than this machine comfortably runs. Downloading is allowed, but chat may be slow.</span>
           <span className="flex gap-2">
             <button
-              className={settingsInlineButton}
+              className={settingsWarningButton}
               type="button"
               aria-label={`Confirm download ${model.id}`}
               onClick={() => { onDownload(model.id); }}
@@ -397,6 +398,8 @@ export function Settings({
   const activeEntry = models.find((model) => model.id === activeModel);
   const activeMissing = Boolean(activeModel) && models.length > 0 && !activeInstalled;
   const activeUnfit = Boolean(activeEntry && !activeEntry.compatible && !activeEntry.embed);
+  const activePulling = Boolean(activeModel) && pulling === activeModel;
+  const activePercent = activePulling && progress ? progress.percent : -1;
   const prepromptLong = preprompt.trim().split(/\s+/).filter(Boolean).length > 300;
   // A blank pre-prompt is optional work; it stays folded away until the user
   // asks for it, or until they already have one saved.
@@ -566,7 +569,21 @@ export function Settings({
                         </span>
                       ) : null}
                     </div>
-                    {activeMissing ? (
+                    {activePulling ? (
+                      <>
+                        <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
+                          {activePercent >= 0 ? `${activePercent}%` : progress?.status || 'Starting…'}
+                        </span>
+                        <button
+                          className={settingsInlineButton}
+                          type="button"
+                          aria-label={`Stop downloading ${activeModel}`}
+                          onClick={() => { void cancelDownload(); }}
+                        >
+                          Stop
+                        </button>
+                      </>
+                    ) : activeMissing ? (
                       <button
                         className={modelDownloadButtonPrimary}
                         type="button"
@@ -580,12 +597,26 @@ export function Settings({
                     ) : null}
                   </div>
                 </div>
+                {activePulling ? (
+                  <div className={modelProgressRow}>
+                    <div
+                      className={modelProgressTrack}
+                      role="progressbar"
+                      aria-label={`Downloading ${activeModel}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={activePercent >= 0 ? activePercent : undefined}
+                    >
+                      <div className={modelProgressFill} style={{width: activePercent >= 0 ? `${activePercent}%` : '25%'}} />
+                    </div>
+                  </div>
+                ) : null}
                 {activeMissing && confirmId === activeModel ? (
                   <div className={modelConfirmStrip}>
                     <span>{activeModel} is larger than this machine comfortably runs. Downloading is allowed, but chat may be slow.</span>
                     <span className="flex gap-2">
                       <button
-                        className={settingsInlineButton}
+                        className={settingsWarningButton}
                         type="button"
                         aria-label={`Confirm download ${activeModel}`}
                         onClick={() => { void download(activeModel, true); }}
@@ -704,6 +735,13 @@ export function Settings({
                     ) : null}
                     {recommended.length > 0 ? (
                       <ModelGroup label="Recommended">
+                        {/* Downloading from the library installs a model; it does not
+                            move the chip. Saying so here is cheaper than a wrong 5 GB. */}
+                        <p className={`${settingDesc} border-b border-[var(--border)] px-4 py-2`}>
+                          {activeModel
+                            ? `Downloading only installs it. Chat keeps using ${activeModel} until you switch in the titlebar.`
+                            : 'Downloading only installs a model. Chat uses the one chosen in the titlebar.'}
+                        </p>
                         {recommended.map((model) => (
                           <CatalogDownloadRow
                             key={model.id}
@@ -732,8 +770,8 @@ export function Settings({
                               className={modelFilterInput}
                               type="search"
                               value={filter}
-                              aria-label="Filter models"
-                              placeholder="Filter by name, for example qwen or llama"
+                              aria-label="Filter other models"
+                              placeholder="Filter other models, for example qwen or llama"
                               onChange={(event) => setFilter(event.target.value)}
                             />
                           </div>
@@ -775,7 +813,7 @@ export function Settings({
                           onClick={() => { setMoreOpen((open) => !open); }}
                         >
                           <ChevronIcon open={moreOpen} />
-                          {moreOpen ? `Hide other models (${matchedExtra.length})` : `More models (${extra.length})`}
+                          {moreOpen ? `Hide other models (${extra.length})` : `More models (${extra.length})`}
                         </button>
                       </>
                     ) : null}
