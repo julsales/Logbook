@@ -77,6 +77,8 @@ export const modelPickerButton = 'inline-flex max-w-[11rem] items-center gap-1 r
 
 export const modelPickerMenu = 'absolute right-0 z-50 mt-1 max-h-64 min-w-[14rem] overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]';
 
+export const modelPickerGroupLabel = 'm-0 px-2 pt-2 pb-1 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+
 export const modelPickerOption = 'flex w-full flex-col items-start gap-0.5 rounded-[4px] border-0 bg-transparent px-2 py-1.5 text-left text-[0.75rem] text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
 export const modelPickerOptionActive = 'bg-[var(--elevated)]';

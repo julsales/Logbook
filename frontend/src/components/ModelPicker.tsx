@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
-import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
+import {modelPickerButton, modelPickerGroupLabel, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
 import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
@@ -16,6 +16,17 @@ function normalizeChoice(raw: unknown): ChatModelChoice | null {
     recommended: Boolean(rec.recommended ?? rec.Recommended ?? false),
     installed: Boolean(rec.installed ?? rec.Installed ?? false),
   };
+}
+
+// The chip is where selection actually happens, so it uses the same grouping
+// the Settings library uses instead of one flat stack of tags.
+function groupChoices(choices: ChatModelChoice[]) {
+  const groups = [
+    {label: 'Best for this machine', items: choices.filter((choice) => choice.recommended)},
+    {label: 'Also fits this machine', items: choices.filter((choice) => choice.compatible && !choice.recommended)},
+    {label: 'May not fit', items: choices.filter((choice) => !choice.compatible && !choice.recommended)},
+  ];
+  return groups.filter((group) => group.items.length > 0);
 }
 
 export function ModelPicker() {
@@ -125,28 +136,32 @@ export function ModelPicker() {
           {choices.length === 0 ? (
             <li className="px-2 py-1.5 text-[0.75rem] text-[var(--text-muted)]">No catalog models.</li>
           ) : (
-            choices.map((choice) => {
-              const selected = choice.id === modelID;
-              return (
-                <li key={choice.id}>
-                  <button
-                    className={`${modelPickerOption} ${selected ? modelPickerOptionActive : ''}`}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => { void choose(choice.id); }}
-                  >
-                    <span className="font-semibold">{choice.id}</span>
-                    <span className="text-[0.6875rem] text-[var(--text-muted)]">
-                      {[
-                        choice.installed ? 'On this machine' : 'Not downloaded',
-                        choice.recommended ? 'Recommended' : choice.compatible ? 'Fits this machine' : 'May not fit',
-                      ].join(' · ')}
-                    </span>
-                  </button>
-                </li>
-              );
-            })
+            groupChoices(choices).map((group) => (
+              <li key={group.label}>
+                <p className={modelPickerGroupLabel}>{group.label}</p>
+                <ul role="group" aria-label={group.label}>
+                  {group.items.map((choice) => {
+                    const selected = choice.id === modelID;
+                    return (
+                      <li key={choice.id}>
+                        <button
+                          className={`${modelPickerOption} ${selected ? modelPickerOptionActive : ''}`}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          onClick={() => { void choose(choice.id); }}
+                        >
+                          <span className="machine-text font-semibold">{choice.id}</span>
+                          <span className="text-[0.6875rem] text-[var(--text-secondary)]">
+                            {choice.installed ? 'On this machine' : 'Not downloaded'}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))
           )}
         </ul>
       ) : null}
