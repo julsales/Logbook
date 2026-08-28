@@ -2,6 +2,7 @@ package export
 
 import (
 	"archive/zip"
+	"bytes"
 	"database/sql"
 	"io"
 	"os"
@@ -90,6 +91,27 @@ func TestExportAnkiApkgCreatesZipWithExpectedFiles(t *testing.T) {
 	for _, want := range []string{"collection.anki2", "media", "meta"} {
 		if !names[want] {
 			t.Fatalf("apkg missing %q, got entries %v", want, names)
+		}
+	}
+
+	for _, file := range reader.File {
+		if file.Name != "meta" {
+			continue
+		}
+		rc, err := file.Open()
+		if err != nil {
+			t.Fatalf("open meta error = %v", err)
+		}
+		raw, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatalf("read meta error = %v", err)
+		}
+		if string(raw) == `{"type":1}` || (len(raw) > 0 && raw[0] == '{') {
+			t.Fatalf("meta is JSON %q; Anki expects protobuf PackageMetadata version=1", raw)
+		}
+		if !bytes.Equal(raw, []byte{0x08, 0x01}) {
+			t.Fatalf("meta = %x, want protobuf field1 varint 1 (08 01)", raw)
 		}
 	}
 }
