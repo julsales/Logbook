@@ -2,7 +2,7 @@
 
 ## Goal
 
-Pull the selected allowlisted chat model plus `nomic-embed-text` asynchronously and emit progress events. No UI panel yet (events only). Skip pull when the model already exists unless a version policy requires it (MVP: skip if tags list already contains the name).
+Pull the selected allowlisted chat model plus `nomic-embed-text` asynchronously and emit progress events. Settings is the download list UI (`ListDownloadableModels` / `StartModelPull` / `model:pull`); the titlebar chip selects the active chat model. Skip pull when the model already exists unless a version policy requires it (MVP: skip if tags list already contains the name).
 
 ## Behavior
 

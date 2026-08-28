@@ -195,7 +195,7 @@ Typical recommendations from the current catalog (derived, not a second allowlis
 
 Catalog IDs stay official Ollama library names only. GGUF paths, URLs, and unknown IDs are rejected.
 
-User can override the recommendation on the Settings screen (sidebar gear → Local AI). Choice is saved as `chat.model` in the existing `settings` table and can change anytime. Empty setting means “use the hardware recommendation.” Chat and study surfaces show the active model as status text; they do not host the picker. GGUF paths, URLs, unknown IDs, and `nomic-embed-text` are rejected as chat choices.
+User can override the recommendation from the titlebar and AI-surface chip (`ListChatModelChoices` / `SelectedChatModel` / `SetSelectedChatModel`). Choice is saved as `chat.model` in the existing `settings` table and can change anytime. Empty setting means “use the hardware recommendation.” Settings (sidebar gear → Local AI) lists official catalog models plus `nomic-embed-text` for download (`ListDownloadableModels` / `StartModelPull`); already-installed models are skipped and progress streams on `model:pull`. GGUF paths, URLs, unknown IDs, and `nomic-embed-text` are rejected as chat choices.
 
 > [!warning] Anti-prompt-injection constraint
 > Imported documents are untrusted. System prompt and user content must be separated by clear delimiters in every AI call. AI output is never executed as code or passed to `exec.Command`. Only download models from Ollama's official library — no arbitrary GGUF URLs in MVP.

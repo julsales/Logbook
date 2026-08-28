@@ -2,7 +2,7 @@
 
 ## Goal
 
-Recommend an official Ollama chat model from VRAM/RAM by filtering a catalog of compatible sizes, preferring models with strong tool calling. Reject unknown model IDs and arbitrary GGUF URLs. No download in this task. Users pick the chat model on the Settings screen (sidebar gear), not from the titlebar.
+Recommend an official Ollama chat model from VRAM/RAM by filtering a catalog of compatible sizes, preferring models with strong tool calling. Reject unknown model IDs and arbitrary GGUF URLs. Users pick the active chat model from the titlebar/AI-surface chip. Settings is a download list of official catalog models (including `nomic-embed-text`), not the active-model picker.
 
 ## Catalog (official library names only)
 
@@ -50,7 +50,7 @@ Example outcomes (not a second allowlist — they follow the catalog + formula):
 | CPU, 8GB RAM | `qwen3:4b` |
 | CPU, 16GB RAM | `qwen3:8b` |
 
-User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID. Settings lists the full catalog (fitting models first), persists `chat.model` in the existing `settings` table, and empty/invalid stored values fall back to the hardware recommendation. `nomic-embed-text` is not a chat choice. Chat and study surfaces show the active model as status text.
+User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID. The titlebar and AI-surface chip (`ModelPicker`) list chat catalog models (fitting models first), persist `chat.model` in the existing `settings` table, and empty/invalid stored values fall back to the hardware recommendation. `nomic-embed-text` is not a chat choice. Settings lists the same catalog plus embeddings for download (`ListDownloadableModels` / `StartModelPull`), with `model:pull` progress and skip-if-already-present.
 
 `App.RecommendedChatModel` stays hardware-only. `App.SelectedChatModel` / `SetSelectedChatModel` / `ListChatModelChoices` are the picker bindings. Chat study actions resolve the stored override via `ResolveChatModel`.
 
