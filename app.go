@@ -285,6 +285,10 @@ func (a *App) ExportAnkiTSV(noteID int64, destPath string) error {
 	return a.export.ExportAnkiTSV(noteID, destPath)
 }
 
+func (a *App) ExportAnkiApkg(noteID int64, destPath string) error {
+	return a.export.ExportAnkiApkg(noteID, destPath)
+}
+
 func (a *App) StartExport(noteID int64, kind string) (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("app is not ready")
@@ -308,6 +312,8 @@ func (a *App) StartExport(noteID int64, kind string) (string, error) {
 			exportErr = a.export.ExportJSON(noteID, path)
 		case "anki", "anki-tsv", "tsv":
 			exportErr = a.export.ExportAnkiTSV(noteID, path)
+		case "anki-apkg", "apkg":
+			exportErr = a.export.ExportAnkiApkg(noteID, path)
 		case "pdf":
 			exportErr = a.export.ExportPDF(noteID, path)
 		default:

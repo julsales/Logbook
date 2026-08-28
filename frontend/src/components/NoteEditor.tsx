@@ -48,7 +48,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
     setAddingTag(false);
   }
 
-  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv' | 'pdf') {
+  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv' | 'anki-apkg' | 'pdf') {
     setExportOpen(false);
     try {
       await StartExport(note.id, kind);
@@ -113,6 +113,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('txt'); }}>Plain text (.txt)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('json'); }}>JSON (.json)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-tsv'); }}>Anki TSV (.tsv)</button>
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-apkg'); }}>Anki package (.apkg)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('pdf'); }}>PDF (.pdf)</button>
               </div>
             ) : null}
