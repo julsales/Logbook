@@ -50,6 +50,14 @@ func (s *Service) Import(sourcePath string) (Document, error) {
 		return Document{}, fmt.Errorf("not a PDF file")
 	}
 
+	info, err := os.Stat(sourcePath)
+	if err != nil {
+		return Document{}, fmt.Errorf("source does not exist: %s", sourcePath)
+	}
+	if info.Size() > ingest.MaxPDFFileBytes {
+		return Document{}, fmt.Errorf("PDF exceeds %d byte limit", ingest.MaxPDFFileBytes)
+	}
+
 	contentHash, err := hashFile(sourcePath)
 	if err != nil {
 		return Document{}, err
@@ -155,8 +163,12 @@ func hashFile(path string) (string, error) {
 	defer f.Close()
 
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
+	n, err := io.Copy(h, io.LimitReader(f, ingest.MaxPDFFileBytes+1))
+	if err != nil {
 		return "", fmt.Errorf("hash source file: %w", err)
+	}
+	if n > ingest.MaxPDFFileBytes {
+		return "", fmt.Errorf("PDF exceeds %d byte limit", ingest.MaxPDFFileBytes)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
@@ -167,7 +179,7 @@ func copyManagedFile(sourcePath, managedPath string) error {
 		return fmt.Errorf("read source: %w", err)
 	}
 	defer source.Close()
-	return platform.AtomicCreateFromReader(managedPath, source, 0o600)
+	return platform.AtomicCreateFromReader(managedPath, io.LimitReader(source, ingest.MaxPDFFileBytes), 0o600)
 }
 
 func deriveTitle(path string) string {
