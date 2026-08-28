@@ -148,6 +148,14 @@ func (s *Service) StartSend(ctx context.Context, noteID int64, modelID, mode, me
 	return jobID, nil
 }
 
+func (s *Service) ListMessages(noteID int64) ([]Message, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	return newRepository(current.DB()).listMessages(noteID)
+}
+
 func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
 	current, err := s.workspaces.Current()
 	if err != nil {

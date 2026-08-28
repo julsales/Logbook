@@ -307,3 +307,56 @@ func countChatMessages(t *testing.T, db *sql.DB) int {
 	}
 	return count
 }
+
+func TestListMessages_returnsEmptySliceWhenNoThread(t *testing.T) {
+	_, service, _, _ := newTestServices(t)
+
+	got, err := service.ListMessages(999)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if got == nil {
+		t.Fatal("ListMessages() = nil, want empty slice")
+	}
+	if len(got) != 0 {
+		t.Fatalf("ListMessages() len = %d, want 0", len(got))
+	}
+}
+
+func TestListMessages_returnsUserAndAssistantForNoteOnly(t *testing.T) {
+	noteService, service, _, _ := newTestServices(t)
+
+	noteA, err := noteService.Create("Note A", "Body A.")
+	if err != nil {
+		t.Fatalf("Create() note A error = %v", err)
+	}
+	noteB, err := noteService.Create("Note B", "Body B.")
+	if err != nil {
+		t.Fatalf("Create() note B error = %v", err)
+	}
+
+	const userMessage = "What is in note A?"
+	if _, err := service.Send(context.Background(), noteA.ID, "gemma3:4b", ModeAsk, userMessage, ""); err != nil {
+		t.Fatalf("Send() note A error = %v", err)
+	}
+	if _, err := service.Send(context.Background(), noteB.ID, "gemma3:4b", ModeAsk, "Question for B?", ""); err != nil {
+		t.Fatalf("Send() note B error = %v", err)
+	}
+
+	got, err := service.ListMessages(noteA.ID)
+	if err != nil {
+		t.Fatalf("ListMessages() error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ListMessages() len = %d, want 2", len(got))
+	}
+	if got[0].Role != "user" || got[0].Body != userMessage {
+		t.Fatalf("first message = %+v, want user %q", got[0], userMessage)
+	}
+	if got[1].Role != "assistant" {
+		t.Fatalf("second message role = %q, want assistant", got[1].Role)
+	}
+	if got[0].ID >= got[1].ID {
+		t.Fatalf("messages not ordered by id ascending: %d >= %d", got[0].ID, got[1].ID)
+	}
+}
