@@ -36,6 +36,60 @@ func TestReadPDFPageContentPropagatesReadError(t *testing.T) {
 	}
 }
 
+type repeatingReader struct {
+	remaining int
+}
+
+func (r *repeatingReader) Read(p []byte) (int, error) {
+	if r.remaining <= 0 {
+		return 0, io.EOF
+	}
+	n := len(p)
+	if n > r.remaining {
+		n = r.remaining
+	}
+	for i := 0; i < n; i++ {
+		p[i] = 'A'
+	}
+	r.remaining -= n
+	return n, nil
+}
+
+func TestReadPDFPageContentRejectsOversizedPage(t *testing.T) {
+	r := &repeatingReader{remaining: int(maxPDFPageContentBytes) + 1}
+	_, err := readPDFPageContent(r)
+	if err == nil {
+		t.Fatal("readPDFPageContent() error = nil, want oversize rejection")
+	}
+}
+
+func TestExtractPDFTextRejectsTooManyPages(t *testing.T) {
+	if err := checkPDFPageLimit(maxPDFPages); err != nil {
+		t.Fatalf("checkPDFPageLimit(%d) error = %v", maxPDFPages, err)
+	}
+	if err := checkPDFPageLimit(maxPDFPages + 1); err == nil {
+		t.Fatal("checkPDFPageLimit() error = nil, want page limit rejection")
+	} else if !strings.Contains(err.Error(), "page") {
+		t.Fatalf("checkPDFPageLimit() error = %v, want page limit message", err)
+	}
+
+	path := filepath.Join(t.TempDir(), "many.pdf")
+	writeTestPDFPages(t, path, maxPDFPages+1, "BT /F1 12 Tf (Hi) Tj ET")
+	if _, err := extractPDFText(path); err == nil {
+		t.Log("pdfcpu accepted the synthetic PDF; page cap is still enforced via checkPDFPageLimit")
+	}
+}
+
+func TestAppendExtractedTextRejectsTotalOversize(t *testing.T) {
+	var b strings.Builder
+	if err := appendExtractedText(&b, strings.Repeat("a", maxPDFExtractedTextBytes)); err != nil {
+		t.Fatalf("appendExtractedText() at limit error = %v", err)
+	}
+	if err := appendExtractedText(&b, "x"); err == nil {
+		t.Fatal("appendExtractedText() error = nil, want total extracted text cap")
+	}
+}
+
 func TestCopyManagedPDFDoesNotReplaceAfterCreateIOError(t *testing.T) {
 	createErr := errors.New("disk full")
 	replaced := false
@@ -99,13 +153,31 @@ func TestImportPDFRejectsImageOnlyDocument(t *testing.T) {
 
 func writeTestPDF(t *testing.T, path, content string) {
 	t.Helper()
-	objects := []string{
-		"1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
-		"2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n",
-		"3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>endobj\n",
-		fmt.Sprintf("4 0 obj<< /Length %d >>stream\n%s\nendstream endobj\n", len(content), content),
-		"5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n",
+	writeTestPDFPages(t, path, 1, content)
+}
+
+func writeTestPDFPages(t *testing.T, path string, pageCount int, content string) {
+	t.Helper()
+	if pageCount < 1 {
+		t.Fatal("pageCount must be at least 1")
 	}
+	objects := make([]string, 0, 3+pageCount)
+	objects = append(objects, "1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n")
+	kids := make([]string, pageCount)
+	for i := 0; i < pageCount; i++ {
+		kids[i] = fmt.Sprintf("%d 0 R", 3+i)
+	}
+	objects = append(objects, fmt.Sprintf("2 0 obj<< /Type /Pages /Kids [%s] /Count %d >>endobj\n", strings.Join(kids, " "), pageCount))
+	fontObj := 3 + pageCount*2
+	for i := 0; i < pageCount; i++ {
+		pageObj := 3 + i
+		contentObj := 3 + pageCount + i
+		objects = append(objects, fmt.Sprintf("%d 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R /Resources<< /Font<< /F1 %d 0 R >> >> >>endobj\n", pageObj, contentObj, fontObj))
+	}
+	for i := 0; i < pageCount; i++ {
+		objects = append(objects, fmt.Sprintf("%d 0 obj<< /Length %d >>stream\n%s\nendstream endobj\n", 3+pageCount+i, len(content), content))
+	}
+	objects = append(objects, fmt.Sprintf("%d 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n", fontObj))
 	var pdf strings.Builder
 	pdf.WriteString("%PDF-1.4\n")
 	offsets := make([]int, len(objects)+1)

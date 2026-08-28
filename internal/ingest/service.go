@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"logbook/internal/notes"
+	"logbook/internal/platform"
 	"logbook/internal/workspace"
 )
 
@@ -48,9 +50,9 @@ func (s *Service) ImportFile(sourcePath string) (notes.Note, error) {
 		return notes.Note{}, err
 	}
 
-	body, err := os.ReadFile(sourcePath)
+	body, err := readImportFile(sourcePath)
 	if err != nil {
-		return notes.Note{}, fmt.Errorf("read import source: %w", err)
+		return notes.Note{}, err
 	}
 
 	title := deriveTitle(sourcePath)
@@ -109,9 +111,9 @@ func (s *Service) ImportDirectoryContext(ctx context.Context, sourceDir string, 
 		if err := ctx.Err(); err != nil {
 			return index, err
 		}
-		body, readErr := os.ReadFile(sourcePath)
+		body, readErr := readImportFile(sourcePath)
 		if readErr != nil {
-			return index, fmt.Errorf("read import source: %w", readErr)
+			return index, readErr
 		}
 
 		vaultRelative, relErr := filepath.Rel(sourceDir, sourcePath)
@@ -200,13 +202,16 @@ func collectMarkdownFiles(sourceDir string) ([]string, error) {
 		if walkErr != nil {
 			return walkErr
 		}
-		if entry.IsDir() {
-			if entry.Name() == ".logbook" {
+		if platform.IsSymlinkOrReparse(path, entry) {
+			if entry.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if entry.Type()&os.ModeSymlink != 0 {
+		if entry.IsDir() {
+			if entry.Name() == ".logbook" {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 
@@ -255,4 +260,21 @@ func validateImportPath(raw string) (string, error) {
 	}
 
 	return abs, nil
+}
+
+func readImportFile(path string) ([]byte, error) {
+	src, err := platform.OpenNoFollow(path)
+	if err != nil {
+		return nil, fmt.Errorf("open import source: %w", err)
+	}
+	defer src.Close()
+
+	body, err := io.ReadAll(io.LimitReader(src, notes.MaxMarkdownFileBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read import source: %w", err)
+	}
+	if int64(len(body)) > notes.MaxMarkdownFileBytes {
+		return nil, fmt.Errorf("import source exceeds %d byte limit", notes.MaxMarkdownFileBytes)
+	}
+	return body, nil
 }
