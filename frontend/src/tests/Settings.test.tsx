@@ -210,6 +210,21 @@ describe('Settings wireframe', () => {
 
     await user.click(screen.getByRole('button', {name: 'Add a pre-prompt'}));
     expect(screen.getByRole('textbox', {name: 'Chat pre-prompt'})).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Not now'}));
+    expect(screen.queryByRole('textbox', {name: 'Chat pre-prompt'})).not.toBeInTheDocument();
+  });
+
+  it('keeps an unsaved pre-prompt instead of offering to throw it away', async () => {
+    const user = userEvent.setup();
+    mocks.getChatPreprompt.mockResolvedValue('');
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'Add a pre-prompt'}));
+    await user.type(screen.getByRole('textbox', {name: 'Chat pre-prompt'}), 'Quiz me first.');
+
+    expect(screen.queryByRole('button', {name: 'Not now'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Revert'})).toBeInTheDocument();
   });
 
   it('warns when a pre-prompt is long enough to crowd a small model', async () => {

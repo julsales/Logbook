@@ -34,6 +34,11 @@ export const studyTabActive = 'font-semibold text-[var(--text)] after:absolute a
 
 export const statusDotOnline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--success)]';
 
+// Weights that are not on disk are a different problem from a sleeping runtime,
+// and they need a different action, so they do not share the standby ring. The
+// download glyph is reserved for the button that actually downloads.
+export const statusDotMissing = 'h-2 w-2 shrink-0 rounded-full bg-[var(--warning)]';
+
 // A backend that has not been asked to start yet is dormant, not broken, so it
 // gets a muted dot instead of the danger colour.
 export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[var(--text-secondary)] bg-transparent';
@@ -98,13 +103,15 @@ export const settingsNavItemIdle = 'text-[var(--text-secondary)] hover:text-[var
 // stays for structure without repeating the label a second time.
 export const settingsSectionTitle = 'sr-only';
 
-export const modelFilterRow = 'flex items-center gap-3 border-y border-[var(--border)] px-4 py-2';
+// Sits directly above the disclosed list and wears the group-label surface, so
+// it reads as that list's header rather than part of the row above it.
+export const modelFilterRow = 'flex items-center gap-3 border-y border-[var(--border)] bg-[var(--elevated)] px-4 py-2';
 
 export const modelFilterInput = 'w-full rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none placeholder:italic focus:border-[var(--warning)]';
 
 export const settingsCard = 'mb-4 overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
 
-export const settingsCardHeader = 'border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+export const settingsCardHeader = 'm-0 border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 export const settingRow = 'flex items-center justify-between gap-6 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
 

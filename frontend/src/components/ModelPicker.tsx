@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
-import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
+import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
 import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
@@ -113,13 +113,7 @@ export function ModelPicker() {
         title={missing ? `${modelID} is not on this machine yet` : modelID || 'Choose chat model'}
         onClick={() => setOpen((current) => !current)}
       >
-        {missing ? (
-          <svg aria-hidden="true" className="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3v12" />
-            <path d="m8 11 4 4 4-4" />
-            <path d="M5 21h14" />
-          </svg>
-        ) : null}
+        {missing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
         <span className="truncate">{label}</span>
         <svg aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 4.5 6 8l3-3.5" />

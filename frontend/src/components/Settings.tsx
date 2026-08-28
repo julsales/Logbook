@@ -509,7 +509,7 @@ export function Settings({
             <section aria-labelledby="settings-personalization">
               <h3 className={settingsSectionTitle} id="settings-personalization">Personalization</h3>
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>Basics</div>
+                <h4 className={settingsCardHeader}>Basics</h4>
                 <div className={settingRow}>
                   <div className="flex flex-col gap-0.5">
                     <span className={settingLabel}>Theme</span>
@@ -529,7 +529,7 @@ export function Settings({
             <section aria-labelledby="settings-workspace">
               <h3 className={settingsSectionTitle} id="settings-workspace">Workspace</h3>
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>Storage</div>
+                <h4 className={settingsCardHeader}>Storage</h4>
                 <div className={settingRow}>
                   <div className={settingRowText}>
                     <span className={settingLabel}>Current workspace</span>
@@ -559,7 +559,7 @@ export function Settings({
               <h3 className={settingsSectionTitle} id="settings-ai">AI and Chat</h3>
 
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>Active Model</div>
+                <h4 className={settingsCardHeader}>Active Model</h4>
                 <div className={settingRow}>
                   <div className={settingRowText}>
                     <span className={settingLabel}>Chat model</span>
@@ -662,7 +662,7 @@ export function Settings({
               </div>
 
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>Models</div>
+                <h4 className={settingsCardHeader}>Models</h4>
                 <p className={settingHint}>
                   A model is the local AI behind chat and summaries: bigger answers better, smaller runs faster.
                   Downloading installs one here, and the model name at the top right decides which one chat uses.
@@ -835,7 +835,7 @@ export function Settings({
               </div>
 
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>Chat Pre-Prompt</div>
+                <h4 className={settingsCardHeader}>Chat Pre-Prompt</h4>
                 <p className={settingHint}>Applies to chat only, not to summaries, flashcards, or quizzes.</p>
                 {prepromptError ? <p className={settingsAlert} role="alert">{prepromptError}</p> : null}
                 {prepromptOpen ? (
@@ -896,16 +896,13 @@ export function Settings({
                     </button>
                   </div>
                 )}
-                {prepromptOpen && savedPreprompt.trim() === '' ? (
+                {prepromptOpen && savedPreprompt.trim() === '' && preprompt.trim() === '' ? (
                   <div className={settingRow}>
                     <span className={settingDesc}>Nothing here yet, and chat is fine without it.</span>
                     <button
                       className={settingsActionButton}
                       type="button"
-                      onClick={() => {
-                        setPreprompt('');
-                        setPrepromptOpened(false);
-                      }}
+                      onClick={() => setPrepromptOpened(false)}
                     >
                       Not now
                     </button>
@@ -930,7 +927,7 @@ function ComingSoon({title, copy}: {title: string; copy: string}) {
     <section aria-labelledby={id}>
       <h3 className={settingsSectionTitle} id={id}>{title}</h3>
       <div className={settingsCard}>
-        <div className={settingsCardHeader}>{title}</div>
+        <h4 className={settingsCardHeader}>{title}</h4>
         <div className={settingRow}>
           <span className={settingDesc}>{copy}</span>
         </div>
