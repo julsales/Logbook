@@ -176,17 +176,19 @@ function CatalogDownloadRow({
           <span className={modelDownloadSummary}>{model.summary}</span>
         </span>
         <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-        <span className={modelDownloadFlag} aria-live={busy ? 'polite' : undefined}>{flag}</span>
         <span className={modelRowAction}>
           {busy ? (
-            <button
-              className={settingsInlineButton}
-              type="button"
-              aria-label={`Stop downloading ${model.id}`}
-              onClick={onCancelDownload}
-            >
-              Stop
-            </button>
+            <>
+              <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">{flag}</span>
+              <button
+                className={settingsInlineButton}
+                type="button"
+                aria-label={`Stop downloading ${model.id}`}
+                onClick={onCancelDownload}
+              >
+                Stop
+              </button>
+            </>
           ) : (
             <button
               className={primary ? modelDownloadButtonPrimary : modelDownloadButton}
@@ -257,7 +259,7 @@ function ChevronIcon({open}: {open: boolean}) {
   return (
     <svg
       aria-hidden="true"
-      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? '-rotate-90' : ''}`}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -295,6 +297,7 @@ export function Settings({
   const [removeId, setRemoveId] = useState('');
   const [progress, setProgress] = useState<PullProgress | null>(null);
   const [errorText, setErrorText] = useState('');
+  const [failedId, setFailedId] = useState('');
   const [prepromptError, setPrepromptError] = useState('');
   const [preprompt, setPreprompt] = useState('');
   const [savedPreprompt, setSavedPreprompt] = useState('');
@@ -343,13 +346,15 @@ export function Settings({
   }, [prepromptSaved]);
 
   useEffect(() => {
-    if (!confirmId) return;
+    if (!confirmId && !removeId) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setConfirmId('');
+      if (event.key !== 'Escape') return;
+      setConfirmId('');
+      setRemoveId('');
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmId]);
+  }, [confirmId, removeId]);
 
   useEffect(() => {
     const unsubscribe = onWailsEvent<PullPayload>('model:pull', (payload) => {
@@ -367,7 +372,8 @@ export function Settings({
         setPulling('');
         setPullJob('');
         setProgress(null);
-        setErrorText(`Could not download ${model}. Check that there is disk space and try again.`);
+        setFailedId(model);
+        setErrorText(`Could not download ${model}. Check that this machine has room for it.`);
         return;
       }
       const completed = Number(payload?.completed ?? 0);
@@ -387,8 +393,10 @@ export function Settings({
   const activeMissing = Boolean(activeModel) && models.length > 0 && !activeInstalled;
   const activeUnfit = Boolean(activeEntry && !activeEntry.compatible && !activeEntry.embed);
   const downloadable = models.filter((model) => !model.installed);
-  const recommended = downloadable.filter((model) => model.recommended && !model.embed);
-  const extra = downloadable.filter((model) => !model.recommended || model.embed);
+  const recommended = downloadable.filter((model) => model.recommended && !model.embed && model.id !== activeModel);
+  // The active model already has its own row and download, so it never appears
+  // a second time in the catalog.
+  const extra = downloadable.filter((model) => (!model.recommended || model.embed) && model.id !== activeModel);
   const query = filter.trim().toLowerCase();
   const matchedExtra = query
     ? extra.filter((model) => `${model.id} ${model.summary}`.toLowerCase().includes(query))
@@ -405,6 +413,7 @@ export function Settings({
     if (pulling) return;
     setConfirmId('');
     setErrorText('');
+    setFailedId('');
     setPulling(id);
     setProgress({model: id, percent: -1, status: 'Starting…'});
     try {
@@ -412,6 +421,7 @@ export function Settings({
     } catch (err) {
       setPulling('');
       setProgress(null);
+      setFailedId(id);
       setErrorText(err instanceof Error ? err.message : 'Could not start download.');
     }
   }
@@ -524,20 +534,6 @@ export function Settings({
               <h3 className={settingsSectionTitle} id="settings-ai">AI and Chat</h3>
 
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>AI Backends</div>
-                <div className={backendRow}>
-                  <span className={ollamaReady ? statusDotOnline : statusDotStandby} aria-hidden="true" />
-                  <div className={`${settingRowText} flex-1`}>
-                    <span className={settingLabel}>Ollama (embedded)</span>
-                    <span className={settingDesc}>
-                      {ollamaReady ? 'Runs locally. Nothing leaves this machine.' : 'Starts on its own with the first download.'}
-                    </span>
-                  </div>
-                  <span className={settingValue}>{ollamaReady ? 'Running' : 'Standby'}</span>
-                </div>
-              </div>
-
-              <div className={settingsCard}>
                 <div className={settingsCardHeader}>Active Model</div>
                 <div className={settingRow}>
                   <div className={settingRowText}>
@@ -571,6 +567,14 @@ export function Settings({
                     ) : null}
                   </div>
                 </div>
+                <div className={backendRow}>
+                  <span className={ollamaReady ? statusDotOnline : statusDotStandby} aria-hidden="true" />
+                  <span className={settingDesc}>
+                    {ollamaReady
+                      ? 'Local AI is running on this machine. Nothing leaves it.'
+                      : 'Local AI is on standby and starts on its own with the first download.'}
+                  </span>
+                </div>
               </div>
 
               <div className={settingsCard}>
@@ -579,7 +583,20 @@ export function Settings({
                 {errorText ? (
                   <div className={settingsAlert} role="alert">
                     <span>{errorText}</span>
-                    <button className={settingsInlineButton} type="button" onClick={() => setErrorText('')}>Dismiss</button>
+                    <span className="flex gap-2">
+                      {failedId ? (
+                        <button
+                          className={settingsInlineButton}
+                          type="button"
+                          onClick={() => { void download(failedId, true); }}
+                        >
+                          Try again
+                        </button>
+                      ) : null}
+                      <button className={settingsInlineButton} type="button" onClick={() => { setErrorText(''); setFailedId(''); }}>
+                        Dismiss
+                      </button>
+                    </span>
                   </div>
                 ) : null}
                 {catalogError ? (
@@ -650,17 +667,32 @@ export function Settings({
                     {recommended.length > 0 ? (
                       <ModelGroup label="Recommended">
                         {recommended.map((model) => (
-                          <CatalogDownloadRow
-                            key={model.id}
-                            model={model}
-                            pulling={pulling}
-                            progress={progress}
-                            confirmId={confirmId}
-                            onDownload={(id) => { void download(id); }}
-                            onCancelConfirm={() => setConfirmId('')}
-                            onCancelDownload={() => { void cancelDownload(); }}
-                            primary={!activeMissing}
-                          />
+                          activeMissing ? (
+                            // Only one download can be the page's action, and it is the
+                            // one that unblocks chat. The recommendation stays advice.
+                            <div className={modelRow} key={model.id}>
+                              <span className={modelDownloadName}>
+                                <span className={modelDownloadID}>{model.id}</span>
+                                <span className={modelDownloadSummary}>{model.summary}</span>
+                              </span>
+                              <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+                              <span className={`${settingDesc} shrink-0 text-right`}>
+                                Pick it in the titlebar chip to download it
+                              </span>
+                            </div>
+                          ) : (
+                            <CatalogDownloadRow
+                              key={model.id}
+                              model={model}
+                              pulling={pulling}
+                              progress={progress}
+                              confirmId={confirmId}
+                              onDownload={(id) => { void download(id); }}
+                              onCancelConfirm={() => setConfirmId('')}
+                              onCancelDownload={() => { void cancelDownload(); }}
+                              primary
+                            />
+                          )
                         ))}
                       </ModelGroup>
                     ) : null}

@@ -252,12 +252,12 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    const status = screen.getByLabelText('Ollama not ready');
+    const status = screen.getByLabelText('Local AI on standby');
     expect(status).toBeInTheDocument();
     expect(status.parentElement?.className ?? '').not.toMatch(/\bhidden\b/);
   });
 
-  it('shows online status when Ollama is ready', () => {
+  it('shows a running status when Ollama is ready', () => {
     render(
       <Titlebar
         openTabs={[]}
@@ -269,7 +269,7 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Ollama ready')).toBeInTheDocument();
+    expect(screen.getByLabelText('Local AI running')).toBeInTheDocument();
   });
 
   it('shows a corner chat model picker', async () => {

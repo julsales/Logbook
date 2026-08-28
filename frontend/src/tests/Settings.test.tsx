@@ -125,7 +125,7 @@ describe('Settings wireframe', () => {
     await openAI(user);
 
     expect(await screen.findByText('Models')).toBeInTheDocument();
-    for (const header of ['AI Backends', 'Active Model', 'Models', 'Chat Pre-Prompt']) {
+    for (const header of ['Active Model', 'Models', 'Chat Pre-Prompt']) {
       const card = screen.getByText(header).parentElement;
       expect(card?.className).not.toMatch(/max-w-/);
       expect(card?.className).toMatch(/rounded-\[6px\]/);
