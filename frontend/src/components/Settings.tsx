@@ -126,7 +126,7 @@ function formatSize(gb: number): string {
 function groupForDownload(models: DownloadableModel[]) {
   const groups = [
     {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.embed)},
-    {label: 'May not fit this machine', items: models.filter((model) => !model.compatible && !model.embed)},
+    {label: 'May not fit', items: models.filter((model) => !model.compatible && !model.embed)},
     {label: 'Embeddings', items: models.filter((model) => model.embed)},
   ];
   return groups.filter((group) => group.items.length > 0);
@@ -163,9 +163,9 @@ function CatalogDownloadRow({
   const awaitingConfirm = unfit && confirmId === model.id;
   const label = unfit ? `Download ${model.id} (may not fit this machine)` : `Download ${model.id}`;
   const percent = busy && progress ? progress.percent : -1;
-  const flag = busy
-    ? percent >= 0 ? `${percent}%` : progress?.status || 'Starting…'
-    : unfit ? 'May not fit' : model.recommended ? 'Recommended' : '';
+  // The group label already says whether a model fits or is recommended, so the
+  // status column only carries what changes: download progress.
+  const flag = busy ? (percent >= 0 ? `${percent}%` : progress?.status || 'Starting…') : '';
   return (
     <>
       <div className={modelRow}>
@@ -542,39 +542,38 @@ export function Settings({
                     <span className={settingLabel}>Chat model</span>
                     <span className={settingDesc}>Chosen from the model chip in the titlebar.</span>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-0.5">
-                    <span className={settingValue}>{activeModel || 'Not selected'}</span>
-                    {activeModel && models.length > 0 ? (
-                      <span className={settingDesc}>{activeInstalled ? 'On this machine' : 'Not downloaded yet'}</span>
+                  <div className="flex shrink-0 items-center gap-4">
+                    <div className="flex flex-col items-end gap-0.5">
+                      <span className={settingValue}>{activeModel || 'Not selected'}</span>
+                      {activeModel && models.length > 0 ? (
+                        <span className={settingDesc}>
+                          {activeInstalled
+                            ? 'On this machine'
+                            : activeUnfit
+                              ? 'Not downloaded, and larger than this machine fits'
+                              : 'Not downloaded yet'}
+                        </span>
+                      ) : null}
+                    </div>
+                    {activeMissing ? (
+                      <button
+                        className={modelDownloadButtonPrimary}
+                        type="button"
+                        aria-label={`Download ${activeModel} for chat`}
+                        disabled={pulling !== ''}
+                        onClick={() => { void download(activeModel, true); }}
+                      >
+                        <DownloadIcon />
+                        Download
+                      </button>
                     ) : null}
                   </div>
                 </div>
-                {activeMissing ? (
-                  <div className={modelConfirmStrip}>
-                    <span>
-                      Chat cannot answer until this model is on disk.
-                      {activeUnfit ? ` It is also larger than this machine comfortably runs, so answers may be slow.` : ''}
-                    </span>
-                    <button
-                      className={settingsInlineButton}
-                      type="button"
-                      aria-label={`Download ${activeModel} for chat`}
-                      disabled={pulling !== ''}
-                      onClick={() => { void download(activeModel, true); }}
-                    >
-                      <DownloadIcon />
-                      {`Download ${activeModel}`}
-                    </button>
-                  </div>
-                ) : null}
               </div>
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Models</div>
-                <p className={settingHint}>
-                  A model is the local AI behind chat and summaries. Bigger models answer better and run slower.
-                  Downloads keep running in the background and stay on this machine.
-                </p>
+                <p className={settingHint}>A model is the local AI behind chat and summaries. Bigger answers better, smaller runs faster.</p>
                 {errorText ? (
                   <div className={settingsAlert} role="alert">
                     <span>{errorText}</span>
@@ -602,7 +601,7 @@ export function Settings({
                                 </span>
                                 <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
                                 <span className={modelDownloadFlag}>
-                                  {!model.embed && model.id === activeModel ? 'Active' : 'Ready'}
+                                  {!model.embed && model.id === activeModel ? 'Active' : ''}
                                 </span>
                                 <span className={modelRowAction}>
                                   <button
@@ -647,7 +646,7 @@ export function Settings({
                       </ModelGroup>
                     ) : null}
                     {recommended.length > 0 ? (
-                      <ModelGroup label="Recommended for this machine">
+                      <ModelGroup label="Recommended">
                         {recommended.map((model) => (
                           <CatalogDownloadRow
                             key={model.id}
@@ -667,26 +666,29 @@ export function Settings({
                     ) : null}
                     {extra.length > 0 ? (
                       <>
-                        {moreOpen ? (
-                          <>
-                            <div className={modelFilterRow}>
-                              <input
-                                className={modelFilterInput}
-                                type="search"
-                                value={filter}
-                                aria-label="Filter models"
-                                placeholder="Filter by name, for example qwen or llama"
-                                onChange={(event) => setFilter(event.target.value)}
-                              />
-                            </div>
-                            {matchedExtra.length === 0 ? (
-                              <p className={`${settingDesc} px-4 py-4`}>No models match that filter.</p>
-                            ) : null}
-                          </>
+                        {moreOpen && extra.length > 6 ? (
+                          <div className={modelFilterRow}>
+                            <input
+                              className={modelFilterInput}
+                              type="search"
+                              value={filter}
+                              aria-label="Filter models"
+                              placeholder="Filter by name, for example qwen or llama"
+                              onChange={(event) => setFilter(event.target.value)}
+                            />
+                          </div>
                         ) : null}
-                        {moreOpen && matchedExtra.length > 0 ? (
-                          <div className={modelListScroll} id="more-models" role="region" aria-label="More models">
-                            {groupForDownload(matchedExtra).map((group) => (
+                        <div
+                          className={modelListScroll}
+                          id="more-models"
+                          role="region"
+                          aria-label="More models"
+                          hidden={!moreOpen}
+                        >
+                          {matchedExtra.length === 0 ? (
+                            <p className={`${settingDesc} px-4 py-4`}>No models match that filter.</p>
+                          ) : (
+                            groupForDownload(matchedExtra).map((group) => (
                               <ModelGroup key={group.label} label={group.label}>
                                 {group.items.map((model) => (
                                   <CatalogDownloadRow
@@ -701,9 +703,9 @@ export function Settings({
                                   />
                                 ))}
                               </ModelGroup>
-                            ))}
-                          </div>
-                        ) : null}
+                            ))
+                          )}
+                        </div>
                         <button
                           className={modelListMoreButton}
                           type="button"
@@ -722,10 +724,7 @@ export function Settings({
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Chat Pre-Prompt</div>
-                <p className={settingHint}>
-                  Applies to chat only — does not affect summaries, flashcards, or quizzes.
-                  For example: “Quiz me before you explain, and keep answers under five sentences.”
-                </p>
+                <p className={settingHint}>Applies to chat only, not to summaries, flashcards, or quizzes.</p>
                 {prepromptError ? <p className={settingsAlert} role="alert">{prepromptError}</p> : null}
                 <div className={settingRowVertical}>
                   <textarea
