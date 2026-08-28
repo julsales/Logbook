@@ -2,7 +2,9 @@
 // in the source is escaped rather than executed, and only a safe link scheme
 // whitelist is allowed.
 
-const ALLOWED_LINK_SCHEMES = /^(https?|mailto):/i;
+const CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
+const SAFE_FRAGMENT = /^#[A-Za-z0-9._:/-]*$/;
+const DANGEROUS_SCHEME = /(?:javascript|data|vbscript|file):/i;
 
 export function escapeHtml(text: string): string {
   return text
@@ -13,15 +15,63 @@ export function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function sanitizeHref(href: string): string {
-  const trimmed = href.trim();
-  if (
-    ALLOWED_LINK_SCHEMES.test(trimmed) ||
-    trimmed.startsWith('/') ||
-    trimmed.startsWith('#') ||
-    trimmed.startsWith('./')
-  ) {
-    return trimmed;
+function unescapeHtml(text: string): string {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function decodeHref(href: string): string {
+  let decoded = href;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) {
+        break;
+      }
+      decoded = next;
+    } catch {
+      break;
+    }
+  }
+  return decoded;
+}
+
+function isSafeMailto(href: string): boolean {
+  if (!href.toLowerCase().startsWith('mailto:')) {
+    return false;
+  }
+  const rest = href.slice('mailto:'.length);
+  if (!rest || rest.startsWith('//') || DANGEROUS_SCHEME.test(href)) {
+    return false;
+  }
+  return true;
+}
+
+function isSafeHttp(href: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return false;
+  }
+  return url.hostname.length > 0;
+}
+
+/** Allow only http(s) with a host, mailto without nested schemes, and in-page fragments. */
+export function sanitizeHref(href: string): string {
+  const decoded = decodeHref(unescapeHtml(href).trim()).trim();
+  if (!decoded || CONTROL_CHARS.test(decoded) || decoded.startsWith('//')) {
+    return '';
+  }
+  if (SAFE_FRAGMENT.test(decoded) || isSafeMailto(decoded) || isSafeHttp(decoded)) {
+    return decoded;
   }
   return '';
 }
@@ -35,11 +85,11 @@ function inline(text: string): string {
   out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
   out = out.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
   out = out.replace(/(?<!_)_([^_]+)_(?!_)/g, '<em>$1</em>');
-  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, href) => {
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label, href) => {
     const safe = sanitizeHref(href);
     return safe
-      ? `<a href="${safe}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
-      : escapeHtml(label);
+      ? `<a href="${escapeHtml(safe)}" rel="noopener noreferrer">${label}</a>`
+      : label;
   });
 
   return out;
