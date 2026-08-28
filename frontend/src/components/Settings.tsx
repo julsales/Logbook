@@ -234,6 +234,7 @@ function CatalogDownloadRow({
               className={settingsInlineButton}
               type="button"
               aria-label={`Cancel download ${model.id}`}
+              autoFocus
               onClick={onCancelConfirm}
             >
               Cancel
@@ -646,12 +647,13 @@ export function Settings({
                                       aria-label={`Confirm removing ${model.id}`}
                                       onClick={() => { void remove(model.id); }}
                                     >
-                                      Remove anyway
+                                      Remove
                                     </button>
                                     <button
                                       className={settingsInlineButton}
                                       type="button"
                                       aria-label={`Keep ${model.id}`}
+                                      autoFocus
                                       onClick={() => setRemoveId('')}
                                     >
                                       Keep
@@ -780,9 +782,11 @@ export function Settings({
                     }}
                   />
                   <div className="flex flex-wrap gap-2">
-                    <button className={settingsActionButton} type="button" onClick={() => { void savePreprompt(); }}>
-                      {prepromptSaved ? 'Saved' : 'Save'}
-                    </button>
+                    {preprompt !== savedPreprompt || prepromptSaved ? (
+                      <button className={settingsActionButton} type="button" onClick={() => { void savePreprompt(); }}>
+                        {prepromptSaved ? 'Saved' : 'Save'}
+                      </button>
+                    ) : null}
                     {preprompt !== savedPreprompt ? (
                       <button
                         className={settingsActionButton}

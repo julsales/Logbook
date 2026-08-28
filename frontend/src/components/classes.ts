@@ -130,7 +130,7 @@ export const modelRow = 'flex min-h-[2.75rem] items-center gap-4 border-b border
 
 export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
 
-export const modelDownloadID = 'truncate font-semibold text-[var(--text)]';
+export const modelDownloadID = 'truncate font-mono text-[0.8125rem] font-semibold text-[var(--text)]';
 
 export const modelDownloadSummary = 'truncate text-[0.6875rem] italic text-[var(--text-secondary)]';
 
