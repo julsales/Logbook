@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {MarkdownView} from './MarkdownView';
@@ -58,5 +58,16 @@ describe('MarkdownView', () => {
 
     await user.click(screen.getByRole('link', {name: 'here'}));
     expect(browserOpenURL).not.toHaveBeenCalled();
+  });
+
+  it('opens https links from the context menu via BrowserOpenURL instead of WebView navigation', () => {
+    const locationBefore = window.location.href;
+    render(<MarkdownView markdown="See [docs](https://example.com)" />);
+
+    fireEvent.contextMenu(screen.getByRole('link', {name: 'docs'}));
+
+    expect(browserOpenURL).toHaveBeenCalledTimes(1);
+    expect(browserOpenURL).toHaveBeenCalledWith('https://example.com');
+    expect(window.location.href).toBe(locationBefore);
   });
 });

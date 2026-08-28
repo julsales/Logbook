@@ -18,32 +18,42 @@ function isExternalHref(href: string): boolean {
   return lower.startsWith('https:') || lower.startsWith('http:') || lower.startsWith('mailto:');
 }
 
+function anchorFromEvent(event: React.MouseEvent<HTMLDivElement>): HTMLAnchorElement | null {
+  const target = event.target;
+  const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  if (!el) {
+    return null;
+  }
+  const anchor = el.closest('a');
+  if (!anchor || !event.currentTarget.contains(anchor)) {
+    return null;
+  }
+  return anchor;
+}
+
+function handleLinkActivation(event: React.MouseEvent<HTMLDivElement>) {
+  const anchor = anchorFromEvent(event);
+  if (!anchor) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const safe = sanitizeHref(anchor.getAttribute('href') ?? '');
+  if (safe && isExternalHref(safe)) {
+    openInSystemBrowser(safe);
+  }
+}
+
 export function MarkdownView({markdown}: MarkdownViewProps) {
   const html = renderMarkdown(markdown);
-
-  function onClick(event: React.MouseEvent<HTMLDivElement>) {
-    const target = event.target;
-    if (!(target instanceof Element)) {
-      return;
-    }
-    const anchor = target.closest('a');
-    if (!anchor || !event.currentTarget.contains(anchor)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    const safe = sanitizeHref(anchor.getAttribute('href') ?? '');
-    if (safe && isExternalHref(safe)) {
-      openInSystemBrowser(safe);
-    }
-  }
 
   return (
     <div
       className="markdown-body"
       dangerouslySetInnerHTML={{__html: html}}
-      onClick={onClick}
-      onAuxClick={onClick}
+      onClick={handleLinkActivation}
+      onAuxClick={handleLinkActivation}
+      onContextMenu={handleLinkActivation}
     />
   );
 }
