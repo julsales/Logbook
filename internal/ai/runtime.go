@@ -55,11 +55,11 @@ func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {
 
 func (r *Runtime) Start(ctx context.Context) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-
 	if r.ready {
+		r.mu.Unlock()
 		return nil
 	}
+	r.mu.Unlock()
 
 	host := r.cfg.Host
 	if host == "" {
@@ -84,16 +84,39 @@ func (r *Runtime) Start(ctx context.Context) error {
 	process, err := serve(ctx, r)
 	if err != nil {
 		r.logger.Error("ollama runtime spawn failed", "err", err)
-		return err
+		return fmt.Errorf("%w: spawn failed: %w", ErrNotReady, err)
 	}
+
+	r.mu.Lock()
+	if r.process != nil {
+		existing := r.process
+		r.mu.Unlock()
+		_ = process.Shutdown(context.Background())
+		_ = existing
+		return fmt.Errorf("%w: runtime already starting", ErrNotReady)
+	}
+	r.process = process
+	r.mu.Unlock()
 
 	if err := waitForOllamaHealth(ctx, r.cfg.HTTPClient, healthURL, r.cfg.HealthPollInterval, r.cfg.HealthTimeout); err != nil {
-		_ = process.Shutdown(context.Background())
+		r.mu.Lock()
+		if r.process == process {
+			toStop := r.process
+			r.process = nil
+			r.mu.Unlock()
+			_ = toStop.Shutdown(context.Background())
+		} else {
+			r.mu.Unlock()
+		}
 		r.logger.Error("ollama runtime health check failed", "err", err)
-		return err
+		return fmt.Errorf("%w: %w", ErrNotReady, err)
 	}
 
-	r.process = process
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.process != process {
+		return fmt.Errorf("%w: runtime shut down during health check", ErrNotReady)
+	}
 	r.ready = true
 	r.logger.Info("ollama runtime ready", "host", host)
 	return nil
