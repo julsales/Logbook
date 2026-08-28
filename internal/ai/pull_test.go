@@ -1,0 +1,245 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func newTagsServer(models []string) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		payload := map[string][]map[string]string{"models": make([]map[string]string, 0, len(models))}
+		for _, name := range models {
+			payload["models"] = append(payload["models"], map[string]string{"name": name})
+		}
+		_ = json.NewEncoder(w).Encode(payload)
+	}))
+}
+
+func TestPullModels_unknownIDPullNotInvoked(t *testing.T) {
+	t.Parallel()
+
+	var pullCalls []string
+	p := &Puller{
+		Host: "127.0.0.1:11434",
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
+	}
+
+	err := p.PullModels(context.Background(), "phi3:mini", nil)
+	if !errors.Is(err, ErrUnknownModel) {
+		t.Fatalf("PullModels() = %v, want ErrUnknownModel", err)
+	}
+	if len(pullCalls) != 0 {
+		t.Fatalf("Pull invoked for %v, want no calls", pullCalls)
+	}
+}
+
+func TestPullModels_rejectsGGUFAndURL(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer(nil)
+	t.Cleanup(srv.Close)
+
+	var pullCalls []string
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
+	}
+
+	for _, bad := range []string{
+		"model.gguf",
+		"http://evil.com/model",
+		"https://evil.com/model",
+	} {
+		err := p.PullModels(context.Background(), bad, nil)
+		if !errors.Is(err, ErrUnknownModel) {
+			t.Fatalf("PullModels(%q) = %v, want ErrUnknownModel", bad, err)
+		}
+	}
+	if len(pullCalls) != 0 {
+		t.Fatalf("Pull invoked for rejected IDs: %v", pullCalls)
+	}
+}
+
+func TestPullModels_rejectsWildcardHost(t *testing.T) {
+	t.Parallel()
+
+	p := &Puller{
+		Host: "0.0.0.0:11434",
+		Pull: func(_ context.Context, _ string, _ func(PullProgress)) error {
+			t.Fatal("Pull should not be invoked for wildcard host")
+			return nil
+		},
+	}
+
+	err := p.PullModels(context.Background(), "gemma3:4b", nil)
+	if !errors.Is(err, ErrWildcardBind) {
+		t.Fatalf("PullModels() = %v, want ErrWildcardBind", err)
+	}
+}
+
+func TestPullModels_skipsExistingModels(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer([]string{"gemma3:4b"})
+	t.Cleanup(srv.Close)
+
+	var pullCalls []string
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
+	}
+
+	if err := p.PullModels(context.Background(), "gemma3:4b", nil); err != nil {
+		t.Fatalf("PullModels() error = %v", err)
+	}
+	if len(pullCalls) != 1 {
+		t.Fatalf("Pull calls = %v, want only embed model", pullCalls)
+	}
+	if pullCalls[0] != EmbedModel {
+		t.Fatalf("Pull calls[0] = %q, want %q", pullCalls[0], EmbedModel)
+	}
+}
+
+func TestPullModels_progressCallbackFired(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer(nil)
+	t.Cleanup(srv.Close)
+
+	var progress []PullProgress
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+		Pull: func(_ context.Context, modelID string, onProgress func(PullProgress)) error {
+			if onProgress != nil {
+				onProgress(PullProgress{
+					Model:     modelID,
+					Status:    "downloading",
+					Completed: 42,
+					Total:     100,
+				})
+			}
+			return nil
+		},
+	}
+
+	if err := p.PullModels(context.Background(), "gemma3:4b", func(pp PullProgress) {
+		progress = append(progress, pp)
+	}); err != nil {
+		t.Fatalf("PullModels() error = %v", err)
+	}
+	if len(progress) == 0 {
+		t.Fatal("progress callback was not invoked")
+	}
+}
+
+func TestPullModels_chatThenEmbedRequested(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer(nil)
+	t.Cleanup(srv.Close)
+
+	var pullCalls []string
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
+	}
+
+	if err := p.PullModels(context.Background(), "llama3.2:3b", nil); err != nil {
+		t.Fatalf("PullModels() error = %v", err)
+	}
+	want := []string{"llama3.2:3b", EmbedModel}
+	if len(pullCalls) != len(want) {
+		t.Fatalf("Pull calls = %v, want %v", pullCalls, want)
+	}
+	for i := range want {
+		if pullCalls[i] != want[i] {
+			t.Fatalf("Pull calls[%d] = %q, want %q", i, pullCalls[i], want[i])
+		}
+	}
+}
+
+func TestPullModels_logsOmitPlantedSecrets(t *testing.T) {
+	t.Parallel()
+
+	const plantedNote = "SECRET_NOTE_BODY_ATP_synthesis_xyz"
+	const plantedPrompt = "SECRET_PROMPT_summarize_this_note"
+
+	srv := newTagsServer(nil)
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+
+	var mu sync.Mutex
+	var progressEvents []PullProgress
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+		Logger:     logger,
+		Pull: func(_ context.Context, modelID string, onProgress func(PullProgress)) error {
+			_ = plantedNote
+			_ = plantedPrompt
+			if onProgress != nil {
+				onProgress(PullProgress{
+					Model:     modelID,
+					Status:    plantedNote,
+					Completed: 1,
+					Total:     10,
+				})
+			}
+			return nil
+		},
+	}
+
+	if err := p.PullModels(context.Background(), "gemma3:4b", func(pp PullProgress) {
+		mu.Lock()
+		progressEvents = append(progressEvents, pp)
+		mu.Unlock()
+	}); err != nil {
+		t.Fatalf("PullModels() error = %v", err)
+	}
+
+	out := buf.String()
+	for _, banned := range []string{plantedNote, plantedPrompt} {
+		if strings.Contains(out, banned) {
+			t.Fatalf("log leaked %q: %s", banned, out)
+		}
+	}
+	if len(progressEvents) == 0 {
+		t.Fatal("expected progress events for callback verification")
+	}
+}
