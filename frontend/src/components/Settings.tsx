@@ -5,21 +5,19 @@ import {
   LogFilePath,
   SelectedChatModel,
   SetChatPreprompt,
-  SetSelectedChatModel,
   StartModelPull,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {
   backendRow,
-  ghostButtonXs,
-  modelBadgeActive,
-  modelBadgeCached,
-  modelBadgeDownloading,
-  modelListBrowse,
-  modelListItem,
-  modelListScroll,
-  modelName,
-  modelSize,
+  installedModelList,
+  installedModelRow,
+  modelDownloadBox,
+  modelDownloadGroup,
+  modelDownloadIconButton,
+  modelDownloadName,
+  modelDownloadRow,
+  modelDownloadScroll,
   secondaryButton,
   settingDesc,
   settingHint,
@@ -85,9 +83,24 @@ function normalizeModel(raw: unknown): DownloadableModel | null {
   };
 }
 
-function formatSize(gb: number): string {
-  if (!Number.isFinite(gb) || gb <= 0) return '';
-  return `${gb.toFixed(1)} GB`;
+function groupForDownload(models: DownloadableModel[]) {
+  const groups = [
+    {label: 'Recommended', items: models.filter((model) => model.recommended && !model.embed)},
+    {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.recommended && !model.embed)},
+    {label: 'May not fit', items: models.filter((model) => !model.compatible && !model.embed)},
+    {label: 'Embeddings', items: models.filter((model) => model.embed)},
+  ];
+  return groups.filter((group) => group.items.length > 0);
+}
+
+function DownloadIcon() {
+  return (
+    <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3v12" />
+      <path d="m8 11 4 4 4-4" />
+      <path d="M5 21h14" />
+    </svg>
+  );
 }
 
 type SettingsProps = {
@@ -106,7 +119,6 @@ export function Settings({
   const [section, setSection] = useState<SettingsSection>('personalization');
   const [models, setModels] = useState<DownloadableModel[]>([]);
   const [activeModel, setActiveModel] = useState('');
-  const [browseOpen, setBrowseOpen] = useState(false);
   const [pulling, setPulling] = useState('');
   const [progressText, setProgressText] = useState('');
   const [errorText, setErrorText] = useState('');
@@ -119,9 +131,6 @@ export function Settings({
       const raw = await ListDownloadableModels();
       const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
       setModels(next);
-      if (!next.some((model) => model.installed && !model.embed)) {
-        setBrowseOpen(true);
-      }
     } catch {
       setModels([]);
     }
@@ -184,15 +193,6 @@ export function Settings({
       setPulling('');
       setProgressText('');
       setErrorText(err instanceof Error ? err.message : 'Could not start download.');
-    }
-  }
-
-  async function activate(id: string) {
-    try {
-      await SetSelectedChatModel(id);
-      setActiveModel(id);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not set chat model.');
     }
   }
 
@@ -295,71 +295,51 @@ export function Settings({
               {errorText ? <p className="mb-4 mt-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
               {progressText ? <p className="mb-4 mt-0 text-[0.8125rem] text-[var(--text-secondary)]">{progressText}</p> : null}
 
-              <div className={settingsCard}>
+              <div className={modelDownloadBox}>
                 <div className={settingsCardHeader}>Active Model</div>
-                <div className={modelListScroll} role="region" aria-label="Active Model">
-                {installed.length === 0 && !browseOpen ? (
-                  <div className={modelListItem}>
-                    <span className="text-[var(--text-muted)]">No models downloaded yet.</span>
-                  </div>
-                ) : null}
-                {installed.map((model) => {
-                  const isActive = !model.embed && model.id === activeModel;
-                  const isPulling = pulling === model.id;
-                  return (
-                    <div className={modelListItem} key={model.id}>
-                      <span className={modelName}>{model.id}</span>
-                      {formatSize(model.weightGB) ? <span className={modelSize}>{formatSize(model.weightGB)}</span> : null}
-                      {isPulling ? (
-                        <span className={modelBadgeDownloading}>Downloading</span>
-                      ) : isActive ? (
-                        <span className={modelBadgeActive}>Active</span>
-                      ) : (
-                        <span className={modelBadgeCached}>Cached</span>
-                      )}
-                      {isActive ? (
-                        <button className={ghostButtonXs} type="button" onClick={() => setBrowseOpen(true)}>
-                          Change
-                        </button>
-                      ) : model.embed ? null : (
-                        <button
-                          className={ghostButtonXs}
-                          type="button"
-                          aria-label={`Use ${model.id}`}
-                          onClick={() => { void activate(model.id); }}
-                        >
-                          Use
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-                {browseOpen ? downloadable.map((model) => (
-                  <div className={modelListItem} key={model.id}>
-                    <span className={modelName}>{model.id}</span>
-                    {formatSize(model.weightGB) ? <span className={modelSize}>{formatSize(model.weightGB)}</span> : null}
-                    {pulling === model.id ? (
-                      <span className={modelBadgeDownloading}>Downloading</span>
+                {models.length === 0 ? (
+                  <p className={`${settingDesc} px-3 py-2`}>No catalog models.</p>
+                ) : (
+                  <div className={modelDownloadScroll} role="region" aria-label="Available to download">
+                    {installed.length > 0 ? (
+                      <ul className={installedModelList} aria-label="Installed models">
+                        {installed.map((model) => (
+                          <li className={installedModelRow} key={model.id}>
+                            <span className="min-w-0 flex-1 truncate px-1.5 font-semibold">{model.id}</span>
+                            <span className="shrink-0 px-1.5 text-[0.6875rem] text-[var(--text-muted)]">
+                              {!model.embed && model.id === activeModel ? 'Active' : 'Downloaded'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {downloadable.length === 0 ? (
+                      <p className={`${settingDesc} px-2 py-1`}>All catalog models are downloaded.</p>
                     ) : (
-                      <span className={modelBadgeCached}>{model.recommended ? 'Recommended' : 'Available'}</span>
+                      groupForDownload(downloadable).map((group) => (
+                        <div key={group.label}>
+                          <p className={modelDownloadGroup}>{group.label}</p>
+                          {group.items.map((model) => (
+                            <div className={modelDownloadRow} key={model.id}>
+                              <span className={modelDownloadName}>{model.id}</span>
+                              <button
+                                className={modelDownloadIconButton}
+                                type="button"
+                                title={`Download ${model.id}`}
+                                aria-label={pulling === model.id ? `Downloading ${model.id}` : `Download ${model.id}`}
+                                aria-busy={pulling === model.id}
+                                disabled={pulling !== ''}
+                                onClick={() => { void download(model.id); }}
+                              >
+                                <DownloadIcon />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      ))
                     )}
-                    <button
-                      className={ghostButtonXs}
-                      type="button"
-                      aria-label={pulling === model.id ? `Downloading ${model.id}` : `Download ${model.id}`}
-                      disabled={pulling !== ''}
-                      onClick={() => { void download(model.id); }}
-                    >
-                      Download
-                    </button>
                   </div>
-                )) : null}
-                </div>
-                <div className={`${modelListItem} ${modelListBrowse}`}>
-                  <button className="border-0 bg-transparent p-0 text-[0.8125rem] text-[var(--text-secondary)]" type="button" onClick={() => setBrowseOpen((open) => !open)}>
-                    + Browse available models
-                  </button>
-                </div>
+                )}
               </div>
 
               <div className={settingsCard}>
