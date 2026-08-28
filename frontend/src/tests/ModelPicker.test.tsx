@@ -3,7 +3,7 @@ import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModelPicker} from '../components/ModelPicker';
-import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
 import {emitWorkspaceOpened} from '../lib/workspaceEvents';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
@@ -80,7 +80,23 @@ describe('ModelPicker', () => {
     });
     // Closing here would read as "done" while the weights are still missing.
     expect(screen.getByRole('listbox', {name: 'Chat models'})).toBeInTheDocument();
-    expect(screen.getByText('Download models in Settings, under AI and Chat.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Download qwen3:4b in Settings'})).toBeInTheDocument();
+  });
+
+  it('hands the install request to the page that owns the download', async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const onInstall = () => seen.push('install');
+    window.addEventListener(CHAT_MODEL_INSTALL_EVENT, onInstall);
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    render(<ModelPicker />);
+
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b in Settings'}));
+
+    expect(seen).toEqual(['install']);
+    expect(screen.queryByRole('listbox', {name: 'Chat models'})).not.toBeInTheDocument();
+    window.removeEventListener(CHAT_MODEL_INSTALL_EVENT, onInstall);
   });
 
   it('closes once the chosen model is already on this machine', async () => {

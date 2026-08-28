@@ -14,6 +14,7 @@ import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
+import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
 import {emitWorkspaceOpened} from './lib/workspaceEvents';
 
 type ImportProgressState = {
@@ -83,6 +84,15 @@ function App() {
 
   useEffect(() => {
     void bootstrapWorkspace();
+  }, []);
+
+  useEffect(() => {
+    // The chip cannot download; it asks the page that can.
+    function onInstallRequest() {
+      setAppView('settings');
+    }
+    window.addEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+    return () => window.removeEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
   }, []);
 
   useEffect(() => {

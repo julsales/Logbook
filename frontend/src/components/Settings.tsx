@@ -9,7 +9,7 @@ import {
   SetChatPreprompt,
   StartModelPull,
 } from '../../wailsjs/go/main/App';
-import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {
   backendRow,
@@ -314,6 +314,7 @@ export function Settings({
   const [stopRequested, setStopRequested] = useState(false);
   const stopRequestedRef = useRef(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const downloadRef = useRef<HTMLButtonElement>(null);
 
   const [removeId, setRemoveId] = useState('');
   const [progress, setProgress] = useState<PullProgress | null>(null);
@@ -360,6 +361,16 @@ export function Settings({
       setSavedPreprompt(value);
     });
   }, [section]);
+
+  useEffect(() => {
+    // Land on the section that owns the download, then put the cursor on it.
+    function onInstallRequest() {
+      setSection('ai');
+      window.setTimeout(() => downloadRef.current?.focus(), 0);
+    }
+    window.addEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+    return () => window.removeEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+  }, []);
 
   useEffect(() => {
     function onChatModelChange(event: Event) {
@@ -439,6 +450,9 @@ export function Settings({
   // The active model already has its own row and download, so it never appears
   // a second time in the catalog.
   const extra = downloadable.filter((model) => (!model.recommended || model.embed) && model.id !== activeModel);
+  // Nothing on disk and no separate recommendation: the card is a disclosure,
+  // not a library, so it should not talk like one.
+  const libraryEmpty = installed.length === 0 && recommended.length === 0 && Boolean(activeModel);
   const query = filter.trim().toLowerCase();
   const matchedExtra = query
     ? extra.filter((model) => `${model.id} ${model.summary}`.toLowerCase().includes(query))
@@ -660,6 +674,7 @@ export function Settings({
                       <button
                         className={modelDownloadButtonPrimary}
                         type="button"
+                        ref={downloadRef}
                         aria-label={`Download ${activeModel} for chat`}
                         disabled={pulling !== ''}
                         onClick={() => { void download(activeModel); }}
@@ -724,11 +739,17 @@ export function Settings({
 
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Models</h4>
+                {/* On a first run this card has no rows: the hardware pick lives in
+                    Active Model and nothing is installed. A defensive paragraph
+                    there would out-weigh the one button that starts chat. */}
                 <p className={settingHint}>
-                  Bigger models answer better, smaller ones run faster.
-                  {activeMissing
-                    ? ` Chat is waiting on ${activeModel}, so downloading anything else here installs it without unblocking chat.`
-                    : ' Downloading installs one here without changing what chat uses.'}
+                  {libraryEmpty
+                    ? `Other models you can keep on this machine. None of them replaces ${activeModel} for chat.`
+                    : `Bigger models answer better, smaller ones run faster.${
+                        activeMissing
+                          ? ` Chat is waiting on ${activeModel}, so downloading anything else here installs it without unblocking chat.`
+                          : ' Downloading installs one here without changing what chat uses.'
+                      }`}
                 </p>
                 {pulling ? (
                   <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>
@@ -836,7 +857,7 @@ export function Settings({
                           hidden={!moreOpen}
                         >
                           {extra.length > 6 ? (
-                            <div className={modelFilterRow}>
+                            <div className={`${modelFilterRow} sticky top-0 z-20 bg-[var(--surface)]`}>
                               <input
                                 className={modelFilterInput}
                                 type="search"

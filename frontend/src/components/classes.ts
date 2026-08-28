@@ -83,7 +83,9 @@ export const modelPickerMenu = 'absolute right-0 z-50 mt-1 min-w-[18rem] overflo
 // of an option and make the menu look cut off.
 export const modelPickerList = 'model-picker-list m-0 max-h-80 list-none overflow-y-auto p-1';
 
-export const modelPickerFooter = 'm-0 border-t border-[var(--border)] px-3 py-2 text-[0.6875rem] text-[var(--text-secondary)]';
+// The menu has no download control by design, so this is how it hands the
+// request to the surface that does.
+export const modelPickerFooterButton = 'flex min-h-11 w-full items-center border-0 border-t border-[var(--border)] bg-transparent px-3 text-left text-[0.6875rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
 export const modelPickerGroupLabel = 'm-0 px-2 pt-2 pb-1 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
