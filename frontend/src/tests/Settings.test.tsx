@@ -84,9 +84,18 @@ describe('Settings wireframe', () => {
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
     expect(screen.getByText('Chosen from the model chip in the titlebar.')).toBeInTheDocument();
     expect(screen.getByText('qwen3:8b', {selector: 'span.shrink-0'})).toBeInTheDocument();
+    expect(await screen.findByText('On this machine', {selector: 'span'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('says so when the selected chat model is not on this machine', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
+    await openAI(user);
+
+    expect(await screen.findByText('Not downloaded yet')).toBeInTheDocument();
   });
 
   it('keeps every AI card at the same width with extra models in a scroll box', async () => {

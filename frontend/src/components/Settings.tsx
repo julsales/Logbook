@@ -338,6 +338,7 @@ export function Settings({
   }, []);
 
   const installed = models.filter((model) => model.installed);
+  const activeInstalled = installed.some((model) => model.id === activeModel);
   const downloadable = models.filter((model) => !model.installed);
   const recommended = downloadable.filter((model) => model.recommended && !model.embed);
   const extra = downloadable.filter((model) => !model.recommended || model.embed);
@@ -455,7 +456,9 @@ export function Settings({
                   <span className={ollamaReady ? statusDotOnline : statusDotOffline} />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className={settingLabel}>Ollama (embedded)</span>
-                    <span className={settingDesc}>Runs locally. Nothing leaves this machine.</span>
+                    <span className={settingDesc}>
+                      {ollamaReady ? 'Runs locally. Nothing leaves this machine.' : 'Starts on its own with the first download.'}
+                    </span>
                   </div>
                   <span className={settingValue}>{ollamaReady ? 'Running' : 'Not running'}</span>
                 </div>
@@ -468,7 +471,12 @@ export function Settings({
                     <span className={settingLabel}>Chat model</span>
                     <span className={settingDesc}>Chosen from the model chip in the titlebar.</span>
                   </div>
-                  <span className={settingValue}>{activeModel || 'Not selected'}</span>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5">
+                    <span className={settingValue}>{activeModel || 'Not selected'}</span>
+                    {activeModel && models.length > 0 ? (
+                      <span className={settingDesc}>{activeInstalled ? 'On this machine' : 'Not downloaded yet'}</span>
+                    ) : null}
+                  </div>
                 </div>
               </div>
 
