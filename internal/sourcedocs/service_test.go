@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"logbook/internal/ingest"
 	"logbook/internal/testing/dbtest"
 	"logbook/internal/workspace"
 )
@@ -130,6 +131,37 @@ func TestImportRejectsSymlinkEscape(t *testing.T) {
 
 	if _, err := service.Import(symlinkPath); err == nil {
 		t.Fatal("Import() error = nil, want symlink escape rejection")
+	}
+
+	var docsCount int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&docsCount); err != nil {
+		t.Fatalf("ai_source_documents count error = %v", err)
+	}
+	if docsCount != 0 {
+		t.Fatalf("ai_source_documents count = %d, want 0", docsCount)
+	}
+}
+
+func TestImportRejectsOversizedPDF(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	path := filepath.Join(t.TempDir(), "huge.pdf")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := f.Truncate(ingest.MaxPDFFileBytes + 1); err != nil {
+		t.Fatalf("Truncate() error = %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	if _, err := service.Import(path); err == nil {
+		t.Fatal("Import() error = nil, want oversized PDF rejection")
+	} else if !strings.Contains(err.Error(), "byte limit") {
+		t.Fatalf("Import() error = %v, want byte limit", err)
 	}
 
 	var docsCount int
