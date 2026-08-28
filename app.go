@@ -6,9 +6,10 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 
-	appinfra "logbook/internal/app"
 	"logbook/internal/ai"
+	appinfra "logbook/internal/app"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/ingest"
@@ -42,6 +43,9 @@ type App struct {
 	tags         *tags.Service
 	watcher      *notes.Watcher
 	workspaces   *workspace.Service
+
+	pickedMu    sync.Mutex
+	pickedPaths map[string]struct{}
 }
 
 // NewApp creates a new App application struct
@@ -333,6 +337,9 @@ func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
 	if a.sourcedocs == nil {
 		return sourcedocs.Document{}, fmt.Errorf("source document service is not ready")
 	}
+	if err := a.requirePickedPath(path); err != nil {
+		return sourcedocs.Document{}, err
+	}
 	return a.sourcedocs.Import(path)
 }
 
@@ -387,6 +394,7 @@ func (a *App) StartImport(kind string) (string, error) {
 		if path == "" {
 			return "", nil
 		}
+		a.rememberPickedPath(path)
 		return a.ops.Start("import", "pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			note, err := a.ingest.ImportPDF(path)
 			if err != nil {
@@ -449,6 +457,31 @@ func (a *App) StartObsidianImport(path string) error {
 	return err
 }
 
+func (a *App) StartSourceDocumentImport() (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("app is not ready")
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return "", err
+	}
+	path, err := platform.PickPDFImportFile(a.ctx)
+	if err != nil {
+		return "", err
+	}
+	if path == "" {
+		return "", nil
+	}
+	a.rememberPickedPath(path)
+	return a.ops.Start("import", "kb-pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
+		doc, err := a.ImportSourceDocument(path)
+		if err != nil {
+			return "", err
+		}
+		emit(1, 1, filepath.Base(path))
+		return fmt.Sprintf("imported %s", doc.Title), nil
+	})
+}
+
 func (a *App) PickObsidianImportFolder() (string, error) {
 	return platform.PickObsidianImportFolder(a.ctx)
 }
@@ -458,7 +491,12 @@ func (a *App) PickWorkspaceFilesFolder() (string, error) {
 }
 
 func (a *App) PickPDFImportFile() (string, error) {
-	return platform.PickPDFImportFile(a.ctx)
+	path, err := platform.PickPDFImportFile(a.ctx)
+	if err != nil {
+		return "", err
+	}
+	a.rememberPickedPath(path)
+	return path, nil
 }
 
 func (a *App) PickTXTImportFile() (string, error) {

@@ -36,6 +36,39 @@ func TestReadPDFPageContentPropagatesReadError(t *testing.T) {
 	}
 }
 
+func TestReadPDFPageContentRejectsOversizedPage(t *testing.T) {
+	r := strings.NewReader(strings.Repeat("A", int(MaxPDFPageBytes)+1))
+	_, err := readPDFPageContent(r)
+	if err == nil {
+		t.Fatal("readPDFPageContent() error = nil, want page byte-limit rejection")
+	}
+	if !strings.Contains(err.Error(), "byte limit") {
+		t.Fatalf("readPDFPageContent() error = %v, want byte limit", err)
+	}
+}
+
+func TestExtractPDFTextRejectsOversizedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "huge.pdf")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := f.Truncate(MaxPDFFileBytes + 1); err != nil {
+		t.Fatalf("Truncate() error = %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	_, err = ExtractPDFText(path)
+	if err == nil {
+		t.Fatal("ExtractPDFText() error = nil, want file byte-limit rejection")
+	}
+	if !strings.Contains(err.Error(), "byte limit") {
+		t.Fatalf("ExtractPDFText() error = %v, want byte limit", err)
+	}
+}
+
 func TestCopyManagedPDFDoesNotReplaceAfterCreateIOError(t *testing.T) {
 	createErr := errors.New("disk full")
 	replaced := false
