@@ -206,7 +206,7 @@ export function ModelPicker() {
             ))
           )}
           {missing ? (
-            <li className="border-t border-[var(--border)] px-2 py-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
+            <li className="sticky bottom-0 border-t border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
               Download models in Settings, under AI and Chat.
             </li>
           ) : null}
