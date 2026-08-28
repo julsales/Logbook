@@ -35,7 +35,7 @@ func NewService(noteService *notes.Service, workspaces workspaceProvider) *Servi
 	return &Service{
 		notes:            noteService,
 		workspaces:       workspaces,
-		pdfTextExtractor: extractPDFText,
+		pdfTextExtractor: ExtractPDFText,
 	}
 }
 

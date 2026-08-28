@@ -16,6 +16,7 @@ import (
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"
+	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -35,6 +36,7 @@ type App struct {
 	quizzes      *quizzes.Service
 	review       *review.Service
 	runtime      *ai.Runtime
+	sourcedocs   *sourcedocs.Service
 	studyactions *studyactions.Service
 	summaries    *summaries.Service
 	tags         *tags.Service
@@ -66,6 +68,7 @@ func newApp(logger *slog.Logger) *App {
 		quizzes:      quizzes.NewService(workspaces),
 		review:       reviewService,
 		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
+		sourcedocs:   sourcedocs.NewService(workspaces, logger),
 		studyactions: studyactions.NewService(workspaces, noteService, completer, logger),
 		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
 		tags:         tags.NewService(workspaces),
@@ -324,6 +327,20 @@ func (a *App) SyncBodyTags(noteID int64, body string) ([]tags.Tag, error) {
 
 func (a *App) ImportFile(path string) (notes.Note, error) {
 	return a.ingest.ImportFile(path)
+}
+
+func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
+	if a.sourcedocs == nil {
+		return sourcedocs.Document{}, fmt.Errorf("source document service is not ready")
+	}
+	return a.sourcedocs.Import(path)
+}
+
+func (a *App) GetSourceDocumentText(id int64) (string, error) {
+	if a.sourcedocs == nil {
+		return "", fmt.Errorf("source document service is not ready")
+	}
+	return a.sourcedocs.Text(context.Background(), id)
 }
 
 func (a *App) ensureWorkspaceForImport() error {

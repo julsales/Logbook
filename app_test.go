@@ -277,3 +277,23 @@ func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 		t.Fatalf("logs leaked workspace name: %s", output)
 	}
 }
+
+func TestAppImportSourceDocumentRejectsMissingPath(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	missing := filepath.Join(t.TempDir(), "missing.pdf")
+	if _, err := app.ImportSourceDocument(missing); err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want missing path failure")
+	}
+}

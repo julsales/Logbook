@@ -96,7 +96,7 @@ func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReader
 	return replace(managedPath, source, 0o600)
 }
 
-func extractPDFText(path string) (string, error) {
+func ExtractPDFText(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
