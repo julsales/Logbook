@@ -74,7 +74,7 @@ describe('GeneralChat empty state', () => {
   it('shows a chat model picker', async () => {
     render(<GeneralChat ollamaReady />);
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
   });
 
   it('shows the library empty state when there are no messages', async () => {

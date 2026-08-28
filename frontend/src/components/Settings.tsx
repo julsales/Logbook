@@ -1,4 +1,4 @@
-import {Fragment, useEffect, useState, type ReactNode} from 'react';
+import {Fragment, useEffect, useRef, useState, type ReactNode} from 'react';
 import {
   CancelModelPull,
   GetChatPreprompt,
@@ -303,6 +303,9 @@ export function Settings({
   const [confirmId, setConfirmId] = useState('');
   const [pulling, setPulling] = useState('');
   const [pullJob, setPullJob] = useState('');
+  const [stopRequested, setStopRequested] = useState(false);
+  const stopRequestedRef = useRef(false);
+
   const [removeId, setRemoveId] = useState('');
   const [progress, setProgress] = useState<PullProgress | null>(null);
   const [errorText, setErrorText] = useState('');
@@ -357,6 +360,10 @@ export function Settings({
     window.addEventListener(CHAT_MODEL_EVENT, onChatModelChange);
     return () => window.removeEventListener(CHAT_MODEL_EVENT, onChatModelChange);
   }, []);
+
+  useEffect(() => {
+    stopRequestedRef.current = stopRequested;
+  }, [stopRequested]);
 
   useEffect(() => {
     if (!prepromptSaved) return;
@@ -440,10 +447,13 @@ export function Settings({
     setConfirmId('');
     setErrorText('');
     setFailedId('');
+    setStopRequested(false);
     setPulling(id);
     setProgress({model: id, percent: -1, status: 'Starting…'});
     try {
-      setPullJob(String((await StartModelPull(id)) ?? ''));
+      const job = String((await StartModelPull(id)) ?? '');
+      setPullJob(job);
+      if (stopRequestedRef.current) void cancelDownload(job);
     } catch (err) {
       setPulling('');
       setProgress(null);
@@ -452,10 +462,15 @@ export function Settings({
     }
   }
 
-  async function cancelDownload() {
-    if (!pullJob) return;
+  async function cancelDownload(jobID = pullJob) {
+    if (!jobID) {
+      // The job id only exists once StartModelPull resolves, which is the same
+      // window that boots the runtime. Remember the intent and act on it then.
+      setStopRequested(true);
+      return;
+    }
     try {
-      await CancelModelPull(pullJob);
+      await CancelModelPull(jobID);
     } catch {
       setErrorText('Could not stop the download.');
     }
@@ -575,7 +590,7 @@ export function Settings({
                             : activeUnfit
                               ? 'Not downloaded, larger than this machine fits'
                               : 'Not downloaded yet',
-                          activeEntry && !activeEntry.recommended ? 'Not the pick for this machine' : '',
+                          activeEntry?.recommended ? 'Pick for this machine' : activeEntry ? 'Not the pick for this machine' : '',
                         ].filter(Boolean).join(' · ')}
                       </span>
                     ) : null}
@@ -592,7 +607,7 @@ export function Settings({
                           aria-label={`Stop downloading ${activeModel}`}
                           onClick={() => { void cancelDownload(); }}
                         >
-                          Stop
+                          {stopRequested && !pullJob ? 'Stopping…' : 'Stop'}
                         </button>
                       </>
                     ) : activeMissing ? (

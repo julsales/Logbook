@@ -106,7 +106,7 @@ export function ModelPicker() {
       <button
         className={modelPickerButton}
         type="button"
-        aria-label="Chat model"
+        aria-label={`Chat model ${modelID || 'not chosen'}${missing ? ', not on this machine yet' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-describedby={missing ? 'chat-model-state' : undefined}

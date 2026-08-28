@@ -77,7 +77,7 @@ describe('AIPanel disabled state', () => {
   it('shows a chat model picker in the drawer header', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
   });
 
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
@@ -283,6 +283,6 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
   });
 });

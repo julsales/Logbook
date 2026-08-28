@@ -49,7 +49,14 @@ mocks.listChatModelChoices.mockResolvedValue([
 describe('ModelPicker', () => {
   it('shows the selected model in the corner control', async () => {
     render(<ModelPicker />);
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:8b');
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:8b');
+  });
+
+  it('names the selection and its missing state for screen readers', async () => {
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    render(<ModelPicker />);
+
+    expect(await screen.findByRole('button', {name: 'Chat model qwen3:4b, not on this machine yet'})).toBeInTheDocument();
   });
 
   it('drops the missing marker once the model finishes downloading', async () => {
@@ -71,11 +78,11 @@ describe('ModelPicker', () => {
   it('re-reads the workspace selection once the workspace is open', async () => {
     mocks.selectedChatModel.mockResolvedValueOnce('qwen3:8b').mockResolvedValue('qwen2.5:3b');
     render(<ModelPicker />);
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:8b');
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:8b');
 
     emitWorkspaceOpened();
     await waitFor(() => {
-      expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen2.5:3b');
+      expect(screen.getByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen2.5:3b');
     });
   });
 
@@ -86,7 +93,7 @@ describe('ModelPicker', () => {
     ]);
     const user = userEvent.setup();
     render(<ModelPicker />);
-    await user.click(await screen.findByRole('button', {name: 'Chat model'}));
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
     expect(screen.getByRole('option', {name: /qwen3:8b/i})).toBeInTheDocument();
     expect(screen.getByText('Not downloaded · Recommended')).toBeInTheDocument();
   });
@@ -100,7 +107,7 @@ describe('ModelPicker', () => {
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     render(<ModelPicker />);
 
-    await user.click(await screen.findByRole('button', {name: 'Chat model'}));
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
     expect(screen.getByRole('option', {name: /qwen3:8b/i})).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('On this machine · Recommended')).toBeInTheDocument();
     expect(screen.getByText('Not downloaded · Fits this machine')).toBeInTheDocument();
@@ -111,7 +118,7 @@ describe('ModelPicker', () => {
       expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
     });
     expect(seen).toEqual(['qwen3:4b']);
-    expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:4b');
+    expect(screen.getByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:4b');
     window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
   });
 });
