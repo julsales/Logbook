@@ -18,6 +18,8 @@ export namespace ai {
 	}
 
 }
+
+export namespace chat {
 	
 	export class Message {
 	    id: number;

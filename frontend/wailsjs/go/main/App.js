@@ -134,6 +134,10 @@ export function ListChatMessages(arg1) {
   return window['go']['main']['App']['ListChatMessages'](arg1);
 }
 
+export function ListChatModelChoices() {
+  return window['go']['main']['App']['ListChatModelChoices']();
+}
+
 export function ListDueCards(arg1) {
   return window['go']['main']['App']['ListDueCards'](arg1);
 }
@@ -222,18 +226,6 @@ export function RecommendedChatModel() {
   return window['go']['main']['App']['RecommendedChatModel']();
 }
 
-export function ListChatModelChoices() {
-  return window['go']['main']['App']['ListChatModelChoices']();
-}
-
-export function SelectedChatModel() {
-  return window['go']['main']['App']['SelectedChatModel']();
-}
-
-export function SetSelectedChatModel(arg1) {
-  return window['go']['main']['App']['SetSelectedChatModel'](arg1);
-}
-
 export function ReconcileAllNotes() {
   return window['go']['main']['App']['ReconcileAllNotes']();
 }
@@ -258,8 +250,16 @@ export function RestoreCachedCopy(arg1) {
   return window['go']['main']['App']['RestoreCachedCopy'](arg1);
 }
 
+export function SelectedChatModel() {
+  return window['go']['main']['App']['SelectedChatModel']();
+}
+
 export function SetChatPreprompt(arg1) {
   return window['go']['main']['App']['SetChatPreprompt'](arg1);
+}
+
+export function SetSelectedChatModel(arg1) {
+  return window['go']['main']['App']['SetSelectedChatModel'](arg1);
 }
 
 export function StartChat(arg1, arg2, arg3, arg4, arg5) {
