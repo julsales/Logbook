@@ -121,9 +121,9 @@ export const settingRowText = 'flex min-w-0 flex-col gap-0.5';
 
 export const settingLabel = 'text-[0.8125rem] font-semibold text-[var(--text)]';
 
-export const settingDesc = 'text-[0.75rem] italic text-[var(--text-secondary)]';
+export const settingDesc = 'text-[0.75rem] text-[var(--text-secondary)]';
 
-export const settingHint = 'px-4 py-2 text-[0.75rem] italic text-[var(--text-secondary)]';
+export const settingHint = 'px-4 py-2 text-[0.75rem] text-[var(--text-secondary)]';
 
 export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
 
@@ -139,7 +139,7 @@ export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
 
 export const modelDownloadID = 'machine-text truncate text-[0.8125rem] font-semibold text-[var(--text)]';
 
-export const modelDownloadSummary = 'truncate text-[0.6875rem] italic text-[var(--text-secondary)]';
+export const modelDownloadSummary = 'truncate text-[0.6875rem] text-[var(--text-secondary)]';
 
 export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
 
