@@ -286,6 +286,9 @@ func (a *App) ExportAnkiTSV(noteID int64, destPath string) error {
 }
 
 func (a *App) ExportAnkiApkg(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportAnkiApkg(noteID, destPath)
 }
 
