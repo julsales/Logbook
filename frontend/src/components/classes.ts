@@ -90,7 +90,7 @@ export const settingsHeaderLead = 'm-0 text-[0.8125rem] italic leading-snug text
 
 export const settingsNav = 'sticky top-0 z-[2] mb-6 flex flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
 
-export const settingsNavItem = 'relative shrink-0 rounded-[4px] border-0 bg-transparent px-2.5 py-2 text-[0.8125rem] font-semibold transition hover:bg-[var(--surface)]';
+export const settingsNavItem = 'relative inline-flex min-h-9 shrink-0 items-center rounded-[4px] border-0 bg-transparent px-2.5 py-2 text-[0.8125rem] font-semibold transition hover:bg-[var(--surface)]';
 
 export const settingsNavItemActive = 'text-[var(--text)] after:absolute after:bottom-0 after:left-2 after:right-2 after:h-0.5 after:rounded-[4px] after:bg-[var(--warning)]';
 
@@ -142,11 +142,11 @@ export const modelDownloadFlag = 'w-24 shrink-0 text-right text-[0.6875rem] text
 
 export const modelRowAction = 'flex w-[7.5rem] shrink-0 items-center justify-end';
 
-export const modelDownloadButton = 'inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
+export const modelDownloadButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
 
 // The recommended model is the one action the page is steering toward, so it
 // carries the only filled button in the list.
-export const modelDownloadButtonPrimary = 'inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
+export const modelDownloadButtonPrimary = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
 export const modelProgressTrack = 'h-1 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
 
@@ -160,7 +160,7 @@ export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center jus
 
 export const settingsActionButton = 'inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
 
-export const settingsInlineButton = 'inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
+export const settingsInlineButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
 
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
 
