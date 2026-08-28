@@ -162,6 +162,9 @@ export const settingsActionButton = 'inline-flex min-h-11 items-center justify-c
 // the only thing telling them apart.
 export const settingsDangerButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--danger)] bg-transparent px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--danger)] transition hover:bg-[color-mix(in_srgb,var(--danger)_12%,transparent)]';
 
+// The risky half of a confirmation should not look like the safe half.
+export const settingsWarningButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--warning)] bg-transparent px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--warning)] transition hover:bg-[color-mix(in_srgb,var(--warning)_12%,transparent)]';
+
 export const settingsInlineButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
 
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
