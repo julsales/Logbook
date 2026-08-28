@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
-import {modelPickerButton, modelPickerGroupLabel, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
+import {modelPickerButton, modelPickerFooter, modelPickerGroupLabel, modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
 import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
@@ -154,7 +154,8 @@ export function ModelPicker() {
       </button>
       {missing ? <span className="sr-only" id="chat-model-state">Not on this machine yet</span> : null}
       {open ? (
-        <ul className={modelPickerMenu} role="listbox" aria-label="Chat models">
+        <div className={modelPickerMenu}>
+          <ul className={modelPickerList} role="listbox" aria-label="Chat models">
           {chooseError ? (
             <li className="px-2 py-1.5 text-[0.75rem] text-[var(--danger)]" role="alert">{chooseError}</li>
           ) : null}
@@ -210,12 +211,11 @@ export function ModelPicker() {
               </li>
             ))
           )}
+          </ul>
           {missing ? (
-            <li className="sticky bottom-0 border-t border-[var(--border)] bg-[var(--surface)] px-2 py-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
-              Download models in Settings, under AI and Chat.
-            </li>
+            <p className={modelPickerFooter}>Download models in Settings, under AI and Chat.</p>
           ) : null}
-        </ul>
+        </div>
       ) : null}
     </div>
   );
