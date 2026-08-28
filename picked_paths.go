@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-var errPathNotPicked = errors.New("path was not chosen with a native file picker")
+var errPathNotPicked = errors.New("path was not picker-approved; it was not chosen with a native file picker")
 
 func (a *App) rememberPickedPath(path string) {
 	if strings.TrimSpace(path) == "" {
