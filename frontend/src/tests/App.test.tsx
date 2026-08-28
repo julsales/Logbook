@@ -53,6 +53,14 @@ const mocks = vi.hoisted(() => ({
   submitQuizAnswer: vi.fn(),
   completeQuiz: vi.fn(),
   startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
+  draftFlashcards: vi.fn(),
+  explainSelection: vi.fn(),
+  generateNoteSummary: vi.fn(),
+  getNoteSummary: vi.fn(async () => ({NoteID: 0, Markdown: '', Stale: false})),
+  ollamaReady: vi.fn(async () => false),
+  recommendedChatModel: vi.fn(async () => 'gemma3:4b'),
+  summarizeSelection: vi.fn(),
+  updateNoteSummary: vi.fn(),
 }));
 
 beforeAll(() => {
@@ -108,6 +116,14 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SubmitQuizAnswer: mocks.submitQuizAnswer,
   CompleteQuiz: mocks.completeQuiz,
   StartQuiz: mocks.startQuiz,
+  DraftFlashcards: mocks.draftFlashcards,
+  ExplainSelection: mocks.explainSelection,
+  GenerateNoteSummary: mocks.generateNoteSummary,
+  GetNoteSummary: mocks.getNoteSummary,
+  OllamaReady: mocks.ollamaReady,
+  RecommendedChatModel: mocks.recommendedChatModel,
+  SummarizeSelection: mocks.summarizeSelection,
+  UpdateNoteSummary: mocks.updateNoteSummary,
   RestoreCachedCopy: mocks.restoreCachedCopy,
   RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
   UpdateNoteWithHash: async (req: any) => {
@@ -128,12 +144,18 @@ afterEach(() => {
   mocks.syncBodyTags.mockResolvedValue([]);
   mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
   mocks.createTag.mockResolvedValue(undefined);
+  mocks.ollamaReady.mockResolvedValue(false);
+  mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
+  mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
 });
 
 mocks.logFilePath.mockResolvedValue(paths.logFile);
 mocks.listNotes.mockResolvedValue([]);
 mocks.listTagsForNote.mockResolvedValue([]);
 mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+mocks.ollamaReady.mockResolvedValue(false);
+mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
+mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
 
 async function replaceMarkdownEditorText(user: ReturnType<typeof userEvent.setup>, text: string) {
   const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});

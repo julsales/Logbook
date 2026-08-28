@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OllamaReady, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AIPanel} from './components/AIPanel';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -53,6 +54,9 @@ function App() {
   const [loadingNote, setLoadingNote] = useState(false);
   const [appView, setAppView] = useState<AppView>('notes');
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
+  const [ollamaReady, setOllamaReady] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [editorSelection, setEditorSelection] = useState('');
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
   const pendingSaves = useRef(new Map<number, PendingSave>());
@@ -74,6 +78,37 @@ function App() {
   useEffect(() => {
     void bootstrapWorkspace();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function refreshOllamaStatus() {
+      try {
+        const ready = await OllamaReady();
+        if (active) setOllamaReady(Boolean(ready));
+      } catch {
+        if (active) setOllamaReady(false);
+      }
+    }
+
+    void refreshOllamaStatus();
+    const interval = window.setInterval(() => { void refreshOllamaStatus(); }, 5000);
+    const onFocus = () => { void refreshOllamaStatus(); };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedNote) {
+      setAiPanelOpen(false);
+      setEditorSelection('');
+    }
+  }, [selectedNote?.id]);
 
   useEffect(() => {
     const unsubscribeProgress = onWailsEvent<{current: number; currentFile: string; total: number}>('import:progress', (payload) => {
@@ -445,6 +480,7 @@ function App() {
           openTabs={openTabs}
           onCloseTab={(id) => { void closeNoteTab(id); }}
           theme={theme}
+          ollamaReady={ollamaReady}
           workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
           onSelectTab={(id) => { void openNote(id); }}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -499,6 +535,10 @@ function App() {
                   setQuizNoteId(selectedNote.id);
                   setAppView('quiz');
                 }}
+                onOpenAI={() => {
+                  setEditorSelection(typeof window !== 'undefined' ? window.getSelection()?.toString() ?? '' : '');
+                  setAiPanelOpen(true);
+                }}
               />
             ) : (
               <EmptyReader />
@@ -515,6 +555,15 @@ function App() {
               onSearchChange={setSearchText}
               onSourceFilterChange={setSourceFilter}
             />
+            ) : null}
+            {selectedNote && appView === 'notes' ? (
+              <AIPanel
+                noteId={selectedNote.id}
+                open={aiPanelOpen}
+                ollamaReady={ollamaReady}
+                selection={editorSelection}
+                onClose={() => setAiPanelOpen(false)}
+              />
             ) : null}
           </main>
         </div>

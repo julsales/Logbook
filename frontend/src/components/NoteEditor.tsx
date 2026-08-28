@@ -29,9 +29,10 @@ type NoteEditorProps = {
   onError?: (message: string) => void;
   onStartReview?: () => void;
   onStartQuiz?: () => void;
+  onOpenAI?: () => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz}: NoteEditorProps) {
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz, onOpenAI}: NoteEditorProps) {
   const [activeTab, setActiveTab] = useState<NoteTab>('note');
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
@@ -85,6 +86,11 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
         </div>
 
         <div className="flex items-center gap-2">
+          {onOpenAI ? (
+            <button className={secondaryButton} type="button" onClick={onOpenAI}>
+              Study with AI
+            </button>
+          ) : null}
           <span className="text-[0.75rem] italic text-[var(--text-secondary)]">
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save failed' : 'Saved'}
             {!isWritableFileStatus(note.fileStatus) ? ` · ${note.fileStatus.replaceAll('_', ' ')}` : ''}
