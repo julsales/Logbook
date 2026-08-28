@@ -56,6 +56,8 @@ export function ExportTxt(arg1:number,arg2:string):Promise<void>;
 
 export function GenerateNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
 
+export function GetChatPreprompt():Promise<string>;
+
 export function GetNote(arg1:number):Promise<notes.Note>;
 
 export function GetNoteSummary(arg1:number):Promise<summaries.Summary>;
@@ -119,6 +121,8 @@ export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 export function ReorderFlashcards(arg1:number,arg2:Array<number>):Promise<void>;
 
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
+
+export function SetChatPreprompt(arg1:string):Promise<void>;
 
 export function StartExport(arg1:number,arg2:string):Promise<string>;
 

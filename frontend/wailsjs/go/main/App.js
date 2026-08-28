@@ -94,6 +94,10 @@ export function GenerateNoteSummary(arg1, arg2) {
   return window['go']['main']['App']['GenerateNoteSummary'](arg1, arg2);
 }
 
+export function GetChatPreprompt() {
+  return window['go']['main']['App']['GetChatPreprompt']();
+}
+
 export function GetNote(arg1) {
   return window['go']['main']['App']['GetNote'](arg1);
 }
@@ -220,6 +224,10 @@ export function ReorderFlashcards(arg1, arg2) {
 
 export function RestoreCachedCopy(arg1) {
   return window['go']['main']['App']['RestoreCachedCopy'](arg1);
+}
+
+export function SetChatPreprompt(arg1) {
+  return window['go']['main']['App']['SetChatPreprompt'](arg1);
 }
 
 export function StartExport(arg1, arg2) {
