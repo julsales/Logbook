@@ -50,6 +50,10 @@ func validatePullURL(raw string) (string, error) {
 	return validateLocalHTTPPath(raw, "/api/pull")
 }
 
+func validateDeleteURL(raw string) (string, error) {
+	return validateLocalHTTPPath(raw, "/api/delete")
+}
+
 func validateLocalHTTPPath(raw, wantSuffix string) (string, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil {
