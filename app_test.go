@@ -297,6 +297,7 @@ func TestAppImportSourceDocumentRejectsUnpickedPath(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -321,6 +322,7 @@ func TestAppImportSourceDocumentRejectsExistingUnpickedFile(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -348,6 +350,7 @@ func TestAppImportSourceDocumentRejectsMissingAfterRemember(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -373,6 +376,7 @@ func TestAppImportSourceDocumentRejectsPickedSymlink(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
