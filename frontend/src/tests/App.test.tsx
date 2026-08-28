@@ -1338,7 +1338,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('heading', {name: 'Personalization'})).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Download gemma3:4b'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Download gemma3:4b for chat'})).toBeEnabled();
     await user.click(screen.getByRole('button', {name: 'More models (1)'}));
     expect(screen.getByRole('button', {name: 'Download nomic-embed-text'})).toBeEnabled();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();

@@ -34,8 +34,6 @@ export const studyTabActive = 'font-semibold text-[var(--text)] after:absolute a
 
 export const statusDotOnline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--success)]';
 
-export const statusDotOffline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--danger)]';
-
 // A backend that has not been asked to start yet is dormant, not broken, so it
 // gets a muted dot instead of the danger colour.
 export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[var(--text-secondary)] bg-transparent';
@@ -144,8 +142,8 @@ export const modelRowAction = 'flex w-[7.5rem] shrink-0 items-center justify-end
 
 export const modelDownloadButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
 
-// The recommended model is the one action the page is steering toward, so it
-// carries the only filled button in the list.
+// Exactly one filled button is on screen at a time: the download that unblocks
+// chat. Everything else stays outlined.
 export const modelDownloadButtonPrimary = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
 export const modelProgressTrack = 'h-1 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
