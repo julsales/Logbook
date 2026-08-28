@@ -53,10 +53,10 @@ This file converts business rules and product use cases into user stories. Busin
   - Use cases: ollama pull progress stream via Wails events, download ETA, auto-download nomic-embed-text
 - As a free user, I can override the recommended model and pick any compatible Ollama model myself so I can choose my own speed/quality trade-off.
   - Rules: RN-14
-  - Use cases: catalog picker on the Settings screen, filtered by VRAM compatibility, changeable anytime
+  - Use cases: catalog picker on the titlebar and AI surfaces, filtered by VRAM compatibility, changeable anytime
 - As a free user, I can change the local chat model at any time so I can switch between smaller/faster models and larger/smarter ones without reinstalling.
   - Rules: RN-14, RN-16
-  - Use cases: catalog picker persisted to SQLite `settings.chat.model`, regeneration on demand when model changes, previous cached outputs preserved until regenerated
+  - Use cases: titlebar/AI chip persisted to SQLite `settings.chat.model`, regeneration on demand when model changes, previous cached outputs preserved until regenerated
 - As a future expansion user, I can provide my own cloud API key so I can use cloud AI without Logbook billing me for tokens if BYOK is ever enabled.
   - Rules: RN-02, RN-15
   - Use cases: optional BYOK provider setup, API key stored locally, explicit opt-in cloud backend
@@ -68,13 +68,13 @@ This file converts business rules and product use cases into user stories. Busin
   - Use cases: local-first backend default, explicit BYOK opt-in, clear active-backend indicator
 - As a free user, I can see all downloaded models with their names and disk sizes so I know what is cached locally.
   - Rules: RN-14
-  - Use cases: model list in Settings, model name, size on disk, currently-active indicator
+  - Use cases: download list in Settings, model name, Installed vs Download, currently-cached indicator
 - As a free user, I can delete a downloaded model so I can free disk space when I no longer need it.
   - Rules: RN-14
   - Use cases: delete model from cache, confirmation dialog, Ollama model removal
 - As a free user, I can download additional Ollama models beyond the recommended one so I can experiment with different models for different study needs.
   - Rules: RN-14
-  - Use cases: model browser/search in Settings, ollama pull additional models, download progress for each
+  - Use cases: official catalog download list in Settings, ollama pull additional models including nomic-embed-text, download progress for each, skip if already present
 
 - As a free user, I can keep using Logbook even when no AI backend is working so my notes and past work are never held hostage.
   - Rules: RN-15
