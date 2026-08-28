@@ -430,11 +430,13 @@ function App() {
     if (!selectedNote) {
       lastPersistedNote.current = '';
       setSaveState('saved');
+      setEditorSelection('');
       return;
     }
 
     lastPersistedNote.current = noteSignature(selectedNote);
     setSaveState('saved');
+    setEditorSelection('');
   }, [selectedNote?.id]);
 
   useEffect(() => {
@@ -535,10 +537,8 @@ function App() {
                   setQuizNoteId(selectedNote.id);
                   setAppView('quiz');
                 }}
-                onOpenAI={() => {
-                  setEditorSelection(typeof window !== 'undefined' ? window.getSelection()?.toString() ?? '' : '');
-                  setAiPanelOpen(true);
-                }}
+                onOpenAI={() => setAiPanelOpen(true)}
+                onSelectionChange={setEditorSelection}
               />
             ) : (
               <EmptyReader />
@@ -562,6 +562,7 @@ function App() {
                 open={aiPanelOpen}
                 ollamaReady={ollamaReady}
                 selection={editorSelection}
+                noteBody={selectedNote.bodyMarkdown}
                 onClose={() => setAiPanelOpen(false)}
               />
             ) : null}

@@ -148,6 +148,25 @@ describe('AIPanel study actions when ready', () => {
     expect(screen.getByText(/select text in the note/i)).toBeInTheDocument();
   });
 
+  it('drafts flashcards from the note body when selection is empty', async () => {
+    const user = userEvent.setup();
+    render(
+      <AIPanel
+        noteId={41}
+        open
+        ollamaReady
+        selection=""
+        noteBody="Mitochondria produce ATP."
+        onClose={() => {}}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', {name: /draft flashcards/i}));
+    await waitFor(() => {
+      expect(mocks.draftFlashcards).toHaveBeenCalledWith(41, 'gemma3:4b', 'Mitochondria produce ATP.');
+    });
+  });
+
   it('calls UpdateNoteSummary when saving an edited summary', async () => {
     mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Original summary', Stale: false});
     const user = userEvent.setup();

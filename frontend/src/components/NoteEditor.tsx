@@ -3,7 +3,7 @@ import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wai
 import {BlockEditor} from './BlockEditor';
 import {FlashcardEditor} from './FlashcardEditor';
 import {QuizPanel} from './QuizPanel';
-import {primaryButton, scrollArea, secondaryButton} from './classes';
+import {noteEditorHeader, noteEditorToolbar, primaryButton, scrollArea, secondaryButton} from './classes';
 import {isWritableFileStatus, type Note, type Tag} from './types';
 
 const field = 'w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
@@ -30,9 +30,10 @@ type NoteEditorProps = {
   onStartReview?: () => void;
   onStartQuiz?: () => void;
   onOpenAI?: () => void;
+  onSelectionChange?: (selection: string) => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz, onOpenAI}: NoteEditorProps) {
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz, onOpenAI, onSelectionChange}: NoteEditorProps) {
   const [activeTab, setActiveTab] = useState<NoteTab>('note');
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
@@ -76,8 +77,8 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
 
   return (
     <section className="relative flex flex-1 flex-col overflow-hidden" aria-label="Note editor">
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] px-6 py-3 sm:px-8">
-        <div className="flex items-center gap-4">
+      <header className={noteEditorHeader}>
+        <div className="flex flex-wrap items-center gap-4">
           <div className="flex gap-4" role="tablist" aria-label="Note views">
             <button className={`${tabBase} ${activeTab === 'note' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'note'} type="button" onClick={() => setActiveTab('note')}>Note</button>
             <button className={`${tabBase} ${activeTab === 'flashcards' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'flashcards'} type="button" onClick={() => setActiveTab('flashcards')}>Flashcards</button>
@@ -85,7 +86,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className={noteEditorToolbar}>
           {onOpenAI ? (
             <button className={secondaryButton} type="button" onClick={onOpenAI}>
               Study with AI
@@ -191,6 +192,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
           <BlockEditor
             markdown={note.bodyMarkdown}
             onChange={(newMarkdown) => onChange({...note, bodyMarkdown: newMarkdown})}
+            onSelectionChange={onSelectionChange}
           />
         </article>
         )}
