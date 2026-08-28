@@ -22,6 +22,9 @@ const (
 	ankiDeckID  = int64(1)
 )
 
+// ankiLegacy1Meta is protobuf PackageMetadata { version = VERSION_LEGACY_1 }.
+var ankiLegacy1Meta = []byte{0x08, 0x01}
+
 func ankiCardsForExport(cards []ankiCard, fallbackTitle, fallbackBody string) []ankiCard {
 	if len(cards) == 0 {
 		return []ankiCard{ankiCardFromNote(fallbackTitle, fallbackBody)}
@@ -102,8 +105,10 @@ func buildAnkiApkg(cards []ankiCard) ([]byte, error) {
 	if err := writeZipEntry(zw, "media", []byte("{}")); err != nil {
 		return nil, err
 	}
-	// meta may be empty; Anki accepts {"mod":0,"scm":0,"usn":0,"type":1,"version":1}.
-	if err := writeZipEntry(zw, "meta", []byte(`{"type":1}`)); err != nil {
+	// Anki treats a present `meta` entry as protobuf PackageMetadata
+	// (rslib import_export/package/meta.rs). Field 1 = Version, varint 1 =
+	// VERSION_LEGACY_1 (collection.anki2 + JSON media). JSON meta is rejected.
+	if err := writeZipEntry(zw, "meta", ankiLegacy1Meta); err != nil {
 		return nil, err
 	}
 	if err := zw.Close(); err != nil {
