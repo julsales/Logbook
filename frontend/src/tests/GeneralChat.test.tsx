@@ -125,6 +125,24 @@ describe('GeneralChat citations and streaming', () => {
     expect(await screen.findByText('Hello world')).toBeInTheDocument();
     expect(screen.queryByText(/SIDE/)).not.toBeInTheDocument();
   });
+
+  it('reloads citation titles after generalchat:done', async () => {
+    mocks.listGeneralChatMessages
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {id: 1, role: 'user', body: 'What is ATP?'},
+        {id: 2, role: 'assistant', body: 'ATP stores energy.', citations: [{title: 'Cells', sourceKind: 'note', sourceId: 41}]},
+      ]);
+
+    render(<GeneralChat ollamaReady />);
+    await screen.findByPlaceholderText('Search across your library…');
+
+    emitWailsEvent('generalchat:token', {messageId: 2, token: 'ATP stores energy.'});
+    emitWailsEvent('generalchat:done', {messageId: 2});
+
+    expect(await screen.findByText('Cells')).toBeInTheDocument();
+    expect(screen.getByRole('list', {name: 'Citations'})).toBeInTheDocument();
+  });
 });
 
 describe('GeneralChat disabled state', () => {
