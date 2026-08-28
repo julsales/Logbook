@@ -45,6 +45,11 @@ type chatCompletionResponse struct {
 
 // Complete sends document content in a delimited user message and returns the assistant reply.
 func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (string, error) {
+	return c.CompleteWithInstructions(ctx, modelID, "", document)
+}
+
+// CompleteWithInstructions sends instructions outside delimiters and document inside them.
+func (c *ChatClient) CompleteWithInstructions(ctx context.Context, modelID, instructions, document string) (string, error) {
 	if err := ValidateModelID(modelID); err != nil {
 		if c.logger() != nil {
 			c.logger().Warn("chat completion rejected", "reason", "unknown model")
@@ -68,6 +73,8 @@ func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (st
 		return "", err
 	}
 
+	userContent := buildUserContent(instructions, document)
+
 	reqBody := chatCompletionRequest{
 		Model: modelID,
 		Messages: []struct {
@@ -75,7 +82,7 @@ func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (st
 			Content string `json:"content"`
 		}{
 			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: wrapUntrustedDocument(document)},
+			{Role: "user", Content: userContent},
 		},
 	}
 
@@ -144,6 +151,19 @@ func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (st
 	}
 
 	return content, nil
+}
+
+func buildUserContent(instructions, document string) string {
+	wrapped := wrapUntrustedDocument(document)
+	if strings.TrimSpace(instructions) == "" {
+		return wrapped
+	}
+	var b strings.Builder
+	b.WriteString(instructions)
+	b.WriteByte('\n')
+	b.WriteByte('\n')
+	b.WriteString(wrapped)
+	return b.String()
 }
 
 func (c *ChatClient) resolveCompletionsURL(host string) (string, error) {
