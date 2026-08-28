@@ -26,9 +26,5 @@ func stylePrefix(mode string) (string, bool) {
 }
 
 func buildInstructions(mode, message string) (string, bool) {
-	prefix, ok := stylePrefix(mode)
-	if !ok {
-		return "", false
-	}
-	return prefix + "\n\n" + message, true
+	return buildInstructionsWithPreprompt(mode, message, "")
 }
