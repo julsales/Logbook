@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	appinfra "logbook/internal/app"
+	"logbook/internal/ai"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/ingest"
@@ -15,6 +16,8 @@ import (
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"
+	"logbook/internal/studyactions"
+	"logbook/internal/summaries"
 	"logbook/internal/tags"
 	"logbook/internal/workspace"
 
@@ -22,18 +25,21 @@ import (
 )
 
 type App struct {
-	ctx        context.Context
-	export     *export.Service
-	flashcards *flashcards.Service
-	ingest     *ingest.Service
-	logger     *slog.Logger
-	notes      *notes.Service
-	ops        *appinfra.Operations
-	quizzes    *quizzes.Service
-	review     *review.Service
-	tags       *tags.Service
-	watcher    *notes.Watcher
-	workspaces *workspace.Service
+	ctx          context.Context
+	export       *export.Service
+	flashcards   *flashcards.Service
+	ingest       *ingest.Service
+	logger       *slog.Logger
+	notes        *notes.Service
+	ops          *appinfra.Operations
+	quizzes      *quizzes.Service
+	review       *review.Service
+	runtime      *ai.Runtime
+	studyactions *studyactions.Service
+	summaries    *summaries.Service
+	tags         *tags.Service
+	watcher      *notes.Watcher
+	workspaces   *workspace.Service
 }
 
 // NewApp creates a new App application struct
@@ -50,16 +56,20 @@ func newApp(logger *slog.Logger) *App {
 	noteService := notes.NewService(workspaces)
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
+	completer := &ai.ChatClient{Logger: logger}
 	app := &App{
-		export:     export.NewService(noteService, workspaces, flashcardService),
-		flashcards: flashcardService,
-		ingest:     ingest.NewService(noteService, workspaces),
-		logger:     logger,
-		notes:      noteService,
-		quizzes:    quizzes.NewService(workspaces),
-		review:     reviewService,
-		tags:       tags.NewService(workspaces),
-		workspaces: workspaces,
+		export:       export.NewService(noteService, workspaces, flashcardService),
+		flashcards:   flashcardService,
+		ingest:       ingest.NewService(noteService, workspaces),
+		logger:       logger,
+		notes:        noteService,
+		quizzes:      quizzes.NewService(workspaces),
+		review:       reviewService,
+		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
+		studyactions: studyactions.NewService(workspaces, noteService, completer, logger),
+		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
+		tags:         tags.NewService(workspaces),
+		workspaces:   workspaces,
 	}
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
@@ -488,4 +498,90 @@ func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
 
 func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
 	return a.quizzes.ListAttempts(noteID)
+}
+
+func (a *App) OllamaReady() bool {
+	return a.runtime != nil && a.runtime.Ready()
+}
+
+func (a *App) RecommendedChatModel() string {
+	models := ai.AllowedChatModels()
+	if len(models) == 0 {
+		return ""
+	}
+	return models[0]
+}
+
+func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
+	if a.summaries == nil {
+		return summaries.Summary{}, fmt.Errorf("summary service is not ready")
+	}
+	return a.summaries.Get(noteID)
+}
+
+func (a *App) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
+	if a.summaries == nil {
+		return summaries.Summary{}, fmt.Errorf("summary service is not ready")
+	}
+	a.emitAIProgress("generate_summary", "started")
+	summary, err := a.summaries.Generate(context.Background(), noteID, modelID)
+	if err != nil {
+		a.emitAIProgress("generate_summary", "error")
+		return summaries.Summary{}, err
+	}
+	a.emitAIProgress("generate_summary", "done")
+	return summary, nil
+}
+
+func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
+	if a.summaries == nil {
+		return summaries.Summary{}, fmt.Errorf("summary service is not ready")
+	}
+	return a.summaries.Update(noteID, markdown)
+}
+
+func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
+	if a.studyactions == nil {
+		return studyactions.Artifact{}, fmt.Errorf("study actions service is not ready")
+	}
+	a.emitAIProgress("summarize_selection", "started")
+	artifact, err := a.studyactions.SummarizeSelection(context.Background(), noteID, modelID, selection)
+	if err != nil {
+		a.emitAIProgress("summarize_selection", "error")
+		return studyactions.Artifact{}, err
+	}
+	a.emitAIProgress("summarize_selection", "done")
+	return artifact, nil
+}
+
+func (a *App) ExplainSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
+	if a.studyactions == nil {
+		return studyactions.Artifact{}, fmt.Errorf("study actions service is not ready")
+	}
+	a.emitAIProgress("explain_selection", "started")
+	artifact, err := a.studyactions.ExplainSelection(context.Background(), noteID, modelID, selection)
+	if err != nil {
+		a.emitAIProgress("explain_selection", "error")
+		return studyactions.Artifact{}, err
+	}
+	a.emitAIProgress("explain_selection", "done")
+	return artifact, nil
+}
+
+func (a *App) DraftFlashcards(noteID int64, modelID, selectionOrBody string) (studyactions.Artifact, error) {
+	if a.studyactions == nil {
+		return studyactions.Artifact{}, fmt.Errorf("study actions service is not ready")
+	}
+	a.emitAIProgress("draft_flashcards", "started")
+	artifact, err := a.studyactions.DraftFlashcards(context.Background(), noteID, modelID, selectionOrBody)
+	if err != nil {
+		a.emitAIProgress("draft_flashcards", "error")
+		return studyactions.Artifact{}, err
+	}
+	a.emitAIProgress("draft_flashcards", "done")
+	return artifact, nil
+}
+
+func (a *App) emitAIProgress(phase, status string) {
+	a.emitEvent("ai:progress", map[string]string{"phase": phase, "status": status})
 }

@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
-import {iconButton, tabButton, tabClose, tabItem, tabItemActive} from './classes';
+import {iconButton, statusDotOffline, statusDotOnline, tabButton, tabClose, tabItem, tabItemActive} from './classes';
 import type {Theme} from './types';
 
 type OpenNoteTab = {
@@ -13,11 +13,12 @@ type TitlebarProps = {
   onCloseTab: (id: number) => void;
   theme: Theme;
   workspaceLabel?: string;
+  ollamaReady?: boolean;
   onSelectTab: (id: number) => void;
   onToggleTheme: () => void;
 };
 
-export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLabel = 'No workspace open', onSelectTab, onToggleTheme}: TitlebarProps) {
+export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLabel = 'No workspace open', ollamaReady = false, onSelectTab, onToggleTheme}: TitlebarProps) {
   const tablistRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -100,10 +101,17 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLa
         ) : null}
       </div>
 
-      <div className="flex w-[68px] shrink-0 items-center justify-end gap-2 px-2 sm:w-[210px]">
+      <div className="flex w-[68px] shrink-0 items-center justify-end gap-2 px-2 sm:w-[240px]">
         <span className="hidden min-w-0 items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap text-[0.8125rem] italic text-[var(--text-secondary)] sm:flex" title="Local workspace status">
           <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--text-muted)]" />
           {workspaceLabel}
+        </span>
+        <span
+          className={`hidden items-center gap-1.5 text-[0.75rem] text-[var(--text-secondary)] sm:flex`}
+          title={ollamaReady ? 'Ollama ready' : 'Ollama not ready'}
+        >
+          <span className={ollamaReady ? statusDotOnline : statusDotOffline} aria-label={ollamaReady ? 'Ollama ready' : 'Ollama not ready'} />
+          <span className="sr-only">{ollamaReady ? 'Ollama ready' : 'Ollama not ready'}</span>
         </span>
         <button
           className="relative h-7 w-[52px] shrink-0 rounded-full border border-[var(--border)] bg-[var(--elevated)] shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"

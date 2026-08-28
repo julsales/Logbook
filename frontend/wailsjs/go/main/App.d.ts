@@ -5,6 +5,8 @@ import {quizzes} from '../models';
 import {workspace} from '../models';
 import {flashcards} from '../models';
 import {tags} from '../models';
+import {studyactions} from '../models';
+import {summaries} from '../models';
 import {review} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
@@ -37,6 +39,10 @@ export function DeleteNote(arg1:number):Promise<void>;
 
 export function DetachTag(arg1:number,arg2:number):Promise<void>;
 
+export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
+
+export function ExplainSelection(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
+
 export function ExportAnkiTSV(arg1:number,arg2:string):Promise<void>;
 
 export function ExportJSON(arg1:number,arg2:string):Promise<void>;
@@ -45,7 +51,11 @@ export function ExportMarkdown(arg1:number,arg2:string):Promise<void>;
 
 export function ExportTxt(arg1:number,arg2:string):Promise<void>;
 
+export function GenerateNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
+
 export function GetNote(arg1:number):Promise<notes.Note>;
+
+export function GetNoteSummary(arg1:number):Promise<summaries.Summary>;
 
 export function GetRecoverySnapshot(arg1:string):Promise<notes.RecoverySnapshot>;
 
@@ -69,6 +79,8 @@ export function ListTagsForNote(arg1:number):Promise<Array<tags.Tag>>;
 
 export function LogFilePath():Promise<string>;
 
+export function OllamaReady():Promise<boolean>;
+
 export function OpenDefaultWorkspace():Promise<workspace.WorkspaceMetadata>;
 
 export function OpenWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
@@ -86,6 +98,8 @@ export function PickWorkspaceFilesFolder():Promise<string>;
 export function PreviewCardRatings(arg1:number):Promise<Array<review.RatingPreview>>;
 
 export function RateCard(arg1:number,arg2:string):Promise<review.DueCard>;
+
+export function RecommendedChatModel():Promise<string>;
 
 export function ReconcileAllNotes():Promise<notes.ReconcileResult>;
 
@@ -109,8 +123,12 @@ export function StartQuiz(arg1:number):Promise<quizzes.StartResult>;
 
 export function SubmitQuizAnswer(arg1:number,arg2:number,arg3:string):Promise<quizzes.Question>;
 
+export function SummarizeSelection(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
+
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
 export function UpdateFlashcard(arg1:number,arg2:string,arg3:string):Promise<flashcards.Flashcard>;
+
+export function UpdateNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
 
 export function UpdateNoteWithHash(arg1:notes.SaveRequest):Promise<notes.SaveResult>;
