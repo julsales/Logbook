@@ -44,6 +44,8 @@ export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<stu
 
 export function ExplainSelection(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
 
+export function ExportAnkiApkg(arg1:number,arg2:string):Promise<void>;
+
 export function ExportAnkiTSV(arg1:number,arg2:string):Promise<void>;
 
 export function ExportJSON(arg1:number,arg2:string):Promise<void>;
