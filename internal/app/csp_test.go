@@ -33,10 +33,15 @@ func TestAssetCSPMiddlewareSetsRestrictivePolicy(t *testing.T) {
 	}
 	for _, want := range []string{
 		"script-src 'self' 'unsafe-eval'",
+		"script-src-attr 'none'",
 		"style-src 'self' 'unsafe-inline'",
 		"frame-src 'none'",
+		"frame-ancestors 'none'",
 		"object-src 'none'",
 		"base-uri 'none'",
+		"form-action 'none'",
+		"worker-src 'none'",
+		"child-src 'none'",
 	} {
 		if !strings.Contains(csp, want) {
 			t.Fatalf("CSP %q missing %q", csp, want)
