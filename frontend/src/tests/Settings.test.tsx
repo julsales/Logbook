@@ -35,11 +35,11 @@ vi.mock('../../wailsjs/go/main/App', () => ({
 }));
 
 const catalog = [
-  {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false, weightGB: 5.2},
-  {id: 'qwen3:4b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 2.5},
-  {id: 'qwen3:30b', installed: false, compatible: false, recommended: false, embed: false, weightGB: 19},
-  {id: 'llama3.1:8b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 4.9},
-  {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true, weightGB: 0.274},
+  {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false, weightGB: 5.2, summary: 'Balanced study companion'},
+  {id: 'qwen3:4b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 2.5, summary: 'Quick answers'},
+  {id: 'qwen3:30b', installed: false, compatible: false, recommended: false, embed: false, weightGB: 19, summary: 'Deepest reasoning'},
+  {id: 'llama3.1:8b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 4.9, summary: 'Llama alternative'},
+  {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true, weightGB: 0.274, summary: 'Indexes notes'},
 ];
 
 async function openAI(user: ReturnType<typeof userEvent.setup>) {
@@ -101,7 +101,7 @@ describe('Settings wireframe', () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
     await openAI(user);
 
-    expect(await screen.findByText('Not downloaded yet')).toBeInTheDocument();
+    expect(await screen.findByText('Not downloaded, and larger than this machine fits')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Download qwen3:30b for chat'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
@@ -168,10 +168,22 @@ describe('Settings wireframe', () => {
     });
   });
 
-  it('filters the extra catalog by name', async () => {
+  it('offers a filter only once the extra catalog gets long', async () => {
     const user = userEvent.setup();
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    expect(screen.queryByRole('searchbox', {name: 'Filter models'})).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.listDownloadableModels.mockResolvedValue([
+      ...catalog,
+      {id: 'llama3.2:3b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 2, summary: 'Small Llama'},
+      {id: 'gemma3:4b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 3.3, summary: 'Gemma alternative'},
+      {id: 'mistral:7b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 4.4, summary: 'Mistral alternative'},
+      {id: 'qwen3:14b', installed: false, compatible: false, recommended: false, embed: false, weightGB: 9.3, summary: 'Strong reasoning'},
+    ]);
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'More models (8)'}));
 
     await user.type(screen.getByRole('searchbox', {name: 'Filter models'}), 'llama');
     const list = screen.getByRole('region', {name: 'More models'});
@@ -180,8 +192,7 @@ describe('Settings wireframe', () => {
 
     await user.clear(screen.getByRole('searchbox', {name: 'Filter models'}));
     await user.type(screen.getByRole('searchbox', {name: 'Filter models'}), 'nothing here');
-    expect(screen.getByText('No models match that filter.')).toBeInTheDocument();
-    expect(screen.queryByRole('region', {name: 'More models'})).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', {name: 'More models'})).getByText('No models match that filter.')).toBeInTheDocument();
   });
 
   it('saves the chat pre-prompt with the save shortcut', async () => {
