@@ -141,7 +141,7 @@ function ModelGroup({label, children, sticky = false}: {label: string; children:
       {/* Inside the scroll well the label sticks, so a group that starts above
           the fold still says what you are looking at. */}
       <p className={sticky ? `${modelGroupLabel} sticky top-0 z-10` : modelGroupLabel}>{label}</p>
-      <div className="flex flex-col">{children}</div>
+      <div className="flex flex-col" role="list" aria-label={label}>{children}</div>
     </div>
   );
 }
@@ -175,7 +175,7 @@ function CatalogDownloadRow({
   const flag = busy ? (percent >= 0 ? `${percent}%` : progress?.status || 'Starting…') : '';
   return (
     <>
-      <div className={modelRow}>
+      <div className={modelRow} role="listitem">
         <span className={modelDownloadName}>
           <span className={modelDownloadID}>{model.id}</span>
           <span className={modelDownloadSummary}>{model.summary}</span>
