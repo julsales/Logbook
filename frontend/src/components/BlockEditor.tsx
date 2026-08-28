@@ -9,6 +9,7 @@ import {tags} from '@lezer/highlight';
 type BlockEditorProps = {
   markdown: string;
   onChange: (markdown: string) => void;
+  onSelectionChange?: (selection: string) => void;
 };
 
 const hiddenSyntax = Decoration.mark({class: 'cm-md-hidden-syntax'});
@@ -124,7 +125,7 @@ const editorExtensions = [
   livePreview,
 ];
 
-export function BlockEditor({markdown, onChange}: BlockEditorProps) {
+export function BlockEditor({markdown, onChange, onSelectionChange}: BlockEditorProps) {
   return (
     <div className="live-markdown-editor" data-testid="live-markdown-editor">
       <CodeMirror
@@ -135,6 +136,12 @@ export function BlockEditor({markdown, onChange}: BlockEditorProps) {
         theme="none"
         value={markdown}
         onChange={onChange}
+        onUpdate={(update) => {
+          if (!onSelectionChange) return;
+          if (!update.selectionSet && !update.docChanged) return;
+          const {from, to} = update.state.selection.main;
+          onSelectionChange(from === to ? '' : update.state.sliceDoc(from, to));
+        }}
       />
     </div>
   );

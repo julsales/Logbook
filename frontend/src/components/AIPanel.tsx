@@ -9,7 +9,7 @@ import {
   UpdateNoteSummary,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
-import {aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton} from './classes';
+import {aiMarkdownBox, aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton} from './classes';
 import {MarkdownView} from './MarkdownView';
 
 type SummaryState = {
@@ -22,6 +22,7 @@ type AIPanelProps = {
   open: boolean;
   ollamaReady: boolean;
   selection?: string;
+  noteBody?: string;
   onClose: () => void;
 };
 
@@ -37,12 +38,13 @@ const phaseLabels: Record<string, string> = {
   draft_flashcards: 'Drafting flashcards…',
 };
 
-export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AIPanelProps) {
+export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', onClose}: AIPanelProps) {
   const [summary, setSummary] = useState<SummaryState>({markdown: '', stale: false});
   const [modelID, setModelID] = useState('gemma3:4b');
   const [busy, setBusy] = useState(false);
   const [progressText, setProgressText] = useState('');
   const [selectionMessage, setSelectionMessage] = useState('');
+  const [errorText, setErrorText] = useState('');
   const [artifactMarkdown, setArtifactMarkdown] = useState('');
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState('');
@@ -84,6 +86,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
     if (!open) {
       setEditing(false);
       setSelectionMessage('');
+      setErrorText('');
       setArtifactMarkdown('');
       setProgressText('');
       setBusy(false);
@@ -99,11 +102,14 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
   async function handleGenerate() {
     if (generationDisabled) return;
     setBusy(true);
+    setErrorText('');
     setProgressText('Generating summary…');
     try {
       const raw = await GenerateNoteSummary(noteId, modelID);
       setSummary(normalizeSummary(raw));
       setEditing(false);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not generate summary.');
     } finally {
       setBusy(false);
       setProgressText('');
@@ -113,10 +119,13 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
   async function handleSaveSummary() {
     if (editDisabled) return;
     setBusy(true);
+    setErrorText('');
     try {
       const raw = await UpdateNoteSummary(noteId, editDraft);
       setSummary(normalizeSummary(raw));
       setEditing(false);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not save summary.');
     } finally {
       setBusy(false);
     }
@@ -127,15 +136,23 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
     runner: () => Promise<{Markdown?: string; markdown?: string}>,
   ) {
     if (!ollamaReady) return;
-    if (!trimmedSelection) {
+    if (action !== 'flashcards' && !trimmedSelection) {
       setSelectionMessage('Select text in the note to use selection actions.');
       return;
     }
+    const draftSource = trimmedSelection || noteBody.trim();
+    if (action === 'flashcards' && !draftSource) {
+      setSelectionMessage('Select text in the note, or add note body, to draft flashcards.');
+      return;
+    }
     setSelectionMessage('');
+    setErrorText('');
     setBusy(true);
     try {
       const raw = await runner();
       setArtifactMarkdown(normalizeArtifact(raw));
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not complete the study action.');
     } finally {
       setBusy(false);
     }
@@ -169,6 +186,10 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
           </div>
         ) : null}
 
+        {errorText ? (
+          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
+        ) : null}
+
         <section aria-label="Note summary">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <h3 className="m-0 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Summary</h3>
@@ -195,7 +216,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
               </div>
             </div>
           ) : summary.markdown ? (
-            <div className="rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] p-3 text-[0.8125rem] text-[var(--text)]">
+            <div className={aiMarkdownBox}>
               <MarkdownView markdown={summary.markdown} />
             </div>
           ) : (
@@ -228,8 +249,8 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
           </div>
         </section>
 
-        <section aria-label="Selection actions">
-          <h3 className="m-0 mb-2 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Selection</h3>
+        <section aria-label="Study actions">
+          <h3 className="m-0 mb-2 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Study actions</h3>
           {selectionMessage ? (
             <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{selectionMessage}</p>
           ) : null}
@@ -259,14 +280,14 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
               type="button"
               disabled={generationDisabled}
               onClick={() => {
-                void runSelectionAction('flashcards', () => DraftFlashcards(noteId, modelID, trimmedSelection));
+                void runSelectionAction('flashcards', () => DraftFlashcards(noteId, modelID, trimmedSelection || noteBody.trim()));
               }}
             >
               Draft flashcards
             </button>
           </div>
           {artifactMarkdown ? (
-            <div className="mt-3 rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] p-3 text-[0.8125rem] text-[var(--text)]">
+            <div className={`${aiMarkdownBox} mt-3`}>
               <MarkdownView markdown={artifactMarkdown} />
             </div>
           ) : null}

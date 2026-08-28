@@ -1216,4 +1216,25 @@ describe('Logbook app shell', () => {
     await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
     expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
   });
+
+  it('wraps the note editor chrome so Study with AI does not overflow', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+
+    render(<App />);
+    await userEvent.setup().click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    const editor = screen.getByLabelText('Note editor');
+    const header = editor.querySelector('header');
+    expect(header?.className).toMatch(/flex-wrap/);
+  });
 });

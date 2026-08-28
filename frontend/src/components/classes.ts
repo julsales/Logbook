@@ -43,3 +43,9 @@ export const aiPanelHeader = 'flex shrink-0 items-center justify-between gap-2 b
 export const aiPanelBody = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4';
 
 export const aiPanelActions = 'flex flex-wrap gap-2';
+
+export const noteEditorHeader = 'flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3 sm:gap-4 sm:px-8';
+
+export const noteEditorToolbar = 'flex flex-wrap items-center justify-end gap-2';
+
+export const aiMarkdownBox = 'rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] p-3 text-[0.8125rem] text-[var(--text)]';
