@@ -22,8 +22,7 @@ func writeServeStub(t *testing.T, recordDir string) string {
 	scriptPath := filepath.Join(recordDir, "ollama-stub.sh")
 	script := "#!/bin/sh\n" +
 		"printf '%s\\n' \"$@\" > '" + argsFile + "'\n" +
-		"echo \"OLLAMA_HOST=$OLLAMA_HOST\" > '" + envFile + "'\n" +
-		"echo \"OLLAMA_MODELS=$OLLAMA_MODELS\" >> '" + envFile + "'\n" +
+		"env | grep '^OLLAMA_' | sort > '" + envFile + "'\n" +
 		"exec sleep 60\n"
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub script: %v", err)
@@ -75,6 +74,41 @@ func TestDefaultServeDoesNotBindCommandToContext(t *testing.T) {
 	}
 }
 
+func TestDefaultServeOverridesInheritedWildcardHost(t *testing.T) {
+	t.Setenv("OLLAMA_HOST", "0.0.0.0:11434")
+	t.Setenv("OLLAMA_MODELS", "/tmp/untrusted-models")
+
+	recordDir := t.TempDir()
+	stub := writeServeStub(t, recordDir)
+	modelsDir := filepath.Join(recordDir, "models")
+
+	r := NewRuntime(RuntimeConfig{
+		BinPath:   stub,
+		Host:      "127.0.0.1:11434",
+		ModelsDir: modelsDir,
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	handle, err := defaultServe(context.Background(), r)
+	if err != nil {
+		t.Fatalf("defaultServe() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = handle.Shutdown(context.Background())
+	})
+
+	envBytes := waitForFile(t, filepath.Join(recordDir, "env.txt"))
+	env := string(envBytes)
+	if strings.Contains(env, "0.0.0.0") {
+		t.Fatalf("child inherited wildcard OLLAMA_HOST: %s", env)
+	}
+	if !strings.Contains(env, "OLLAMA_HOST=127.0.0.1:11434") {
+		t.Fatalf("missing loopback OLLAMA_HOST in %s", env)
+	}
+	if !strings.Contains(env, "OLLAMA_MODELS="+modelsDir) {
+		t.Fatalf("missing models dir in %s", env)
+	}
+}
+
 func TestDefaultServeRecordsArgsAndEnv(t *testing.T) {
 	recordDir := t.TempDir()
 	stub := writeServeStub(t, recordDir)
@@ -106,15 +140,15 @@ func TestDefaultServeRecordsArgsAndEnv(t *testing.T) {
 	}
 
 	envBytes := waitForFile(t, filepath.Join(recordDir, "env.txt"))
-	env := strings.Split(strings.TrimSpace(string(envBytes)), "\n")
-	if len(env) != 2 {
-		t.Fatalf("env lines = %v, want 2 OLLAMA vars", env)
+	env := string(envBytes)
+	if !strings.Contains(env, "OLLAMA_HOST=127.0.0.1:11434") {
+		t.Fatalf("missing OLLAMA_HOST=127.0.0.1:11434 in %s", env)
 	}
-	if env[0] != "OLLAMA_HOST=127.0.0.1:11434" && env[1] != "OLLAMA_HOST=127.0.0.1:11434" {
-		t.Fatalf("missing OLLAMA_HOST=127.0.0.1:11434 in %v", env)
+	if !strings.Contains(env, "OLLAMA_MODELS="+modelsDir) {
+		t.Fatalf("missing OLLAMA_MODELS=%s in %s", modelsDir, env)
 	}
-	if env[0] != "OLLAMA_MODELS="+modelsDir && env[1] != "OLLAMA_MODELS="+modelsDir {
-		t.Fatalf("missing OLLAMA_MODELS=%s in %v", modelsDir, env)
+	if strings.Count(env, "OLLAMA_HOST=") != 1 {
+		t.Fatalf("expected a single OLLAMA_HOST, got %s", env)
 	}
 }
 
