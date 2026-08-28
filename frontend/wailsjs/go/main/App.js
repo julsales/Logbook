@@ -142,6 +142,10 @@ export function ListFlashcards(arg1) {
   return window['go']['main']['App']['ListFlashcards'](arg1);
 }
 
+export function ListGeneralChatMessages() {
+  return window['go']['main']['App']['ListGeneralChatMessages']();
+}
+
 export function ListNotes() {
   return window['go']['main']['App']['ListNotes']();
 }
@@ -252,6 +256,10 @@ export function StartChat(arg1, arg2, arg3, arg4, arg5) {
 
 export function StartExport(arg1, arg2) {
   return window['go']['main']['App']['StartExport'](arg1, arg2);
+}
+
+export function StartGeneralChat(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StartGeneralChat'](arg1, arg2, arg3);
 }
 
 export function StartImport(arg1) {

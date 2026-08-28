@@ -10,6 +10,7 @@ import {summaries} from '../models';
 import {sourcedocs} from '../models';
 import {chat} from '../models';
 import {review} from '../models';
+import {generalchat} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
 
@@ -81,6 +82,8 @@ export function ListDueCards(arg1:number):Promise<Array<review.DueCard>>;
 
 export function ListFlashcards(arg1:number):Promise<Array<flashcards.Flashcard>>;
 
+export function ListGeneralChatMessages():Promise<Array<generalchat.Message>>;
+
 export function ListNotes():Promise<Array<notes.Summary>>;
 
 export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
@@ -136,6 +139,8 @@ export function SetChatPreprompt(arg1:string):Promise<void>;
 export function StartChat(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
 
 export function StartExport(arg1:number,arg2:string):Promise<string>;
+
+export function StartGeneralChat(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function StartImport(arg1:string):Promise<string>;
 
