@@ -17,6 +17,7 @@ import {
   modelBadgeDownloading,
   modelListBrowse,
   modelListItem,
+  modelListScroll,
   modelName,
   modelSize,
   secondaryButton,
@@ -296,6 +297,7 @@ export function Settings({
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Active Model</div>
+                <div className={modelListScroll} role="region" aria-label="Active Model">
                 {installed.length === 0 && !browseOpen ? (
                   <div className={modelListItem}>
                     <span className="text-[var(--text-muted)]">No models downloaded yet.</span>
@@ -352,6 +354,7 @@ export function Settings({
                     </button>
                   </div>
                 )) : null}
+                </div>
                 <div className={`${modelListItem} ${modelListBrowse}`}>
                   <button className="border-0 bg-transparent p-0 text-[0.8125rem] text-[var(--text-secondary)]" type="button" onClick={() => setBrowseOpen((open) => !open)}>
                     + Browse available models
