@@ -146,7 +146,7 @@ export const modelDownloadButton = 'inline-flex min-h-9 items-center gap-1.5 rou
 // chat. Everything else stays outlined.
 export const modelDownloadButtonPrimary = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
-export const modelProgressTrack = 'h-1 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
+export const modelProgressTrack = 'h-1.5 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
 
 export const modelProgressFill = 'h-full bg-[var(--warning)] transition-[width]';
 

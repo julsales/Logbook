@@ -54,6 +54,19 @@
   font-family: var(--font-mono);
 }
 
+/* A pull that has not reported a total yet must not paint a fixed fraction, or
+   the bar claims progress it does not have. */
+.progress-indeterminate {
+  animation: progress-sweep 1.4s ease-in-out infinite;
+  width: 35%;
+}
+
+@keyframes progress-sweep {
+  0% { margin-left: 0; }
+  50% { margin-left: 65%; }
+  100% { margin-left: 0; }
+}
+
 html,
 body,
 #root {

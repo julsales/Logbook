@@ -658,7 +658,18 @@ func (a *App) RecommendedChatModel() string {
 }
 
 func (a *App) ListChatModelChoices() []ai.ChatModelChoice {
-	return ai.ListChatModelChoices()
+	return ai.MarkInstalledChoices(ai.ListChatModelChoices(), a.installedModels())
+}
+
+func (a *App) installedModels() []string {
+	if a.runtime == nil {
+		return nil
+	}
+	ids, err := a.runtime.NewPuller().ListInstalled(context.Background())
+	if err != nil {
+		return nil
+	}
+	return ids
 }
 
 func (a *App) SelectedChatModel() (string, error) {
@@ -689,14 +700,7 @@ func (a *App) SetSelectedChatModel(id string) error {
 }
 
 func (a *App) ListDownloadableModels() []ai.DownloadableModel {
-	installed := []string{}
-	if a.runtime != nil {
-		ids, err := a.runtime.NewPuller().ListInstalled(context.Background())
-		if err == nil {
-			installed = ids
-		}
-	}
-	return ai.ListDownloadableModelsFor(ai.ProbeHardware(), installed)
+	return ai.ListDownloadableModelsFor(ai.ProbeHardware(), a.installedModels())
 }
 
 func (a *App) StartModelPull(id string) (string, error) {

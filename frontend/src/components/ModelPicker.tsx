@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
-import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
+import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotStandby} from './classes';
 import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 
@@ -13,6 +13,7 @@ function normalizeChoice(raw: unknown): ChatModelChoice | null {
     id,
     compatible: Boolean(rec.compatible ?? rec.Compatible ?? false),
     recommended: Boolean(rec.recommended ?? rec.Recommended ?? false),
+    installed: Boolean(rec.installed ?? rec.Installed ?? false),
   };
 }
 
@@ -89,6 +90,10 @@ export function ModelPicker() {
   }
 
   const label = modelID || 'Model';
+  // The chip is the only place the selection is visible from anywhere in the
+  // app, so it should not look ready when the weights are not on disk.
+  const selected = choices.find((choice) => choice.id === modelID);
+  const missing = Boolean(modelID) && choices.length > 0 && selected !== undefined && !selected.installed;
 
   return (
     <div className="relative shrink-0" ref={rootRef}>
@@ -98,14 +103,17 @@ export function ModelPicker() {
         aria-label="Chat model"
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={modelID || 'Choose chat model'}
+        aria-describedby={missing ? 'chat-model-state' : undefined}
+        title={missing ? `${modelID} is not on this machine yet` : modelID || 'Choose chat model'}
         onClick={() => setOpen((current) => !current)}
       >
+        {missing ? <span className={statusDotStandby} aria-hidden="true" /> : null}
         <span className="truncate">{label}</span>
         <svg aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 4.5 6 8l3-3.5" />
         </svg>
       </button>
+      {missing ? <span className="sr-only" id="chat-model-state">Not on this machine yet</span> : null}
       {open ? (
         <ul className={modelPickerMenu} role="listbox" aria-label="Chat models">
           {choices.length === 0 ? (
@@ -124,7 +132,10 @@ export function ModelPicker() {
                   >
                     <span className="font-semibold">{choice.id}</span>
                     <span className="text-[0.6875rem] text-[var(--text-muted)]">
-                      {choice.recommended ? 'Recommended' : choice.compatible ? 'Fits this machine' : 'May not fit'}
+                      {[
+                        choice.installed ? 'On this machine' : 'Not downloaded',
+                        choice.recommended ? 'Recommended' : choice.compatible ? 'Fits this machine' : 'May not fit',
+                      ].join(' · ')}
                     </span>
                   </button>
                 </li>

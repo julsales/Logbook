@@ -4,6 +4,7 @@ export type ChatModelChoice = {
   id: string;
   compatible: boolean;
   recommended: boolean;
+  installed: boolean;
 };
 
 export function emitChatModelChange(id: string) {
