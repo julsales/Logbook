@@ -246,6 +246,10 @@ export function StartQuiz(arg1) {
   return window['go']['main']['App']['StartQuiz'](arg1);
 }
 
+export function StartSourceDocumentImport() {
+  return window['go']['main']['App']['StartSourceDocumentImport']();
+}
+
 export function SubmitQuizAnswer(arg1, arg2, arg3) {
   return window['go']['main']['App']['SubmitQuizAnswer'](arg1, arg2, arg3);
 }
