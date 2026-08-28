@@ -1,0 +1,78 @@
+package ai
+
+// Hardware describes injected VRAM/RAM capacity in gigabytes.
+// VRAMGB of 0 means CPU-only inference.
+type Hardware struct {
+	VRAMGB float64
+	RAMGB  float64
+}
+
+// Recommendation is the hardware-aware model selection result.
+type Recommendation struct {
+	ChatModel     string
+	AlternateChat []string
+	EmbedModel    string
+	Compatible    []string
+}
+
+// Recommend selects an official chat model from injected hardware capacity.
+func Recommend(h Hardware) Recommendation {
+	tier := classifyVRAM(h.VRAMGB)
+	chat, alternate := tier.chatAndAlternate()
+	compatible := compatibleChatModels(tier)
+
+	return Recommendation{
+		ChatModel:     chat,
+		AlternateChat: alternate,
+		EmbedModel:    EmbedModel,
+		Compatible:    compatible,
+	}
+}
+
+type hardwareTier int
+
+const (
+	tierCPU hardwareTier = iota
+	tier4GB
+	tier6GB
+	tier8GBPlus
+)
+
+func classifyVRAM(vramGB float64) hardwareTier {
+	switch {
+	case vramGB == 0:
+		return tierCPU
+	case vramGB < 6:
+		return tier4GB
+	case vramGB < 8:
+		return tier6GB
+	default:
+		return tier8GBPlus
+	}
+}
+
+func (t hardwareTier) chatAndAlternate() (chat string, alternate []string) {
+	switch t {
+	case tierCPU:
+		return "llama3.2:3b", nil
+	case tier4GB:
+		return "gemma3:4b", nil
+	case tier6GB:
+		return "gemma3:4b", []string{"llama3.2:3b"}
+	default:
+		return "mistral:7b", []string{"llama3.1:8b"}
+	}
+}
+
+func compatibleChatModels(t hardwareTier) []string {
+	switch t {
+	case tierCPU:
+		return []string{"llama3.2:3b"}
+	case tier4GB:
+		return []string{"gemma3:4b"}
+	case tier6GB:
+		return []string{"gemma3:4b", "llama3.2:3b"}
+	default:
+		return []string{"gemma3:4b", "llama3.2:3b", "mistral:7b", "llama3.1:8b"}
+	}
+}
