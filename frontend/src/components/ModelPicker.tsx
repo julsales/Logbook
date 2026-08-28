@@ -41,8 +41,10 @@ export function ModelPicker() {
   const [modelID, setModelID] = useState('');
   const [choices, setChoices] = useState<ChatModelChoice[]>([]);
   const [chooseError, setChooseError] = useState('');
+  const [pullPercent, setPullPercent] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
+  const selectedRef = useRef('');
 
   useEffect(() => {
     let active = true;
@@ -72,9 +74,17 @@ export function ModelPicker() {
     function onWorkspaceOpened() {
       void load();
     }
-    const unsubscribePull = onWailsEvent<{status?: string}>('model:pull', (payload) => {
+    const unsubscribePull = onWailsEvent<{model?: string; status?: string; completed?: number; total?: number}>('model:pull', (payload) => {
       const status = String(payload?.status ?? '');
-      if (status === 'done' || status === 'error' || status === 'canceled') void load();
+      if (status === 'done' || status === 'error' || status === 'canceled') {
+        setPullPercent(null);
+        void load();
+        return;
+      }
+      if (String(payload?.model ?? '') !== selectedRef.current) return;
+      const total = Number(payload?.total ?? 0);
+      const completed = Number(payload?.completed ?? 0);
+      setPullPercent(total > 0 ? Math.round((completed / total) * 100) : -1);
     });
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     window.addEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
@@ -128,18 +138,20 @@ export function ModelPicker() {
     optionRefs.current.get(order[next])?.focus();
   }
 
+  selectedRef.current = modelID;
   const label = modelID || 'Model';
   // The chip is the only place the selection is visible from anywhere in the
   // app, so it should not look ready when the weights are not on disk.
   const selected = choices.find((choice) => choice.id === modelID);
   const missing = Boolean(modelID) && choices.length > 0 && selected !== undefined && !selected.installed;
+  const pulling = pullPercent !== null && missing;
 
   return (
     <div className="relative shrink-0" ref={rootRef}>
       <button
         className={modelPickerButton}
         type="button"
-        aria-label={`Chat model ${modelID || 'not chosen'}${missing ? ', not on this machine yet' : ''}`}
+        aria-label={`Chat model ${modelID || 'not chosen'}${pulling ? ', downloading' : missing ? ', not on this machine yet' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-describedby={missing ? 'chat-model-state' : undefined}
@@ -147,7 +159,13 @@ export function ModelPicker() {
       >
         {missing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
         <span className="truncate">{label}</span>
-        {missing ? <span className="shrink-0 text-[0.625rem] text-[var(--text-secondary)]">not here</span> : null}
+        {pulling ? (
+          <span className="shrink-0 tabular-nums text-[0.625rem] text-[var(--text-secondary)]" aria-live="polite">
+            {pullPercent !== null && pullPercent >= 0 ? `${pullPercent}%` : 'downloading'}
+          </span>
+        ) : missing ? (
+          <span className="shrink-0 text-[0.625rem] text-[var(--text-secondary)]">not here</span>
+        ) : null}
         <svg aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 4.5 6 8l3-3.5" />
         </svg>

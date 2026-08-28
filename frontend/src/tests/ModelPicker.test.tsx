@@ -87,6 +87,20 @@ describe('ModelPicker', () => {
     expect(await screen.findByRole('button', {name: 'Chat model qwen3:4b, not on this machine yet'})).toBeInTheDocument();
   });
 
+  it('reports download progress on the chip, not just in settings', async () => {
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    render(<ModelPicker />);
+    expect(await screen.findByText('not here')).toBeInTheDocument();
+
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'pulling', completed: 45, total: 100});
+    expect(await screen.findByText('45%')).toBeInTheDocument();
+    expect(screen.queryByText('not here')).not.toBeInTheDocument();
+
+    // A pull for some other model must not hijack the chip.
+    emitWailsEvent('model:pull', {model: 'qwen3:8b', status: 'pulling', completed: 90, total: 100});
+    expect(screen.getByText('45%')).toBeInTheDocument();
+  });
+
   it('drops the missing marker once the model finishes downloading', async () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
     render(<ModelPicker />);
