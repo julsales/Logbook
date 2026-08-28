@@ -126,7 +126,9 @@ export const settingHint = 'px-4 py-2 text-[0.75rem] text-[var(--text-secondary)
 
 export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
 
-export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-52 overflow-y-scroll overscroll-contain';
+// Bounded so a twelve-model catalog cannot stretch the page, but tall enough to
+// show whole rows now that the filter lives inside the well.
+export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-72 overflow-y-scroll overscroll-contain';
 
 export const modelGroupLabel = 'm-0 flex min-h-9 items-center border-y border-[var(--border)] bg-[var(--elevated)] px-4 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
