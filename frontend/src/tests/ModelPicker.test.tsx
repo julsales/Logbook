@@ -68,6 +68,34 @@ describe('ModelPicker', () => {
     expect(options[0]).toHaveFocus();
   });
 
+  it('stays open after choosing a model that still has to be downloaded', async () => {
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+    await user.click(screen.getByRole('option', {name: /qwen3:4b/i}));
+
+    await waitFor(() => {
+      expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
+    });
+    // Closing here would read as "done" while the weights are still missing.
+    expect(screen.getByRole('listbox', {name: 'Chat models'})).toBeInTheDocument();
+    expect(screen.getByText('Download models in Settings, under AI and Chat.')).toBeInTheDocument();
+  });
+
+  it('closes once the chosen model is already on this machine', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    render(<ModelPicker />);
+
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+    await user.click(screen.getByRole('option', {name: /qwen3:8b/i}));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox', {name: 'Chat models'})).not.toBeInTheDocument();
+    });
+  });
+
   it('keeps the menu open and says so when switching fails', async () => {
     const user = userEvent.setup();
     mocks.setSelectedChatModel.mockRejectedValue(new Error('workspace is not open'));

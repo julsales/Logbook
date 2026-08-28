@@ -123,6 +123,10 @@ function safeCall<T>(fn: unknown, fallback: T): Promise<T> {
   }
 }
 
+// The save handler accepts either modifier, so the label must not promise the
+// wrong key on the platform it is running on.
+const saveShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd+S' : 'Ctrl+S';
+
 function formatSize(gb: number): string {
   if (!Number.isFinite(gb) || gb <= 0) return '';
   return `${gb.toFixed(1)} GB`;
@@ -602,7 +606,9 @@ export function Settings({
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Active Model</h4>
                 <p className={settingHint}>
-                  The local AI behind chat and summaries. Choose which one from the model name at the top right of the window.
+                  {activeMissing
+                    ? 'The local AI behind chat and summaries. Download it to start chat, or change which one from the model name at the top right of the window.'
+                    : 'The local AI behind chat and summaries. Change which one from the model name at the top right of the window.'}
                 </p>
                 <div className={modelRow}>
                   <span className={modelDownloadName}>
@@ -924,10 +930,10 @@ export function Settings({
                         className={settingsActionButton}
                         type="button"
                         aria-live="polite"
-                        title="Ctrl+S"
+                        title={saveShortcut}
                         onClick={() => { void savePreprompt(); }}
                       >
-                        {prepromptSaved ? 'Saved' : 'Save (Ctrl+S)'}
+                        {prepromptSaved ? 'Saved' : `Save (${saveShortcut})`}
                       </button>
                     ) : null}
                     {preprompt !== savedPreprompt ? (

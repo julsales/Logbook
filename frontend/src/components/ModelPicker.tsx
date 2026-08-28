@@ -122,7 +122,10 @@ export function ModelPicker() {
       setModelID(id);
       setChooseError('');
       emitChatModelChange(id);
-      setOpen(false);
+      const chosen = choices.find((choice) => choice.id === id);
+      // Closing here would look like the job is done while the weights are
+      // still missing, and would hide the line that says where to get them.
+      if (chosen?.installed !== false) setOpen(false);
     } catch {
       // Closing on failure hid the fact that nothing changed.
       setChooseError('Could not switch the chat model.');
