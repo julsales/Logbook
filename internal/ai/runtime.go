@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
-	"os/exec"
 	"sync"
 	"time"
 )
@@ -58,24 +56,12 @@ func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {
 // NewDefaultRuntime binds loopback Ollama, the bundled binary when present,
 // otherwise PATH, and still allows HTTP reuse when no binary is installed.
 func NewDefaultRuntime(appDataRoot string, logger *slog.Logger) *Runtime {
-	binPath := ""
-	if appDataRoot != "" {
-		candidate := DefaultOllamaBinPath(appDataRoot)
-		if _, err := os.Stat(candidate); err == nil {
-			binPath = candidate
-		}
-	}
-	if binPath == "" {
-		if looked, err := exec.LookPath("ollama"); err == nil {
-			binPath = looked
-		}
-	}
 	modelsDir := ""
 	if appDataRoot != "" {
 		modelsDir = DefaultModelsDir(appDataRoot)
 	}
 	return NewRuntime(RuntimeConfig{
-		BinPath:   binPath,
+		BinPath:   DiscoverOllamaBin(appDataRoot),
 		Host:      DefaultHost,
 		ModelsDir: modelsDir,
 	}, logger)
