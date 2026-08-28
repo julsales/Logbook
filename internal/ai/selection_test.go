@@ -205,3 +205,20 @@ func TestMarkInstalledChoices_flagsOnlyWhatIsOnDisk(t *testing.T) {
 		t.Fatal("MarkInstalledChoices must not mutate its input")
 	}
 }
+
+func TestListChatModelChoicesFor_carriesSummaryAndSize(t *testing.T) {
+	t.Parallel()
+
+	choices := ListChatModelChoicesFor(Hardware{VRAMGB: 8, RAMGB: 16})
+	if len(choices) == 0 {
+		t.Fatal("ListChatModelChoicesFor() returned no choices")
+	}
+	for _, choice := range choices {
+		if choice.Summary == "" {
+			t.Fatalf("choice %q has no summary", choice.ID)
+		}
+		if choice.WeightGB <= 0 {
+			t.Fatalf("choice %q has no weight", choice.ID)
+		}
+	}
+}

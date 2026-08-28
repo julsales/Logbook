@@ -156,6 +156,7 @@ function CatalogDownloadRow({
   onCancelConfirm,
   onCancelDownload,
   primary,
+  stopping,
 }: {
   model: DownloadableModel;
   pulling: string;
@@ -165,6 +166,7 @@ function CatalogDownloadRow({
   onCancelConfirm: () => void;
   onCancelDownload: () => void;
   primary: boolean;
+  stopping: boolean;
 }) {
   const busy = pulling === model.id;
   const unfit = !model.compatible && !model.embed;
@@ -192,7 +194,7 @@ function CatalogDownloadRow({
                 aria-label={`Stop downloading ${model.id}`}
                 onClick={onCancelDownload}
               >
-                Stop
+                {stopping ? 'Stopping…' : 'Stop'}
               </button>
             </>
           ) : (
@@ -488,6 +490,26 @@ export function Settings({
     }
   }
 
+  // Rendered in whichever card owns the control that failed, so the message is
+  // never a card away from the button the user pressed.
+  function PullAlert() {
+    return (
+      <div className={settingsAlert} role="alert">
+        <span>{errorText}</span>
+        <span className="flex gap-2">
+          {failedId ? (
+            <button className={settingsInlineButton} type="button" onClick={() => { void download(failedId, true); }}>
+              Try again
+            </button>
+          ) : null}
+          <button className={settingsInlineButton} type="button" onClick={() => { setErrorText(''); setFailedId(''); }}>
+            Dismiss
+          </button>
+        </span>
+      </div>
+    );
+  }
+
   async function savePreprompt() {
     try {
       await SetChatPreprompt(preprompt);
@@ -594,8 +616,8 @@ export function Settings({
                           activeInstalled
                             ? 'On this machine'
                             : activeUnfit
-                              ? 'Not downloaded, larger than this machine fits'
-                              : 'Not downloaded yet',
+                              ? 'Not on this machine yet, and larger than it fits'
+                              : 'Not on this machine yet',
                           activeEntry?.recommended ? 'Pick for this machine' : activeEntry ? 'Not the pick for this machine' : '',
                         ].filter(Boolean).join(' · ')}
                       </span>
@@ -630,6 +652,7 @@ export function Settings({
                     ) : null}
                   </span>
                 </div>
+                {errorText && failedId === activeModel ? <PullAlert /> : null}
                 {activePulling ? (
                   <div className={modelProgressRow}>
                     <div
@@ -689,25 +712,7 @@ export function Settings({
                 {pulling ? (
                   <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>
                 ) : null}
-                {errorText ? (
-                  <div className={settingsAlert} role="alert">
-                    <span>{errorText}</span>
-                    <span className="flex gap-2">
-                      {failedId ? (
-                        <button
-                          className={settingsInlineButton}
-                          type="button"
-                          onClick={() => { void download(failedId, true); }}
-                        >
-                          Try again
-                        </button>
-                      ) : null}
-                      <button className={settingsInlineButton} type="button" onClick={() => { setErrorText(''); setFailedId(''); }}>
-                        Dismiss
-                      </button>
-                    </span>
-                  </div>
-                ) : null}
+                {errorText && failedId !== activeModel ? <PullAlert /> : null}
                 {catalogError ? (
                   <div className={settingsAlert} role="alert">
                     <span>Could not load the model catalog.</span>
@@ -787,6 +792,7 @@ export function Settings({
                             onDownload={(id) => { void download(id); }}
                             onCancelConfirm={() => setConfirmId('')}
                             onCancelDownload={() => { void cancelDownload(); }}
+                            stopping={stopRequested && !pullJob}
                             // Every catalog row downloads the same way. Only the model
                             // chat is waiting on gets the filled button.
                             primary={!activeMissing}
@@ -833,6 +839,7 @@ export function Settings({
                                     onDownload={(id) => { void download(id); }}
                                     onCancelConfirm={() => setConfirmId('')}
                                     onCancelDownload={() => { void cancelDownload(); }}
+                                    stopping={stopRequested && !pullJob}
                                     primary={false}
                                   />
                                 ))}
