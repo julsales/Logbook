@@ -13,6 +13,7 @@ import {
   installedModelList,
   installedModelRow,
   modelDownloadGroup,
+  modelDownloadFlag,
   modelDownloadIconButton,
   modelDownloadMeta,
   modelDownloadName,
@@ -34,6 +35,7 @@ import {
   settingsNav,
   settingsNavItem,
   settingsNavItemActive,
+  settingsNavItemIdle,
   settingsPage,
   settingsPageContent,
   settingsSectionTitle,
@@ -116,6 +118,9 @@ function CatalogDownloadRow({
     <div className={modelDownloadRow}>
       <span className={modelDownloadName}>{model.id}</span>
       <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+      <span className={modelDownloadFlag}>
+        {unfit ? 'May not fit' : model.recommended ? 'Recommended' : ''}
+      </span>
       <button
         className={modelDownloadIconButton}
         type="button"
@@ -161,6 +166,7 @@ export function Settings({
   const [pulling, setPulling] = useState('');
   const [progressText, setProgressText] = useState('');
   const [errorText, setErrorText] = useState('');
+  const [prepromptError, setPrepromptError] = useState('');
   const [preprompt, setPreprompt] = useState('');
   const [prepromptSaved, setPrepromptSaved] = useState(false);
   const [logPath, setLogPath] = useState('');
@@ -242,8 +248,9 @@ export function Settings({
     try {
       await SetChatPreprompt(preprompt);
       setPrepromptSaved(true);
+      setPrepromptError('');
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not save pre-prompt.');
+      setPrepromptError(err instanceof Error ? err.message : 'Could not save pre-prompt.');
     }
   }
 
@@ -259,9 +266,10 @@ export function Settings({
           <nav className={settingsNav} aria-label="Settings sections">
             {NAV.map((item) => (
               <button
-                className={`${settingsNavItem} ${section === item.id ? settingsNavItemActive : ''}`}
+                className={`${settingsNavItem} ${section === item.id ? settingsNavItemActive : settingsNavItemIdle}`}
                 type="button"
                 key={item.id}
+                aria-current={section === item.id ? 'page' : undefined}
                 onClick={() => setSection(item.id)}
               >
                 {item.label}
@@ -337,7 +345,7 @@ export function Settings({
                 <div className={settingsCardHeader}>Active Model</div>
                 <p className={settingHint}>Chat model is chosen from the titlebar. Download a model here if it is not on this machine yet.</p>
                 {errorText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
-                {progressText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--text-secondary)]">{progressText}</p> : null}
+                {progressText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--text-secondary)]" aria-live="polite">{progressText}</p> : null}
                 {models.length === 0 ? (
                   <p className={`${settingDesc} px-4 py-4`}>No catalog models.</p>
                 ) : (
@@ -348,23 +356,29 @@ export function Settings({
                           <li className={installedModelRow} key={model.id}>
                             <span className={modelDownloadName}>{model.id}</span>
                             <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-                            <span className="flex h-11 min-w-11 shrink-0 items-center justify-end text-[0.6875rem] text-[var(--text-secondary)]">
+                            <span className={modelDownloadFlag}>
                               {!model.embed && model.id === activeModel ? 'Active' : 'On disk'}
                             </span>
+                            <span className="inline-flex h-11 w-11 shrink-0" aria-hidden="true" />
                           </li>
                         ))}
                       </ul>
                     ) : null}
-                    {recommended.map((model) => (
-                      <CatalogDownloadRow key={model.id} model={model} pulling={pulling} onDownload={(id) => { void download(id); }} />
-                    ))}
+                    {recommended.length > 0 ? (
+                      <>
+                        <p className={modelDownloadGroup}>Recommended</p>
+                        {recommended.map((model) => (
+                          <CatalogDownloadRow key={model.id} model={model} pulling={pulling} onDownload={(id) => { void download(id); }} />
+                        ))}
+                      </>
+                    ) : null}
                     {downloadable.length === 0 ? (
                       <p className={`${settingDesc} px-4 py-4`}>All catalog models are downloaded.</p>
                     ) : null}
                     {extra.length > 0 ? (
                       <>
                         {moreOpen ? (
-                          <div className={modelListScroll} role="region" aria-label="More models">
+                          <div className={modelListScroll} id="more-models" role="region" aria-label="More models">
                             {groupForDownload(extra).map((group) => (
                               <div key={group.label}>
                                 <p className={modelDownloadGroup}>{group.label}</p>
@@ -377,8 +391,10 @@ export function Settings({
                         ) : null}
                         <div className={modelListBrowse}>
                           <button
-                            className="border-0 bg-transparent p-0 text-[0.8125rem] text-[var(--text-secondary)]"
+                            className={`${settingsActionButton} w-full justify-start`}
                             type="button"
+                            aria-expanded={moreOpen}
+                            aria-controls="more-models"
                             onClick={() => { setMoreOpen((open) => !open); }}
                           >
                             {moreOpen ? 'Hide other models' : `More models (${extra.length})`}
@@ -393,6 +409,7 @@ export function Settings({
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Chat Pre-Prompt</div>
                 <p className={settingHint}>Applies to chat only — does not affect summaries, flashcards, or quizzes.</p>
+                {prepromptError ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--danger)]" role="alert">{prepromptError}</p> : null}
                 <div className={settingRowVertical}>
                   <textarea
                     className={settingTextarea}
