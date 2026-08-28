@@ -392,7 +392,8 @@ export function Settings({
         setPullJob('');
         setProgress(null);
         setFailedId(model);
-        setErrorText(`Could not download ${model}. Check that this machine has room for it.`);
+        // The pull event does not say why it failed, so the copy must not guess.
+        setErrorText(`Could not finish downloading ${model}.`);
         return;
       }
       const completed = Number(payload?.completed ?? 0);
