@@ -73,6 +73,7 @@ Do not implement: general RAG chat, BYOK, Notion sync, licensing/payments, P2P s
 - Render AI output as plain text or sanitized Markdown.
 - Logs never include prompts, note bodies, model responses, tokens, or PII.
 - If invoking bundled Ollama, use fixed executable path and allowlisted args only.
+- Refuse to exec a bundled Ollama binary that is a symlink, not a regular file, or that resolves outside the app-data ollama directory. Restrict the ollama directory, binary, and models directory to the current user before spawn. ModelsDir must stay under the app-data models directory (no symlink escape).
 - Ollama child process must not run elevated/admin and must shut down gracefully.
 
 ## TDD
