@@ -17,6 +17,14 @@ func TestValidateModelID(t *testing.T) {
 		{name: "chat llama3.2:3b", id: "llama3.2:3b"},
 		{name: "chat mistral:7b", id: "mistral:7b"},
 		{name: "chat llama3.1:8b", id: "llama3.1:8b"},
+		{name: "chat qwen3:4b", id: "qwen3:4b"},
+		{name: "chat qwen3:8b", id: "qwen3:8b"},
+		{name: "chat qwen3:14b", id: "qwen3:14b"},
+		{name: "chat qwen3:30b", id: "qwen3:30b"},
+		{name: "chat qwen2.5:3b", id: "qwen2.5:3b"},
+		{name: "chat qwen2.5:7b", id: "qwen2.5:7b"},
+		{name: "chat qwen2.5:14b", id: "qwen2.5:14b"},
+		{name: "chat qwen3:1.7b", id: "qwen3:1.7b"},
 		{name: "embed nomic-embed-text", id: "nomic-embed-text"},
 		{name: "empty", id: "", wantErr: ErrUnknownModel},
 		{name: "whitespace", id: "   ", wantErr: ErrUnknownModel},
@@ -59,23 +67,31 @@ func TestValidateModelID_rejectsDisallowedSubstringsBeforeAllowlist(t *testing.T
 	}
 }
 
-func TestAllowedChatModels_containsExactlyAllowlist(t *testing.T) {
+func TestAllowedChatModels_matchesCatalog(t *testing.T) {
 	t.Parallel()
 
-	want := []string{"gemma3:4b", "llama3.2:3b", "mistral:7b", "llama3.1:8b"}
 	got := AllowedChatModels()
-	if len(got) != len(want) {
-		t.Fatalf("len(AllowedChatModels()) = %d, want %d (%v)", len(got), len(want), got)
+	catalog := ChatCatalog()
+	if len(got) != len(catalog) {
+		t.Fatalf("len(AllowedChatModels()) = %d, want catalog %d (%v)", len(got), len(catalog), got)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("AllowedChatModels()[%d] = %q, want %q", i, got[i], want[i])
-		}
-	}
+	seen := map[string]struct{}{}
 	for _, id := range got {
+		seen[id] = struct{}{}
 		if err := ValidateModelID(id); err != nil {
 			t.Fatalf("ValidateModelID(%q) = %v, want nil", id, err)
 		}
+		if _, ok := catalogEntry(id); !ok {
+			t.Fatalf("AllowedChatModels includes %q missing from catalog", id)
+		}
+	}
+	for _, entry := range catalog {
+		if _, ok := seen[entry.ID]; !ok {
+			t.Fatalf("catalog id %q missing from AllowedChatModels", entry.ID)
+		}
+	}
+	if len(got) < 8 {
+		t.Fatalf("catalog too small to be dynamic: %v", got)
 	}
 }
 
@@ -89,4 +105,3 @@ func TestEmbedModel_isNomic(t *testing.T) {
 		t.Fatalf("ValidateModelID(EmbedModel) = %v, want nil", err)
 	}
 }
-

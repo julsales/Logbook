@@ -567,11 +567,7 @@ func (a *App) OllamaReady() bool {
 }
 
 func (a *App) RecommendedChatModel() string {
-	models := ai.AllowedChatModels()
-	if len(models) == 0 {
-		return ""
-	}
-	return models[0]
+	return ai.RecommendForHost().ChatModel
 }
 
 func (a *App) GetChatPreprompt() (string, error) {
