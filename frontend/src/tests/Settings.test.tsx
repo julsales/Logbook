@@ -306,6 +306,37 @@ describe('Settings wireframe', () => {
     });
   });
 
+  it('keeps saying it is stopping until the pull actually ends', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b for chat'}));
+    await waitFor(() => {
+      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
+    });
+
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'pulling', completed: 10, total: 100});
+    await user.click(await screen.findByRole('button', {name: 'Stop downloading qwen3:4b'}));
+    // The cancel is in flight, so the control must not offer to stop again.
+    expect(await screen.findByText('Stopping…')).toBeInTheDocument();
+
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'canceled'});
+    await waitFor(() => {
+      expect(screen.queryByText('Stopping…')).not.toBeInTheDocument();
+    });
+  });
+
+  it('moves focus into the catalog when it is disclosed', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    await waitFor(() => {
+      expect(screen.getByRole('region', {name: 'More models'})).toHaveFocus();
+    });
+  });
+
   it('stops an in-flight download from the row that started it', async () => {
     const user = userEvent.setup();
     await openAI(user);

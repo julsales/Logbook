@@ -308,6 +308,7 @@ export function Settings({
   const [pullJob, setPullJob] = useState('');
   const [stopRequested, setStopRequested] = useState(false);
   const stopRequestedRef = useRef(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   const [removeId, setRemoveId] = useState('');
   const [progress, setProgress] = useState<PullProgress | null>(null);
@@ -466,10 +467,10 @@ export function Settings({
   }
 
   async function cancelDownload(jobID = pullJob) {
+    setStopRequested(true);
     if (!jobID) {
       // The job id only exists once StartModelPull resolves, which is the same
       // window that boots the runtime. Remember the intent and act on it then.
-      setStopRequested(true);
       return;
     }
     try {
@@ -635,7 +636,7 @@ export function Settings({
                           aria-label={`Stop downloading ${activeModel}`}
                           onClick={() => { void cancelDownload(); }}
                         >
-                          {stopRequested && !pullJob ? 'Stopping…' : 'Stop'}
+                          {stopRequested ? 'Stopping…' : 'Stop'}
                         </button>
                       </>
                     ) : activeMissing ? (
@@ -795,7 +796,7 @@ export function Settings({
                             onDownload={(id) => { void download(id); }}
                             onCancelConfirm={() => setConfirmId('')}
                             onCancelDownload={() => { void cancelDownload(); }}
-                            stopping={stopRequested && !pullJob}
+                            stopping={stopRequested}
                             // Every catalog row downloads the same way. Only the model
                             // chat is waiting on gets the filled button.
                             primary={!activeMissing}
@@ -813,6 +814,8 @@ export function Settings({
                           id="more-models"
                           role="region"
                           aria-label="More models"
+                          tabIndex={moreOpen ? -1 : undefined}
+                          ref={moreRef}
                           hidden={!moreOpen}
                         >
                           {extra.length > 6 ? (
@@ -842,7 +845,7 @@ export function Settings({
                                     onDownload={(id) => { void download(id); }}
                                     onCancelConfirm={() => setConfirmId('')}
                                     onCancelDownload={() => { void cancelDownload(); }}
-                                    stopping={stopRequested && !pullJob}
+                                    stopping={stopRequested}
                                     primary={false}
                                   />
                                 ))}
@@ -855,7 +858,14 @@ export function Settings({
                           type="button"
                           aria-expanded={moreOpen}
                           aria-controls="more-models"
-                          onClick={() => { setMoreOpen((open) => !open); }}
+                          onClick={() => {
+                            setMoreOpen((open) => {
+                              // The region sits above this control, so opening it
+                              // without moving focus would skip the whole list.
+                              if (!open) window.setTimeout(() => moreRef.current?.focus(), 0);
+                              return !open;
+                            });
+                          }}
                         >
                           <ChevronIcon open={moreOpen} />
                           {moreOpen ? `Hide other models (${extra.length})` : `More models (${extra.length})`}
