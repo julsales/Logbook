@@ -57,6 +57,7 @@ import {
   settingsPage,
   settingsPageContent,
   settingsSectionTitle,
+  statusDotMissing,
   statusDotOnline,
   statusDotStandby,
 } from './classes';
@@ -576,12 +577,17 @@ export function Settings({
 
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Active Model</h4>
-                <p className={settingHint}>Chat uses this model. Choose it from the model name at the top right of the window.</p>
+                <p className={settingHint}>
+                  The local AI behind chat and summaries. Choose which one from the model name at the top right of the window.
+                </p>
                 <div className={modelRow}>
                   <span className={modelDownloadName}>
                     <span className={modelDownloadID}>{activeModel || 'Not selected'}</span>
                     {activeModel && models.length > 0 ? (
-                      <span className={modelDownloadSummary}>
+                      <span className={`${modelDownloadSummary} flex items-center gap-1.5`}>
+                        {/* Same amber mark the titlebar uses, so the two surfaces
+                            teach one legend instead of two. */}
+                        {activeMissing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
                         {[
                           activeEntry?.summary,
                           formatSize(activeEntry?.weightGB ?? 0),
@@ -678,8 +684,7 @@ export function Settings({
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Models</h4>
                 <p className={settingHint}>
-                  A model is the local AI behind chat and summaries. Bigger ones answer better, smaller ones run faster.
-                  Downloading installs one here without changing what chat uses.
+                  Bigger models answer better, smaller ones run faster. Downloading installs one here without changing what chat uses.
                 </p>
                 {pulling ? (
                   <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>
@@ -853,7 +858,9 @@ export function Settings({
 
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Chat Pre-Prompt</h4>
-                <p className={settingHint}>Applies to chat only, not to summaries, flashcards, or quizzes.</p>
+                <p className={settingHint}>
+                  A standing instruction for how chat should answer. Applies to chat only, not to summaries, flashcards, or quizzes.
+                </p>
                 {prepromptError ? <p className={settingsAlert} role="alert">{prepromptError}</p> : null}
                 {prepromptOpen ? (
                 <div className={settingRowVertical}>
@@ -886,9 +893,10 @@ export function Settings({
                         className={settingsActionButton}
                         type="button"
                         aria-live="polite"
+                        title="Ctrl+S"
                         onClick={() => { void savePreprompt(); }}
                       >
-                        {prepromptSaved ? 'Saved' : 'Save'}
+                        {prepromptSaved ? 'Saved' : 'Save (Ctrl+S)'}
                       </button>
                     ) : null}
                     {preprompt !== savedPreprompt ? (

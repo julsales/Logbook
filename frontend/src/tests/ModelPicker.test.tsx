@@ -95,7 +95,7 @@ describe('ModelPicker', () => {
     render(<ModelPicker />);
     await user.click(await screen.findByRole('button', {name: /^Chat model/}));
     expect(screen.getByRole('option', {name: /qwen3:8b/i})).toBeInTheDocument();
-    expect(screen.getByText('Not downloaded · Recommended')).toBeInTheDocument();
+    expect(screen.getByText('Best for this machine')).toBeInTheDocument();
   });
 
   it('lists catalog models and lets the user pick one', async () => {
@@ -109,9 +109,10 @@ describe('ModelPicker', () => {
 
     await user.click(await screen.findByRole('button', {name: /^Chat model/}));
     expect(screen.getByRole('option', {name: /qwen3:8b/i})).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('On this machine · Recommended')).toBeInTheDocument();
-    expect(screen.getByText('Not downloaded · Fits this machine')).toBeInTheDocument();
-    expect(screen.getByText('Not downloaded · May not fit')).toBeInTheDocument();
+    expect(screen.getByText('Best for this machine')).toBeInTheDocument();
+    expect(screen.getByText('Also fits this machine')).toBeInTheDocument();
+    expect(screen.getByText('May not fit')).toBeInTheDocument();
+    expect(screen.getByText('On this machine')).toBeInTheDocument();
 
     await user.click(screen.getByRole('option', {name: /qwen3:4b/i}));
     await waitFor(() => {
