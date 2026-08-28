@@ -81,7 +81,7 @@ export const modelPickerMenu = 'absolute right-0 z-50 mt-1 min-w-[18rem] overflo
 
 // The list scrolls; the signpost below it does not, so it can never sit on top
 // of an option and make the menu look cut off.
-export const modelPickerList = 'm-0 max-h-80 list-none overflow-y-auto p-1';
+export const modelPickerList = 'model-picker-list m-0 max-h-80 list-none overflow-y-auto p-1';
 
 export const modelPickerFooter = 'm-0 border-t border-[var(--border)] px-3 py-2 text-[0.6875rem] text-[var(--text-secondary)]';
 
@@ -164,7 +164,7 @@ export const modelDownloadButton = 'inline-flex min-h-9 items-center gap-1.5 rou
 
 // Exactly one filled button is on screen at a time: the download that unblocks
 // chat while the selection is missing, and the hardware pick once it is not.
-export const modelDownloadButtonPrimary = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
+export const modelDownloadButtonPrimary = 'inline-flex min-h-11 items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
 export const modelProgressTrack = 'h-1.5 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
 

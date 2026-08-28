@@ -54,6 +54,12 @@
   font-family: var(--font-mono);
 }
 
+/* A row meeting the edge of a scroll well should read as "more below" rather
+   than as a list that was cut off. */
+.model-picker-list {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent 100%);
+}
+
 /* A pull that has not reported a total yet must not paint a fixed fraction, or
    the bar claims progress it does not have. */
 .progress-indeterminate {
