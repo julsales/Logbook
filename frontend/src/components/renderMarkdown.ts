@@ -13,17 +13,46 @@ export function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function sanitizeHref(href: string): string {
+function unescapeHtml(text: string): string {
+  return text
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** Allow http(s) with a real host, mailto, and conservative in-document #fragments. */
+export function sanitizeHref(href: string): string {
   const trimmed = href.trim();
-  if (
-    ALLOWED_LINK_SCHEMES.test(trimmed) ||
-    trimmed.startsWith('/') ||
-    trimmed.startsWith('#') ||
-    trimmed.startsWith('./')
-  ) {
-    return trimmed;
+  if (!trimmed) {
+    return '';
   }
-  return '';
+  if (trimmed.startsWith('#')) {
+    return /^#[A-Za-z0-9._~-]*$/.test(trimmed) ? trimmed : '';
+  }
+  if (trimmed.startsWith('//') || trimmed.startsWith('/')) {
+    return '';
+  }
+  if (!ALLOWED_LINK_SCHEMES.test(trimmed)) {
+    return '';
+  }
+  if (/^https?:/i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed, 'http://wails.localhost');
+      if (
+        (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+        !parsed.hostname ||
+        !trimmed.toLowerCase().includes(parsed.hostname.toLowerCase())
+      ) {
+        return '';
+      }
+      return trimmed;
+    } catch {
+      return '';
+    }
+  }
+  return trimmed;
 }
 
 function inline(text: string): string {
@@ -36,9 +65,9 @@ function inline(text: string): string {
   out = out.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em>$1</em>');
   out = out.replace(/(?<!_)_([^_]+)_(?!_)/g, '<em>$1</em>');
   out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, label, href) => {
-    const safe = sanitizeHref(href);
+    const safe = sanitizeHref(unescapeHtml(href));
     return safe
-      ? `<a href="${safe}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
+      ? `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`
       : escapeHtml(label);
   });
 
