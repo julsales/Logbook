@@ -15,7 +15,7 @@ func OpenNoFollow(path string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 || info.Mode()&os.ModeReparse != 0 {
+	if info.Mode()&os.ModeSymlink != 0 || info.Mode()&os.ModeIrregular != 0 {
 		return nil, fmt.Errorf("refusing to follow symlink or reparse point")
 	}
 	return os.Open(path)
