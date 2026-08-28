@@ -59,3 +59,9 @@ export const chatMessages = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto'
 export const chatBubbleUser = 'self-end max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
 
 export const chatBubbleAssistant = 'self-start max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
+
+export const generalChatPage = 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:overflow-x-hidden';
+
+export const generalChatColumn = 'mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 py-4 sm:px-8';
+
+export const citationList = 'mt-2 flex flex-wrap gap-1';
