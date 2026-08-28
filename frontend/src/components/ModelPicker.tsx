@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
 import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
 import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
+import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 
 function normalizeChoice(raw: unknown): ChatModelChoice | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -46,10 +47,15 @@ export function ModelPicker() {
       const id = String((event as CustomEvent<string>).detail ?? '');
       if (id) setModelID(id);
     }
+    function onWorkspaceOpened() {
+      void load();
+    }
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
+    window.addEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
     return () => {
       active = false;
       window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
+      window.removeEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
     };
   }, []);
 

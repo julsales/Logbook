@@ -77,12 +77,28 @@ describe('Settings wireframe', () => {
     expect(screen.getByRole('button', {name: 'Toggle theme'})).toBeInTheDocument();
   });
 
-  it('shows a full-width card with extra models in a scroll box', async () => {
+  it('reports the titlebar chat model instead of a second picker', async () => {
     const user = userEvent.setup();
     await openAI(user);
 
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
-    expect(screen.getByText('Chat model is chosen from the titlebar. Download a model here if it is not on this machine yet.')).toBeInTheDocument();
+    expect(screen.getByText('Chosen from the model chip in the titlebar.')).toBeInTheDocument();
+    expect(screen.getByText('qwen3:8b', {selector: 'span.shrink-0'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('keeps every AI card at the same width with extra models in a scroll box', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+
+    expect(await screen.findByText('Models')).toBeInTheDocument();
+    for (const header of ['AI Backends', 'Active Model', 'Models', 'Chat Pre-Prompt']) {
+      const card = screen.getByText(header).parentElement;
+      expect(card?.className).not.toMatch(/max-w-/);
+      expect(card?.className).toMatch(/rounded-\[6px\]/);
+    }
     expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:8b')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
 
@@ -94,14 +110,9 @@ describe('Settings wireframe', () => {
     expect(within(list).getByText('qwen3:30b')).toBeInTheDocument();
     expect(within(list).getByText('llama3.1:8b')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
-    expect(screen.getByText('Active Model').parentElement?.className).not.toMatch(/max-w-sm/);
-    expect(screen.getByText('Active Model').parentElement?.className).toMatch(/rounded-\[6px\]/);
-    expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('downloads a model from the compact list icon', async () => {
+  it('downloads a model and shows progress on its own row', async () => {
     const user = userEvent.setup();
     await openAI(user);
 
@@ -112,7 +123,8 @@ describe('Settings wireframe', () => {
     });
 
     emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'pulling', completed: 50, total: 100});
-    expect(await screen.findByText('qwen3:4b: 50%')).toBeInTheDocument();
+    expect(await screen.findByText('50%')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', {name: 'Downloading qwen3:4b'})).toHaveAttribute('aria-valuenow', '50');
 
     mocks.listDownloadableModels.mockResolvedValue(
       catalog.map((model) => (model.id === 'qwen3:4b' ? {...model, installed: true} : model)),
@@ -138,15 +150,36 @@ describe('Settings wireframe', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('local AI is not ready');
   });
 
-  it('asks again before pulling a model that may not fit', async () => {
+  it('confirms in place before pulling a model that may not fit', async () => {
     const user = userEvent.setup();
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
     await user.click(screen.getByRole('button', {name: 'Download qwen3:30b (may not fit this machine)'}));
     expect(mocks.startModelPull).not.toHaveBeenCalled();
+    expect(screen.getByText(/qwen3:30b is larger than this machine comfortably runs/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Cancel download qwen3:30b'}));
+    expect(screen.queryByRole('button', {name: 'Confirm download qwen3:30b'})).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b (may not fit this machine)'}));
     await user.click(screen.getByRole('button', {name: 'Confirm download qwen3:30b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
     });
+  });
+
+  it('offers a retry when the model catalog cannot be read', async () => {
+    const user = userEvent.setup();
+    mocks.listDownloadableModels.mockRejectedValueOnce(new Error('backend down'));
+    await openAI(user);
+
+    expect(await screen.findByText('Could not load the model catalog.')).toBeInTheDocument();
+    mocks.listDownloadableModels.mockResolvedValue(catalog);
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Could not load the model catalog.')).not.toBeInTheDocument();
+    });
+    expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:8b')).toBeInTheDocument();
   });
 });

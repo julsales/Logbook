@@ -14,6 +14,7 @@ import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
+import {emitWorkspaceOpened} from './lib/workspaceEvents';
 
 type ImportProgressState = {
   current: number;
@@ -70,8 +71,10 @@ function App() {
   selectedNoteID.current = selectedNote?.id ?? null;
 
   function transitionWorkspace(state: 'checking' | 'none' | 'open' | 'error') {
+    const previous = workspaceStateRef.current;
     workspaceStateRef.current = state;
     setWorkspaceState(state);
+    if (state === 'open' && previous !== 'open') emitWorkspaceOpened();
   }
 
   useEffect(() => {

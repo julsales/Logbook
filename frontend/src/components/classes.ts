@@ -110,28 +110,42 @@ export const settingHint = 'px-4 py-2 text-[0.75rem] italic text-[var(--text-sec
 
 export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
 
-export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-52 overflow-y-scroll overscroll-contain border-t border-[var(--border)]';
+export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-52 overflow-y-scroll overscroll-contain';
 
-export const modelDownloadGroup = 'sticky top-0 z-[1] bg-[var(--surface)] px-4 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+export const modelGroupLabel = 'm-0 flex min-h-9 items-center border-y border-[var(--border)] bg-[var(--elevated)] px-4 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
-export const modelDownloadRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0';
+// Every model row uses the same column widths so names, sizes, flags, and
+// actions line up across the installed, recommended, and extra groups.
+export const modelRow = 'flex min-h-[2.75rem] items-center gap-4 border-b border-[var(--border)] px-4 text-[0.8125rem] last:border-b-0';
 
 export const modelDownloadName = 'min-w-0 flex-1 truncate font-semibold text-[var(--text)]';
 
 export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
 
-export const modelDownloadFlag = 'w-28 shrink-0 text-right text-[0.6875rem] text-[var(--text-secondary)]';
+export const modelDownloadFlag = 'w-24 shrink-0 text-right text-[0.6875rem] text-[var(--text-secondary)]';
 
-export const modelDownloadIconButton = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
+export const modelRowAction = 'flex w-[7.5rem] shrink-0 items-center justify-end';
 
-export const modelListBrowse = 'border-t border-[var(--border)]';
+export const modelDownloadButton = 'inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
 
-export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center justify-start rounded-none border-0 bg-transparent px-4 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
+export const modelProgressTrack = 'h-1 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
+
+export const modelProgressFill = 'h-full bg-[var(--warning)] transition-[width]';
+
+export const modelProgressRow = 'flex items-center gap-3 border-b border-[var(--border)] px-4 pb-3 last:border-b-0';
+
+export const modelConfirmStrip = 'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.75rem] text-[var(--text-secondary)] last:border-b-0';
+
+export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 border-t border-[var(--border)] bg-transparent px-4 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
 export const settingsActionButton = 'inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
 
+export const settingsInlineButton = 'inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
+
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
 
-export const installedModelRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0 text-[var(--text)]';
+export const settingValue = 'shrink-0 text-[0.8125rem] font-semibold text-[var(--text)]';
 
-export const backendRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 last:border-b-0';
+export const settingsAlert = 'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 text-[0.8125rem] text-[var(--danger)] last:border-b-0';
+
+export const backendRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-3 last:border-b-0';
