@@ -13,9 +13,9 @@ Always load:
 
 ## Active Phase
 
-**Current phase:** Phase 2 — Flashcards + FSRS Study Loop
+**Current phase:** Phase 3 — Local AI Study Tools
 
-Phase 1 foundation is complete; Phase 2 adds editable flashcards, FSRS review, due queue, review history, and basic quiz/practice.
+Phase 2 study loop is complete; Phase 3 adds embedded Ollama, hardware detection, model download, summaries, AI panel, and note-scoped AI study actions.
 
 Update both this file and root `AGENTS.md` when moving phases.
 
