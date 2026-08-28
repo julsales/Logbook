@@ -112,7 +112,7 @@ export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] borde
 
 export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-52 overflow-y-scroll overscroll-contain border-t border-[var(--border)]';
 
-export const modelDownloadGroup = 'px-4 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+export const modelDownloadGroup = 'sticky top-0 z-[1] bg-[var(--surface)] px-4 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 export const modelDownloadRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0';
 
@@ -124,7 +124,9 @@ export const modelDownloadFlag = 'w-28 shrink-0 text-right text-[0.6875rem] text
 
 export const modelDownloadIconButton = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
 
-export const modelListBrowse = 'flex items-center border-t border-[var(--border)] px-4 py-2';
+export const modelListBrowse = 'border-t border-[var(--border)]';
+
+export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center justify-start rounded-none border-0 bg-transparent px-4 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
 export const settingsActionButton = 'inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
 
