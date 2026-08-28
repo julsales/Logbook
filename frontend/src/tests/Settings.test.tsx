@@ -77,13 +77,17 @@ describe('Settings wireframe', () => {
     expect(screen.getByRole('button', {name: 'Toggle theme'})).toBeInTheDocument();
   });
 
-  it('shows a compact scrolling download box instead of stretching the page', async () => {
+  it('shows a full-width card with extra models in a scroll box', async () => {
     const user = userEvent.setup();
     await openAI(user);
 
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
-    expect(screen.getByText('Download models here. The titlebar chip chooses which chat model is active.')).toBeInTheDocument();
-    const list = screen.getByRole('region', {name: 'Available to download'});
+    expect(screen.getByText('Chat model is chosen from the titlebar. Download a model here if it is not on this machine yet.')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:8b')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'More models (4)'}));
+    const list = screen.getByRole('region', {name: 'More models'});
     expect(list.className).toMatch(/\bh-52\b/);
     expect(list.className).toMatch(/overflow-y-scroll/);
     expect(within(list).getByText('qwen3:4b')).toBeInTheDocument();
@@ -101,7 +105,8 @@ describe('Settings wireframe', () => {
     const user = userEvent.setup();
     await openAI(user);
 
-    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
@@ -125,7 +130,8 @@ describe('Settings wireframe', () => {
     mocks.startModelPull.mockRejectedValue(new Error('local AI is not ready'));
     render(<Settings ollamaReady={false} />);
     await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
-    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });

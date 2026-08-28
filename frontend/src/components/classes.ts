@@ -94,7 +94,7 @@ export const settingsSectionTitle = 'm-0 mb-2 text-[0.6875rem] font-bold upperca
 
 export const settingsCard = 'mb-4 overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
 
-export const settingsCardHeader = 'border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]';
+export const settingsCardHeader = 'border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 export const settingRow = 'flex items-center justify-between gap-6 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
 
@@ -104,23 +104,25 @@ export const settingLabel = 'text-[0.8125rem] font-semibold text-[var(--text)]';
 
 export const settingDesc = 'text-[0.75rem] italic text-[var(--text-secondary)]';
 
-export const settingHint = 'mt-[-8px] px-4 pb-2 text-[0.75rem] italic text-[var(--text-muted)]';
+export const settingHint = 'mt-[-8px] px-4 pb-2 text-[0.75rem] italic text-[var(--text-secondary)]';
 
 export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
 
 export const modelListScroll = 'paper-scrollbar h-52 overflow-y-scroll overscroll-contain border-t border-[var(--border)]';
 
-export const modelDownloadGroup = 'px-4 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]';
+export const modelDownloadGroup = 'px-4 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 export const modelDownloadRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0';
 
 export const modelDownloadName = 'min-w-0 flex-1 truncate font-semibold text-[var(--text)]';
 
-export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-muted)]';
-
-export const modelDownloadStatus = 'w-24 shrink-0 text-right text-[0.6875rem] text-[var(--text-muted)]';
+export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
 
 export const modelDownloadIconButton = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
+
+export const modelListBrowse = 'flex items-center border-t border-[var(--border)] px-4 py-2';
+
+export const settingsActionButton = 'inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
 
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
 

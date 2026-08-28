@@ -17,15 +17,15 @@ import {
   modelDownloadMeta,
   modelDownloadName,
   modelDownloadRow,
-  modelDownloadStatus,
+  modelListBrowse,
   modelListScroll,
-  secondaryButton,
   settingDesc,
   settingHint,
   settingLabel,
   settingRow,
   settingRowVertical,
   settingTextarea,
+  settingsActionButton,
   settingsCard,
   settingsCardHeader,
   settingsHeader,
@@ -99,6 +99,38 @@ function groupForDownload(models: DownloadableModel[]) {
   return groups.filter((group) => group.items.length > 0);
 }
 
+function CatalogDownloadRow({
+  model,
+  pulling,
+  onDownload,
+}: {
+  model: DownloadableModel;
+  pulling: string;
+  onDownload: (id: string) => void;
+}) {
+  const busy = pulling === model.id;
+  const unfit = !model.compatible && !model.embed;
+  const label = busy ? `Downloading ${model.id}` : `Download ${model.id}`;
+  const title = unfit ? `Download ${model.id} (may not fit this machine)` : label;
+  return (
+    <div className={modelDownloadRow}>
+      <span className={modelDownloadName}>{model.id}</span>
+      <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+      <button
+        className={modelDownloadIconButton}
+        type="button"
+        title={title}
+        aria-label={title}
+        aria-busy={busy}
+        disabled={pulling !== ''}
+        onClick={() => { onDownload(model.id); }}
+      >
+        <DownloadIcon />
+      </button>
+    </div>
+  );
+}
+
 function DownloadIcon() {
   return (
     <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -125,6 +157,7 @@ export function Settings({
   const [section, setSection] = useState<SettingsSection>('personalization');
   const [models, setModels] = useState<DownloadableModel[]>([]);
   const [activeModel, setActiveModel] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [pulling, setPulling] = useState('');
   const [progressText, setProgressText] = useState('');
   const [errorText, setErrorText] = useState('');
@@ -137,6 +170,7 @@ export function Settings({
       const raw = await ListDownloadableModels();
       const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
       setModels(next);
+      setMoreOpen(!next.some((model) => model.installed && !model.embed));
     } catch {
       setModels([]);
     }
@@ -187,6 +221,8 @@ export function Settings({
 
   const installed = models.filter((model) => model.installed);
   const downloadable = models.filter((model) => !model.installed);
+  const recommended = downloadable.filter((model) => model.recommended && !model.embed);
+  const extra = downloadable.filter((model) => !model.recommended || model.embed);
 
   async function download(id: string) {
     if (pulling) return;
@@ -245,7 +281,7 @@ export function Settings({
                       Switch between dark desk and light paper. Now {theme === 'dark' ? 'dark desk' : 'light paper'}.
                     </span>
                   </div>
-                  <button className={secondaryButton} type="button" onClick={onToggleTheme}>
+                  <button className={settingsActionButton} type="button" onClick={onToggleTheme}>
                     Toggle theme
                   </button>
                 </div>
@@ -292,63 +328,65 @@ export function Settings({
                   <span className={ollamaReady ? statusDotOnline : statusDotOffline} />
                   <span className="min-w-0 flex-1 font-semibold">Ollama (embedded)</span>
                   <span className="text-[0.8125rem] text-[var(--text-secondary)]">
-                    {ollamaReady ? 'Running' : 'Stopped'}
-                    {activeModel && ollamaReady ? ` — ${activeModel}` : ''}
+                    {ollamaReady ? (activeModel ? `Running — ${activeModel}` : 'Running') : 'Not running — a download starts it'}
                   </span>
                 </div>
               </div>
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Active Model</div>
-                <p className={settingHint}>Download models here. The titlebar chip chooses which chat model is active.</p>
+                <p className={settingHint}>Chat model is chosen from the titlebar. Download a model here if it is not on this machine yet.</p>
                 {errorText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
                 {progressText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--text-secondary)]">{progressText}</p> : null}
                 {models.length === 0 ? (
                   <p className={`${settingDesc} px-4 py-4`}>No catalog models.</p>
                 ) : (
-                  <div className={modelListScroll} role="region" aria-label="Available to download">
+                  <>
                     {installed.length > 0 ? (
                       <ul className={installedModelList} aria-label="Installed models">
                         {installed.map((model) => (
                           <li className={installedModelRow} key={model.id}>
                             <span className={modelDownloadName}>{model.id}</span>
-                            {formatSize(model.weightGB) ? <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span> : <span className={modelDownloadMeta} />}
-                            <span className={modelDownloadStatus}>
-                              {!model.embed && model.id === activeModel ? 'Active' : 'Downloaded'}
+                            <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+                            <span className="flex h-11 min-w-11 shrink-0 items-center justify-end text-[0.6875rem] text-[var(--text-secondary)]">
+                              {!model.embed && model.id === activeModel ? 'Active' : 'On disk'}
                             </span>
-                            <span className="inline-flex h-11 w-11 shrink-0" aria-hidden="true" />
                           </li>
                         ))}
                       </ul>
                     ) : null}
+                    {recommended.map((model) => (
+                      <CatalogDownloadRow key={model.id} model={model} pulling={pulling} onDownload={(id) => { void download(id); }} />
+                    ))}
                     {downloadable.length === 0 ? (
                       <p className={`${settingDesc} px-4 py-4`}>All catalog models are downloaded.</p>
-                    ) : (
-                      groupForDownload(downloadable).map((group) => (
-                        <div key={group.label}>
-                          <p className={modelDownloadGroup}>{group.label}</p>
-                          {group.items.map((model) => (
-                            <div className={modelDownloadRow} key={model.id}>
-                              <span className={modelDownloadName}>{model.id}</span>
-                              {formatSize(model.weightGB) ? <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span> : <span className={modelDownloadMeta} />}
-                              <span className={modelDownloadStatus} />
-                              <button
-                                className={modelDownloadIconButton}
-                                type="button"
-                                title={`Download ${model.id}`}
-                                aria-label={pulling === model.id ? `Downloading ${model.id}` : `Download ${model.id}`}
-                                aria-busy={pulling === model.id}
-                                disabled={pulling !== ''}
-                                onClick={() => { void download(model.id); }}
-                              >
-                                <DownloadIcon />
-                              </button>
-                            </div>
-                          ))}
+                    ) : null}
+                    {extra.length > 0 ? (
+                      <>
+                        {moreOpen ? (
+                          <div className={modelListScroll} role="region" aria-label="More models">
+                            {groupForDownload(extra).map((group) => (
+                              <div key={group.label}>
+                                <p className={modelDownloadGroup}>{group.label}</p>
+                                {group.items.map((model) => (
+                                  <CatalogDownloadRow key={model.id} model={model} pulling={pulling} onDownload={(id) => { void download(id); }} />
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
+                        <div className={modelListBrowse}>
+                          <button
+                            className="border-0 bg-transparent p-0 text-[0.8125rem] text-[var(--text-secondary)]"
+                            type="button"
+                            onClick={() => { setMoreOpen((open) => !open); }}
+                          >
+                            {moreOpen ? 'Hide other models' : `More models (${extra.length})`}
+                          </button>
                         </div>
-                      ))
-                    )}
-                  </div>
+                      </>
+                    ) : null}
+                  </>
                 )}
               </div>
 
@@ -359,13 +397,14 @@ export function Settings({
                   <textarea
                     className={settingTextarea}
                     value={preprompt}
-                    placeholder="You are a helpful study assistant. Answer concisely and reference specific notes when possible."
+                    aria-label="Chat pre-prompt"
+                    placeholder="How chat should sound on this desk"
                     onChange={(event) => {
                       setPreprompt(event.target.value);
                       setPrepromptSaved(false);
                     }}
                   />
-                  <button className={`${secondaryButton} self-start`} type="button" onClick={() => { void savePreprompt(); }}>
+                  <button className={`${settingsActionButton} self-start`} type="button" onClick={() => { void savePreprompt(); }}>
                     {prepromptSaved ? 'Saved' : 'Save'}
                   </button>
                 </div>
