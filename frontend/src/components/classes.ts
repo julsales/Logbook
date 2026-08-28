@@ -75,7 +75,9 @@ export const citationList = 'mt-2 flex flex-wrap gap-1';
 
 export const modelPickerButton = 'inline-flex max-w-[11rem] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold tracking-[0.02em] text-[var(--text)] transition hover:border-[var(--warning)] hover:text-[var(--text)]';
 
-export const modelPickerMenu = 'absolute right-0 z-50 mt-1 max-h-64 min-w-[14rem] overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]';
+// Two-line options at this height show five whole choices, so the menu never
+// cuts a row in half and claims the list is longer than it can present.
+export const modelPickerMenu = 'absolute right-0 z-50 mt-1 max-h-80 min-w-[18rem] overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]';
 
 export const modelPickerGroupLabel = 'm-0 px-2 pt-2 pb-1 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
@@ -141,6 +143,8 @@ export const modelRow = 'flex min-h-[2.75rem] items-center gap-4 border-b border
 export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
 
 export const modelDownloadID = 'machine-text truncate text-[0.8125rem] font-semibold text-[var(--text)]';
+
+export const modelFitBadge = 'shrink-0 rounded-[4px] border border-[var(--border)] px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
 
 export const modelDownloadSummary = 'truncate text-[0.6875rem] text-[var(--text-secondary)]';
 

@@ -194,12 +194,13 @@ export function ModelPicker() {
                               </span>
                             ) : null}
                           </span>
-                          <span className="text-[0.6875rem] text-[var(--text-secondary)]">{choice.summary}</span>
                           <span className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
                             {choice.installed ? null : <span className={statusDotMissing} aria-hidden="true" />}
-                            {[formatWeight(choice.weightGB), choice.installed ? 'On this machine' : 'Not on this machine yet']
-                              .filter(Boolean)
-                              .join(' · ')}
+                            <span className="truncate">
+                              {[choice.summary, formatWeight(choice.weightGB), choice.installed ? 'On this machine' : 'Not on this machine yet']
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
                           </span>
                         </button>
                       </li>

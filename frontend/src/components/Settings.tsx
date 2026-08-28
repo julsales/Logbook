@@ -22,6 +22,7 @@ import {
   modelDownloadMeta,
   modelDownloadName,
   modelDownloadSummary,
+  modelFitBadge,
   modelFilterInput,
   modelFilterRow,
   modelGroupLabel,
@@ -605,22 +606,32 @@ export function Settings({
                 </p>
                 <div className={modelRow}>
                   <span className={modelDownloadName}>
-                    <span className={modelDownloadID}>{activeModel || 'Not selected'}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className={modelDownloadID}>{activeModel || 'Not selected'}</span>
+                      {/* The fit verdict is a stamp, not the fourth clause of a
+                          sentence that truncates before anyone reaches it. */}
+                      {activeEntry ? (
+                        <span className={modelFitBadge}>
+                          {activeEntry.recommended ? 'Best for this machine' : 'Not the best for this machine'}
+                        </span>
+                      ) : null}
+                    </span>
                     {activeModel && models.length > 0 ? (
                       <span className={`${modelDownloadSummary} flex items-center gap-1.5`}>
                         {/* Same amber mark the titlebar uses, so the two surfaces
                             teach one legend instead of two. */}
                         {activeMissing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
-                        {[
-                          activeEntry?.summary,
-                          formatSize(activeEntry?.weightGB ?? 0),
-                          activeInstalled
-                            ? 'On this machine'
-                            : activeUnfit
-                              ? 'Not on this machine yet, and larger than it fits'
-                              : 'Not on this machine yet',
-                          activeEntry?.recommended ? 'Best for this machine' : activeEntry ? 'Not the best for this machine' : '',
-                        ].filter(Boolean).join(' · ')}
+                        <span className="truncate">
+                          {[
+                            activeEntry?.summary,
+                            formatSize(activeEntry?.weightGB ?? 0),
+                            activeInstalled
+                              ? 'On this machine'
+                              : activeUnfit
+                                ? 'Not on this machine yet, and larger than it fits'
+                                : 'Not on this machine yet',
+                          ].filter(Boolean).join(' · ')}
+                        </span>
                       </span>
                     ) : null}
                   </span>
