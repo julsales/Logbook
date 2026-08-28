@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
-import {modelPickerButton, modelPickerFooter, modelPickerGroupLabel, modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
-import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
+import {modelPickerButton, modelPickerFooterButton, modelPickerGroupLabel, modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
+import {CHAT_MODEL_EVENT, emitChatModelChange, emitChatModelInstall, type ChatModelChoice} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 
@@ -212,7 +212,7 @@ export function ModelPicker() {
                             {choice.id}
                             {selected ? (
                               <span className="ml-1.5 text-[0.6875rem] font-normal text-[var(--text-secondary)]">
-                                {choice.installed ? 'Using this' : 'Selected'}
+                                {choice.installed ? 'Using this' : 'Waiting for download'}
                               </span>
                             ) : null}
                           </span>
@@ -234,7 +234,16 @@ export function ModelPicker() {
           )}
           </ul>
           {missing ? (
-            <p className={modelPickerFooter}>Download models in Settings, under AI and Chat.</p>
+            <button
+              className={modelPickerFooterButton}
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                emitChatModelInstall();
+              }}
+            >
+              {`Download ${modelID} in Settings`}
+            </button>
           ) : null}
         </div>
       ) : null}
