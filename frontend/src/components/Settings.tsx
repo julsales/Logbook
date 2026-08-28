@@ -561,28 +561,25 @@ export function Settings({
 
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Active Model</h4>
-                <div className={settingRow}>
-                  <div className={settingRowText}>
-                    <span className={settingLabel}>Chat model</span>
-                    <span className={settingDesc}>Chosen from the model name at the top right of the window.</span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-4">
-                    <div className="flex flex-col items-end gap-0.5">
-                      <span className={`${settingValue} machine-text`}>{activeModel || 'Not selected'}</span>
-                      {activeModel && models.length > 0 ? (
-                        <span className={settingDesc}>
-                          {[
-                            activeEntry?.summary,
-                            formatSize(activeEntry?.weightGB ?? 0),
-                            activeInstalled
-                              ? 'On this machine'
-                              : activeUnfit
-                                ? 'Not downloaded, larger than this machine fits'
-                                : 'Not downloaded yet',
-                          ].filter(Boolean).join(' · ')}
-                        </span>
-                      ) : null}
-                    </div>
+                <p className={settingHint}>Chat uses this model. Choose it from the model name at the top right of the window.</p>
+                <div className={modelRow}>
+                  <span className={modelDownloadName}>
+                    <span className={modelDownloadID}>{activeModel || 'Not selected'}</span>
+                    {activeModel && models.length > 0 ? (
+                      <span className={modelDownloadSummary}>
+                        {[
+                          activeEntry?.summary,
+                          formatSize(activeEntry?.weightGB ?? 0),
+                          activeInstalled
+                            ? 'On this machine'
+                            : activeUnfit
+                              ? 'Not downloaded, larger than this machine fits'
+                              : 'Not downloaded yet',
+                        ].filter(Boolean).join(' · ')}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className={modelRowAction}>
                     {activePulling ? (
                       <>
                         <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
@@ -609,7 +606,7 @@ export function Settings({
                         Download
                       </button>
                     ) : null}
-                  </div>
+                  </span>
                 </div>
                 {activePulling ? (
                   <div className={modelProgressRow}>
@@ -887,6 +884,11 @@ export function Settings({
                         Revert
                       </button>
                     ) : null}
+                    {savedPreprompt.trim() === '' && preprompt.trim() === '' ? (
+                      <button className={settingsActionButton} type="button" onClick={() => setPrepromptOpened(false)}>
+                        Not now
+                      </button>
+                    ) : null}
                   </div>
                 </div>
                 ) : (
@@ -897,18 +899,7 @@ export function Settings({
                     </button>
                   </div>
                 )}
-                {prepromptOpen && savedPreprompt.trim() === '' && preprompt.trim() === '' ? (
-                  <div className={settingRow}>
-                    <span className={settingDesc}>Nothing here yet, and chat is fine without it.</span>
-                    <button
-                      className={settingsActionButton}
-                      type="button"
-                      onClick={() => setPrepromptOpened(false)}
-                    >
-                      Not now
-                    </button>
-                  </div>
-                ) : null}
+
               </div>
             </section>
           ) : null}
