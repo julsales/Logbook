@@ -20,11 +20,11 @@ const (
 
 // Proposal is a typed chat action result awaiting user confirmation or UI handoff.
 type Proposal struct {
-	ID       int64                 `json:"id"`
-	NoteID   int64                 `json:"noteId"`
-	Kind     string                `json:"kind"`
-	Markdown string                `json:"markdown"`
-	Quiz     *quizzes.StartResult  `json:"quiz,omitempty"`
+	ID       int64                `json:"id"`
+	NoteID   int64                `json:"noteId"`
+	Kind     string               `json:"kind"`
+	Markdown string               `json:"markdown"`
+	Quiz     *quizzes.StartResult `json:"quiz,omitempty"`
 }
 
 func (s *Service) SetStudyTools(actions *studyactions.Service, cards *flashcards.Service, quizSvc *quizzes.Service) {

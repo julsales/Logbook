@@ -171,6 +171,19 @@ describe('SideChat flashcard confirm', () => {
     expect(screen.queryByText('Q: Term')).not.toBeInTheDocument();
     expect(mocks.confirmChatFlashcards).not.toHaveBeenCalled();
   });
+
+  it('does not show Confirm for summarize selection previews', async () => {
+    mocks.proposeChatAction.mockResolvedValue({id: 4, kind: 'summarize_selection', markdown: 'Selection summary preview'});
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="ATP stores energy" noteBody="Body" />);
+
+    await user.click(await screen.findByRole('button', {name: 'Summarize selection'}));
+    expect(await screen.findByText('Selection summary preview')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Confirm'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Dismiss'})).toBeInTheDocument();
+    expect(mocks.confirmChatFlashcards).not.toHaveBeenCalled();
+    expect(mocks.createFlashcard).not.toHaveBeenCalled();
+  });
 });
 
 describe('AIPanel chat tab', () => {

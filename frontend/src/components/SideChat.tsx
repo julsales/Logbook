@@ -33,22 +33,30 @@ type ChatMessage = {
 
 type TokenPayload = {
   threadId?: number;
+  ThreadID?: number;
   messageId?: number;
+  MessageID?: number;
   token?: string;
+  Token?: string;
 };
 
 type DonePayload = {
   threadId?: number;
+  ThreadID?: number;
   messageId?: number;
+  MessageID?: number;
 };
 
 type ErrorPayload = {
   threadId?: number;
+  ThreadID?: number;
   message?: string;
+  Message?: string;
 };
 
 type ProposalState = {
   id: number;
+  kind: string;
   markdown: string;
 };
 
@@ -110,8 +118,8 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     if (!open) return;
 
     const unsubscribeToken = onWailsEvent<TokenPayload>('chat:token', (payload) => {
-      const messageId = payload?.messageId;
-      const token = payload?.token ?? '';
+      const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
+      const token = String(payload?.token ?? payload?.Token ?? '');
       if (!messageId || !token) return;
       setMessages((current) => {
         const index = current.findIndex((message) => message.id === messageId);
@@ -129,7 +137,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     });
 
     const unsubscribeDone = onWailsEvent<DonePayload>('chat:done', (payload) => {
-      const messageId = payload?.messageId;
+      const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
       if (!messageId) return;
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
@@ -137,7 +145,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('chat:error', (payload) => {
-      setErrorText(payload?.message?.trim() || 'Chat failed.');
+      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
     });
 
     return () => {
@@ -328,9 +336,11 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
               <MarkdownView markdown={proposal.markdown} />
             </div>
             <div className={aiPanelActions}>
-              <button className={primaryButton} type="button" disabled={actionBusy} onClick={() => { void handleConfirmFlashcards(); }}>
-                Confirm
-              </button>
+              {proposal.kind === 'draft_flashcards' ? (
+                <button className={primaryButton} type="button" disabled={actionBusy} onClick={() => { void handleConfirmFlashcards(); }}>
+                  Confirm
+                </button>
+              ) : null}
               <button className={secondaryButton} type="button" onClick={() => setProposal(null)}>
                 Dismiss
               </button>
@@ -379,11 +389,14 @@ function normalizeMessages(raw: unknown): ChatMessage[] {
 function normalizeProposal(raw: {
   ID?: number;
   id?: number;
+  Kind?: string;
+  kind?: string;
   Markdown?: string;
   markdown?: string;
 }): ProposalState {
   return {
     id: raw.ID ?? raw.id ?? 0,
+    kind: String(raw.Kind ?? raw.kind ?? ''),
     markdown: raw.Markdown ?? raw.markdown ?? '',
   };
 }
