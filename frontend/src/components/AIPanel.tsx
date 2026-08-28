@@ -93,10 +93,11 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
   if (!open) return null;
 
   const trimmedSelection = selection.trim();
-  const actionsDisabled = !ollamaReady || busy;
+  const generationDisabled = !ollamaReady || busy;
+  const editDisabled = busy;
 
   async function handleGenerate() {
-    if (!ollamaReady) return;
+    if (generationDisabled) return;
     setBusy(true);
     setProgressText('Generating summary…');
     try {
@@ -110,7 +111,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
   }
 
   async function handleSaveSummary() {
-    if (!ollamaReady) return;
+    if (editDisabled) return;
     setBusy(true);
     try {
       const raw = await UpdateNoteSummary(noteId, editDraft);
@@ -157,7 +158,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
       <div className={aiPanelBody}>
         {!ollamaReady ? (
           <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
-            Local AI is not ready. Start Ollama from Settings when available; the rest of Logbook still works.
+            Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
           </p>
         ) : null}
 
@@ -187,7 +188,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
                 onChange={(event) => setEditDraft(event.target.value)}
               />
               <div className="flex flex-wrap gap-2">
-                <button className={primaryButton} type="button" disabled={actionsDisabled} onClick={() => { void handleSaveSummary(); }}>
+                <button className={primaryButton} type="button" disabled={editDisabled} onClick={() => { void handleSaveSummary(); }}>
                   Save summary
                 </button>
                 <button className={secondaryButton} type="button" onClick={() => setEditing(false)}>Cancel</button>
@@ -204,13 +205,13 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
           <div className={`${aiPanelActions} mt-3`}>
             {summary.markdown ? (
               <>
-                <button className={secondaryButton} type="button" disabled={actionsDisabled} onClick={() => { void handleGenerate(); }}>
+                <button className={secondaryButton} type="button" disabled={generationDisabled} onClick={() => { void handleGenerate(); }}>
                   Regenerate summary
                 </button>
                 <button
                   className={secondaryButton}
                   type="button"
-                  disabled={actionsDisabled}
+                  disabled={editDisabled}
                   onClick={() => {
                     setEditDraft(summary.markdown);
                     setEditing(true);
@@ -220,7 +221,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
                 </button>
               </>
             ) : (
-              <button className={primaryButton} type="button" disabled={actionsDisabled} onClick={() => { void handleGenerate(); }}>
+              <button className={primaryButton} type="button" disabled={generationDisabled} onClick={() => { void handleGenerate(); }}>
                 Generate summary
               </button>
             )}
@@ -236,7 +237,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
             <button
               className={secondaryButton}
               type="button"
-              disabled={actionsDisabled}
+              disabled={generationDisabled}
               onClick={() => {
                 void runSelectionAction('summarize', () => SummarizeSelection(noteId, modelID, trimmedSelection));
               }}
@@ -246,7 +247,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
             <button
               className={secondaryButton}
               type="button"
-              disabled={actionsDisabled}
+              disabled={generationDisabled}
               onClick={() => {
                 void runSelectionAction('explain', () => ExplainSelection(noteId, modelID, trimmedSelection));
               }}
@@ -256,7 +257,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', onClose}: AI
             <button
               className={secondaryButton}
               type="button"
-              disabled={actionsDisabled}
+              disabled={generationDisabled}
               onClick={() => {
                 void runSelectionAction('flashcards', () => DraftFlashcards(noteId, modelID, trimmedSelection));
               }}

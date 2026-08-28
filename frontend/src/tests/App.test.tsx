@@ -1189,4 +1189,31 @@ describe('Logbook app shell', () => {
       expect(screen.getByText('No notes yet')).toBeInTheDocument();
     });
   });
+
+  it('opens and closes the AI study panel from Study with AI', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Study with AI'}));
+    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+    expect(screen.getByText(/local ai is not ready/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
+    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+  });
 });
