@@ -1,0 +1,254 @@
+import {useCallback, useEffect, useState} from 'react';
+import {
+  ListGeneralChatMessages,
+  RecommendedChatModel,
+  StartGeneralChat,
+} from '../../wailsjs/go/main/App';
+import {onWailsEvent} from '../lib/wailsEvents';
+import {
+  chatBubbleAssistant,
+  chatBubbleUser,
+  chatInputRow,
+  chatMessages,
+  chatModeRow,
+  chip,
+  citationList,
+  generalChatColumn,
+  generalChatPage,
+  primaryButton,
+  studyTabActive,
+  studyTabBase,
+} from './classes';
+import {MarkdownView} from './MarkdownView';
+
+type ChatMode = 'ask' | 'explain' | 'socratic';
+
+type Citation = {
+  sourceKind: string;
+  sourceId: number;
+  title: string;
+};
+
+type ChatMessage = {
+  id: number;
+  role: 'user' | 'assistant';
+  body: string;
+  streaming?: boolean;
+  citations?: Citation[];
+};
+
+type TokenPayload = {
+  threadId?: number;
+  ThreadID?: number;
+  messageId?: number;
+  MessageID?: number;
+  token?: string;
+  Token?: string;
+};
+
+type DonePayload = {
+  messageId?: number;
+  MessageID?: number;
+};
+
+type ErrorPayload = {
+  message?: string;
+  Message?: string;
+};
+
+type GeneralChatProps = {
+  ollamaReady: boolean;
+};
+
+const modeLabels: Record<ChatMode, string> = {
+  ask: 'Ask',
+  explain: 'Explain',
+  socratic: 'Socratic',
+};
+
+const emptyState = 'Ask anything about your study material. Citations show which notes and references informed each answer.';
+
+export function GeneralChat({ollamaReady}: GeneralChatProps) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [mode, setMode] = useState<ChatMode>('ask');
+  const [input, setInput] = useState('');
+  const [modelID, setModelID] = useState('gemma3:4b');
+  const [errorText, setErrorText] = useState('');
+
+  const loadMessages = useCallback(async () => {
+    try {
+      const raw = await ListGeneralChatMessages();
+      setMessages(normalizeMessages(raw));
+    } catch {
+      setMessages([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void Promise.resolve(RecommendedChatModel()).then((model) => {
+      if (model) setModelID(model);
+    }).catch(() => {});
+    void loadMessages();
+  }, [loadMessages]);
+
+  useEffect(() => {
+    const unsubscribeToken = onWailsEvent<TokenPayload>('generalchat:token', (payload) => {
+      const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
+      const token = String(payload?.token ?? payload?.Token ?? '');
+      if (!messageId || !token) return;
+      setMessages((current) => {
+        const index = current.findIndex((message) => message.id === messageId);
+        if (index >= 0) {
+          const next = [...current];
+          next[index] = {
+            ...next[index],
+            body: next[index].body + token,
+            streaming: true,
+          };
+          return next;
+        }
+        return [...current, {id: messageId, role: 'assistant', body: token, streaming: true}];
+      });
+    });
+
+    const unsubscribeDone = onWailsEvent<DonePayload>('generalchat:done', (payload) => {
+      const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
+      if (!messageId) return;
+      setMessages((current) => current.map((message) => (
+        message.id === messageId ? {...message, streaming: false} : message
+      )));
+    });
+
+    const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
+      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
+    });
+
+    return () => {
+      unsubscribeToken();
+      unsubscribeDone();
+      unsubscribeError();
+    };
+  }, []);
+
+  const sendDisabled = !ollamaReady || !input.trim();
+
+  async function handleSend() {
+    const text = input.trim();
+    if (!text || !ollamaReady) return;
+    setInput('');
+    setErrorText('');
+    setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
+    try {
+      await StartGeneralChat(modelID, mode, text);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not send message.');
+    }
+  }
+
+  return (
+    <section className={generalChatPage} aria-label="General chat" data-testid="general-chat-page">
+      <div className={generalChatColumn}>
+        {!ollamaReady ? (
+          <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
+            Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
+          </p>
+        ) : null}
+
+        {errorText ? (
+          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
+        ) : null}
+
+        <div className={chatModeRow} role="group" aria-label="Chat mode">
+          {(Object.keys(modeLabels) as ChatMode[]).map((chatMode) => (
+            <button
+              key={chatMode}
+              className={`${studyTabBase} ${mode === chatMode ? studyTabActive : ''}`}
+              type="button"
+              aria-pressed={mode === chatMode}
+              disabled={!ollamaReady}
+              onClick={() => setMode(chatMode)}
+            >
+              {modeLabels[chatMode]}
+            </button>
+          ))}
+        </div>
+
+        <div className={chatMessages} aria-label="General chat messages">
+          {messages.length === 0 ? (
+            <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
+          ) : (
+            messages.map((message) => (
+              <div
+                key={message.id}
+                className={message.role === 'user' ? chatBubbleUser : chatBubbleAssistant}
+                data-role={message.role}
+              >
+                {message.role === 'assistant' ? (
+                  <MarkdownView markdown={message.body} />
+                ) : (
+                  message.body
+                )}
+                {message.role === 'assistant' && message.citations && message.citations.length > 0 ? (
+                  <ul className={citationList} aria-label="Citations">
+                    {message.citations.map((citation, index) => (
+                      <li key={`${citation.sourceKind}-${citation.sourceId}-${index}`} className={chip}>
+                        {citation.title}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className={chatInputRow}>
+          <input
+            className="min-w-[160px] flex-1 rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)]"
+            type="text"
+            placeholder="Search across your library…"
+            aria-label="General chat message"
+            value={input}
+            disabled={!ollamaReady}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void handleSend();
+              }
+            }}
+          />
+          <button className={primaryButton} type="button" disabled={sendDisabled} onClick={() => { void handleSend(); }}>
+            Send
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function normalizeMessages(raw: unknown): ChatMessage[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const record = item as Record<string, unknown>;
+    const role = String(record.Role ?? record.role ?? '');
+    return {
+      id: Number(record.ID ?? record.id ?? 0),
+      role: role === 'assistant' ? 'assistant' : 'user',
+      body: String(record.Body ?? record.body ?? ''),
+      citations: normalizeCitations(record.Citations ?? record.citations),
+    };
+  });
+}
+
+function normalizeCitations(raw: unknown): Citation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const record = item as Record<string, unknown>;
+    return {
+      sourceKind: String(record.SourceKind ?? record.sourceKind ?? ''),
+      sourceId: Number(record.SourceID ?? record.sourceId ?? 0),
+      title: String(record.Title ?? record.title ?? ''),
+    };
+  });
+}

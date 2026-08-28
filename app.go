@@ -13,6 +13,7 @@ import (
 	"logbook/internal/chat"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
+	"logbook/internal/generalchat"
 	"logbook/internal/ingest"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
@@ -33,6 +34,7 @@ type App struct {
 	chat         *chat.Service
 	export       *export.Service
 	flashcards   *flashcards.Service
+	generalchat  *generalchat.Service
 	ingest       *ingest.Service
 	logger       *slog.Logger
 	notes        *notes.Service
@@ -69,11 +71,13 @@ func newApp(logger *slog.Logger) *App {
 	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
 	quizService := quizzes.NewService(workspaces)
 	ragService := rag.NewService(workspaces, logger)
+	generalChatService := generalchat.NewService(workspaces, ragService, chat.ChatClientAdapter{Client: completer}, logger)
 	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
 	app := &App{
 		chat:         chatService,
 		export:       export.NewService(noteService, workspaces, flashcardService),
 		flashcards:   flashcardService,
+		generalchat:  generalChatService,
 		ingest:       ingest.NewService(noteService, workspaces),
 		logger:       logger,
 		notes:        noteService,
@@ -90,6 +94,9 @@ func newApp(logger *slog.Logger) *App {
 	}
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetEmit(func(event string, payload any) {
+		app.emitEvent(event, payload)
+	})
+	generalChatService.SetEmit(func(event string, payload any) {
 		app.emitEvent(event, payload)
 	})
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
@@ -662,6 +669,20 @@ func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
 		return nil, fmt.Errorf("chat service is not ready")
 	}
 	return a.chat.ListMessages(noteID)
+}
+
+func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
+	if a.generalchat == nil {
+		return "", fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.StartSend(context.Background(), modelID, mode, message)
+}
+
+func (a *App) ListGeneralChatMessages() ([]generalchat.Message, error) {
+	if a.generalchat == nil {
+		return nil, fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.ListMessages()
 }
 
 func (a *App) ProposeChatAction(noteID int64, kind, selection string) (chat.Proposal, error) {
