@@ -86,11 +86,13 @@ export const settingsHeaderLead = 'm-0 text-[0.8125rem] italic leading-snug text
 
 export const settingsNav = 'sticky top-0 z-[2] mb-6 flex flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
 
-export const settingsNavItem = 'relative shrink-0 rounded-full border-0 bg-transparent px-2.5 py-1.5 pb-2.5 text-[0.8125rem] font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface)] hover:text-[var(--text)]';
+export const settingsNavItem = 'relative shrink-0 rounded-[4px] border-0 bg-transparent px-2.5 py-2 text-[0.8125rem] font-semibold transition hover:bg-[var(--surface)]';
 
-export const settingsNavItemActive = 'bg-transparent text-[var(--text)] after:absolute after:bottom-[3px] after:left-2.5 after:right-2.5 after:h-0.5 after:rounded-full after:bg-[var(--warning)]';
+export const settingsNavItemActive = 'text-[var(--text)] after:absolute after:bottom-0 after:left-2 after:right-2 after:h-0.5 after:rounded-[4px] after:bg-[var(--warning)]';
 
-export const settingsSectionTitle = 'm-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]';
+export const settingsNavItemIdle = 'text-[var(--text-secondary)] hover:text-[var(--text)]';
+
+export const settingsSectionTitle = 'm-0 mb-2 text-[0.75rem] font-bold uppercase tracking-[0.1em] text-[var(--text-secondary)]';
 
 export const settingsCard = 'mb-4 overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
 
@@ -104,11 +106,11 @@ export const settingLabel = 'text-[0.8125rem] font-semibold text-[var(--text)]';
 
 export const settingDesc = 'text-[0.75rem] italic text-[var(--text-secondary)]';
 
-export const settingHint = 'mt-[-8px] px-4 pb-2 text-[0.75rem] italic text-[var(--text-secondary)]';
+export const settingHint = 'px-4 py-2 text-[0.75rem] italic text-[var(--text-secondary)]';
 
 export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
 
-export const modelListScroll = 'paper-scrollbar h-52 overflow-y-scroll overscroll-contain border-t border-[var(--border)]';
+export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-52 overflow-y-scroll overscroll-contain border-t border-[var(--border)]';
 
 export const modelDownloadGroup = 'px-4 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
@@ -117,6 +119,8 @@ export const modelDownloadRow = 'flex items-center gap-4 border-b border-[var(--
 export const modelDownloadName = 'min-w-0 flex-1 truncate font-semibold text-[var(--text)]';
 
 export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
+
+export const modelDownloadFlag = 'w-28 shrink-0 text-right text-[0.6875rem] text-[var(--text-secondary)]';
 
 export const modelDownloadIconButton = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
 

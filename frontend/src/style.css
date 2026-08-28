@@ -183,6 +183,10 @@ body {
   background: var(--primary);
 }
 
+.model-catalog-scroll {
+  scrollbar-gutter: stable;
+}
+
 .live-markdown-editor {
   color: var(--text);
   font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
