@@ -310,6 +310,15 @@ export function Settings({
   }, [section]);
 
   useEffect(() => {
+    if (!confirmId) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setConfirmId('');
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmId]);
+
+  useEffect(() => {
     const unsubscribe = onWailsEvent<PullPayload>('model:pull', (payload) => {
       const model = String(payload?.model ?? '');
       const status = String(payload?.status ?? '');
@@ -339,13 +348,18 @@ export function Settings({
 
   const installed = models.filter((model) => model.installed);
   const activeInstalled = installed.some((model) => model.id === activeModel);
+  const activeEntry = models.find((model) => model.id === activeModel);
+  const activeMissing = Boolean(activeModel) && models.length > 0 && !activeInstalled;
+  const activeUnfit = Boolean(activeEntry && !activeEntry.compatible && !activeEntry.embed);
   const downloadable = models.filter((model) => !model.installed);
   const recommended = downloadable.filter((model) => model.recommended && !model.embed);
   const extra = downloadable.filter((model) => !model.recommended || model.embed);
 
-  async function download(id: string) {
+  // skipConfirm is for call sites that already state the size risk in the same
+  // sentence as the button, so a second click would only add friction.
+  async function download(id: string, skipConfirm = false) {
     const model = models.find((item) => item.id === id);
-    if (model && !model.compatible && !model.embed && confirmId !== id) {
+    if (!skipConfirm && model && !model.compatible && !model.embed && confirmId !== id) {
       setConfirmId(id);
       return;
     }
@@ -478,11 +492,32 @@ export function Settings({
                     ) : null}
                   </div>
                 </div>
+                {activeMissing ? (
+                  <div className={modelConfirmStrip}>
+                    <span>
+                      Chat cannot answer until this model is on disk.
+                      {activeUnfit ? ` It is also larger than this machine comfortably runs, so answers may be slow.` : ''}
+                    </span>
+                    <button
+                      className={settingsInlineButton}
+                      type="button"
+                      aria-label="Download the chat model"
+                      disabled={pulling !== ''}
+                      onClick={() => { void download(activeModel, true); }}
+                    >
+                      <DownloadIcon />
+                      Download
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Models</div>
-                <p className={settingHint}>Downloads run in the background and stay on this machine.</p>
+                <p className={settingHint}>
+                  A model is the local AI behind chat and summaries. Bigger models answer better and run slower.
+                  Downloads keep running in the background and stay on this machine.
+                </p>
                 {errorText ? (
                   <div className={settingsAlert} role="alert">
                     <span>{errorText}</span>

@@ -90,12 +90,28 @@ describe('Settings wireframe', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('says so when the selected chat model is not on this machine', async () => {
+  it('offers a download when the selected chat model is not on this machine', async () => {
     const user = userEvent.setup();
     mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
     await openAI(user);
 
     expect(await screen.findByText('Not downloaded yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Download the chat model'}));
+    await waitFor(() => {
+      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
+    });
+  });
+
+  it('cancels the oversized-model confirmation on Escape', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b (may not fit this machine)'}));
+    expect(screen.getByRole('button', {name: 'Confirm download qwen3:30b'})).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('button', {name: 'Confirm download qwen3:30b'})).not.toBeInTheDocument();
+    expect(mocks.startModelPull).not.toHaveBeenCalled();
   });
 
   it('keeps every AI card at the same width with extra models in a scroll box', async () => {
