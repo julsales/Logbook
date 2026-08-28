@@ -305,6 +305,7 @@ func TestAppImportSourceDocumentRejectsUnpickedPath(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -329,6 +330,7 @@ func TestAppImportSourceDocumentRejectsExistingUnpickedFile(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -356,6 +358,7 @@ func TestAppImportSourceDocumentRejectsMissingAfterRemember(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -381,6 +384,7 @@ func TestAppImportSourceDocumentRejectsPickedSymlink(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -412,6 +416,7 @@ func TestAppImportSourceDocumentRejectsPickedSymlink(t *testing.T) {
 func TestAppSelectedChatModelRoundTrip(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -488,6 +493,7 @@ func TestStartModelPull_startsRuntimeAndPullsOverHTTP(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -545,6 +551,7 @@ func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
@@ -573,5 +580,17 @@ func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "local AI is not ready") {
 		t.Fatalf("StartModelPull() error = %v, want local AI is not ready", err)
+	}
+}
+
+func TestAppExportAnkiApkgRejectsUnpickedPath(t *testing.T) {
+	app := NewApp()
+	dest := filepath.Join(t.TempDir(), "deck.apkg")
+	err := app.ExportAnkiApkg(1, dest)
+	if err == nil {
+		t.Fatal("ExportAnkiApkg() error = nil, want picker-approval rejection")
+	}
+	if !strings.Contains(err.Error(), "picker") {
+		t.Fatalf("ExportAnkiApkg() error = %v, want picker-approval rejection", err)
 	}
 }
