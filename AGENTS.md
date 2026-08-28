@@ -18,9 +18,9 @@ Agents working on Logbook must load files in this order:
 
 ## Active Build Phase
 
-**Current phase:** Phase 3 — Local AI Study Tools
+**Current phase:** Phase 4 — Note-Specific Chat
 
-Phase 2 study loop is complete; Phase 3 adds embedded Ollama, summaries, and note-scoped AI study actions.
+Phase 3 local AI is complete; Phase 4 adds note-scoped side chat (CAG), Ask/Explain/Socratic modes, and chat-triggered study actions.
 
 Update this line and `specs/agents/index.md` when moving phases.
 
