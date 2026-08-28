@@ -78,6 +78,9 @@ func newApp(logger *slog.Logger) *App {
 		tags:        tags.NewService(workspaces),
 		workspaces:  workspaces,
 	}
+	chatService.SetEmit(func(event string, payload any) {
+		app.emitEvent(event, payload)
+	})
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
@@ -590,6 +593,13 @@ func (a *App) SetChatPreprompt(text string) error {
 		return fmt.Errorf("chat service is not ready")
 	}
 	return a.chat.SetPreprompt(text)
+}
+
+func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
 }
 
 func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
