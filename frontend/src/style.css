@@ -31,6 +31,7 @@
   --warning: var(--accent-amber);
   --danger: var(--accent-red);
   --info: var(--accent-blue);
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --shadow-1: 0 1px 2px rgba(44, 36, 22, 0.04), 0 1px 3px rgba(44, 36, 22, 0.06);
   --shadow-2: 0 4px 16px rgba(44, 36, 22, 0.10), 0 1px 4px rgba(44, 36, 22, 0.08);
   --shadow-3: 0 8px 32px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.24);
@@ -45,6 +46,12 @@
   --text-secondary: var(--lamp-secondary);
   --text-muted: var(--lamp-muted);
   --primary: var(--accent-green);
+}
+
+/* Machine strings: model IDs, file paths, JSON. Named so components do not
+   repeat the font stack. */
+.machine-text {
+  font-family: var(--font-mono);
 }
 
 html,
@@ -116,7 +123,7 @@ body {
 }
 
 .markdown-body code {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   background: var(--surface);
   padding: 0.125rem 0.375rem;
@@ -124,7 +131,7 @@ body {
 }
 
 .markdown-body pre.code-block {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   line-height: 1.6;
   background: var(--surface);
@@ -254,7 +261,7 @@ body {
 .live-markdown-editor .cm-md-inline-code {
   border-radius: 4px;
   background: var(--surface);
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   padding: 0.125rem 0.375rem;
 }
@@ -286,7 +293,7 @@ body {
   background: var(--surface);
   border-left: 3px solid var(--warning);
   color: var(--text);
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   padding: 0.125rem 0.75rem;
 }
@@ -385,7 +392,7 @@ body {
 .live-markdown-editor .cm-md-table {
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   border-left: 3px solid var(--border);
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.875rem;
   padding: 0.125rem 0.75rem;
 }

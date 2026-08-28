@@ -130,7 +130,7 @@ export const modelRow = 'flex min-h-[2.75rem] items-center gap-4 border-b border
 
 export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
 
-export const modelDownloadID = 'truncate font-mono text-[0.8125rem] font-semibold text-[var(--text)]';
+export const modelDownloadID = 'machine-text truncate text-[0.8125rem] font-semibold text-[var(--text)]';
 
 export const modelDownloadSummary = 'truncate text-[0.6875rem] italic text-[var(--text-secondary)]';
 
@@ -157,6 +157,10 @@ export const modelConfirmStrip = 'flex flex-wrap items-center justify-between ga
 export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 border-t border-[var(--border)] bg-transparent px-4 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
 export const settingsActionButton = 'inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
+
+// Destructive confirmations carry the danger colour so the safe option is not
+// the only thing telling them apart.
+export const settingsDangerButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--danger)] bg-transparent px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--danger)] transition hover:bg-[color-mix(in_srgb,var(--danger)_12%,transparent)]';
 
 export const settingsInlineButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
 

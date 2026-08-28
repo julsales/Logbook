@@ -90,19 +90,23 @@ describe('Settings wireframe', () => {
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
     expect(screen.getByText('Chosen from the model chip in the titlebar.')).toBeInTheDocument();
     expect(screen.getByText('qwen3:8b', {selector: 'span.shrink-0'})).toBeInTheDocument();
-    expect(await screen.findByText('On this machine', {selector: 'span'})).toBeInTheDocument();
+    expect(await screen.findByText(/Balanced study companion · 5.2 GB · On this machine/)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('offers a download when the selected chat model is not on this machine', async () => {
+  it('confirms before downloading a chat model that will not fit', async () => {
     const user = userEvent.setup();
     mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
     await openAI(user);
 
-    expect(await screen.findByText('Not downloaded, and larger than this machine fits')).toBeInTheDocument();
+    expect(await screen.findByText(/19.0 GB · Not downloaded, larger than this machine fits/)).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', {name: 'Download qwen3:30b for chat'}));
+    expect(mocks.startModelPull).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', {name: 'Confirm download qwen3:30b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
     });
@@ -193,6 +197,18 @@ describe('Settings wireframe', () => {
     await user.clear(screen.getByRole('searchbox', {name: 'Filter models'}));
     await user.type(screen.getByRole('searchbox', {name: 'Filter models'}), 'nothing here');
     expect(within(screen.getByRole('region', {name: 'More models'})).getByText('No models match that filter.')).toBeInTheDocument();
+  });
+
+  it('keeps the pre-prompt editor folded away until it is wanted', async () => {
+    const user = userEvent.setup();
+    mocks.getChatPreprompt.mockResolvedValue('');
+    await openAI(user);
+
+    expect(await screen.findByText('Chat answers in its own voice until you set one.')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', {name: 'Chat pre-prompt'})).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Add a pre-prompt'}));
+    expect(screen.getByRole('textbox', {name: 'Chat pre-prompt'})).toBeInTheDocument();
   });
 
   it('warns when a pre-prompt is long enough to crowd a small model', async () => {
