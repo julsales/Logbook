@@ -146,6 +146,15 @@ func TestRecommend_embedAlwaysNomic(t *testing.T) {
 	}
 }
 
+func TestRAMBytesToGB(t *testing.T) {
+	t.Parallel()
+
+	got := ramBytesToGB(16 * 1024 * 1024 * 1024)
+	if got != 16 {
+		t.Fatalf("ramBytesToGB(16GiB) = %v, want 16", got)
+	}
+}
+
 func TestParseMeminfoTotalGB(t *testing.T) {
 	t.Parallel()
 
