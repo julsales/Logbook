@@ -3,11 +3,12 @@ package ai
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 )
 
-func defaultServe(ctx context.Context, r *Runtime) (ProcessHandle, error) {
+func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
 	if r.cfg.BinPath == "" {
 		return nil, fmt.Errorf("ollama binary path is required")
 	}
@@ -25,13 +26,13 @@ func defaultServe(ctx context.Context, r *Runtime) (ProcessHandle, error) {
 		return nil, err
 	}
 
-	cmd := exec.CommandContext(ctx, r.cfg.BinPath, "serve")
+	cmd := exec.Command(r.cfg.BinPath, "serve")
 	cmd.Env = append(os.Environ(),
 		"OLLAMA_HOST=127.0.0.1:"+port,
 		"OLLAMA_MODELS="+r.cfg.ModelsDir,
 	)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
 
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start ollama serve: %w", err)
