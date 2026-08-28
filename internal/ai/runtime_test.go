@@ -35,10 +35,18 @@ func TestStartRejectsWildcardBind(t *testing.T) {
 }
 
 func TestStartHealthCheckReadyAndShutdown(t *testing.T) {
+	var allowHealth atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/tags" {
 			http.NotFound(w, r)
 			return
+		}
+		for !allowHealth.Load() {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
@@ -56,6 +64,7 @@ func TestStartHealthCheckReadyAndShutdown(t *testing.T) {
 		HealthCheckURL: srv.URL + "/api/tags",
 		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
 			started.Store(true)
+			allowHealth.Store(true)
 			cmd := exec.CommandContext(ctx, sleepPath, "30")
 			if startErr := cmd.Start(); startErr != nil {
 				return nil, startErr
@@ -80,6 +89,47 @@ func TestStartHealthCheckReadyAndShutdown(t *testing.T) {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 	if err := r.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("Shutdown() error = %v", err)
+	}
+	if r.Ready() {
+		t.Fatal("Ready() = true after shutdown, want false")
+	}
+}
+
+func TestStart_reusesExistingOllamaWithoutServe(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+	}))
+	t.Cleanup(srv.Close)
+
+	var started atomic.Bool
+	r := NewRuntime(RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
+			started.Store(true)
+			t.Error("Serve should not run when /api/tags is already healthy")
+			return &noopProcessHandle{}, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if started.Load() {
+		t.Fatal("Serve was invoked for an already-running Ollama")
+	}
+	if !r.Ready() {
+		t.Fatal("Ready() = false, want true")
+	}
+
+	if err := r.Shutdown(context.Background()); err != nil {
 		t.Fatalf("Shutdown() error = %v", err)
 	}
 	if r.Ready() {
@@ -178,9 +228,14 @@ func TestLifecycleLogsOmitNoteBodies(t *testing.T) {
 }
 
 func TestSpawnFailureWrapsErrNotReady(t *testing.T) {
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
 	r := NewRuntime(RuntimeConfig{
-		BinPath: "/nonexistent/ollama-binary",
-		Serve:   defaultServe,
+		BinPath:        "/nonexistent/ollama-binary",
+		HealthCheckURL: healthURL,
+		Serve:          defaultServe,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	err := r.Start(context.Background())

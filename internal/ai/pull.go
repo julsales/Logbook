@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -254,10 +255,104 @@ func (p *Puller) fetchExistingModels(ctx context.Context, tagsURL string) (model
 	return set, nil
 }
 
+func (p *Puller) resolvePullURL(host string) (string, error) {
+	tagsURL, err := p.resolveTagsURL(host)
+	if err != nil {
+		return "", err
+	}
+	pullURL := strings.Replace(tagsURL, "/api/tags", "/api/pull", 1)
+	if pullURL == tagsURL {
+		return "", fmt.Errorf("could not derive pull URL from tags URL")
+	}
+	return validatePullURL(pullURL)
+}
+
 func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
 	if err := ValidateModelID(modelID); err != nil {
 		return err
 	}
+	httpErr := p.httpPull(ctx, modelID, onProgress)
+	if httpErr == nil {
+		return nil
+	}
+	if p.BinPath == "" {
+		return httpErr
+	}
+	if err := p.cliPull(ctx, modelID, onProgress); err != nil {
+		return fmt.Errorf("%v; cli pull: %w", httpErr, err)
+	}
+	return nil
+}
+
+func (p *Puller) httpPull(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
+	host := p.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	pullURL, err := p.resolvePullURL(host)
+	if err != nil {
+		return err
+	}
+
+	payload, err := json.Marshal(map[string]any{
+		"model":  modelID,
+		"name":   modelID,
+		"stream": true,
+	})
+	if err != nil {
+		return fmt.Errorf("encode pull request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, pullURL, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("build pull request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := p.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("post pull: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		return fmt.Errorf("pull status %d", resp.StatusCode)
+	}
+
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var event struct {
+			Status    string `json:"status"`
+			Error     string `json:"error"`
+			Completed int64  `json:"completed"`
+			Total     int64  `json:"total"`
+		}
+		if err := dec.Decode(&event); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return fmt.Errorf("decode pull stream: %w", err)
+		}
+		if event.Error != "" {
+			return fmt.Errorf("pull: %s", event.Error)
+		}
+		if onProgress != nil && (event.Status != "" || event.Total > 0) {
+			onProgress(PullProgress{
+				Model:     modelID,
+				Status:    event.Status,
+				Completed: event.Completed,
+				Total:     event.Total,
+			})
+		}
+	}
+}
+
+func (p *Puller) cliPull(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
 	if p.BinPath == "" {
 		return fmt.Errorf("ollama binary path is required")
 	}

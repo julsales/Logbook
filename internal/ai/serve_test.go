@@ -113,8 +113,19 @@ func TestDefaultServeRecordsArgsAndEnv(t *testing.T) {
 	recordDir := t.TempDir()
 	stub := writeServeStub(t, recordDir)
 	modelsDir := filepath.Join(recordDir, "models")
+	argsFile := filepath.Join(recordDir, "args.txt")
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for {
+			if _, err := os.Stat(argsFile); err == nil {
+				break
+			}
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
 	}))

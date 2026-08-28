@@ -7,13 +7,11 @@ import {
   installedModelList,
   installedModelRow,
   modelDownloadBox,
-  modelDownloadFooter,
   modelDownloadGroup,
-  modelDownloadOption,
-  modelDownloadOptionActive,
+  modelDownloadIconButton,
+  modelDownloadName,
+  modelDownloadRow,
   modelDownloadScroll,
-  primaryButton,
-  secondaryButton,
 } from './classes';
 
 type DownloadableModel = {
@@ -62,9 +60,18 @@ function groupForDownload(models: DownloadableModel[]) {
   return groups.filter((group) => group.items.length > 0);
 }
 
+function DownloadIcon() {
+  return (
+    <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3v12" />
+      <path d="m8 11 4 4 4-4" />
+      <path d="M5 21h14" />
+    </svg>
+  );
+}
+
 export function Settings({ollamaReady = false}: {ollamaReady?: boolean}) {
   const [models, setModels] = useState<DownloadableModel[]>([]);
-  const [choice, setChoice] = useState('');
   const [pulling, setPulling] = useState('');
   const [progressText, setProgressText] = useState('');
   const [errorText, setErrorText] = useState('');
@@ -112,15 +119,14 @@ export function Settings({ollamaReady = false}: {ollamaReady?: boolean}) {
 
   const downloadable = models.filter((model) => !model.installed);
   const installed = models.filter((model) => model.installed);
-  const selected = downloadable.some((model) => model.id === choice) ? choice : (downloadable[0]?.id ?? '');
 
-  async function download() {
-    if (!ollamaReady || pulling || !selected) return;
+  async function download(id: string) {
+    if (pulling) return;
     setErrorText('');
-    setPulling(selected);
-    setProgressText(`Starting ${selected}…`);
+    setPulling(id);
+    setProgressText(`Starting ${id}…`);
     try {
-      await StartModelPull(selected);
+      await StartModelPull(id);
     } catch (err) {
       setPulling('');
       setProgressText('');
@@ -157,45 +163,28 @@ export function Settings({ollamaReady = false}: {ollamaReady?: boolean}) {
             <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">All catalog models are downloaded.</p>
           ) : (
             <div className={modelDownloadBox}>
-              <div
-                className={modelDownloadScroll}
-                role="listbox"
-                aria-label="Available to download"
-                aria-activedescendant={selected ? `download-option-${selected}` : undefined}
-              >
+              <div className={modelDownloadScroll} role="region" aria-label="Available to download">
                 {groupForDownload(downloadable).map((group) => (
                   <div key={group.label}>
                     <p className={modelDownloadGroup}>{group.label}</p>
-                    {group.items.map((model) => {
-                      const active = model.id === selected;
-                      return (
+                    {group.items.map((model) => (
+                      <div className={modelDownloadRow} key={model.id}>
+                        <span className={modelDownloadName}>{model.id}</span>
                         <button
-                          className={`${modelDownloadOption} ${active ? modelDownloadOptionActive : ''}`}
+                          className={modelDownloadIconButton}
                           type="button"
-                          id={`download-option-${model.id}`}
-                          role="option"
-                          aria-selected={active}
-                          key={model.id}
+                          title={`Download ${model.id}`}
+                          aria-label={pulling === model.id ? `Downloading ${model.id}` : `Download ${model.id}`}
+                          aria-busy={pulling === model.id}
                           disabled={pulling !== ''}
-                          onClick={() => setChoice(model.id)}
+                          onClick={() => { void download(model.id); }}
                         >
-                          <span className="min-w-0 truncate">{model.id}</span>
+                          <DownloadIcon />
                         </button>
-                      );
-                    })}
+                      </div>
+                    ))}
                   </div>
                 ))}
-              </div>
-              <div className={modelDownloadFooter}>
-                <button
-                  className={ollamaReady ? primaryButton : secondaryButton}
-                  type="button"
-                  aria-label={`Download ${selected}`}
-                  disabled={!ollamaReady || pulling !== ''}
-                  onClick={() => { void download(); }}
-                >
-                  {pulling ? 'Downloading' : 'Download'}
-                </button>
               </div>
             </div>
           )}

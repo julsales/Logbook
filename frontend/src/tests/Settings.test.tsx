@@ -40,28 +40,27 @@ afterEach(() => {
 mocks.listDownloadableModels.mockResolvedValue(catalog);
 
 describe('Settings model downloads', () => {
-  it('puts catalog options in a contained scroll box instead of a native select or a card per model', async () => {
+  it('shows a compact scroll box with a download icon on each catalog row', async () => {
     render(<Settings ollamaReady />);
 
-    const box = await screen.findByRole('listbox', {name: 'Available to download'});
+    const box = await screen.findByRole('region', {name: 'Available to download'});
     expect(box.className).toMatch(/max-h-/);
     expect(box.className).toMatch(/overflow-y-auto/);
-    expect(within(box).getByRole('option', {name: /qwen3:4b/})).toBeInTheDocument();
-    expect(within(box).getByRole('option', {name: /qwen3:30b/})).toBeInTheDocument();
-    expect(within(box).getByRole('option', {name: /nomic-embed-text/})).toBeInTheDocument();
-    expect(within(box).getAllByRole('option')).toHaveLength(3);
+    expect(within(box).getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
+    expect(within(box).getByRole('button', {name: 'Download qwen3:30b'})).toBeEnabled();
+    expect(within(box).getByRole('button', {name: 'Download nomic-embed-text'})).toBeEnabled();
+    expect(within(box).queryByRole('button', {name: 'Download qwen3:8b'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /^Download$/})).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', {name: /^Download/})).toHaveLength(1);
   });
 
-  it('groups options by fit and keeps installed models out of the box', async () => {
+  it('groups options by fit', async () => {
     render(<Settings ollamaReady />);
 
-    const box = await screen.findByRole('listbox', {name: 'Available to download'});
+    const box = await screen.findByRole('region', {name: 'Available to download'});
     expect(within(box).getByText('Fits this machine')).toBeInTheDocument();
     expect(within(box).getByText('May not fit')).toBeInTheDocument();
     expect(within(box).getByText('Embeddings')).toBeInTheDocument();
-    expect(within(box).queryByRole('option', {name: /qwen3:8b/})).not.toBeInTheDocument();
   });
 
   it('lists installed models separately', async () => {
@@ -72,17 +71,23 @@ describe('Settings model downloads', () => {
     expect(within(installed).getByText('qwen3:8b')).toBeInTheDocument();
   });
 
-  it('disables download when Ollama is not ready', async () => {
+  it('still lets the user click download when Ollama is not ready so the error can surface', async () => {
+    const user = userEvent.setup();
+    mocks.startModelPull.mockRejectedValue(new Error('local AI is not ready'));
     render(<Settings ollamaReady={false} />);
-    expect(await screen.findByRole('button', {name: /^Download/})).toBeDisabled();
+
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
+    await waitFor(() => {
+      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('local AI is not ready');
   });
 
-  it('pulls the selected model and shows progress', async () => {
+  it('pulls that row and shows progress', async () => {
     const user = userEvent.setup();
     render(<Settings ollamaReady />);
 
-    await user.click(await screen.findByRole('option', {name: /qwen3:4b/}));
-    await user.click(screen.getByRole('button', {name: /^Download/}));
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
@@ -99,8 +104,8 @@ describe('Settings model downloads', () => {
       const installed = screen.getByRole('list', {name: 'Installed models'});
       expect(within(installed).getByText('qwen3:4b')).toBeInTheDocument();
     });
-    const box = screen.getByRole('listbox', {name: 'Available to download'});
-    expect(within(box).queryByRole('option', {name: /qwen3:4b/})).not.toBeInTheDocument();
+    const box = screen.getByRole('region', {name: 'Available to download'});
+    expect(within(box).queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
   });
 
   it('hides the download box when every catalog model is downloaded', async () => {
@@ -108,7 +113,7 @@ describe('Settings model downloads', () => {
     render(<Settings ollamaReady />);
 
     expect(await screen.findByText('All catalog models are downloaded.')).toBeInTheDocument();
-    expect(screen.queryByRole('listbox', {name: 'Available to download'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Available to download'})).not.toBeInTheDocument();
   });
 
   it('tells the user when nothing is downloaded yet', async () => {

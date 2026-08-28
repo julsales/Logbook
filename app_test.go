@@ -2,11 +2,18 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"logbook/internal/ai"
 	"logbook/internal/notes"
@@ -369,10 +376,99 @@ func TestAppSelectedChatModelRoundTrip(t *testing.T) {
 		t.Fatalf("ListDownloadableModels() missing embed: %+v", downloads)
 	}
 
-	if _, err := app.StartModelPull("qwen3:4b"); err == nil {
-		t.Fatal("StartModelPull() error = nil, want not-ready rejection")
-	}
 	if _, err := app.StartModelPull("model.gguf"); err == nil {
 		t.Fatal("StartModelPull(model.gguf) error = nil, want rejection")
+	}
+}
+
+func TestStartModelPull_startsRuntimeAndPullsOverHTTP(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	var pulled atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/pull":
+			pulled.Store(true)
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			t.Error("should reuse existing Ollama HTTP server")
+			return nil, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	job, err := app.StartModelPull("qwen3:4b")
+	if err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
+	}
+	if job == "" {
+		t.Fatal("StartModelPull() job id is empty")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if pulled.Load() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("HTTP POST /api/pull was not called")
+}
+
+func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: healthURL,
+		HTTPClient:     &http.Client{Timeout: 200 * time.Millisecond},
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			return nil, io.ErrUnexpectedEOF
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	_, err := app.StartModelPull("qwen3:4b")
+	if err == nil {
+		t.Fatal("StartModelPull() error = nil, want not-ready rejection")
+	}
+	if !strings.Contains(err.Error(), "local AI is not ready") {
+		t.Fatalf("StartModelPull() error = %v, want local AI is not ready", err)
 	}
 }
