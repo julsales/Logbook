@@ -9,6 +9,8 @@ import (
 	"logbook/internal/ai"
 	"logbook/internal/notes"
 	"logbook/internal/workspace"
+
+	"github.com/google/uuid"
 )
 
 type workspaceProvider interface {
@@ -20,6 +22,7 @@ type Service struct {
 	notes      *notes.Service
 	completer  Completer
 	logger     *slog.Logger
+	emit       func(event string, payload any)
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {
@@ -29,6 +32,10 @@ func NewService(workspaces workspaceProvider, noteService *notes.Service, comple
 		completer:  completer,
 		logger:     logger,
 	}
+}
+
+func (s *Service) SetEmit(emit func(event string, payload any)) {
+	s.emit = emit
 }
 
 func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message, selection string) (Message, error) {
@@ -80,6 +87,7 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		if s.logger != nil {
 			s.logger.Error("chat send failed", "model", modelID, "note_id", noteID, "err", err)
 		}
+		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send failed"}, modelID, noteID)
 		return Message{}, fmt.Errorf("chat send: %w", err)
 	}
 
@@ -107,7 +115,31 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		s.logger.Info("chat send finished", "model", modelID, "note_id", noteID)
 	}
 
+	for _, token := range chunkReply(reply) {
+		s.emitChatEvent(EventToken, TokenPayload{
+			ThreadID:  threadID,
+			MessageID: assistant.ID,
+			Token:     token,
+		}, modelID, noteID)
+	}
+
+	s.emitChatEvent(EventDone, DonePayload{
+		ThreadID:  threadID,
+		MessageID: assistant.ID,
+	}, modelID, noteID)
+
 	return assistant, nil
+}
+
+func (s *Service) StartSend(ctx context.Context, noteID int64, modelID, mode, message, selection string) (string, error) {
+	if _, err := s.currentWorkspace(); err != nil {
+		return "", err
+	}
+	jobID := uuid.NewString()
+	go func() {
+		_, _ = s.Send(ctx, noteID, modelID, mode, message, selection)
+	}()
+	return jobID, nil
 }
 
 func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
