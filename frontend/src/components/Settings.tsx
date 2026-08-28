@@ -127,7 +127,7 @@ function groupForDownload(models: DownloadableModel[]) {
   const groups = [
     {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.embed)},
     {label: 'May not fit', items: models.filter((model) => !model.compatible && !model.embed)},
-    {label: 'Embeddings', items: models.filter((model) => model.embed)},
+    {label: 'Note indexing', items: models.filter((model) => model.embed)},
   ];
   return groups.filter((group) => group.items.length > 0);
 }
@@ -393,6 +393,7 @@ export function Settings({
   const activeEntry = models.find((model) => model.id === activeModel);
   const activeMissing = Boolean(activeModel) && models.length > 0 && !activeInstalled;
   const activeUnfit = Boolean(activeEntry && !activeEntry.compatible && !activeEntry.embed);
+  const prepromptLong = preprompt.trim().split(/\s+/).filter(Boolean).length > 300;
   const downloadable = models.filter((model) => !model.installed);
   const recommended = downloadable.filter((model) => model.recommended && !model.embed && model.id !== activeModel);
   // The active model already has its own row and download, so it never appears
@@ -669,32 +670,19 @@ export function Settings({
                     {recommended.length > 0 ? (
                       <ModelGroup label="Recommended">
                         {recommended.map((model) => (
-                          activeMissing ? (
-                            // Only one download can be the page's action, and it is the
-                            // one that unblocks chat. The recommendation stays advice.
-                            <div className={modelRow} key={model.id}>
-                              <span className={modelDownloadName}>
-                                <span className={modelDownloadID}>{model.id}</span>
-                                <span className={modelDownloadSummary}>{model.summary}</span>
-                              </span>
-                              <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-                              <span className={`${settingDesc} shrink-0 text-right`}>
-                                Pick it in the titlebar chip to download it
-                              </span>
-                            </div>
-                          ) : (
-                            <CatalogDownloadRow
-                              key={model.id}
-                              model={model}
-                              pulling={pulling}
-                              progress={progress}
-                              confirmId={confirmId}
-                              onDownload={(id) => { void download(id); }}
-                              onCancelConfirm={() => setConfirmId('')}
-                              onCancelDownload={() => { void cancelDownload(); }}
-                              primary
-                            />
-                          )
+                          <CatalogDownloadRow
+                            key={model.id}
+                            model={model}
+                            pulling={pulling}
+                            progress={progress}
+                            confirmId={confirmId}
+                            onDownload={(id) => { void download(id); }}
+                            onCancelConfirm={() => setConfirmId('')}
+                            onCancelDownload={() => { void cancelDownload(); }}
+                            // Every catalog row downloads the same way. Only the model
+                            // chat is waiting on gets the filled button.
+                            primary={!activeMissing}
+                          />
                         ))}
                       </ModelGroup>
                     ) : null}
@@ -781,9 +769,21 @@ export function Settings({
                       }
                     }}
                   />
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {prepromptLong ? (
+                      <span className={`${settingDesc} flex-1`} role="status">
+                        Long pre-prompts crowd out the note on small models. Under 300 words keeps room to answer.
+                      </span>
+                    ) : (
+                      <span className="flex-1" />
+                    )}
                     {preprompt !== savedPreprompt || prepromptSaved ? (
-                      <button className={settingsActionButton} type="button" onClick={() => { void savePreprompt(); }}>
+                      <button
+                        className={settingsActionButton}
+                        type="button"
+                        aria-live="polite"
+                        onClick={() => { void savePreprompt(); }}
+                      >
                         {prepromptSaved ? 'Saved' : 'Save'}
                       </button>
                     ) : null}

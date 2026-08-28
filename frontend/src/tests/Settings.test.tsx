@@ -195,6 +195,14 @@ describe('Settings wireframe', () => {
     expect(within(screen.getByRole('region', {name: 'More models'})).getByText('No models match that filter.')).toBeInTheDocument();
   });
 
+  it('warns when a pre-prompt is long enough to crowd a small model', async () => {
+    const user = userEvent.setup();
+    mocks.getChatPreprompt.mockResolvedValue(`${'word '.repeat(301)}`);
+    await openAI(user);
+
+    expect(await screen.findByText(/Long pre-prompts crowd out the note on small models/)).toBeInTheDocument();
+  });
+
   it('saves the chat pre-prompt with the save shortcut', async () => {
     const user = userEvent.setup();
     await openAI(user);
