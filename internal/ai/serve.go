@@ -10,10 +10,6 @@ import (
 )
 
 func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
-	if r.cfg.BinPath == "" {
-		return nil, fmt.Errorf("ollama binary path is required")
-	}
-
 	host := r.cfg.Host
 	if host == "" {
 		host = DefaultHost
@@ -27,10 +23,16 @@ func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
 		return nil, err
 	}
 
-	cmd := exec.Command(r.cfg.BinPath, "serve")
+	resolvedBin, resolvedModels, err := prepareServePaths(r.cfg.BinPath, r.cfg.ModelsDir)
+	if err != nil {
+		r.logger.Warn("ollama binary rejected", "reason", rejectionReason(err))
+		return nil, err
+	}
+
+	cmd := exec.Command(resolvedBin, "serve")
 	cmd.Env = append(withoutOllamaEnv(os.Environ()),
 		"OLLAMA_HOST=127.0.0.1:"+port,
-		"OLLAMA_MODELS="+r.cfg.ModelsDir,
+		"OLLAMA_MODELS="+resolvedModels,
 	)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
