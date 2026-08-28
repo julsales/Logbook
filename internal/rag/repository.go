@@ -64,14 +64,14 @@ func (r *repository) deleteSource(sourceKind string, sourceID int64) error {
 	return nil
 }
 
-func (r *repository) noteChunksMissingEmbedding(noteID int64, modelID string) ([]storedChunk, error) {
+func (r *repository) sourceChunksMissingEmbedding(sourceKind string, sourceID int64, modelID string) ([]storedChunk, error) {
 	rows, err := r.db.Query(
 		`SELECT c.id, c.source_kind, c.source_id, c.chunk_index, c.text, c.source_hash
 		 FROM rag_chunks c
 		 LEFT JOIN rag_embeddings e ON e.chunk_id = c.id AND e.model_id = ?
 		 WHERE c.source_kind = ? AND c.source_id = ? AND e.chunk_id IS NULL
 		 ORDER BY c.chunk_index ASC`,
-		modelID, SourceKindNote, noteID,
+		modelID, sourceKind, sourceID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list chunks missing embeddings: %w", err)

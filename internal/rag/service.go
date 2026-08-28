@@ -28,6 +28,10 @@ func NewService(workspaces workspaceProvider, logger *slog.Logger) *Service {
 	}
 }
 
+func (s *Service) SetEmbedder(embedder Embedder) {
+	s.embedder = embedder
+}
+
 func (s *Service) IndexNote(note notes.Note) error {
 	current, err := s.currentWorkspace()
 	if err != nil {
@@ -51,6 +55,66 @@ func (s *Service) IndexNote(note notes.Note) error {
 }
 
 func (s *Service) EmbedNote(ctx context.Context, noteID int64) error {
+	return s.embedSource(ctx, SourceKindNote, noteID)
+}
+
+func (s *Service) RemoveNote(noteID int64) error {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	if s.logger != nil {
+		s.logger.Info("rag remove started", "note_id", noteID)
+	}
+	if err := newRepository(current.DB()).deleteSource(SourceKindNote, noteID); err != nil {
+		return err
+	}
+	if s.logger != nil {
+		s.logger.Info("rag remove finished", "note_id", noteID)
+	}
+	return nil
+}
+
+func (s *Service) IndexKB(id int64, title, text, sourceHash string) error {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	if s.logger != nil {
+		s.logger.Info("rag kb index started", "source_id", id)
+	}
+	chunks := Chunk(strings.TrimSpace(text))
+	if err := newRepository(current.DB()).replaceSourceChunks(SourceKindKB, id, sourceHash, chunks); err != nil {
+		return err
+	}
+	if s.logger != nil {
+		s.logger.Info("rag kb index finished", "source_id", id)
+	}
+	return nil
+}
+
+func (s *Service) EmbedKB(ctx context.Context, id int64) error {
+	return s.embedSource(ctx, SourceKindKB, id)
+}
+
+func (s *Service) RemoveKB(id int64) error {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	if s.logger != nil {
+		s.logger.Info("rag kb remove started", "source_id", id)
+	}
+	if err := newRepository(current.DB()).deleteSource(SourceKindKB, id); err != nil {
+		return err
+	}
+	if s.logger != nil {
+		s.logger.Info("rag kb remove finished", "source_id", id)
+	}
+	return nil
+}
+
+func (s *Service) embedSource(ctx context.Context, sourceKind string, sourceID int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -68,16 +132,16 @@ func (s *Service) EmbedNote(ctx context.Context, noteID int64) error {
 	repo := newRepository(current.DB())
 
 	if s.logger != nil {
-		s.logger.Info("rag embed started", "note_id", noteID, "model", ai.EmbedModel)
+		s.logger.Info("rag embed started", "source_kind", sourceKind, "source_id", sourceID, "model", ai.EmbedModel)
 	}
 
-	pending, err := repo.noteChunksMissingEmbedding(noteID, ai.EmbedModel)
+	pending, err := repo.sourceChunksMissingEmbedding(sourceKind, sourceID, ai.EmbedModel)
 	if err != nil {
 		return err
 	}
 	if len(pending) == 0 {
 		if s.logger != nil {
-			s.logger.Info("rag embed finished", "note_id", noteID, "model", ai.EmbedModel)
+			s.logger.Info("rag embed finished", "source_kind", sourceKind, "source_id", sourceID, "model", ai.EmbedModel)
 		}
 		return nil
 	}
@@ -93,32 +157,13 @@ func (s *Service) EmbedNote(ctx context.Context, noteID int64) error {
 	if len(vectors) != len(pending) {
 		return fmt.Errorf("embedder returned %d vectors, want %d", len(vectors), len(pending))
 	}
-
 	for i, chunk := range pending {
 		if err := repo.upsertEmbedding(chunk.ID, ai.EmbedModel, vectors[i]); err != nil {
 			return err
 		}
 	}
-
 	if s.logger != nil {
-		s.logger.Info("rag embed finished", "note_id", noteID, "model", ai.EmbedModel)
-	}
-	return nil
-}
-
-func (s *Service) RemoveNote(noteID int64) error {
-	current, err := s.currentWorkspace()
-	if err != nil {
-		return err
-	}
-	if s.logger != nil {
-		s.logger.Info("rag remove started", "note_id", noteID)
-	}
-	if err := newRepository(current.DB()).deleteSource(SourceKindNote, noteID); err != nil {
-		return err
-	}
-	if s.logger != nil {
-		s.logger.Info("rag remove finished", "note_id", noteID)
+		s.logger.Info("rag embed finished", "source_kind", sourceKind, "source_id", sourceID, "model", ai.EmbedModel)
 	}
 	return nil
 }
