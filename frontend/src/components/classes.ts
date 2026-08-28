@@ -74,18 +74,54 @@ export const modelPickerOption = 'flex w-full flex-col items-start gap-0.5 round
 
 export const modelPickerOptionActive = 'bg-[var(--elevated)]';
 
-export const modelDownloadBox = 'flex w-full max-w-sm flex-col self-start overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
+export const settingsPage = 'flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-8 py-8 max-sm:px-4';
 
-export const modelDownloadScroll = 'paper-scrollbar max-h-36 overflow-y-auto';
+export const settingsPageContent = 'mx-auto flex w-full max-w-[960px] flex-col';
 
-export const modelDownloadGroup = 'px-2 pt-1.5 pb-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
+export const settingsHeader = 'mb-6 flex flex-col gap-1';
 
-export const modelDownloadRow = 'flex items-center gap-1 border-t border-[var(--border)] px-1 py-0.5 first:border-t-0';
+export const settingsHeaderTitle = 'm-0 text-[1.5rem] font-semibold text-[var(--text)]';
 
-export const modelDownloadName = 'min-w-0 flex-1 truncate px-1.5 text-[0.75rem] text-[var(--text)]';
+export const settingsHeaderLead = 'm-0 text-[0.8125rem] italic leading-snug text-[var(--text-secondary)]';
 
-export const modelDownloadIconButton = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
+export const settingsNav = 'sticky top-0 z-[2] mb-6 flex flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
 
-export const installedModelList = 'm-0 flex list-none flex-col gap-1 p-0';
+export const settingsNavItem = 'relative shrink-0 rounded-full border-0 bg-transparent px-2.5 py-1.5 pb-2.5 text-[0.8125rem] font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--surface)] hover:text-[var(--text)]';
 
-export const installedModelRow = 'flex items-center justify-between gap-3 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)]';
+export const settingsNavItemActive = 'bg-transparent text-[var(--text)] after:absolute after:bottom-[3px] after:left-2.5 after:right-2.5 after:h-0.5 after:rounded-full after:bg-[var(--warning)]';
+
+export const settingsSectionTitle = 'm-0 mb-2 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-[var(--text-muted)]';
+
+export const settingsCard = 'mb-4 overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
+
+export const settingsCardHeader = 'border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]';
+
+export const settingRow = 'flex items-center justify-between gap-6 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
+
+export const settingRowVertical = 'flex flex-col items-stretch gap-4 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
+
+export const settingLabel = 'text-[0.8125rem] font-semibold text-[var(--text)]';
+
+export const settingDesc = 'text-[0.75rem] italic text-[var(--text-secondary)]';
+
+export const settingHint = 'mt-[-8px] px-4 pb-2 text-[0.75rem] italic text-[var(--text-muted)]';
+
+export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
+
+export const modelListItem = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 text-[0.8125rem] last:border-b-0';
+
+export const modelListBrowse = 'flex items-center justify-center border-b-0 px-4 py-2';
+
+export const modelName = 'min-w-0 flex-1 truncate font-semibold text-[var(--text)]';
+
+export const modelSize = 'shrink-0 text-[0.6875rem] text-[var(--text-muted)]';
+
+export const modelBadgeActive = 'shrink-0 rounded-[4px] bg-[var(--success)] px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--bg)]';
+
+export const modelBadgeCached = 'shrink-0 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
+
+export const modelBadgeDownloading = 'shrink-0 rounded-[4px] bg-[var(--warning)] px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--ink-primary,#2C2416)]';
+
+export const ghostButtonXs = 'inline-flex shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent px-2 py-1 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)] disabled:opacity-50';
+
+export const backendRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-2 last:border-b-0';

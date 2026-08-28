@@ -518,7 +518,12 @@ function App() {
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
             {appView === 'settings' ? (
-              <Settings ollamaReady={ollamaReady} />
+              <Settings
+                ollamaReady={ollamaReady}
+                theme={theme}
+                workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
+                onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              />
             ) : appView === 'chat' ? (
               <GeneralChat ollamaReady={ollamaReady} />
             ) : appView === 'review' ? (

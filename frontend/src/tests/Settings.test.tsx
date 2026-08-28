@@ -8,6 +8,11 @@ import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 const mocks = vi.hoisted(() => ({
   listDownloadableModels: vi.fn(),
   startModelPull: vi.fn(),
+  selectedChatModel: vi.fn(),
+  setSelectedChatModel: vi.fn(),
+  getChatPreprompt: vi.fn(),
+  setChatPreprompt: vi.fn(),
+  logFilePath: vi.fn(),
 }));
 
 vi.mock('../lib/wailsEvents', async () => {
@@ -20,14 +25,24 @@ vi.mock('../lib/wailsEvents', async () => {
 vi.mock('../../wailsjs/go/main/App', () => ({
   ListDownloadableModels: mocks.listDownloadableModels,
   StartModelPull: mocks.startModelPull,
+  SelectedChatModel: mocks.selectedChatModel,
+  SetSelectedChatModel: mocks.setSelectedChatModel,
+  GetChatPreprompt: mocks.getChatPreprompt,
+  SetChatPreprompt: mocks.setChatPreprompt,
+  LogFilePath: mocks.logFilePath,
 }));
 
 const catalog = [
-  {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false},
-  {id: 'qwen3:4b', installed: false, compatible: true, recommended: false, embed: false},
-  {id: 'qwen3:30b', installed: false, compatible: false, recommended: false, embed: false},
-  {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true},
+  {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false, weightGB: 5.2},
+  {id: 'qwen3:4b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 2.5},
+  {id: 'qwen3:30b', installed: false, compatible: false, recommended: false, embed: false, weightGB: 19},
+  {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true, weightGB: 0.274},
 ];
+
+async function openAI(user: ReturnType<typeof userEvent.setup>) {
+  render(<Settings ollamaReady theme="dark" workspaceLabel="My study notes" />);
+  await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
+}
 
 afterEach(() => {
   cleanup();
@@ -35,59 +50,57 @@ afterEach(() => {
   resetWailsEventMock();
   mocks.listDownloadableModels.mockResolvedValue(catalog);
   mocks.startModelPull.mockResolvedValue('job-pull');
+  mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
+  mocks.setSelectedChatModel.mockResolvedValue(undefined);
+  mocks.getChatPreprompt.mockResolvedValue('You are a helpful study assistant.');
+  mocks.setChatPreprompt.mockResolvedValue(undefined);
+  mocks.logFilePath.mockResolvedValue('C:\\Users\\Ju\\AppData\\Roaming\\Logbook\\logs\\logbook.jsonl');
 });
 
 mocks.listDownloadableModels.mockResolvedValue(catalog);
+mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
+mocks.getChatPreprompt.mockResolvedValue('');
+mocks.logFilePath.mockResolvedValue('');
 
-describe('Settings model downloads', () => {
-  it('shows a compact scroll box with a download icon on each catalog row', async () => {
+describe('Settings wireframe', () => {
+  it('opens on Personalization with the wireframe section nav', () => {
     render(<Settings ollamaReady />);
 
-    const box = await screen.findByRole('region', {name: 'Available to download'});
-    expect(box.className).toMatch(/max-h-/);
-    expect(box.className).toMatch(/overflow-y-auto/);
-    expect(within(box).getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
-    expect(within(box).getByRole('button', {name: 'Download qwen3:30b'})).toBeEnabled();
-    expect(within(box).getByRole('button', {name: 'Download nomic-embed-text'})).toBeEnabled();
-    expect(within(box).queryByRole('button', {name: 'Download qwen3:8b'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /^Download$/})).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
+    expect(screen.getByText('Preferences, workspace, sync, integrations, AI, and account controls.')).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', {name: 'Settings sections'});
+    expect(within(nav).getByRole('button', {name: 'Personalization'})).toBeInTheDocument();
+    expect(within(nav).getByRole('button', {name: 'Workspace'})).toBeInTheDocument();
+    expect(within(nav).getByRole('button', {name: 'Sync'})).toBeInTheDocument();
+    expect(within(nav).getByRole('button', {name: 'Integrations'})).toBeInTheDocument();
+    expect(within(nav).getByRole('button', {name: 'AI and Chat'})).toBeInTheDocument();
+    expect(within(nav).getByRole('button', {name: 'Account'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Personalization'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Toggle theme'})).toBeInTheDocument();
+  });
+
+  it('shows the Active Model card with Use, Change, and Browse', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+
+    expect(await screen.findByText('Active Model')).toBeInTheDocument();
+    expect(screen.getByText('AI Backends')).toBeInTheDocument();
+    expect(screen.getByText('qwen3:8b')).toBeInTheDocument();
+    expect(screen.getByText('5.2 GB')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Change'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: '+ Browse available models'})).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('groups options by fit', async () => {
-    render(<Settings ollamaReady />);
-
-    const box = await screen.findByRole('region', {name: 'Available to download'});
-    expect(within(box).getByText('Fits this machine')).toBeInTheDocument();
-    expect(within(box).getByText('May not fit')).toBeInTheDocument();
-    expect(within(box).getByText('Embeddings')).toBeInTheDocument();
-  });
-
-  it('lists installed models separately', async () => {
-    render(<Settings ollamaReady />);
-
-    const installed = await screen.findByRole('list', {name: 'Installed models'});
-    expect(within(installed).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(installed).getByText('qwen3:8b')).toBeInTheDocument();
-  });
-
-  it('still lets the user click download when Ollama is not ready so the error can surface', async () => {
+  it('downloads a browsed model from the Active Model card', async () => {
     const user = userEvent.setup();
-    mocks.startModelPull.mockRejectedValue(new Error('local AI is not ready'));
-    render(<Settings ollamaReady={false} />);
+    await openAI(user);
 
-    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
-    await waitFor(() => {
-      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
-    });
-    expect(await screen.findByRole('alert')).toHaveTextContent('local AI is not ready');
-  });
+    await user.click(await screen.findByRole('button', {name: '+ Browse available models'}));
+    expect(within(screen.getByText('qwen3:4b').parentElement as HTMLElement).getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
 
-  it('pulls that row and shows progress', async () => {
-    const user = userEvent.setup();
-    render(<Settings ollamaReady />);
-
-    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
@@ -101,26 +114,34 @@ describe('Settings model downloads', () => {
     emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'done'});
 
     await waitFor(() => {
-      const installed = screen.getByRole('list', {name: 'Installed models'});
-      expect(within(installed).getByText('qwen3:4b')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Use qwen3:4b'})).toBeInTheDocument();
     });
-    const box = screen.getByRole('region', {name: 'Available to download'});
-    expect(within(box).queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
   });
 
-  it('hides the download box when every catalog model is downloaded', async () => {
-    mocks.listDownloadableModels.mockResolvedValue(catalog.map((model) => ({...model, installed: true})));
-    render(<Settings ollamaReady />);
-
-    expect(await screen.findByText('All catalog models are downloaded.')).toBeInTheDocument();
-    expect(screen.queryByRole('region', {name: 'Available to download'})).not.toBeInTheDocument();
+  it('still lets the user click download when Ollama is not ready so the error can surface', async () => {
+    const user = userEvent.setup();
+    mocks.startModelPull.mockRejectedValue(new Error('local AI is not ready'));
+    render(<Settings ollamaReady={false} />);
+    await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
+    await user.click(await screen.findByRole('button', {name: '+ Browse available models'}));
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
+    await waitFor(() => {
+      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('local AI is not ready');
   });
 
-  it('tells the user when nothing is downloaded yet', async () => {
-    mocks.listDownloadableModels.mockResolvedValue(catalog.map((model) => ({...model, installed: false})));
-    render(<Settings ollamaReady />);
+  it('activates a cached model with Use', async () => {
+    const user = userEvent.setup();
+    mocks.listDownloadableModels.mockResolvedValue([
+      {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false, weightGB: 5.2},
+      {id: 'qwen3:4b', installed: true, compatible: true, recommended: false, embed: false, weightGB: 2.5},
+    ]);
+    await openAI(user);
 
-    expect(await screen.findByText('No models downloaded yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('list', {name: 'Installed models'})).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', {name: 'Use qwen3:4b'}));
+    await waitFor(() => {
+      expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
+    });
   });
 });

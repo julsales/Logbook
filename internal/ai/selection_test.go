@@ -164,4 +164,10 @@ func TestListDownloadableModels_marksInstalledAndIncludesEmbed(t *testing.T) {
 	if rec.ID != "qwen3:8b" || !rec.Installed || rec.Embed {
 		t.Fatalf("recommended = %+v, want installed qwen3:8b", rec)
 	}
+	if rec.WeightGB != 5.2 {
+		t.Fatalf("recommended WeightGB = %v, want 5.2", rec.WeightGB)
+	}
+	if embed.WeightGB <= 0 {
+		t.Fatalf("embed WeightGB = %v, want a positive size", embed.WeightGB)
+	}
 }

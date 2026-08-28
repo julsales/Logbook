@@ -55,11 +55,12 @@ func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
 
 // DownloadableModel is one catalog or embed model for the Settings download list.
 type DownloadableModel struct {
-	ID          string `json:"id"`
-	Installed   bool   `json:"installed"`
-	Compatible  bool   `json:"compatible"`
-	Recommended bool   `json:"recommended"`
-	Embed       bool   `json:"embed"`
+	ID          string  `json:"id"`
+	Installed   bool    `json:"installed"`
+	Compatible  bool    `json:"compatible"`
+	Recommended bool    `json:"recommended"`
+	Embed       bool    `json:"embed"`
+	WeightGB    float64 `json:"weightGB"`
 }
 
 // ListDownloadableModels returns catalog chat models plus embeddings for this host.
@@ -72,11 +73,16 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 	choices := ListChatModelChoicesFor(h)
 	out := make([]DownloadableModel, 0, len(choices)+1)
 	for _, choice := range choices {
+		weight := 0.0
+		if entry, ok := catalogEntry(choice.ID); ok {
+			weight = entry.WeightGB
+		}
 		out = append(out, DownloadableModel{
 			ID:          choice.ID,
 			Installed:   modelInstalled(installed, choice.ID),
 			Compatible:  choice.Compatible,
 			Recommended: choice.Recommended,
+			WeightGB:    weight,
 		})
 	}
 	out = append(out, DownloadableModel{
@@ -84,6 +90,7 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 		Installed:  modelInstalled(installed, EmbedModel),
 		Compatible: true,
 		Embed:      true,
+		WeightGB:   0.274,
 	})
 	return out
 }
