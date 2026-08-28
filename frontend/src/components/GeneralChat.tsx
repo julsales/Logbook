@@ -117,6 +117,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
+      void loadMessages();
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
@@ -128,7 +129,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       unsubscribeDone();
       unsubscribeError();
     };
-  }, []);
+  }, [loadMessages]);
 
   const sendDisabled = !ollamaReady || !input.trim();
 
