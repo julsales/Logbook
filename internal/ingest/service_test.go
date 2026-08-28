@@ -346,6 +346,57 @@ func TestCollectMarkdownFilesSkipsLogbookDir(t *testing.T) {
 	}
 }
 
+func TestImportFileRejectsOversizedMarkdown(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
+
+	sourcePath := filepath.Join(t.TempDir(), "huge.md")
+	file, err := os.Create(sourcePath)
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := file.Truncate(notes.MaxMarkdownFileBytes + 1); err != nil {
+		file.Close()
+		t.Fatalf("Truncate() error = %v", err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	if _, err := service.ImportFile(sourcePath); err == nil {
+		t.Fatal("ImportFile() error = nil, want size limit rejection")
+	}
+}
+
+func TestCollectMarkdownFilesSkipsSymlinkDirectories(t *testing.T) {
+	vaultDir := t.TempDir()
+	realFile := filepath.Join(vaultDir, "real.md")
+	if err := os.WriteFile(realFile, []byte("# Real"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	outsideDir := t.TempDir()
+	secretPath := filepath.Join(outsideDir, "secret.md")
+	if err := os.WriteFile(secretPath, []byte("# Secret"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	linkDir := filepath.Join(vaultDir, "escaped")
+	if err := os.Symlink(outsideDir, linkDir); err != nil {
+		t.Skipf("symlink not supported on this platform: %v", err)
+	}
+
+	files, err := collectMarkdownFiles(vaultDir)
+	if err != nil {
+		t.Fatalf("collectMarkdownFiles() error = %v", err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("len(files) = %d, want %d (symlink directory should be skipped)", len(files), 1)
+	}
+	if files[0] != realFile {
+		t.Fatalf("files[0] = %q, want %q", files[0], realFile)
+	}
+}
+
 func TestImportDirectoryRejectsOverlapWithWorkspaceFilesDir(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})
