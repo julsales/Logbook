@@ -49,3 +49,13 @@ export const noteEditorHeader = 'flex shrink-0 flex-wrap items-center justify-be
 export const noteEditorToolbar = 'flex flex-wrap items-center justify-end gap-2';
 
 export const aiMarkdownBox = 'rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] p-3 text-[0.8125rem] text-[var(--text)]';
+
+export const chatModeRow = 'flex flex-wrap gap-2';
+
+export const chatInputRow = 'flex flex-wrap items-center gap-2';
+
+export const chatMessages = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto';
+
+export const chatBubbleUser = 'self-end max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
+
+export const chatBubbleAssistant = 'self-start max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';

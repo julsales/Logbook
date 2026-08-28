@@ -30,10 +30,11 @@ type NoteEditorProps = {
   onStartReview?: () => void;
   onStartQuiz?: () => void;
   onOpenAI?: () => void;
+  onOpenChat?: () => void;
   onSelectionChange?: (selection: string) => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz, onOpenAI, onSelectionChange}: NoteEditorProps) {
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz, onOpenAI, onOpenChat, onSelectionChange}: NoteEditorProps) {
   const [activeTab, setActiveTab] = useState<NoteTab>('note');
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
@@ -87,6 +88,11 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
         </div>
 
         <div className={noteEditorToolbar}>
+          {onOpenChat ? (
+            <button className={secondaryButton} type="button" onClick={onOpenChat}>
+              Ask AI
+            </button>
+          ) : null}
           {onOpenAI ? (
             <button className={secondaryButton} type="button" onClick={onOpenAI}>
               Study with AI

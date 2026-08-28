@@ -56,6 +56,7 @@ function App() {
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
   const [editorSelection, setEditorSelection] = useState('');
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
@@ -537,7 +538,14 @@ function App() {
                   setQuizNoteId(selectedNote.id);
                   setAppView('quiz');
                 }}
-                onOpenAI={() => setAiPanelOpen(true)}
+                onOpenAI={() => {
+                  setAiPanelTab('study');
+                  setAiPanelOpen(true);
+                }}
+                onOpenChat={() => {
+                  setAiPanelTab('chat');
+                  setAiPanelOpen(true);
+                }}
                 onSelectionChange={setEditorSelection}
               />
             ) : (
@@ -563,6 +571,7 @@ function App() {
                 ollamaReady={ollamaReady}
                 selection={editorSelection}
                 noteBody={selectedNote.bodyMarkdown}
+                initialTab={aiPanelTab}
                 onClose={() => setAiPanelOpen(false)}
               />
             ) : null}
