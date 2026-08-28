@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 import {
   GetChatPreprompt,
   ListDownloadableModels,
@@ -11,28 +11,34 @@ import {onWailsEvent} from '../lib/wailsEvents';
 import {
   backendRow,
   installedModelList,
-  installedModelRow,
-  modelDownloadGroup,
+  modelConfirmStrip,
+  modelDownloadButton,
   modelDownloadFlag,
-  modelDownloadIconButton,
   modelDownloadMeta,
   modelDownloadName,
-  modelDownloadRow,
-  modelListBrowse,
+  modelGroupLabel,
   modelListMoreButton,
   modelListScroll,
+  modelProgressFill,
+  modelProgressRow,
+  modelProgressTrack,
+  modelRow,
+  modelRowAction,
   settingDesc,
   settingHint,
   settingLabel,
   settingRow,
   settingRowVertical,
   settingTextarea,
+  settingValue,
   settingsActionButton,
+  settingsAlert,
   settingsCard,
   settingsCardHeader,
   settingsHeader,
   settingsHeaderLead,
   settingsHeaderTitle,
+  settingsInlineButton,
   settingsNav,
   settingsNavItem,
   settingsNavItemActive,
@@ -61,6 +67,12 @@ type PullPayload = {
   status?: string;
   completed?: number;
   total?: number;
+};
+
+type PullProgress = {
+  model: string;
+  percent: number;
+  status: string;
 };
 
 const NAV: {id: SettingsSection; label: string}[] = [
@@ -103,68 +115,133 @@ function formatSize(gb: number): string {
 
 function groupForDownload(models: DownloadableModel[]) {
   const groups = [
-    {label: 'Recommended', items: models.filter((model) => model.recommended && !model.embed)},
-    {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.recommended && !model.embed)},
-    {label: 'May not fit', items: models.filter((model) => !model.compatible && !model.embed)},
+    {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.embed)},
+    {label: 'May not fit this machine', items: models.filter((model) => !model.compatible && !model.embed)},
     {label: 'Embeddings', items: models.filter((model) => model.embed)},
   ];
   return groups.filter((group) => group.items.length > 0);
 }
 
+function ModelGroup({label, children}: {label: string; children: ReactNode}) {
+  return (
+    <div>
+      <p className={modelGroupLabel}>{label}</p>
+      <div className="flex flex-col">{children}</div>
+    </div>
+  );
+}
+
 function CatalogDownloadRow({
   model,
   pulling,
+  progress,
   confirmId,
   onDownload,
+  onCancelConfirm,
 }: {
   model: DownloadableModel;
   pulling: string;
+  progress: PullProgress | null;
   confirmId: string;
   onDownload: (id: string) => void;
+  onCancelConfirm: () => void;
 }) {
   const busy = pulling === model.id;
   const unfit = !model.compatible && !model.embed;
   const awaitingConfirm = unfit && confirmId === model.id;
-  const label = busy
-    ? `Downloading ${model.id}`
-    : awaitingConfirm
-      ? `Confirm download ${model.id}`
-      : unfit
-        ? `Download ${model.id} (may not fit this machine)`
-        : `Download ${model.id}`;
-  const flag = awaitingConfirm
-    ? 'Click again'
-    : unfit
-      ? 'May not fit'
-      : model.recommended
-        ? 'Recommended'
-        : '';
+  const label = unfit ? `Download ${model.id} (may not fit this machine)` : `Download ${model.id}`;
+  const flag = busy ? 'Downloading' : unfit ? 'May not fit' : model.recommended ? 'Recommended' : '';
+  const percent = busy && progress ? progress.percent : -1;
   return (
-    <div className={modelDownloadRow}>
-      <span className={modelDownloadName}>{model.id}</span>
-      <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-      <span className={modelDownloadFlag}>{flag}</span>
-      <button
-        className={modelDownloadIconButton}
-        type="button"
-        title={label}
-        aria-label={label}
-        aria-busy={busy}
-        disabled={pulling !== ''}
-        onClick={() => { onDownload(model.id); }}
-      >
-        <DownloadIcon />
-      </button>
-    </div>
+    <>
+      <div className={modelRow}>
+        <span className={modelDownloadName}>{model.id}</span>
+        <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+        <span className={modelDownloadFlag}>{flag}</span>
+        <span className={modelRowAction}>
+          {busy ? (
+            <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
+              {percent >= 0 ? `${percent}%` : progress?.status || 'Starting…'}
+            </span>
+          ) : (
+            <button
+              className={modelDownloadButton}
+              type="button"
+              aria-label={label}
+              disabled={pulling !== ''}
+              title={pulling !== '' ? 'Another download is running' : label}
+              onClick={() => { onDownload(model.id); }}
+            >
+              <DownloadIcon />
+              Download
+            </button>
+          )}
+        </span>
+      </div>
+      {busy ? (
+        <div className={modelProgressRow}>
+          <div
+            className={modelProgressTrack}
+            role="progressbar"
+            aria-label={`Downloading ${model.id}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent >= 0 ? percent : undefined}
+          >
+            <div className={modelProgressFill} style={{width: percent >= 0 ? `${percent}%` : '25%'}} />
+          </div>
+        </div>
+      ) : null}
+      {awaitingConfirm ? (
+        <div className={modelConfirmStrip}>
+          <span>{model.id} is larger than this machine comfortably runs. Downloading is allowed, but chat may be slow.</span>
+          <span className="flex gap-2">
+            <button
+              className={settingsInlineButton}
+              type="button"
+              aria-label={`Confirm download ${model.id}`}
+              onClick={() => { onDownload(model.id); }}
+            >
+              Download anyway
+            </button>
+            <button
+              className={settingsInlineButton}
+              type="button"
+              aria-label={`Cancel download ${model.id}`}
+              onClick={onCancelConfirm}
+            >
+              Cancel
+            </button>
+          </span>
+        </div>
+      ) : null}
+    </>
   );
 }
 
 function DownloadIcon() {
   return (
-    <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <path d="M12 3v12" />
       <path d="m8 11 4 4 4-4" />
       <path d="M5 21h14" />
+    </svg>
+  );
+}
+
+function ChevronIcon({open}: {open: boolean}) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m9 6 6 6-6 6" />
     </svg>
   );
 }
@@ -186,9 +263,10 @@ export function Settings({
   const [models, setModels] = useState<DownloadableModel[]>([]);
   const [activeModel, setActiveModel] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [catalogError, setCatalogError] = useState(false);
   const [confirmId, setConfirmId] = useState('');
   const [pulling, setPulling] = useState('');
-  const [progressText, setProgressText] = useState('');
+  const [progress, setProgress] = useState<PullProgress | null>(null);
   const [errorText, setErrorText] = useState('');
   const [prepromptError, setPrepromptError] = useState('');
   const [preprompt, setPreprompt] = useState('');
@@ -197,13 +275,19 @@ export function Settings({
   const [logPath, setLogPath] = useState('');
 
   async function loadModels() {
-    try {
-      const raw = await safeCall(ListDownloadableModels, [] as unknown[]);
-      const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
-      setModels(next);
-      setMoreOpen(!next.some((model) => model.installed && !model.embed));
-    } catch {
+    if (typeof ListDownloadableModels !== 'function') {
+      setCatalogError(true);
       setModels([]);
+    } else {
+      try {
+        const raw = await ListDownloadableModels();
+        const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
+        setModels(next);
+        setCatalogError(false);
+      } catch {
+        setModels([]);
+        setCatalogError(true);
+      }
     }
     try {
       setActiveModel(String(await safeCall(SelectedChatModel, '') ?? ''));
@@ -232,23 +316,23 @@ export function Settings({
       if (!model) return;
       if (status === 'done') {
         setPulling('');
-        setProgressText('');
+        setProgress(null);
         void loadModels();
         return;
       }
       if (status === 'error') {
         setPulling('');
-        setProgressText('');
-        setErrorText(`Could not download ${model}.`);
+        setProgress(null);
+        setErrorText(`Could not download ${model}. Check that there is disk space and try again.`);
         return;
       }
       const completed = Number(payload?.completed ?? 0);
       const total = Number(payload?.total ?? 0);
-      if (total > 0) {
-        setProgressText(`${model}: ${Math.round((completed / total) * 100)}%`);
-      } else if (status) {
-        setProgressText(`${model}: ${status}`);
-      }
+      setProgress({
+        model,
+        percent: total > 0 ? Math.round((completed / total) * 100) : -1,
+        status: status || 'Starting…',
+      });
     });
     return unsubscribe;
   }, []);
@@ -268,12 +352,12 @@ export function Settings({
     setConfirmId('');
     setErrorText('');
     setPulling(id);
-    setProgressText(`Starting ${id}…`);
+    setProgress({model: id, percent: -1, status: 'Starting…'});
     try {
       await StartModelPull(id);
     } catch (err) {
       setPulling('');
-      setProgressText('');
+      setProgress(null);
       setErrorText(err instanceof Error ? err.message : 'Could not start download.');
     }
   }
@@ -369,72 +453,108 @@ export function Settings({
                 <div className={settingsCardHeader}>AI Backends</div>
                 <div className={backendRow}>
                   <span className={ollamaReady ? statusDotOnline : statusDotOffline} />
-                  <span className="min-w-0 flex-1 font-semibold">Ollama (embedded)</span>
-                  <span className="text-[0.8125rem] text-[var(--text-secondary)]">
-                    {ollamaReady ? (activeModel ? `Running — ${activeModel}` : 'Running') : 'Not running — a download starts it'}
-                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className={settingLabel}>Ollama (embedded)</span>
+                    <span className={settingDesc}>Runs locally. Nothing leaves this machine.</span>
+                  </div>
+                  <span className={settingValue}>{ollamaReady ? 'Running' : 'Not running'}</span>
                 </div>
               </div>
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Active Model</div>
-                <p className={settingHint}>Chat model is chosen from the titlebar. Download a model here if it is not on this machine yet.</p>
-                {errorText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
-                {progressText ? <p className="m-0 px-4 pb-2 text-[0.8125rem] text-[var(--text-secondary)]" aria-live="polite">{progressText}</p> : null}
-                {models.length === 0 ? (
-                  <p className={`${settingDesc} px-4 py-4`}>No catalog models.</p>
+                <div className={settingRow}>
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className={settingLabel}>Chat model</span>
+                    <span className={settingDesc}>Chosen from the model chip in the titlebar.</span>
+                  </div>
+                  <span className={settingValue}>{activeModel || 'Not selected'}</span>
+                </div>
+              </div>
+
+              <div className={settingsCard}>
+                <div className={settingsCardHeader}>Models</div>
+                <p className={settingHint}>Downloads run in the background and stay on this machine.</p>
+                {errorText ? (
+                  <div className={settingsAlert} role="alert">
+                    <span>{errorText}</span>
+                    <button className={settingsInlineButton} type="button" onClick={() => setErrorText('')}>Dismiss</button>
+                  </div>
+                ) : null}
+                {catalogError ? (
+                  <div className={settingsAlert} role="alert">
+                    <span>Could not load the model catalog.</span>
+                    <button className={settingsInlineButton} type="button" onClick={() => { void loadModels(); }}>Try again</button>
+                  </div>
+                ) : models.length === 0 ? (
+                  <p className={`${settingDesc} px-4 pb-4`}>No catalog models.</p>
                 ) : (
                   <>
                     {installed.length > 0 ? (
-                      <ul className={installedModelList} aria-label="Installed models">
-                        {installed.map((model) => (
-                          <li className={installedModelRow} key={model.id}>
-                            <span className={modelDownloadName}>{model.id}</span>
-                            <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-                            <span className={modelDownloadFlag}>
-                              {!model.embed && model.id === activeModel ? 'Active' : 'On disk'}
-                            </span>
-                            <span className="inline-flex h-11 w-11 shrink-0" aria-hidden="true" />
-                          </li>
-                        ))}
-                      </ul>
+                      <ModelGroup label="On this machine">
+                        <ul className={installedModelList} aria-label="Installed models">
+                          {installed.map((model) => (
+                            <li className={modelRow} key={model.id}>
+                              <span className={modelDownloadName}>{model.id}</span>
+                              <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+                              <span className={modelDownloadFlag}>
+                                {!model.embed && model.id === activeModel ? 'Active' : 'Ready'}
+                              </span>
+                              <span className={modelRowAction} aria-hidden="true" />
+                            </li>
+                          ))}
+                        </ul>
+                      </ModelGroup>
                     ) : null}
                     {recommended.length > 0 ? (
-                      <>
-                        <p className={modelDownloadGroup}>Recommended</p>
+                      <ModelGroup label="Recommended for this machine">
                         {recommended.map((model) => (
-                          <CatalogDownloadRow key={model.id} model={model} pulling={pulling} confirmId={confirmId} onDownload={(id) => { void download(id); }} />
+                          <CatalogDownloadRow
+                            key={model.id}
+                            model={model}
+                            pulling={pulling}
+                            progress={progress}
+                            confirmId={confirmId}
+                            onDownload={(id) => { void download(id); }}
+                            onCancelConfirm={() => setConfirmId('')}
+                          />
                         ))}
-                      </>
+                      </ModelGroup>
                     ) : null}
                     {downloadable.length === 0 ? (
-                      <p className={`${settingDesc} px-4 py-4`}>All catalog models are downloaded.</p>
+                      <p className={`${settingDesc} border-t border-[var(--border)] px-4 py-4`}>Every catalog model is already downloaded.</p>
                     ) : null}
                     {extra.length > 0 ? (
                       <>
                         {moreOpen ? (
                           <div className={modelListScroll} id="more-models" role="region" aria-label="More models">
                             {groupForDownload(extra).map((group) => (
-                              <div key={group.label}>
-                                <p className={modelDownloadGroup}>{group.label}</p>
+                              <ModelGroup key={group.label} label={group.label}>
                                 {group.items.map((model) => (
-                                  <CatalogDownloadRow key={model.id} model={model} pulling={pulling} confirmId={confirmId} onDownload={(id) => { void download(id); }} />
+                                  <CatalogDownloadRow
+                                    key={model.id}
+                                    model={model}
+                                    pulling={pulling}
+                                    progress={progress}
+                                    confirmId={confirmId}
+                                    onDownload={(id) => { void download(id); }}
+                                    onCancelConfirm={() => setConfirmId('')}
+                                  />
                                 ))}
-                              </div>
+                              </ModelGroup>
                             ))}
                           </div>
                         ) : null}
-                        <div className={modelListBrowse}>
-                          <button
-                            className={modelListMoreButton}
-                            type="button"
-                            aria-expanded={moreOpen}
-                            aria-controls="more-models"
-                            onClick={() => { setMoreOpen((open) => !open); }}
-                          >
-                            {moreOpen ? 'Hide other models' : `More models (${extra.length})`}
-                          </button>
-                        </div>
+                        <button
+                          className={modelListMoreButton}
+                          type="button"
+                          aria-expanded={moreOpen}
+                          aria-controls="more-models"
+                          onClick={() => { setMoreOpen((open) => !open); }}
+                        >
+                          <ChevronIcon open={moreOpen} />
+                          {moreOpen ? 'Hide other models' : `More models (${extra.length})`}
+                        </button>
                       </>
                     ) : null}
                   </>

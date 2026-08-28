@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModelPicker} from '../components/ModelPicker';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {emitWorkspaceOpened} from '../lib/workspaceEvents';
 
 const mocks = vi.hoisted(() => ({
   listChatModelChoices: vi.fn(),
@@ -40,6 +41,17 @@ describe('ModelPicker', () => {
   it('shows the selected model in the corner control', async () => {
     render(<ModelPicker />);
     expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:8b');
+  });
+
+  it('re-reads the workspace selection once the workspace is open', async () => {
+    mocks.selectedChatModel.mockResolvedValueOnce('qwen3:8b').mockResolvedValue('qwen2.5:3b');
+    render(<ModelPicker />);
+    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:8b');
+
+    emitWorkspaceOpened();
+    await waitFor(() => {
+      expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen2.5:3b');
+    });
   });
 
   it('normalizes Wails Go-style choice fields', async () => {
