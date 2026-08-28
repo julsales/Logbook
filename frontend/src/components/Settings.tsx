@@ -1,7 +1,20 @@
 import {useEffect, useState} from 'react';
 import {ListDownloadableModels, StartModelPull} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
-import {generalChatColumn, generalChatPage, modelDownloadList, modelDownloadRow, primaryButton, secondaryButton} from './classes';
+import {
+  generalChatColumn,
+  generalChatPage,
+  installedModelList,
+  installedModelRow,
+  modelDownloadBox,
+  modelDownloadFooter,
+  modelDownloadGroup,
+  modelDownloadOption,
+  modelDownloadOptionActive,
+  modelDownloadScroll,
+  primaryButton,
+  secondaryButton,
+} from './classes';
 
 type DownloadableModel = {
   id: string;
@@ -39,8 +52,19 @@ function fitLabel(model: DownloadableModel): string {
   return 'May not fit';
 }
 
+function groupForDownload(models: DownloadableModel[]) {
+  const groups = [
+    {label: 'Recommended', items: models.filter((model) => model.recommended && !model.embed)},
+    {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.recommended && !model.embed)},
+    {label: 'May not fit', items: models.filter((model) => !model.compatible && !model.embed)},
+    {label: 'Embeddings', items: models.filter((model) => model.embed)},
+  ];
+  return groups.filter((group) => group.items.length > 0);
+}
+
 export function Settings({ollamaReady = false}: {ollamaReady?: boolean}) {
   const [models, setModels] = useState<DownloadableModel[]>([]);
+  const [choice, setChoice] = useState('');
   const [pulling, setPulling] = useState('');
   const [progressText, setProgressText] = useState('');
   const [errorText, setErrorText] = useState('');
@@ -86,13 +110,17 @@ export function Settings({ollamaReady = false}: {ollamaReady?: boolean}) {
     return unsubscribe;
   }, []);
 
-  async function download(id: string) {
-    if (!ollamaReady || pulling) return;
+  const downloadable = models.filter((model) => !model.installed);
+  const installed = models.filter((model) => model.installed);
+  const selected = downloadable.some((model) => model.id === choice) ? choice : (downloadable[0]?.id ?? '');
+
+  async function download() {
+    if (!ollamaReady || pulling || !selected) return;
     setErrorText('');
-    setPulling(id);
-    setProgressText(`Starting ${id}…`);
+    setPulling(selected);
+    setProgressText(`Starting ${selected}…`);
     try {
-      await StartModelPull(id);
+      await StartModelPull(selected);
     } catch (err) {
       setPulling('');
       setProgressText('');
@@ -119,35 +147,74 @@ export function Settings({ollamaReady = false}: {ollamaReady?: boolean}) {
               {ollamaReady ? 'Ollama is ready.' : 'Ollama is not ready. Notes, flashcards, and the rest of Logbook still work.'}
             </p>
           </div>
+
           {errorText ? <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
           {progressText ? <p className="m-0 text-[0.8125rem] text-[var(--text-secondary)]">{progressText}</p> : null}
+
           {models.length === 0 ? (
             <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">No catalog models.</p>
+          ) : downloadable.length === 0 ? (
+            <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">All catalog models are downloaded.</p>
           ) : (
-            <ul className={modelDownloadList} aria-label="Model downloads">
-              {models.map((model) => (
-                <li className={modelDownloadRow} key={model.id}>
-                  <div className="min-w-0">
-                    <p className="m-0 font-semibold text-[var(--text)]">{model.id}</p>
-                    <p className="m-0 text-[0.6875rem] text-[var(--text-muted)]">{fitLabel(model)}</p>
+            <div className={modelDownloadBox}>
+              <div
+                className={modelDownloadScroll}
+                role="listbox"
+                aria-label="Available to download"
+                aria-activedescendant={selected ? `download-option-${selected}` : undefined}
+              >
+                {groupForDownload(downloadable).map((group) => (
+                  <div key={group.label}>
+                    <p className={modelDownloadGroup}>{group.label}</p>
+                    {group.items.map((model) => {
+                      const active = model.id === selected;
+                      return (
+                        <button
+                          className={`${modelDownloadOption} ${active ? modelDownloadOptionActive : ''}`}
+                          type="button"
+                          id={`download-option-${model.id}`}
+                          role="option"
+                          aria-selected={active}
+                          key={model.id}
+                          disabled={pulling !== ''}
+                          onClick={() => setChoice(model.id)}
+                        >
+                          <span className="min-w-0 truncate">{model.id}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  {model.installed ? (
-                    <span className="text-[0.75rem] font-semibold text-[var(--success)]">Installed</span>
-                  ) : (
-                    <button
-                      className={ollamaReady ? primaryButton : secondaryButton}
-                      type="button"
-                      aria-label={`Download ${model.id}`}
-                      disabled={!ollamaReady || pulling !== ''}
-                      onClick={() => { void download(model.id); }}
-                    >
-                      {pulling === model.id ? 'Downloading' : 'Download'}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+                ))}
+              </div>
+              <div className={modelDownloadFooter}>
+                <button
+                  className={ollamaReady ? primaryButton : secondaryButton}
+                  type="button"
+                  aria-label={`Download ${selected}`}
+                  disabled={!ollamaReady || pulling !== ''}
+                  onClick={() => { void download(); }}
+                >
+                  {pulling ? 'Downloading' : 'Download'}
+                </button>
+              </div>
+            </div>
           )}
+
+          <div className="flex flex-col gap-1">
+            <h3 className="m-0 text-[0.8125rem] font-semibold text-[var(--text)]">Installed</h3>
+            {installed.length === 0 ? (
+              <p className="m-0 text-[0.8125rem] text-[var(--text-muted)]">No models downloaded yet.</p>
+            ) : (
+              <ul className={installedModelList} aria-label="Installed models">
+                {installed.map((model) => (
+                  <li className={installedModelRow} key={model.id}>
+                    <span className="min-w-0 truncate font-semibold">{model.id}</span>
+                    <span className="shrink-0 text-[0.6875rem] text-[var(--text-muted)]">{fitLabel(model)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       </div>
     </section>

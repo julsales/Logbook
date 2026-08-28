@@ -1321,7 +1321,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:4b');
   });
 
-  it('opens Settings from the sidebar as a model download list', async () => {
+  it('opens Settings from the sidebar as a compact model download picker', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -1329,9 +1329,12 @@ describe('Logbook app shell', () => {
 
     expect(await screen.findByRole('heading', {name: 'Settings'})).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Local AI'})).toBeInTheDocument();
-    expect(await screen.findByRole('list', {name: 'Model downloads'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Download gemma3:4b'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Download nomic-embed-text'})).toBeDisabled();
+    const box = await screen.findByRole('listbox', {name: 'Available to download'});
+    expect(within(box).getByRole('option', {name: 'gemma3:4b'})).toBeInTheDocument();
+    expect(within(box).getByRole('option', {name: 'nomic-embed-text'})).toBeInTheDocument();
+    expect(screen.getAllByRole('button', {name: /^Download/})).toHaveLength(1);
+    expect(screen.getByRole('button', {name: /^Download/})).toBeDisabled();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', {name: 'Chat model'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
   });
