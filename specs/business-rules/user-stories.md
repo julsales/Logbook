@@ -47,7 +47,7 @@ This file converts business rules and product use cases into user stories. Busin
   - Use cases: bundled Ollama, child process lifecycle, local model cache
 - As a free user, I can let Logbook detect my hardware and recommend a model so I do not need to understand VRAM or model sizes.
   - Rules: RN-14
-  - Use cases: VRAM/RAM detection via NVML + gopsutil, model recommendation filtered by available VRAM
+  - Use cases: VRAM/RAM detection, official Ollama catalog filtered by estimated load, tool-calling preference
 - As a free user, I can see the download progress while Logbook pulls the recommended model and embedding model so I know when AI is ready.
   - Rules: RN-14
   - Use cases: ollama pull progress stream via Wails events, download ETA, auto-download nomic-embed-text

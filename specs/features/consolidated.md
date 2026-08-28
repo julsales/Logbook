@@ -46,7 +46,7 @@ version: v0.2 — MVP
 
 | Feature | Description | Priority |
 |---------|-------------|----------|
-| Hardware / GPU detection | Reads available VRAM (NVML) and RAM (gopsutil), recommends compatible models with size/performance estimates. Fully automatic — no user configuration needed | High |
+| Hardware / GPU detection | Reads VRAM (`nvidia-smi` when present) and OS RAM, filters the official Ollama catalog by estimated load, and prefers models with strong tool calling. Fully automatic — no user configuration needed | High |
 | AI model auto-download | On first launch: recommends best model for user's hardware, downloads `ollama pull <model>` + `ollama pull nomic-embed-text` in background with progress bar. Models cached permanently | High |
 | AI backend selector | Settings page to switch between Ollama embedded (default) and optional BYOK cloud providers once expansion scope allows them | Expansion |
 

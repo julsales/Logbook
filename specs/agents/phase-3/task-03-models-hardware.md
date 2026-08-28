@@ -1,17 +1,17 @@
-# Phase 3 Task 03 — Model allowlist and hardware recommendation
+# Phase 3 Task 03 — Model catalog and hardware recommendation
 
 ## Goal
 
-Recommend an official Ollama chat model from VRAM/RAM, and reject unknown model IDs and arbitrary GGUF URLs. No download, no UI.
+Recommend an official Ollama chat model from VRAM/RAM by filtering a catalog of compatible sizes, preferring models with strong tool calling. Reject unknown model IDs and arbitrary GGUF URLs. No download, no UI.
 
-## Allowlist (official library names only)
+## Catalog (official library names only)
 
-Chat models (IDs used with `ollama pull`):
+Chat models are the built-in `ChatCatalog()` in `internal/ai` (not a frozen four-ID table). Each entry has an official Ollama ID, default-tag weight in GB, and a Logbook tool-calling preference rank. Current set:
 
-- `gemma3:4b`
-- `llama3.2:3b`
-- `mistral:7b`
-- `llama3.1:8b`
+- Qwen3 (preferred for tools/agents): `qwen3:30b`, `qwen3:14b`, `qwen3:8b`, `qwen3:4b`, `qwen3:1.7b`
+- Qwen2.5 (strong tools fallback): `qwen2.5:14b`, `qwen2.5:7b`, `qwen2.5:3b`
+- Llama (compatibility): `llama3.1:8b`, `llama3.2:3b`
+- Kept valid, ranked lower: `gemma3:4b`, `mistral:7b`
 
 Embeddings (always required later):
 
@@ -23,26 +23,44 @@ Reject:
 - any string containing `://`, `.gguf`, `http`, `https`, `file:`
 - empty / whitespace
 
-## Hardware mapping (from technical spec)
+Do not ingest HuggingFace GGUF catalogs, arbitrary URLs, or community file paths. LM Studio-style *behavior* (estimate load, keep only what fits, rank remaining) is the reference; the catalog and ranking are Logbook's.
 
-Use injected VRAM GB and RAM GB (do not require real NVML in unit tests). A `Hardware` probe interface/func may wrap gopsutil later; tests pass fake numbers.
+## Hardware mapping
 
-| VRAM | Recommended chat model |
-|------|------------------------|
-| 4GB | `gemma3:4b` |
-| 6GB | `gemma3:4b` (or `llama3.2:3b` as alternate in the filtered list) |
-| 8GB+ | `mistral:7b` (or `llama3.1:8b` as alternate) |
-| 0 VRAM / CPU only | `llama3.2:3b` |
+Use injected VRAM GB and RAM GB (do not require real NVML in unit tests). Production `ProbeHardware` reads RAM from the OS and NVIDIA VRAM from `nvidia-smi` when present; missing GPU tools mean CPU-only.
 
-Always include `nomic-embed-text` as required embedding model in the recommendation result.
+Compatible selection:
 
-User override: `ValidateModelID(id)` succeeds only for allowlisted chat or embed IDs.
+1. Estimate runtime load as `weightGB * 1.10 + 0.2` (weights + modest KV/overhead).
+2. Memory budget is VRAM when VRAM >= 1GB, otherwise 50% of system RAM (CPU path).
+3. Keep catalog entries whose estimated load fits the budget.
+4. Sort remaining by tool-calling rank (desc), then weight (desc).
+5. `ChatModel` is first; `AlternateChat` is the rest; `Compatible` is the full fitted list.
+6. If nothing fits, fall back to the smallest catalog ID so the app still has a chat model; `Compatible` stays empty.
+7. Embeddings are always `nomic-embed-text`.
+
+Example outcomes (not a second allowlist — they follow the catalog + formula):
+
+| Memory | Typical recommended chat model |
+|--------|--------------------------------|
+| 4GB VRAM | `qwen3:4b` |
+| 6–8GB VRAM | `qwen3:8b` |
+| 12GB VRAM | `qwen3:14b` |
+| 24GB VRAM | `qwen3:30b` |
+| CPU, 8GB RAM | `qwen3:4b` |
+| CPU, 16GB RAM | `qwen3:8b` |
+
+User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID.
+
+`App.RecommendedChatModel` and chat study actions use `RecommendForHost()`, not `AllowedChatModels()[0]`.
 
 ## Tests first
 
-1. Table-driven VRAM → recommended ID
-2. Filtered compatible list never includes models that do not fit (treat 7B as needing 8GB+)
-3. Reject unknown IDs and GGUF/URL strings
-4. Accept allowlisted IDs
+1. Among models that fit, highest tool-calling rank wins (Qwen3 over Mistral/Gemma)
+2. Compatible list includes every catalog entry that fits and no entry that does not
+3. 4GB VRAM excludes 7B/8B/14B/30B class models
+4. Reject unknown IDs and GGUF/URL strings
+5. Accept every catalog ID plus `nomic-embed-text`
+6. Probe parsers: `/proc/meminfo` MemTotal and `nvidia-smi` MiB → GB
 
-Package: `internal/ai` (models.go / hardware.go). No Wails bindings.
+Package: `internal/ai` (catalog.go / models.go / hardware.go / probe.go).
