@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   listDownloadableModels: vi.fn(),
   startModelPull: vi.fn(),
   selectedChatModel: vi.fn(),
-  setSelectedChatModel: vi.fn(),
   getChatPreprompt: vi.fn(),
   setChatPreprompt: vi.fn(),
   logFilePath: vi.fn(),
@@ -26,7 +25,6 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListDownloadableModels: mocks.listDownloadableModels,
   StartModelPull: mocks.startModelPull,
   SelectedChatModel: mocks.selectedChatModel,
-  SetSelectedChatModel: mocks.setSelectedChatModel,
   GetChatPreprompt: mocks.getChatPreprompt,
   SetChatPreprompt: mocks.setChatPreprompt,
   LogFilePath: mocks.logFilePath,
@@ -36,6 +34,7 @@ const catalog = [
   {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false, weightGB: 5.2},
   {id: 'qwen3:4b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 2.5},
   {id: 'qwen3:30b', installed: false, compatible: false, recommended: false, embed: false, weightGB: 19},
+  {id: 'llama3.1:8b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 4.9},
   {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true, weightGB: 0.274},
 ];
 
@@ -51,7 +50,6 @@ afterEach(() => {
   mocks.listDownloadableModels.mockResolvedValue(catalog);
   mocks.startModelPull.mockResolvedValue('job-pull');
   mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
-  mocks.setSelectedChatModel.mockResolvedValue(undefined);
   mocks.getChatPreprompt.mockResolvedValue('You are a helpful study assistant.');
   mocks.setChatPreprompt.mockResolvedValue(undefined);
   mocks.logFilePath.mockResolvedValue('C:\\Users\\Ju\\AppData\\Roaming\\Logbook\\logs\\logbook.jsonl');
@@ -79,30 +77,28 @@ describe('Settings wireframe', () => {
     expect(screen.getByRole('button', {name: 'Toggle theme'})).toBeInTheDocument();
   });
 
-  it('shows the Active Model card with Use, Change, and Browse', async () => {
+  it('shows a compact scrolling download box instead of stretching the page', async () => {
     const user = userEvent.setup();
     await openAI(user);
 
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
-    const list = screen.getByRole('region', {name: 'Active Model'});
-    expect(list.className).toMatch(/max-h-/);
+    const list = screen.getByRole('region', {name: 'Available to download'});
+    expect(list.className).toMatch(/\bh-36\b/);
     expect(list.className).toMatch(/overflow-y-scroll/);
-    expect(within(list).getByText('qwen3:8b')).toBeInTheDocument();
-    expect(screen.getByText('5.2 GB')).toBeInTheDocument();
-    expect(screen.getByText('Active')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Change'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: '+ Browse available models'})).toBeInTheDocument();
+    expect(within(list).getByText('qwen3:4b')).toBeInTheDocument();
+    expect(within(list).getByText('qwen3:30b')).toBeInTheDocument();
+    expect(within(list).getByText('llama3.1:8b')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
+    expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('downloads a browsed model from the Active Model card', async () => {
+  it('downloads a model from the compact list icon', async () => {
     const user = userEvent.setup();
     await openAI(user);
 
-    await user.click(await screen.findByRole('button', {name: '+ Browse available models'}));
-    expect(within(screen.getByText('qwen3:4b').parentElement as HTMLElement).getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
-
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
@@ -116,7 +112,8 @@ describe('Settings wireframe', () => {
     emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'done'});
 
     await waitFor(() => {
-      expect(screen.getByRole('button', {name: 'Use qwen3:4b'})).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
+      expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:4b')).toBeInTheDocument();
     });
   });
 
@@ -125,25 +122,10 @@ describe('Settings wireframe', () => {
     mocks.startModelPull.mockRejectedValue(new Error('local AI is not ready'));
     render(<Settings ollamaReady={false} />);
     await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
-    await user.click(await screen.findByRole('button', {name: '+ Browse available models'}));
     await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('local AI is not ready');
-  });
-
-  it('activates a cached model with Use', async () => {
-    const user = userEvent.setup();
-    mocks.listDownloadableModels.mockResolvedValue([
-      {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false, weightGB: 5.2},
-      {id: 'qwen3:4b', installed: true, compatible: true, recommended: false, embed: false, weightGB: 2.5},
-    ]);
-    await openAI(user);
-
-    await user.click(await screen.findByRole('button', {name: 'Use qwen3:4b'}));
-    await waitFor(() => {
-      expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
-    });
   });
 });
