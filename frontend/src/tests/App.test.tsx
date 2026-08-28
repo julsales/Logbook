@@ -65,6 +65,11 @@ const mocks = vi.hoisted(() => ({
   selectedChatModel: vi.fn(async () => 'gemma3:4b'),
   listChatModelChoices: vi.fn(async () => [{id: 'gemma3:4b', compatible: true, recommended: true}]),
   setSelectedChatModel: vi.fn(async () => undefined),
+  listDownloadableModels: vi.fn(async () => [
+    {id: 'gemma3:4b', installed: false, compatible: true, recommended: true, embed: false},
+    {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true},
+  ]),
+  startModelPull: vi.fn(async () => 'job-pull'),
 	startChat: vi.fn(async () => 'job-1'),
   startGeneralChat: vi.fn(async () => 'job-g1'),
   listGeneralChatMessages: vi.fn(async () => []),
@@ -137,6 +142,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SelectedChatModel: mocks.selectedChatModel,
   ListChatModelChoices: mocks.listChatModelChoices,
   SetSelectedChatModel: mocks.setSelectedChatModel,
+  ListDownloadableModels: mocks.listDownloadableModels,
+  StartModelPull: mocks.startModelPull,
   StartChat: mocks.startChat,
   StartGeneralChat: mocks.startGeneralChat,
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
@@ -168,6 +175,11 @@ afterEach(() => {
   mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
   mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
   mocks.setSelectedChatModel.mockResolvedValue(undefined);
+  mocks.listDownloadableModels.mockResolvedValue([
+    {id: 'gemma3:4b', installed: false, compatible: true, recommended: true, embed: false},
+    {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true},
+  ]);
+  mocks.startModelPull.mockResolvedValue('job-pull');
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startChat.mockResolvedValue('job-1');
   mocks.startGeneralChat.mockResolvedValue('job-g1');
@@ -1290,7 +1302,7 @@ describe('Logbook app shell', () => {
     expect(header?.className).toMatch(/flex-wrap/);
   });
 
-  it('opens Settings from the sidebar and lets the user pick a chat model', async () => {
+  it('shows a corner chat model picker in the titlebar', async () => {
     mocks.listChatModelChoices.mockResolvedValue([
       {id: 'gemma3:4b', compatible: true, recommended: true},
       {id: 'qwen3:4b', compatible: true, recommended: false},
@@ -1298,17 +1310,30 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
     render(<App />);
 
+    const chip = await screen.findByRole('button', {name: 'Chat model'});
+    expect(chip).toHaveTextContent('gemma3:4b');
+
+    await user.click(chip);
+    await user.click(screen.getByRole('option', {name: /qwen3:4b/i}));
+    await waitFor(() => {
+      expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
+    });
+    expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:4b');
+  });
+
+  it('opens Settings from the sidebar as a model download list', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
     await user.click(await screen.findByRole('button', {name: 'Settings'}));
 
     expect(await screen.findByRole('heading', {name: 'Settings'})).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Local AI'})).toBeInTheDocument();
-    expect(await screen.findByRole('radio', {name: /gemma3:4b/i})).toHaveAttribute('aria-checked', 'true');
-
-    await user.click(screen.getByRole('radio', {name: /qwen3:4b/i}));
-    await waitFor(() => {
-      expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
-    });
-    expect(screen.getByRole('radio', {name: /qwen3:4b/i})).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByRole('list', {name: 'Model downloads'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Download gemma3:4b'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Download nomic-embed-text'})).toBeDisabled();
+    expect(screen.queryByRole('radiogroup', {name: 'Chat model'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
   });
 
   it('opens the general chat page from the Chat nav control', async () => {
