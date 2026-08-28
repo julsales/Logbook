@@ -540,10 +540,16 @@ func (a *App) RecommendedChatModel() string {
 }
 
 func (a *App) GetChatPreprompt() (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
 	return a.chat.GetPreprompt()
 }
 
 func (a *App) SetChatPreprompt(text string) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
 	return a.chat.SetPreprompt(text)
 }
 
