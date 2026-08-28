@@ -112,7 +112,6 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLa
 
       <div className="flex shrink-0 items-center justify-end gap-2 px-2">
         <span className="hidden min-w-0 max-w-[9rem] items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap text-[0.8125rem] italic text-[var(--text-secondary)] sm:flex" title="Local workspace status">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--text-muted)]" />
           {workspaceLabel}
         </span>
         <ModelPicker />

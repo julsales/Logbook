@@ -188,7 +188,11 @@ export function ModelPicker() {
                         >
                           <span className="machine-text font-semibold">
                             {choice.id}
-                            {selected ? <span className="ml-1.5 text-[0.6875rem] font-normal text-[var(--text-secondary)]">Using this</span> : null}
+                            {selected ? (
+                              <span className="ml-1.5 text-[0.6875rem] font-normal text-[var(--text-secondary)]">
+                                {choice.installed ? 'Using this' : 'Selected'}
+                              </span>
+                            ) : null}
                           </span>
                           <span className="text-[0.6875rem] text-[var(--text-secondary)]">{choice.summary}</span>
                           <span className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
