@@ -355,6 +355,31 @@ export namespace review {
 
 }
 
+export namespace sourcedocs {
+	
+	export class Document {
+	    id: number;
+	    title: string;
+	    relPath: string;
+	    contentHash: string;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Document(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.relPath = source["relPath"];
+	        this.contentHash = source["contentHash"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+
+}
+
 export namespace studyactions {
 	
 	export class Artifact {

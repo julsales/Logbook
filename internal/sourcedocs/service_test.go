@@ -1,0 +1,199 @@
+package sourcedocs
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"logbook/internal/testing/dbtest"
+	"logbook/internal/workspace"
+)
+
+type staticWorkspaceProvider struct {
+	workspace *workspace.Workspace
+}
+
+func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
+	return p.workspace, nil
+}
+
+func newTestService(t *testing.T, fixture *dbtest.WorkspaceFixture) *Service {
+	t.Helper()
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace}, nil)
+	service.extractText = func(string) (string, error) {
+		return "Extracted PDF knowledge base text.", nil
+	}
+	return service
+}
+
+func writeTestPDF(t *testing.T, path string, content []byte) {
+	t.Helper()
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+}
+
+func TestImportCreatesSourceDocumentWithoutNotesRow(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	var notesBefore int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM notes`).Scan(&notesBefore); err != nil {
+		t.Fatalf("notes count before error = %v", err)
+	}
+
+	source := filepath.Join(t.TempDir(), "reference.pdf")
+	pdfBytes := []byte("%PDF-1.4 reference document bytes")
+	writeTestPDF(t, source, pdfBytes)
+
+	doc, err := service.Import(source)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	if doc.ID == 0 {
+		t.Fatal("doc.ID = 0, want non-zero")
+	}
+	if doc.Title != "Reference" {
+		t.Fatalf("doc.Title = %q, want %q", doc.Title, "Reference")
+	}
+	if doc.RelPath == "" {
+		t.Fatal("doc.RelPath = empty, want managed relative path")
+	}
+
+	wantHash := sha256.Sum256(pdfBytes)
+	if doc.ContentHash != hex.EncodeToString(wantHash[:]) {
+		t.Fatalf("doc.ContentHash = %q, want %q", doc.ContentHash, hex.EncodeToString(wantHash[:]))
+	}
+
+	var docsCount int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&docsCount); err != nil {
+		t.Fatalf("ai_source_documents count error = %v", err)
+	}
+	if docsCount != 1 {
+		t.Fatalf("ai_source_documents count = %d, want 1", docsCount)
+	}
+
+	var notesAfter int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM notes`).Scan(&notesAfter); err != nil {
+		t.Fatalf("notes count after error = %v", err)
+	}
+	if notesAfter != notesBefore {
+		t.Fatalf("notes count changed from %d to %d", notesBefore, notesAfter)
+	}
+
+	managedPDF := filepath.Join(fixture.FilesDir, filepath.FromSlash(doc.RelPath))
+	if _, err := os.Stat(managedPDF); err != nil {
+		t.Fatalf("managed PDF missing at %q: %v", managedPDF, err)
+	}
+}
+
+func TestImportRejectsPathTraversal(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	root := t.TempDir()
+	realFile := filepath.Join(root, "reference.pdf")
+	writeTestPDF(t, realFile, []byte("%PDF-1.4 real"))
+
+	traversalPath := root + "/sub/../../" + filepath.Base(root) + "/reference.pdf"
+	if _, err := service.Import(traversalPath); err == nil {
+		t.Fatal("Import() error = nil, want path traversal rejection")
+	}
+
+	var docsCount int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&docsCount); err != nil {
+		t.Fatalf("ai_source_documents count error = %v", err)
+	}
+	if docsCount != 0 {
+		t.Fatalf("ai_source_documents count = %d, want 0", docsCount)
+	}
+}
+
+func TestImportRejectsSymlinkEscape(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.pdf")
+	writeTestPDF(t, outside, []byte("%PDF-1.4 outside"))
+
+	symlinkPath := filepath.Join(root, "escaped.pdf")
+	if err := os.Symlink(outside, symlinkPath); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if _, err := service.Import(symlinkPath); err == nil {
+		t.Fatal("Import() error = nil, want symlink escape rejection")
+	}
+
+	var docsCount int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&docsCount); err != nil {
+		t.Fatalf("ai_source_documents count error = %v", err)
+	}
+	if docsCount != 0 {
+		t.Fatalf("ai_source_documents count = %d, want 0", docsCount)
+	}
+}
+
+func TestTextReturnsExtractedContent(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+	const plantedText = "SECRET_KB_EXTRACTED_TEXT_for_ai_context_xyz"
+
+	service.extractText = func(string) (string, error) {
+		return plantedText, nil
+	}
+
+	source := filepath.Join(t.TempDir(), "kb-source.pdf")
+	writeTestPDF(t, source, []byte("%PDF-1.4 kb text getter"))
+
+	doc, err := service.Import(source)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+
+	got, err := service.Text(context.Background(), doc.ID)
+	if err != nil {
+		t.Fatalf("Text() error = %v", err)
+	}
+	if got != plantedText {
+		t.Fatalf("Text() = %q, want %q", got, plantedText)
+	}
+}
+
+func TestSourceDocs_logsOmitExtractedText(t *testing.T) {
+	const plantedText = "SECRET_KB_EXTRACTED_TEXT_logging_check_xyz"
+
+	fixture := dbtest.NewWorkspace(t)
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace}, logger)
+	service.extractText = func(string) (string, error) {
+		return plantedText, nil
+	}
+
+	source := filepath.Join(t.TempDir(), "kb-source.pdf")
+	writeTestPDF(t, source, []byte("%PDF-1.4 kb logging"))
+
+	doc, err := service.Import(source)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	if _, err := service.Text(context.Background(), doc.ID); err != nil {
+		t.Fatalf("Text() error = %v", err)
+	}
+
+	out := buf.String()
+	if strings.Contains(out, plantedText) {
+		t.Fatalf("log leaked extracted text: %s", out)
+	}
+	if !strings.Contains(out, doc.RelPath) {
+		t.Fatalf("log should include rel_path for observability: %s", out)
+	}
+}

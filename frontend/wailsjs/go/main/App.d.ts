@@ -7,6 +7,7 @@ import {flashcards} from '../models';
 import {tags} from '../models';
 import {studyactions} from '../models';
 import {summaries} from '../models';
+import {sourcedocs} from '../models';
 import {review} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
@@ -59,7 +60,11 @@ export function GetNoteSummary(arg1:number):Promise<summaries.Summary>;
 
 export function GetRecoverySnapshot(arg1:string):Promise<notes.RecoverySnapshot>;
 
+export function GetSourceDocumentText(arg1:number):Promise<string>;
+
 export function ImportFile(arg1:string):Promise<notes.Note>;
+
+export function ImportSourceDocument(arg1:string):Promise<sourcedocs.Document>;
 
 export function ListDueCards(arg1:number):Promise<Array<review.DueCard>>;
 

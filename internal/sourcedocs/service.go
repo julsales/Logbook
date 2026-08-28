@@ -1,0 +1,177 @@
+package sourcedocs
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"logbook/internal/ingest"
+	"logbook/internal/platform"
+	"logbook/internal/workspace"
+)
+
+type workspaceProvider interface {
+	Current() (*workspace.Workspace, error)
+}
+
+type Service struct {
+	workspaces  workspaceProvider
+	extractText func(string) (string, error)
+	logger      *slog.Logger
+}
+
+type Document struct {
+	ID          int64  `json:"id"`
+	Title       string `json:"title"`
+	RelPath     string `json:"relPath"`
+	ContentHash string `json:"contentHash"`
+	CreatedAt   string `json:"createdAt"`
+}
+
+func NewService(workspaces workspaceProvider, logger *slog.Logger) *Service {
+	return &Service{
+		workspaces:  workspaces,
+		extractText: ingest.ExtractPDFText,
+		logger:      logger,
+	}
+}
+
+func (s *Service) Import(sourcePath string) (Document, error) {
+	if _, err := validateSourcePath(sourcePath); err != nil {
+		return Document{}, err
+	}
+	if strings.ToLower(filepath.Ext(sourcePath)) != ".pdf" {
+		return Document{}, fmt.Errorf("not a PDF file")
+	}
+
+	contentHash, err := hashFile(sourcePath)
+	if err != nil {
+		return Document{}, err
+	}
+
+	text, err := s.extractText(sourcePath)
+	if err != nil {
+		return Document{}, err
+	}
+
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return Document{}, err
+	}
+	metadata, err := current.Metadata()
+	if err != nil {
+		return Document{}, err
+	}
+
+	title := deriveTitle(sourcePath)
+	safeBase := filepath.Base(sourcePath)
+	relPath := filepath.ToSlash(filepath.Join("kb", "pdf", contentHash, safeBase))
+	managedAbs := filepath.Join(metadata.FilesPath, filepath.FromSlash(relPath))
+	if err := os.MkdirAll(filepath.Dir(managedAbs), 0o700); err != nil {
+		return Document{}, err
+	}
+	if err := copyManagedFile(sourcePath, managedAbs); err != nil {
+		return Document{}, fmt.Errorf("copy PDF into managed storage: %w", err)
+	}
+
+	sidecarRel := relPath + ".txt"
+	sidecarAbs := filepath.Join(metadata.FilesPath, filepath.FromSlash(sidecarRel))
+	if err := platform.AtomicCreate(sidecarAbs, []byte(text), 0o600); err != nil {
+		return Document{}, fmt.Errorf("write extracted text sidecar: %w", err)
+	}
+
+	doc, err := newRepository(current.DB()).insert(title, relPath, contentHash)
+	if err != nil {
+		return Document{}, err
+	}
+
+	if s.logger != nil {
+		s.logger.Info("source document imported",
+			"id", doc.ID,
+			"title", doc.Title,
+			"rel_path", doc.RelPath,
+			"content_hash", doc.ContentHash,
+		)
+	}
+
+	return doc, nil
+}
+
+func (s *Service) Text(ctx context.Context, id int64) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return "", err
+	}
+	metadata, err := current.Metadata()
+	if err != nil {
+		return "", err
+	}
+
+	doc, err := newRepository(current.DB()).getRequired(id)
+	if err != nil {
+		return "", err
+	}
+
+	sidecarRel := doc.RelPath + ".txt"
+	sidecarAbs := filepath.Join(metadata.FilesPath, filepath.FromSlash(sidecarRel))
+	content, err := os.ReadFile(sidecarAbs)
+	if err != nil {
+		return "", fmt.Errorf("read extracted text sidecar: %w", err)
+	}
+
+	if s.logger != nil {
+		s.logger.Info("source document text loaded",
+			"id", doc.ID,
+			"rel_path", doc.RelPath,
+		)
+	}
+
+	return string(content), nil
+}
+
+func hashFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("read source file: %w", err)
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", fmt.Errorf("hash source file: %w", err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func copyManagedFile(sourcePath, managedPath string) error {
+	source, err := os.Open(sourcePath)
+	if err != nil {
+		return fmt.Errorf("read source: %w", err)
+	}
+	defer source.Close()
+	return platform.AtomicCreateFromReader(managedPath, source, 0o600)
+}
+
+func deriveTitle(path string) string {
+	base := filepath.Base(path)
+	name := strings.TrimSuffix(base, filepath.Ext(base))
+	replaced := strings.NewReplacer("-", " ", "_", " ", ".", " ").Replace(name)
+	parts := strings.Fields(replaced)
+	for i, part := range parts {
+		parts[i] = strings.ToUpper(part[:1]) + strings.ToLower(part[1:])
+	}
+	if len(parts) == 0 {
+		return "Source Document"
+	}
+	return strings.Join(parts, " ")
+}
