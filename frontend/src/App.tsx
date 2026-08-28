@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OllamaReady, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {AIPanel} from './components/AIPanel';
+import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
@@ -496,6 +497,11 @@ function App() {
               setAppView('notes');
               setNoteListOpen((open) => !open);
             }}
+            onChat={() => {
+              setAppView('chat');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
             onStudy={() => {
               setAppView('review');
               setNoteListOpen(false);
@@ -505,7 +511,9 @@ function App() {
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
-            {appView === 'review' ? (
+            {appView === 'chat' ? (
+              <GeneralChat ollamaReady={ollamaReady} />
+            ) : appView === 'review' ? (
               <ReviewSession
                 onError={(message) => setBannerError(message)}
                 onExit={() => setAppView('notes')}
