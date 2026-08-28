@@ -40,3 +40,24 @@ func validateSourcePath(raw string) (string, error) {
 
 	return abs, nil
 }
+
+func resolveManagedRel(filesDir, rel string) (string, error) {
+	if strings.TrimSpace(rel) == "" {
+		return "", fmt.Errorf("managed path is empty")
+	}
+	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+		return "", fmt.Errorf("managed path must be relative")
+	}
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if part == ".." {
+			return "", fmt.Errorf("managed path contains traversal components")
+		}
+	}
+	root := filepath.Clean(filesDir)
+	abs := filepath.Join(root, filepath.FromSlash(filepath.Clean(rel)))
+	relBack, err := filepath.Rel(root, abs)
+	if err != nil || relBack == ".." || strings.HasPrefix(relBack, ".."+string(filepath.Separator)) || filepath.IsAbs(relBack) {
+		return "", fmt.Errorf("managed path escapes vault")
+	}
+	return abs, nil
+}

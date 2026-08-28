@@ -175,7 +175,7 @@ func (s *Service) Get(id int64) (Note, error) {
 		return note, nil
 	}
 
-	fileBody, readErr := os.ReadFile(filePath)
+	fileBody, readErr := readVaultMarkdown(filePath)
 	if readErr != nil {
 		status := FileUnreadable
 		if os.IsNotExist(readErr) {
@@ -229,7 +229,7 @@ func (s *Service) UpdateWithHash(req SaveRequest) (SaveResult, error) {
 	if pathErr != nil {
 		return s.nonWritableSave(repo, note, OutcomeUnsafe, FileUnsafe)
 	}
-	fileBody, readErr := os.ReadFile(fullPath)
+	fileBody, readErr := readVaultMarkdown(fullPath)
 	if readErr != nil {
 		if os.IsNotExist(readErr) {
 			return s.nonWritableSave(repo, note, OutcomeMissing, FileMissing)
@@ -302,13 +302,9 @@ func (s *Service) GetRecoverySnapshot(snapshotID string) (RecoverySnapshot, erro
 	if err != nil {
 		return RecoverySnapshot{}, fmt.Errorf("resolve recovery snapshot: %w", err)
 	}
-	body, err := os.ReadFile(fullPath)
+	body, info, err := readVaultFileLimited(fullPath, MaxMarkdownFileBytes)
 	if err != nil {
 		return RecoverySnapshot{}, fmt.Errorf("read recovery snapshot: %w", err)
-	}
-	info, err := os.Stat(fullPath)
-	if err != nil {
-		return RecoverySnapshot{}, err
 	}
 	noteID, err := recoverySnapshotNoteID(relativePath)
 	if err != nil {
@@ -478,7 +474,7 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 		return Note{}, fmt.Errorf("reconcile note %d: %w", id, pathErr)
 	}
 
-	fileBody, err := os.ReadFile(filePath)
+	fileBody, err := readVaultMarkdown(filePath)
 	if err != nil {
 		status := FileUnreadable
 		if os.IsNotExist(err) {
@@ -580,7 +576,7 @@ func (s *Service) ReconcileAll() (ReconcileResult, error) {
 			continue
 		}
 
-		fileBody, readErr := os.ReadFile(filePath)
+		fileBody, readErr := readVaultMarkdown(filePath)
 		if readErr != nil {
 			status := FileUnreadable
 			if os.IsNotExist(readErr) {

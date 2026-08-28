@@ -2,7 +2,6 @@ package ai
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 )
 
@@ -16,26 +15,22 @@ func DefaultModelsDir(appDataRoot string) string {
 	return filepath.Join(appDataRoot, "models")
 }
 
-// DiscoverOllamaBin prefers the bundled binary, then PATH, then well-known install locations.
+// DiscoverOllamaBin returns the bundled binary under app data, or empty if it is
+// missing. PATH and well-known install locations are ignored: serve and pull
+// reject binaries outside app-data, so discovering them would only enable a
+// fallback exec of an unpinned system copy.
 func DiscoverOllamaBin(appDataRoot string) string {
-	if appDataRoot != "" {
-		candidate := DefaultOllamaBinPath(appDataRoot)
-		if fileExists(candidate) {
-			return candidate
-		}
+	if appDataRoot == "" {
+		return ""
 	}
-	if looked, err := exec.LookPath("ollama"); err == nil {
-		return looked
-	}
-	for _, candidate := range extraOllamaBinCandidates() {
-		if fileExists(candidate) {
-			return candidate
-		}
+	candidate := DefaultOllamaBinPath(appDataRoot)
+	if regularFileExists(candidate) {
+		return candidate
 	}
 	return ""
 }
 
-func fileExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
+func regularFileExists(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
 }

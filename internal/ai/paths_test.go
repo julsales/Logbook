@@ -42,3 +42,30 @@ func TestDiscoverOllamaBin_prefersBundledBinary(t *testing.T) {
 		t.Fatalf("DiscoverOllamaBin() = %q, want bundled %q", got, bundled)
 	}
 }
+
+func TestDiscoverOllamaBin_ignoresPATHAndWellKnownInstalls(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	got := DiscoverOllamaBin(t.TempDir())
+	if got != "" {
+		t.Fatalf("DiscoverOllamaBin() = %q, want empty when bundled binary is missing", got)
+	}
+}
+
+func TestDiscoverOllamaBin_rejectsBundledSymlink(t *testing.T) {
+	root := t.TempDir()
+	bundled := DefaultOllamaBinPath(root)
+	if err := os.MkdirAll(filepath.Dir(bundled), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "ollama")
+	if err := os.WriteFile(outside, []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, bundled); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	got := DiscoverOllamaBin(root)
+	if got != "" {
+		t.Fatalf("DiscoverOllamaBin() = %q, want empty for bundled symlink", got)
+	}
+}

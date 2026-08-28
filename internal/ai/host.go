@@ -21,7 +21,7 @@ func validateHost(host string) error {
 	if port == "" {
 		return fmt.Errorf("invalid ollama host %q: missing port", host)
 	}
-	if hostOnly != "127.0.0.1" && hostOnly != "localhost" {
+	if hostOnly != "127.0.0.1" {
 		return fmt.Errorf("ollama host must be 127.0.0.1, got %q", hostOnly)
 	}
 
@@ -62,7 +62,7 @@ func validateLocalHTTPPath(raw, wantSuffix string) (string, error) {
 	if host == "0.0.0.0" {
 		return "", fmt.Errorf("%w: ollama URL %s", ErrWildcardBind, raw)
 	}
-	if host != "127.0.0.1" && host != "localhost" {
+	if host != "127.0.0.1" {
 		return "", fmt.Errorf("ollama URL must use 127.0.0.1, got %q", host)
 	}
 	if !strings.HasSuffix(parsed.Path, wantSuffix) {
