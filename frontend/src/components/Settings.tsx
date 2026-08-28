@@ -128,7 +128,7 @@ function formatSize(gb: number): string {
 
 function groupForDownload(models: DownloadableModel[]) {
   const groups = [
-    {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.embed)},
+    {label: 'Also fits this machine', items: models.filter((model) => model.compatible && !model.embed)},
     {label: 'May not fit', items: models.filter((model) => !model.compatible && !model.embed)},
     {label: 'Note indexing', items: models.filter((model) => model.embed)},
   ];
@@ -753,7 +753,7 @@ export function Settings({
                       </ModelGroup>
                     ) : null}
                     {recommended.length > 0 ? (
-                      <ModelGroup label={activeMissing ? 'Also fits this machine' : 'Recommended'}>
+                      <ModelGroup label="Best for this machine">
 
                         {recommended.map((model) => (
                           <CatalogDownloadRow
