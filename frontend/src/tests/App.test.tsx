@@ -62,6 +62,9 @@ const mocks = vi.hoisted(() => ({
   ollamaReady: vi.fn(async () => false),
   proposeChatAction: vi.fn(),
   recommendedChatModel: vi.fn(async () => 'gemma3:4b'),
+  selectedChatModel: vi.fn(async () => 'gemma3:4b'),
+  listChatModelChoices: vi.fn(async () => [{id: 'gemma3:4b', compatible: true, recommended: true}]),
+  setSelectedChatModel: vi.fn(async () => undefined),
 	startChat: vi.fn(async () => 'job-1'),
   startGeneralChat: vi.fn(async () => 'job-g1'),
   listGeneralChatMessages: vi.fn(async () => []),
@@ -131,6 +134,9 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   OllamaReady: mocks.ollamaReady,
   ProposeChatAction: mocks.proposeChatAction,
   RecommendedChatModel: mocks.recommendedChatModel,
+  SelectedChatModel: mocks.selectedChatModel,
+  ListChatModelChoices: mocks.listChatModelChoices,
+  SetSelectedChatModel: mocks.setSelectedChatModel,
   StartChat: mocks.startChat,
   StartGeneralChat: mocks.startGeneralChat,
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
@@ -159,6 +165,9 @@ afterEach(() => {
   mocks.ollamaReady.mockResolvedValue(false);
   mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+  mocks.setSelectedChatModel.mockResolvedValue(undefined);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startChat.mockResolvedValue('job-1');
   mocks.startGeneralChat.mockResolvedValue('job-g1');
@@ -173,6 +182,8 @@ mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: path
 mocks.ollamaReady.mockResolvedValue(false);
 mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 
 async function replaceMarkdownEditorText(user: ReturnType<typeof userEvent.setup>, text: string) {
   const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});
@@ -1277,6 +1288,12 @@ describe('Logbook app shell', () => {
     const editor = screen.getByLabelText('Note editor');
     const header = editor.querySelector('header');
     expect(header?.className).toMatch(/flex-wrap/);
+  });
+
+  it('shows a corner chat model picker in the titlebar', async () => {
+    render(<App />);
+
+    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
   });
 
   it('opens the general chat page from the Chat nav control', async () => {

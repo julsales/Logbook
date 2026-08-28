@@ -53,10 +53,10 @@ This file converts business rules and product use cases into user stories. Busin
   - Use cases: ollama pull progress stream via Wails events, download ETA, auto-download nomic-embed-text
 - As a free user, I can override the recommended model and pick any compatible Ollama model myself so I can choose my own speed/quality trade-off.
   - Rules: RN-14
-  - Use cases: model picker in Settings, filtered by VRAM compatibility, changeable anytime
-- As a free user, I can change the local model in Settings at any time so I can switch between smaller/faster models and larger/smarter ones without reinstalling.
+  - Use cases: corner model picker in the titlebar and chat surfaces, filtered by VRAM compatibility, changeable anytime
+- As a free user, I can change the local chat model at any time so I can switch between smaller/faster models and larger/smarter ones without reinstalling.
   - Rules: RN-14, RN-16
-  - Use cases: model selector persisted to SQLite, regeneration on demand when model changes, previous cached outputs preserved until regenerated
+  - Use cases: catalog picker persisted to SQLite `settings.chat.model`, regeneration on demand when model changes, previous cached outputs preserved until regenerated
 - As a future expansion user, I can provide my own cloud API key so I can use cloud AI without Logbook billing me for tokens if BYOK is ever enabled.
   - Rules: RN-02, RN-15
   - Use cases: optional BYOK provider setup, API key stored locally, explicit opt-in cloud backend

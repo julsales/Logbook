@@ -1,0 +1,128 @@
+import {useEffect, useRef, useState} from 'react';
+import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
+import {modelPickerButton, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
+import {CHAT_MODEL_EVENT, emitChatModelChange, type ChatModelChoice} from '../lib/chatModel';
+
+function normalizeChoice(raw: Record<string, unknown>): ChatModelChoice {
+  return {
+    id: String(raw.id ?? raw.ID ?? ''),
+    compatible: Boolean(raw.compatible ?? raw.Compatible ?? false),
+    recommended: Boolean(raw.recommended ?? raw.Recommended ?? false),
+  };
+}
+
+export function ModelPicker() {
+  const [open, setOpen] = useState(false);
+  const [modelID, setModelID] = useState('');
+  const [choices, setChoices] = useState<ChatModelChoice[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      try {
+        const [selected, rawChoices] = await Promise.all([
+          SelectedChatModel(),
+          ListChatModelChoices(),
+        ]);
+        if (!active) return;
+        setModelID(String(selected ?? ''));
+        setChoices(((rawChoices ?? []) as Record<string, unknown>[]).map(normalizeChoice).filter((choice) => choice.id));
+      } catch {
+        if (active) {
+          setModelID('');
+          setChoices([]);
+        }
+      }
+    }
+
+    void load();
+    function onChanged(event: Event) {
+      const id = String((event as CustomEvent<string>).detail ?? '');
+      if (id) setModelID(id);
+    }
+    window.addEventListener(CHAT_MODEL_EVENT, onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false);
+    }
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  async function choose(id: string) {
+    try {
+      await SetSelectedChatModel(id);
+      setModelID(id);
+      emitChatModelChange(id);
+      setOpen(false);
+    } catch {
+      setOpen(false);
+    }
+  }
+
+  const label = modelID || 'Model';
+
+  return (
+    <div className="relative shrink-0" ref={rootRef}>
+      <button
+        className={modelPickerButton}
+        type="button"
+        aria-label="Chat model"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={modelID || 'Choose chat model'}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="truncate">{label}</span>
+        <svg aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 4.5 6 8l3-3.5" />
+        </svg>
+      </button>
+      {open ? (
+        <ul className={modelPickerMenu} role="listbox" aria-label="Chat models">
+          {choices.length === 0 ? (
+            <li className="px-2 py-1.5 text-[0.75rem] text-[var(--text-muted)]">No catalog models.</li>
+          ) : (
+            choices.map((choice) => {
+              const selected = choice.id === modelID;
+              return (
+                <li key={choice.id}>
+                  <button
+                    className={`${modelPickerOption} ${selected ? modelPickerOptionActive : ''}`}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    onClick={() => { void choose(choice.id); }}
+                  >
+                    <span className="font-semibold">{choice.id}</span>
+                    <span className="text-[0.6875rem] text-[var(--text-muted)]">
+                      {choice.recommended ? 'Recommended' : choice.compatible ? 'Fits this machine' : 'May not fit'}
+                    </span>
+                  </button>
+                </li>
+              );
+            })
+          )}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

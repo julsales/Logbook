@@ -17,6 +17,9 @@ const mocks = vi.hoisted(() => ({
   listChatMessages: vi.fn(),
   proposeChatAction: vi.fn(),
   recommendedChatModel: vi.fn(),
+  selectedChatModel: vi.fn(),
+  listChatModelChoices: vi.fn(),
+  setSelectedChatModel: vi.fn(),
   startChat: vi.fn(),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
@@ -39,6 +42,9 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListChatMessages: mocks.listChatMessages,
   ProposeChatAction: mocks.proposeChatAction,
   RecommendedChatModel: mocks.recommendedChatModel,
+  SelectedChatModel: mocks.selectedChatModel,
+  ListChatModelChoices: mocks.listChatModelChoices,
+  SetSelectedChatModel: mocks.setSelectedChatModel,
   StartChat: mocks.startChat,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
@@ -58,6 +64,9 @@ afterEach(() => {
   resetWailsEventMock();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+  mocks.setSelectedChatModel.mockResolvedValue(undefined);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startChat.mockResolvedValue('job-1');
   mocks.proposeChatAction.mockResolvedValue({id: 9, kind: 'draft_flashcards', markdown: 'Q: Term\nA: Def'});
@@ -66,6 +75,8 @@ afterEach(() => {
 
 mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 mocks.listChatMessages.mockResolvedValue([]);
 
 describe('SideChat disabled state', () => {

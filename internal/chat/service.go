@@ -166,3 +166,16 @@ func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
 	}
 	return current, nil
 }
+
+func (s *Service) resolvedChatModel() string {
+	fallback := ai.RecommendForHost().ChatModel
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return fallback
+	}
+	stored, err := ai.LoadSelectedChatModel(current.DB())
+	if err != nil {
+		return fallback
+	}
+	return ai.ResolveChatModel(stored, ai.ProbeHardware())
+}

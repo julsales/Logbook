@@ -570,6 +570,37 @@ func (a *App) RecommendedChatModel() string {
 	return ai.RecommendForHost().ChatModel
 }
 
+func (a *App) ListChatModelChoices() []ai.ChatModelChoice {
+	return ai.ListChatModelChoices()
+}
+
+func (a *App) SelectedChatModel() (string, error) {
+	recommended := ai.RecommendForHost().ChatModel
+	if a.workspaces == nil {
+		return recommended, nil
+	}
+	current, err := a.workspaces.Current()
+	if err != nil {
+		return recommended, nil
+	}
+	stored, err := ai.LoadSelectedChatModel(current.DB())
+	if err != nil {
+		return "", err
+	}
+	return ai.ResolveChatModel(stored, ai.ProbeHardware()), nil
+}
+
+func (a *App) SetSelectedChatModel(id string) error {
+	if a.workspaces == nil {
+		return fmt.Errorf("workspace is not open")
+	}
+	current, err := a.workspaces.Current()
+	if err != nil {
+		return err
+	}
+	return ai.SaveSelectedChatModel(current.DB(), id)
+}
+
 func (a *App) GetChatPreprompt() (string, error) {
 	if a.chat == nil {
 		return "", fmt.Errorf("chat service is not ready")

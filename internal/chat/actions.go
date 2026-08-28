@@ -38,7 +38,7 @@ func (s *Service) ProposeAction(ctx context.Context, noteID int64, kind, selecti
 		return Proposal{}, ErrStudyToolsNotReady
 	}
 
-	modelID := ai.RecommendForHost().ChatModel
+	modelID := s.resolvedChatModel()
 
 	switch kind {
 	case ActionSummarizeSelection:

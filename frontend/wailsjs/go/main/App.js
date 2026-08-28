@@ -222,6 +222,18 @@ export function RecommendedChatModel() {
   return window['go']['main']['App']['RecommendedChatModel']();
 }
 
+export function ListChatModelChoices() {
+  return window['go']['main']['App']['ListChatModelChoices']();
+}
+
+export function SelectedChatModel() {
+  return window['go']['main']['App']['SelectedChatModel']();
+}
+
+export function SetSelectedChatModel(arg1) {
+  return window['go']['main']['App']['SetSelectedChatModel'](arg1);
+}
+
 export function ReconcileAllNotes() {
   return window['go']['main']['App']['ReconcileAllNotes']();
 }

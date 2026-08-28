@@ -3,10 +3,11 @@ import {
   ConfirmChatFlashcards,
   ListChatMessages,
   ProposeChatAction,
-  RecommendedChatModel,
+  SelectedChatModel,
   StartChat,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {
   aiMarkdownBox,
   aiPanelActions,
@@ -97,11 +98,20 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
 
   useEffect(() => {
     if (!open) return;
-    void RecommendedChatModel().then((model) => {
+    void SelectedChatModel().then((model) => {
       if (model) setModelID(model);
-    });
+    }).catch(() => {});
     void loadMessages();
   }, [loadMessages, open, noteId]);
+
+  useEffect(() => {
+    function onChanged(event: Event) {
+      const id = String((event as CustomEvent<string>).detail ?? '');
+      if (id) setModelID(id);
+    }
+    window.addEventListener(CHAT_MODEL_EVENT, onChanged);
+    return () => window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
+  }, []);
 
   useEffect(() => {
     if (!open) {

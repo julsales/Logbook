@@ -297,3 +297,60 @@ func TestAppImportSourceDocumentRejectsMissingPath(t *testing.T) {
 		t.Fatal("ImportSourceDocument() error = nil, want missing path failure")
 	}
 }
+
+func TestAppSelectedChatModelRoundTrip(t *testing.T) {
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	got, err := app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() error = %v", err)
+	}
+	if want := app.RecommendedChatModel(); got != want {
+		t.Fatalf("SelectedChatModel() = %q, want recommended %q", got, want)
+	}
+
+	if err := app.SetSelectedChatModel("qwen3:4b"); err != nil {
+		t.Fatalf("SetSelectedChatModel(qwen3:4b) error = %v", err)
+	}
+	got, err = app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() after set error = %v", err)
+	}
+	if got != "qwen3:4b" {
+		t.Fatalf("SelectedChatModel() = %q, want qwen3:4b", got)
+	}
+
+	if err := app.SetSelectedChatModel("model.gguf"); err == nil {
+		t.Fatal("SetSelectedChatModel(model.gguf) error = nil, want rejection")
+	}
+	got, err = app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() after reject error = %v", err)
+	}
+	if got != "qwen3:4b" {
+		t.Fatalf("rejected set must keep previous model, got %q", got)
+	}
+
+	choices := app.ListChatModelChoices()
+	if len(choices) == 0 {
+		t.Fatal("ListChatModelChoices() is empty")
+	}
+	found := false
+	for _, choice := range choices {
+		if choice.ID == "qwen3:4b" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ListChatModelChoices() missing qwen3:4b: %+v", choices)
+	}
+}

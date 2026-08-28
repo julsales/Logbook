@@ -1,0 +1,108 @@
+package ai
+
+import (
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+const ChatModelSettingKey = "chat.model"
+
+// ChatModelChoice is one catalog chat model for the UI picker.
+type ChatModelChoice struct {
+	ID          string `json:"id"`
+	Compatible  bool   `json:"compatible"`
+	Recommended bool   `json:"recommended"`
+}
+
+// ListChatModelChoices returns catalog chat models for this host.
+func ListChatModelChoices() []ChatModelChoice {
+	return ListChatModelChoicesFor(ProbeHardware())
+}
+
+// ListChatModelChoicesFor is the testable picker list for injected hardware.
+func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
+	rec := Recommend(h)
+	compat := make(map[string]struct{}, len(rec.Compatible))
+	for _, id := range rec.Compatible {
+		compat[id] = struct{}{}
+	}
+	if len(compat) == 0 && rec.ChatModel != "" {
+		compat[rec.ChatModel] = struct{}{}
+	}
+
+	entries := ChatCatalog()
+	sortCatalog(entries)
+
+	var fitting []ChatModelChoice
+	var extra []ChatModelChoice
+	for _, entry := range entries {
+		_, ok := compat[entry.ID]
+		choice := ChatModelChoice{
+			ID:          entry.ID,
+			Compatible:  ok,
+			Recommended: entry.ID == rec.ChatModel,
+		}
+		if ok {
+			fitting = append(fitting, choice)
+		} else {
+			extra = append(extra, choice)
+		}
+	}
+	return append(fitting, extra...)
+}
+
+// ResolveChatModel returns a stored catalog chat ID, or the hardware recommendation.
+func ResolveChatModel(stored string, h Hardware) string {
+	trimmed := strings.TrimSpace(stored)
+	if trimmed == "" || trimmed == EmbedModel {
+		return Recommend(h).ChatModel
+	}
+	if err := ValidateModelID(trimmed); err != nil {
+		return Recommend(h).ChatModel
+	}
+	return trimmed
+}
+
+// LoadSelectedChatModel reads the persisted chat model override. Empty means none.
+func LoadSelectedChatModel(db *sql.DB) (string, error) {
+	var value string
+	err := db.QueryRow(`SELECT value FROM settings WHERE key = ?`, ChatModelSettingKey).Scan(&value)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("load chat model: %w", err)
+	}
+	return value, nil
+}
+
+// SaveSelectedChatModel persists a catalog chat ID. Empty clears the override.
+func SaveSelectedChatModel(db *sql.DB, id string) error {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" {
+		_, err := db.Exec(`DELETE FROM settings WHERE key = ?`, ChatModelSettingKey)
+		if err != nil {
+			return fmt.Errorf("clear chat model: %w", err)
+		}
+		return nil
+	}
+	if trimmed == EmbedModel {
+		return ErrUnknownModel
+	}
+	if err := ValidateModelID(trimmed); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err := db.Exec(
+		`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		ChatModelSettingKey, trimmed, now,
+	)
+	if err != nil {
+		return fmt.Errorf("save chat model: %w", err)
+	}
+	return nil
+}

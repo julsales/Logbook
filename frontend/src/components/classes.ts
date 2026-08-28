@@ -65,3 +65,11 @@ export const generalChatPage = 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hi
 export const generalChatColumn = 'mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 py-4 sm:px-8';
 
 export const citationList = 'mt-2 flex flex-wrap gap-1';
+
+export const modelPickerButton = 'inline-flex max-w-[11rem] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold tracking-[0.02em] text-[var(--text)] transition hover:border-[var(--warning)] hover:text-[var(--text)]';
+
+export const modelPickerMenu = 'absolute right-0 z-50 mt-1 max-h-64 min-w-[14rem] overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]';
+
+export const modelPickerOption = 'flex w-full flex-col items-start gap-0.5 rounded-[4px] border-0 bg-transparent px-2 py-1.5 text-left text-[0.75rem] text-[var(--text)] transition hover:bg-[var(--elevated)]';
+
+export const modelPickerOptionActive = 'bg-[var(--elevated)]';

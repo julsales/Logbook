@@ -1,10 +1,11 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
   ListGeneralChatMessages,
-  RecommendedChatModel,
+  SelectedChatModel,
   StartGeneralChat,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {
   chatBubbleAssistant,
   chatBubbleUser,
@@ -20,6 +21,7 @@ import {
   studyTabBase,
 } from './classes';
 import {MarkdownView} from './MarkdownView';
+import {ModelPicker} from './ModelPicker';
 
 type ChatMode = 'ask' | 'explain' | 'socratic';
 
@@ -85,11 +87,20 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   }, []);
 
   useEffect(() => {
-    void Promise.resolve(RecommendedChatModel()).then((model) => {
+    void Promise.resolve(SelectedChatModel()).then((model) => {
       if (model) setModelID(model);
     }).catch(() => {});
     void loadMessages();
   }, [loadMessages]);
+
+  useEffect(() => {
+    function onChanged(event: Event) {
+      const id = String((event as CustomEvent<string>).detail ?? '');
+      if (id) setModelID(id);
+    }
+    window.addEventListener(CHAT_MODEL_EVENT, onChanged);
+    return () => window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
+  }, []);
 
   useEffect(() => {
     const unsubscribeToken = onWailsEvent<TokenPayload>('generalchat:token', (payload) => {
@@ -149,6 +160,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   return (
     <section className={generalChatPage} aria-label="General chat" data-testid="general-chat-page">
       <div className={generalChatColumn}>
+        <div className="flex items-center justify-end">
+          <ModelPicker />
+        </div>
         {!ollamaReady ? (
           <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
             Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
