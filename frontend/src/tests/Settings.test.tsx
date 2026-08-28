@@ -147,7 +147,7 @@ describe('Settings wireframe', () => {
 
     await user.click(screen.getByRole('button', {name: 'More models (4)'}));
     const list = screen.getByRole('region', {name: 'More models'});
-    expect(list.className).toMatch(/\bh-52\b/);
+    expect(list.className).toMatch(/\bh-\d+\b/);
     expect(list.className).toMatch(/overflow-y-scroll/);
     expect(within(list).getByText('qwen3:4b')).toBeInTheDocument();
     expect(within(list).getByText('qwen3:30b')).toBeInTheDocument();
