@@ -109,7 +109,7 @@ describe('Settings wireframe', () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
     await openAI(user);
 
-    expect(await screen.findByText(/19.0 GB · Not downloaded, larger than this machine fits/)).toBeInTheDocument();
+    expect(await screen.findByText(/19.0 GB · Not on this machine yet, and larger than it fits/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Download qwen3:30b for chat'}));
     expect(mocks.startModelPull).not.toHaveBeenCalled();
@@ -263,7 +263,7 @@ describe('Settings wireframe', () => {
 
     act(() => { emitChatModelChange('qwen3:4b'); });
 
-    expect(await screen.findByText(/Quick answers · 2.5 GB · Not downloaded yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/Quick answers · 2.5 GB · Not on this machine yet/)).toBeInTheDocument();
   });
 
   it('shows progress and a stop on the chat model download', async () => {
@@ -378,6 +378,20 @@ describe('Settings wireframe', () => {
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
     });
+  });
+
+  it('reports a failed chat model download in the card that started it', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b for chat'}));
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'error'});
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not finish downloading qwen3:4b.');
+    // The alert belongs to Active Model, not to the Models card below it.
+    expect(screen.getByText('Active Model').parentElement).toContainElement(alert);
   });
 
   it('offers a retry when the model catalog cannot be read', async () => {

@@ -5,6 +5,8 @@ export namespace ai {
 	    compatible: boolean;
 	    recommended: boolean;
 	    installed: boolean;
+	    summary: string;
+	    weightGB: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ChatModelChoice(source);
@@ -16,6 +18,8 @@ export namespace ai {
 	        this.compatible = source["compatible"];
 	        this.recommended = source["recommended"];
 	        this.installed = source["installed"];
+	        this.summary = source["summary"];
+	        this.weightGB = source["weightGB"];
 	    }
 	}
 	export class DownloadableModel {

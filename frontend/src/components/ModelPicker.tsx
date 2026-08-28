@@ -15,11 +15,18 @@ function normalizeChoice(raw: unknown): ChatModelChoice | null {
     compatible: Boolean(rec.compatible ?? rec.Compatible ?? false),
     recommended: Boolean(rec.recommended ?? rec.Recommended ?? false),
     installed: Boolean(rec.installed ?? rec.Installed ?? false),
+    summary: String(rec.summary ?? rec.Summary ?? ''),
+    weightGB: Number(rec.weightGB ?? rec.WeightGB ?? 0),
   };
 }
 
 // The chip is where selection actually happens, so it uses the same grouping
 // the Settings library uses instead of one flat stack of tags.
+function formatWeight(gb: number): string {
+  if (!Number.isFinite(gb) || gb <= 0) return '';
+  return `${gb.toFixed(1)} GB`;
+}
+
 function groupChoices(choices: ChatModelChoice[]) {
   const groups = [
     {label: 'Best for this machine', items: choices.filter((choice) => choice.recommended)},
@@ -121,7 +128,6 @@ export function ModelPicker() {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-describedby={missing ? 'chat-model-state' : undefined}
-        title={missing ? `${modelID} is not on this machine yet` : modelID || 'Choose chat model'}
         onClick={() => setOpen((current) => !current)}
       >
         {missing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
@@ -152,8 +158,12 @@ export function ModelPicker() {
                           onClick={() => { void choose(choice.id); }}
                         >
                           <span className="machine-text font-semibold">{choice.id}</span>
-                          <span className="text-[0.6875rem] text-[var(--text-secondary)]">
-                            {choice.installed ? 'On this machine' : 'Not downloaded'}
+                          <span className="text-[0.6875rem] text-[var(--text-secondary)]">{choice.summary}</span>
+                          <span className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
+                            {choice.installed ? null : <span className={statusDotMissing} aria-hidden="true" />}
+                            {[formatWeight(choice.weightGB), choice.installed ? 'On this machine' : 'Not on this machine yet']
+                              .filter(Boolean)
+                              .join(' · ')}
                           </span>
                         </button>
                       </li>

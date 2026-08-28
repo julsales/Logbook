@@ -11,10 +11,12 @@ const ChatModelSettingKey = "chat.model"
 
 // ChatModelChoice is one catalog chat model for the UI picker.
 type ChatModelChoice struct {
-	ID          string `json:"id"`
-	Compatible  bool   `json:"compatible"`
-	Recommended bool   `json:"recommended"`
-	Installed   bool   `json:"installed"`
+	ID          string  `json:"id"`
+	Compatible  bool    `json:"compatible"`
+	Recommended bool    `json:"recommended"`
+	Installed   bool    `json:"installed"`
+	Summary     string  `json:"summary"`
+	WeightGB    float64 `json:"weightGB"`
 }
 
 // MarkInstalledChoices flags the choices that are already on this machine, so a
@@ -55,6 +57,8 @@ func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
 			ID:          entry.ID,
 			Compatible:  ok,
 			Recommended: entry.ID == rec.ChatModel,
+			Summary:     entry.Summary,
+			WeightGB:    entry.WeightGB,
 		}
 		if ok {
 			fitting = append(fitting, choice)
