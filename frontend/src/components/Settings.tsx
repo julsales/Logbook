@@ -149,6 +149,7 @@ function CatalogDownloadRow({
   onDownload,
   onCancelConfirm,
   onCancelDownload,
+  primary,
 }: {
   model: DownloadableModel;
   pulling: string;
@@ -157,6 +158,7 @@ function CatalogDownloadRow({
   onDownload: (id: string) => void;
   onCancelConfirm: () => void;
   onCancelDownload: () => void;
+  primary: boolean;
 }) {
   const busy = pulling === model.id;
   const unfit = !model.compatible && !model.embed;
@@ -187,7 +189,7 @@ function CatalogDownloadRow({
             </button>
           ) : (
             <button
-              className={model.recommended && !model.embed ? modelDownloadButtonPrimary : modelDownloadButton}
+              className={primary ? modelDownloadButtonPrimary : modelDownloadButton}
               type="button"
               aria-label={label}
               disabled={pulling !== ''}
@@ -657,6 +659,7 @@ export function Settings({
                             onDownload={(id) => { void download(id); }}
                             onCancelConfirm={() => setConfirmId('')}
                             onCancelDownload={() => { void cancelDownload(); }}
+                            primary={!activeMissing}
                           />
                         ))}
                       </ModelGroup>
@@ -700,6 +703,7 @@ export function Settings({
                                     onDownload={(id) => { void download(id); }}
                                     onCancelConfirm={() => setConfirmId('')}
                                     onCancelDownload={() => { void cancelDownload(); }}
+                                    primary={false}
                                   />
                                 ))}
                               </ModelGroup>
