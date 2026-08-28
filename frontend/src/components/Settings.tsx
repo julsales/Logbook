@@ -501,12 +501,12 @@ export function Settings({
                     <button
                       className={settingsInlineButton}
                       type="button"
-                      aria-label="Download the chat model"
+                      aria-label={`Download ${activeModel} for chat`}
                       disabled={pulling !== ''}
                       onClick={() => { void download(activeModel, true); }}
                     >
                       <DownloadIcon />
-                      Download
+                      {`Download ${activeModel}`}
                     </button>
                   </div>
                 ) : null}

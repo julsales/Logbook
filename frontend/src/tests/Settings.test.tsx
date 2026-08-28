@@ -96,7 +96,7 @@ describe('Settings wireframe', () => {
     await openAI(user);
 
     expect(await screen.findByText('Not downloaded yet')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Download the chat model'}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b for chat'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
     });
