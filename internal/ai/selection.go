@@ -53,6 +53,50 @@ func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
 	return append(fitting, extra...)
 }
 
+// DownloadableModel is one catalog or embed model for the Settings download list.
+type DownloadableModel struct {
+	ID          string `json:"id"`
+	Installed   bool   `json:"installed"`
+	Compatible  bool   `json:"compatible"`
+	Recommended bool   `json:"recommended"`
+	Embed       bool   `json:"embed"`
+}
+
+// ListDownloadableModels returns catalog chat models plus embeddings for this host.
+func ListDownloadableModels() []DownloadableModel {
+	return ListDownloadableModelsFor(ProbeHardware(), nil)
+}
+
+// ListDownloadableModelsFor is the testable Settings download list.
+func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableModel {
+	choices := ListChatModelChoicesFor(h)
+	out := make([]DownloadableModel, 0, len(choices)+1)
+	for _, choice := range choices {
+		out = append(out, DownloadableModel{
+			ID:          choice.ID,
+			Installed:   modelInstalled(installed, choice.ID),
+			Compatible:  choice.Compatible,
+			Recommended: choice.Recommended,
+		})
+	}
+	out = append(out, DownloadableModel{
+		ID:         EmbedModel,
+		Installed:  modelInstalled(installed, EmbedModel),
+		Compatible: true,
+		Embed:      true,
+	})
+	return out
+}
+
+func modelInstalled(installed []string, id string) bool {
+	for _, name := range installed {
+		if name == id || strings.HasPrefix(name, id+":") {
+			return true
+		}
+	}
+	return false
+}
+
 // ResolveChatModel returns a stored catalog chat ID, or the hardware recommendation.
 func ResolveChatModel(stored string, h Hardware) string {
 	trimmed := strings.TrimSpace(stored)

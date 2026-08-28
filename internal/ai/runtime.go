@@ -128,6 +128,23 @@ func (r *Runtime) Ready() bool {
 	return r.ready
 }
 
+// NewPuller returns a puller bound to this runtime's host and binary.
+func (r *Runtime) NewPuller() *Puller {
+	if r == nil {
+		return &Puller{Host: DefaultHost}
+	}
+	host := r.cfg.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	return &Puller{
+		BinPath:    r.cfg.BinPath,
+		Host:       host,
+		HTTPClient: r.cfg.HTTPClient,
+		Logger:     r.logger,
+	}
+}
+
 func (r *Runtime) Shutdown(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

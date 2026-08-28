@@ -95,6 +95,89 @@ func (p *Puller) PullModels(ctx context.Context, chatID string, onProgress func(
 	return nil
 }
 
+// PullOne pulls a single allowlisted model. Existing tags are skipped.
+func (p *Puller) PullOne(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
+	if err := ValidateModelID(modelID); err != nil {
+		if p.logger() != nil {
+			p.logger().Warn("model pull rejected", "reason", "unknown model")
+		}
+		return err
+	}
+
+	host := p.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	if err := validateHost(host); err != nil {
+		if p.logger() != nil {
+			p.logger().Warn("model pull rejected", "reason", "invalid host")
+		}
+		return err
+	}
+
+	tagsURL, err := p.resolveTagsURL(host)
+	if err != nil {
+		return err
+	}
+
+	existing, err := p.fetchExistingModels(ctx, tagsURL)
+	if err != nil {
+		if p.logger() != nil {
+			p.logger().Error("model pull tags fetch failed", "err", err)
+		}
+		return err
+	}
+
+	if existing.contains(modelID) {
+		if p.logger() != nil {
+			p.logger().Info("model pull skipped", "model", modelID, "reason", "already present")
+		}
+		return nil
+	}
+
+	pull := p.Pull
+	if pull == nil {
+		pull = p.defaultPull
+	}
+	if p.logger() != nil {
+		p.logger().Info("model pull started", "model", modelID)
+	}
+	if err := pull(ctx, modelID, onProgress); err != nil {
+		if p.logger() != nil {
+			p.logger().Error("model pull failed", "model", modelID, "err", err)
+		}
+		return fmt.Errorf("pull %s: %w", modelID, err)
+	}
+	if p.logger() != nil {
+		p.logger().Info("model pull completed", "model", modelID)
+	}
+	return nil
+}
+
+// ListInstalled returns names from Ollama /api/tags.
+func (p *Puller) ListInstalled(ctx context.Context) ([]string, error) {
+	host := p.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	if err := validateHost(host); err != nil {
+		return nil, err
+	}
+	tagsURL, err := p.resolveTagsURL(host)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := p.fetchExistingModels(ctx, tagsURL)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(existing))
+	for name := range existing {
+		out = append(out, name)
+	}
+	return out, nil
+}
+
 func (p *Puller) logger() *slog.Logger {
 	if p.Logger != nil {
 		return p.Logger
@@ -112,8 +195,15 @@ func (p *Puller) resolveTagsURL(host string) (string, error) {
 type modelSet map[string]struct{}
 
 func (s modelSet) contains(name string) bool {
-	_, ok := s[name]
-	return ok
+	if _, ok := s[name]; ok {
+		return true
+	}
+	for installed := range s {
+		if installed == name || strings.HasPrefix(installed, name+":") {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Puller) fetchExistingModels(ctx context.Context, tagsURL string) (modelSet, error) {

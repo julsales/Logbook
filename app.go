@@ -601,6 +601,49 @@ func (a *App) SetSelectedChatModel(id string) error {
 	return ai.SaveSelectedChatModel(current.DB(), id)
 }
 
+func (a *App) ListDownloadableModels() []ai.DownloadableModel {
+	installed := []string{}
+	if a.runtime != nil {
+		ids, err := a.runtime.NewPuller().ListInstalled(context.Background())
+		if err == nil {
+			installed = ids
+		}
+	}
+	return ai.ListDownloadableModelsFor(ai.ProbeHardware(), installed)
+}
+
+func (a *App) StartModelPull(id string) (string, error) {
+	if a.runtime == nil || !a.runtime.Ready() {
+		return "", fmt.Errorf("local AI is not ready")
+	}
+	if a.ops == nil {
+		return "", fmt.Errorf("operations are not ready")
+	}
+	if err := ai.ValidateModelID(id); err != nil {
+		return "", err
+	}
+	modelID := strings.TrimSpace(id)
+	return a.ops.Start("model-pull", modelID, func(ctx context.Context, emit func(int, int, string)) (string, error) {
+		err := a.runtime.NewPuller().PullOne(ctx, modelID, func(pp ai.PullProgress) {
+			a.emitEvent("model:pull", map[string]any{
+				"model":     pp.Model,
+				"status":    pp.Status,
+				"completed": pp.Completed,
+				"total":     pp.Total,
+			})
+			if pp.Total > 0 {
+				emit(int(pp.Completed), int(pp.Total), pp.Model)
+			}
+		})
+		if err != nil {
+			a.emitEvent("model:pull", map[string]any{"model": modelID, "status": "error"})
+			return "", err
+		}
+		a.emitEvent("model:pull", map[string]any{"model": modelID, "status": "done"})
+		return "pulled " + modelID, nil
+	})
+}
+
 func (a *App) GetChatPreprompt() (string, error) {
 	if a.chat == nil {
 		return "", fmt.Errorf("chat service is not ready")
