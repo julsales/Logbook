@@ -86,7 +86,7 @@ describe('Settings wireframe', () => {
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
     const list = screen.getByRole('region', {name: 'Active Model'});
     expect(list.className).toMatch(/max-h-/);
-    expect(list.className).toMatch(/overflow-y-auto/);
+    expect(list.className).toMatch(/overflow-y-scroll/);
     expect(within(list).getByText('qwen3:8b')).toBeInTheDocument();
     expect(screen.getByText('5.2 GB')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
