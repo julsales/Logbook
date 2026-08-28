@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
@@ -70,6 +71,10 @@ func newApp(logger *slog.Logger) *App {
 	ragService := rag.NewService(workspaces, logger)
 	generalChatService := generalchat.NewService(workspaces, ragService, chat.ChatClientAdapter{Client: completer}, logger)
 	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
+	appDataRoot, err := platform.AppDataPath()
+	if err != nil {
+		appDataRoot = ""
+	}
 	app := &App{
 		chat:         chatService,
 		export:       export.NewService(noteService, workspaces, flashcardService),
@@ -81,7 +86,7 @@ func newApp(logger *slog.Logger) *App {
 		quizzes:      quizService,
 		rag:          ragService,
 		review:       reviewService,
-		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
+		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
 		sourcedocs:   sourcedocs.NewService(workspaces, logger),
 		studyactions: studyactionsService,
 		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
@@ -105,6 +110,16 @@ func newApp(logger *slog.Logger) *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.logger.Info("app started")
+	if a.runtime == nil {
+		return
+	}
+	go func() {
+		startCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := a.runtime.Start(startCtx); err != nil {
+			a.logger.Warn("ollama runtime start deferred")
+		}
+	}()
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -114,6 +129,9 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	if a.watcher != nil {
 		a.watcher.Stop()
+	}
+	if a.runtime != nil {
+		_ = a.runtime.Shutdown(ctx)
 	}
 	_ = a.workspaces.Close()
 	a.logger.Info("app stopped")
@@ -613,14 +631,21 @@ func (a *App) ListDownloadableModels() []ai.DownloadableModel {
 }
 
 func (a *App) StartModelPull(id string) (string, error) {
-	if a.runtime == nil || !a.runtime.Ready() {
-		return "", fmt.Errorf("local AI is not ready")
+	if err := ai.ValidateModelID(id); err != nil {
+		return "", err
+	}
+	if a.runtime == nil {
+		return "", fmt.Errorf("local AI is not configured")
+	}
+	if !a.runtime.Ready() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := a.runtime.Start(ctx); err != nil {
+			return "", fmt.Errorf("local AI is not ready: %w", err)
+		}
 	}
 	if a.ops == nil {
 		return "", fmt.Errorf("operations are not ready")
-	}
-	if err := ai.ValidateModelID(id); err != nil {
-		return "", err
 	}
 	modelID := strings.TrimSpace(id)
 	return a.ops.Start("model-pull", modelID, func(ctx context.Context, emit func(int, int, string)) (string, error) {

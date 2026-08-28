@@ -315,3 +315,47 @@ func TestListInstalled_returnsTagNames(t *testing.T) {
 		t.Fatalf("ListInstalled() = %v, want 2 names", got)
 	}
 }
+
+func TestDefaultPull_usesHTTPWhenServerPresent(t *testing.T) {
+	t.Parallel()
+
+	var pullBody string
+	var progress []PullProgress
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case "/api/pull":
+			if r.Method != http.MethodPost {
+				http.Error(w, "method", http.StatusMethodNotAllowed)
+				return
+			}
+			buf := new(bytes.Buffer)
+			_, _ = buf.ReadFrom(r.Body)
+			pullBody = buf.String()
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"downloading\",\"completed\":1,\"total\":2}\n{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+	}
+	if err := p.PullOne(context.Background(), "qwen3:4b", func(pp PullProgress) {
+		progress = append(progress, pp)
+	}); err != nil {
+		t.Fatalf("PullOne() error = %v", err)
+	}
+	if !strings.Contains(pullBody, "qwen3:4b") {
+		t.Fatalf("pull body = %q, want model id", pullBody)
+	}
+	if len(progress) == 0 {
+		t.Fatal("HTTP pull did not report progress")
+	}
+}

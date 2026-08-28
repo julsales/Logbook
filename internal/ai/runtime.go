@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
 	"sync"
 	"time"
 )
@@ -53,6 +55,32 @@ func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {
 	}
 }
 
+// NewDefaultRuntime binds loopback Ollama, the bundled binary when present,
+// otherwise PATH, and still allows HTTP reuse when no binary is installed.
+func NewDefaultRuntime(appDataRoot string, logger *slog.Logger) *Runtime {
+	binPath := ""
+	if appDataRoot != "" {
+		candidate := DefaultOllamaBinPath(appDataRoot)
+		if _, err := os.Stat(candidate); err == nil {
+			binPath = candidate
+		}
+	}
+	if binPath == "" {
+		if looked, err := exec.LookPath("ollama"); err == nil {
+			binPath = looked
+		}
+	}
+	modelsDir := ""
+	if appDataRoot != "" {
+		modelsDir = DefaultModelsDir(appDataRoot)
+	}
+	return NewRuntime(RuntimeConfig{
+		BinPath:   binPath,
+		Host:      DefaultHost,
+		ModelsDir: modelsDir,
+	}, logger)
+}
+
 func (r *Runtime) Start(ctx context.Context) error {
 	r.mu.Lock()
 	if r.ready {
@@ -74,6 +102,14 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if err != nil {
 		r.logger.Warn("ollama runtime start rejected", "reason", "invalid health url")
 		return err
+	}
+
+	if probeExistingOllama(ctx, r.cfg.HTTPClient, healthURL) {
+		r.mu.Lock()
+		r.ready = true
+		r.mu.Unlock()
+		r.logger.Info("ollama runtime ready", "host", host)
+		return nil
 	}
 
 	serve := r.cfg.Serve
@@ -141,6 +177,7 @@ func (r *Runtime) NewPuller() *Puller {
 		BinPath:    r.cfg.BinPath,
 		Host:       host,
 		HTTPClient: r.cfg.HTTPClient,
+		TagsURL:    r.cfg.HealthCheckURL,
 		Logger:     r.logger,
 	}
 }
