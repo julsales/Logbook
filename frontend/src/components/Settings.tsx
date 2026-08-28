@@ -663,8 +663,8 @@ export function Settings({
               <div className={settingsCard}>
                 <h4 className={settingsCardHeader}>Models</h4>
                 <p className={settingHint}>
-                  A model is the local AI behind chat and summaries: bigger answers better, smaller runs faster.
-                  Downloading installs one here, and the model name at the top right decides which one chat uses.
+                  A model is the local AI behind chat and summaries. Bigger ones answer better, smaller ones run faster.
+                  Downloading installs one here without changing what chat uses.
                 </p>
                 {pulling ? (
                   <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>
