@@ -16,6 +16,26 @@ export namespace ai {
 	        this.recommended = source["recommended"];
 	    }
 	}
+	export class DownloadableModel {
+	    id: string;
+	    installed: boolean;
+	    compatible: boolean;
+	    recommended: boolean;
+	    embed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DownloadableModel(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.installed = source["installed"];
+	        this.compatible = source["compatible"];
+	        this.recommended = source["recommended"];
+	        this.embed = source["embed"];
+	    }
+	}
 
 }
 

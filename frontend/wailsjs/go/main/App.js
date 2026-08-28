@@ -138,6 +138,10 @@ export function ListChatModelChoices() {
   return window['go']['main']['App']['ListChatModelChoices']();
 }
 
+export function ListDownloadableModels() {
+  return window['go']['main']['App']['ListDownloadableModels']();
+}
+
 export function ListDueCards(arg1) {
   return window['go']['main']['App']['ListDueCards'](arg1);
 }
@@ -276,6 +280,10 @@ export function StartGeneralChat(arg1, arg2, arg3) {
 
 export function StartImport(arg1) {
   return window['go']['main']['App']['StartImport'](arg1);
+}
+
+export function StartModelPull(arg1) {
+  return window['go']['main']['App']['StartModelPull'](arg1);
 }
 
 export function StartObsidianImport(arg1) {

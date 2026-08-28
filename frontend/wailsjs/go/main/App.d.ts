@@ -81,6 +81,8 @@ export function ListChatMessages(arg1:number):Promise<Array<chat.Message>>;
 
 export function ListChatModelChoices():Promise<Array<ai.ChatModelChoice>>;
 
+export function ListDownloadableModels():Promise<Array<ai.DownloadableModel>>;
+
 export function ListDueCards(arg1:number):Promise<Array<review.DueCard>>;
 
 export function ListFlashcards(arg1:number):Promise<Array<flashcards.Flashcard>>;
@@ -150,6 +152,8 @@ export function StartExport(arg1:number,arg2:string):Promise<string>;
 export function StartGeneralChat(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function StartImport(arg1:string):Promise<string>;
+
+export function StartModelPull(arg1:string):Promise<string>;
 
 export function StartObsidianImport(arg1:string):Promise<void>;
 
