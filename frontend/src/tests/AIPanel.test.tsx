@@ -74,10 +74,10 @@ mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
 mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 
 describe('AIPanel disabled state', () => {
-  it('shows a chat model picker in the drawer header', async () => {
+  it('shows the selected chat model as status text', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    expect(await screen.findByText('Using gemma3:4b')).toBeInTheDocument();
   });
 
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
@@ -253,19 +253,5 @@ describe('Titlebar Ollama status', () => {
     );
 
     expect(screen.getByLabelText('Ollama ready')).toBeInTheDocument();
-  });
-
-  it('shows a corner chat model picker', async () => {
-    render(
-      <Titlebar
-        openTabs={[]}
-        onCloseTab={() => {}}
-        theme="dark"
-        onSelectTab={() => {}}
-        onToggleTheme={() => {}}
-      />,
-    );
-
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
   });
 });

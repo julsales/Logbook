@@ -71,10 +71,10 @@ mocks.startGeneralChat.mockResolvedValue('job-g1');
 mocks.startChat.mockResolvedValue('job-1');
 
 describe('GeneralChat empty state', () => {
-  it('shows a corner chat model picker', async () => {
+  it('shows the selected chat model as status text', async () => {
     render(<GeneralChat ollamaReady />);
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    expect(await screen.findByText('Using gemma3:4b')).toBeInTheDocument();
   });
 
   it('shows the library empty state when there are no messages', async () => {

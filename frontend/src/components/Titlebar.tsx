@@ -1,6 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
 import {iconButton, statusDotOffline, statusDotOnline, tabButton, tabClose, tabItem, tabItemActive} from './classes';
-import {ModelPicker} from './ModelPicker';
 import type {Theme} from './types';
 
 type OpenNoteTab = {
@@ -49,7 +48,7 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLa
   }
 
   return (
-    <header className="relative z-40 flex h-10 shrink-0 items-center border-b border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
+    <header className="flex h-10 shrink-0 items-center border-b border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
       <div className="flex w-[72px] shrink-0 items-center justify-center gap-1.5 px-1">
         <span className="shrink-0 text-[0.68rem] font-semibold italic tracking-[-0.02em] text-[var(--text-secondary)]">Logbook</span>
         <span
@@ -115,7 +114,6 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLa
           <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--text-muted)]" />
           {workspaceLabel}
         </span>
-        <ModelPicker />
         <button
           className="relative h-7 w-[52px] shrink-0 rounded-full border border-[var(--border)] bg-[var(--elevated)] shadow-[inset_0_1px_3px_rgba(0,0,0,0.25)]"
           type="button"
