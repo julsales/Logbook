@@ -77,7 +77,7 @@ export const modelPickerButton = 'inline-flex max-w-[11rem] items-center gap-1 r
 
 // Two-line options at this height show five whole choices, so the menu never
 // cuts a row in half and claims the list is longer than it can present.
-export const modelPickerMenu = 'absolute right-0 z-50 mt-1 max-h-80 min-w-[18rem] overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]';
+export const modelPickerMenu = 'absolute right-0 z-50 mt-1 max-h-80 min-w-[18rem] overflow-y-auto rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 pb-9 shadow-[var(--shadow-3)]';
 
 export const modelPickerGroupLabel = 'm-0 px-2 pt-2 pb-1 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
@@ -134,7 +134,7 @@ export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] borde
 // show whole rows now that the filter lives inside the well.
 export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-72 overflow-y-scroll overscroll-contain';
 
-export const modelGroupLabel = 'm-0 flex min-h-9 items-center border-y border-[var(--border)] bg-[var(--elevated)] px-4 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+export const modelGroupLabel = 'm-0 flex min-h-9 items-center border-b border-[var(--border)] bg-[var(--elevated)] px-4 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 // Every model row uses the same column widths so names, sizes, flags, and
 // actions line up across the installed, recommended, and extra groups.
