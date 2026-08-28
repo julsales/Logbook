@@ -40,6 +40,10 @@ function decodeHref(href: string): string {
   return decoded;
 }
 
+const MAILTO_ADDR =
+  /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const MAILTO_QUERY_KEYS = new Set(['subject', 'body', 'cc', 'bcc']);
+
 function isSafeMailto(href: string): boolean {
   if (!href.toLowerCase().startsWith('mailto:')) {
     return false;
@@ -47,6 +51,32 @@ function isSafeMailto(href: string): boolean {
   const rest = href.slice('mailto:'.length);
   if (!rest || rest.startsWith('//') || DANGEROUS_SCHEME.test(href)) {
     return false;
+  }
+  const qIndex = rest.indexOf('?');
+  const address = qIndex === -1 ? rest : rest.slice(0, qIndex);
+  const query = qIndex === -1 ? '' : rest.slice(qIndex + 1);
+  if (address.includes(',') || address.includes(';') || !MAILTO_ADDR.test(address)) {
+    return false;
+  }
+  if (!query) {
+    return true;
+  }
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(query);
+  } catch {
+    return false;
+  }
+  for (const [key, value] of params) {
+    if (!MAILTO_QUERY_KEYS.has(key.toLowerCase())) {
+      return false;
+    }
+    if (DANGEROUS_SCHEME.test(value) || CONTROL_CHARS.test(value)) {
+      return false;
+    }
+    if ((key.toLowerCase() === 'cc' || key.toLowerCase() === 'bcc') && !MAILTO_ADDR.test(value)) {
+      return false;
+    }
   }
   return true;
 }
