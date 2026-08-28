@@ -168,6 +168,36 @@ describe('Settings wireframe', () => {
     });
   });
 
+  it('filters the extra catalog by name', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+
+    await user.type(screen.getByRole('searchbox', {name: 'Filter models'}), 'llama');
+    const list = screen.getByRole('region', {name: 'More models'});
+    expect(within(list).getByText('llama3.1:8b')).toBeInTheDocument();
+    expect(within(list).queryByText('qwen3:4b')).not.toBeInTheDocument();
+
+    await user.clear(screen.getByRole('searchbox', {name: 'Filter models'}));
+    await user.type(screen.getByRole('searchbox', {name: 'Filter models'}), 'nothing here');
+    expect(screen.getByText('No models match that filter.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'More models'})).not.toBeInTheDocument();
+  });
+
+  it('saves the chat pre-prompt with the save shortcut', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+
+    const editor = await screen.findByRole('textbox', {name: 'Chat pre-prompt'});
+    await user.clear(editor);
+    await user.type(editor, 'Be concise.');
+    await user.keyboard('{Control>}s{/Control}');
+
+    await waitFor(() => {
+      expect(mocks.setChatPreprompt).toHaveBeenCalledWith('Be concise.');
+    });
+  });
+
   it('stops an in-flight download from the row that started it', async () => {
     const user = userEvent.setup();
     await openAI(user);

@@ -15,9 +15,14 @@ import {
   installedModelList,
   modelConfirmStrip,
   modelDownloadButton,
+  modelDownloadButtonPrimary,
   modelDownloadFlag,
+  modelDownloadID,
   modelDownloadMeta,
   modelDownloadName,
+  modelDownloadSummary,
+  modelFilterInput,
+  modelFilterRow,
   modelGroupLabel,
   modelListMoreButton,
   modelListScroll,
@@ -49,8 +54,8 @@ import {
   settingsPage,
   settingsPageContent,
   settingsSectionTitle,
-  statusDotOffline,
   statusDotOnline,
+  statusDotStandby,
 } from './classes';
 import type {Theme} from './types';
 
@@ -63,6 +68,7 @@ type DownloadableModel = {
   recommended: boolean;
   embed: boolean;
   weightGB: number;
+  summary: string;
 };
 
 type PullPayload = {
@@ -99,6 +105,7 @@ function normalizeModel(raw: unknown): DownloadableModel | null {
     recommended: Boolean(rec.recommended ?? rec.Recommended ?? false),
     embed: Boolean(rec.embed ?? rec.Embed ?? false),
     weightGB: Number(rec.weightGB ?? rec.WeightGB ?? 0),
+    summary: String(rec.summary ?? rec.Summary ?? ''),
   };
 }
 
@@ -162,7 +169,10 @@ function CatalogDownloadRow({
   return (
     <>
       <div className={modelRow}>
-        <span className={modelDownloadName}>{model.id}</span>
+        <span className={modelDownloadName}>
+          <span className={modelDownloadID}>{model.id}</span>
+          <span className={modelDownloadSummary}>{model.summary}</span>
+        </span>
         <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
         <span className={modelDownloadFlag} aria-live={busy ? 'polite' : undefined}>{flag}</span>
         <span className={modelRowAction}>
@@ -177,7 +187,7 @@ function CatalogDownloadRow({
             </button>
           ) : (
             <button
-              className={modelDownloadButton}
+              className={model.recommended && !model.embed ? modelDownloadButtonPrimary : modelDownloadButton}
               type="button"
               aria-label={label}
               disabled={pulling !== ''}
@@ -275,6 +285,7 @@ export function Settings({
   const [models, setModels] = useState<DownloadableModel[]>([]);
   const [activeModel, setActiveModel] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
+  const [filter, setFilter] = useState('');
   const [catalogError, setCatalogError] = useState(false);
   const [confirmId, setConfirmId] = useState('');
   const [pulling, setPulling] = useState('');
@@ -324,6 +335,12 @@ export function Settings({
   }, [section]);
 
   useEffect(() => {
+    if (!prepromptSaved) return;
+    const timer = window.setTimeout(() => setPrepromptSaved(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [prepromptSaved]);
+
+  useEffect(() => {
     if (!confirmId) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') setConfirmId('');
@@ -370,6 +387,10 @@ export function Settings({
   const downloadable = models.filter((model) => !model.installed);
   const recommended = downloadable.filter((model) => model.recommended && !model.embed);
   const extra = downloadable.filter((model) => !model.recommended || model.embed);
+  const query = filter.trim().toLowerCase();
+  const matchedExtra = query
+    ? extra.filter((model) => `${model.id} ${model.summary}`.toLowerCase().includes(query))
+    : extra;
 
   // skipConfirm is for call sites that already state the size risk in the same
   // sentence as the button, so a second click would only add friction.
@@ -503,14 +524,14 @@ export function Settings({
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>AI Backends</div>
                 <div className={backendRow}>
-                  <span className={ollamaReady ? statusDotOnline : statusDotOffline} />
+                  <span className={ollamaReady ? statusDotOnline : statusDotStandby} aria-hidden="true" />
                   <div className={`${settingRowText} flex-1`}>
                     <span className={settingLabel}>Ollama (embedded)</span>
                     <span className={settingDesc}>
                       {ollamaReady ? 'Runs locally. Nothing leaves this machine.' : 'Starts on its own with the first download.'}
                     </span>
                   </div>
-                  <span className={settingValue}>{ollamaReady ? 'Running' : 'Not running'}</span>
+                  <span className={settingValue}>{ollamaReady ? 'Running' : 'Standby'}</span>
                 </div>
               </div>
 
@@ -575,7 +596,10 @@ export function Settings({
                           {installed.map((model) => (
                             <Fragment key={model.id}>
                               <div className={modelRow} role="listitem">
-                                <span className={modelDownloadName}>{model.id}</span>
+                                <span className={modelDownloadName}>
+                                  <span className={modelDownloadID}>{model.id}</span>
+                                  <span className={modelDownloadSummary}>{model.summary}</span>
+                                </span>
                                 <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
                                 <span className={modelDownloadFlag}>
                                   {!model.embed && model.id === activeModel ? 'Active' : 'Ready'}
@@ -644,8 +668,25 @@ export function Settings({
                     {extra.length > 0 ? (
                       <>
                         {moreOpen ? (
+                          <>
+                            <div className={modelFilterRow}>
+                              <input
+                                className={modelFilterInput}
+                                type="search"
+                                value={filter}
+                                aria-label="Filter models"
+                                placeholder="Filter by name, for example qwen or llama"
+                                onChange={(event) => setFilter(event.target.value)}
+                              />
+                            </div>
+                            {matchedExtra.length === 0 ? (
+                              <p className={`${settingDesc} px-4 py-4`}>No models match that filter.</p>
+                            ) : null}
+                          </>
+                        ) : null}
+                        {moreOpen && matchedExtra.length > 0 ? (
                           <div className={modelListScroll} id="more-models" role="region" aria-label="More models">
-                            {groupForDownload(extra).map((group) => (
+                            {groupForDownload(matchedExtra).map((group) => (
                               <ModelGroup key={group.label} label={group.label}>
                                 {group.items.map((model) => (
                                   <CatalogDownloadRow
@@ -692,6 +733,12 @@ export function Settings({
                     onChange={(event) => {
                       setPreprompt(event.target.value);
                       setPrepromptSaved(false);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 's' && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        void savePreprompt();
+                      }
                     }}
                   />
                   <div className="flex flex-wrap gap-2">

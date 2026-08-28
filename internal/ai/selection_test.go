@@ -171,3 +171,17 @@ func TestListDownloadableModels_marksInstalledAndIncludesEmbed(t *testing.T) {
 		t.Fatalf("embed WeightGB = %v, want a positive size", embed.WeightGB)
 	}
 }
+
+func TestListDownloadableModelsFor_carriesPlainSummaries(t *testing.T) {
+	t.Parallel()
+
+	models := ListDownloadableModelsFor(Hardware{VRAMGB: 8, RAMGB: 16}, nil)
+	if len(models) == 0 {
+		t.Fatal("ListDownloadableModelsFor() returned no models")
+	}
+	for _, model := range models {
+		if model.Summary == "" {
+			t.Fatalf("model %q has no summary", model.ID)
+		}
+	}
+}

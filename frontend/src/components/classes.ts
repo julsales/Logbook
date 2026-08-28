@@ -36,6 +36,10 @@ export const statusDotOnline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--success)
 
 export const statusDotOffline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--danger)]';
 
+// A backend that has not been asked to start yet is dormant, not broken, so it
+// gets a muted dot instead of the danger colour.
+export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[var(--text-secondary)] bg-transparent';
+
 export const aiPanel = 'fixed top-10 right-0 bottom-0 z-30 flex w-full flex-col overflow-hidden border-l border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-3)] max-sm:inset-x-0 max-sm:rounded-none sm:w-[340px] sm:rounded-l-[8px]';
 
 export const aiPanelHeader = 'flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3';
@@ -92,7 +96,13 @@ export const settingsNavItemActive = 'text-[var(--text)] after:absolute after:bo
 
 export const settingsNavItemIdle = 'text-[var(--text-secondary)] hover:text-[var(--text)]';
 
-export const settingsSectionTitle = 'm-0 mb-2 text-[0.75rem] font-bold uppercase tracking-[0.1em] text-[var(--text-secondary)]';
+// The section nav above already names the section on screen, so the heading
+// stays for structure without repeating the label a second time.
+export const settingsSectionTitle = 'sr-only';
+
+export const modelFilterRow = 'flex items-center gap-3 border-y border-[var(--border)] px-4 py-2';
+
+export const modelFilterInput = 'w-full rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none placeholder:italic focus:border-[var(--warning)]';
 
 export const settingsCard = 'mb-4 overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
 
@@ -120,7 +130,11 @@ export const modelGroupLabel = 'm-0 flex min-h-9 items-center border-y border-[v
 // actions line up across the installed, recommended, and extra groups.
 export const modelRow = 'flex min-h-[2.75rem] items-center gap-4 border-b border-[var(--border)] px-4 text-[0.8125rem] last:border-b-0';
 
-export const modelDownloadName = 'min-w-0 flex-1 truncate font-semibold text-[var(--text)]';
+export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
+
+export const modelDownloadID = 'truncate font-semibold text-[var(--text)]';
+
+export const modelDownloadSummary = 'truncate text-[0.6875rem] italic text-[var(--text-secondary)]';
 
 export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
 
@@ -129,6 +143,10 @@ export const modelDownloadFlag = 'w-24 shrink-0 text-right text-[0.6875rem] text
 export const modelRowAction = 'flex w-[7.5rem] shrink-0 items-center justify-end';
 
 export const modelDownloadButton = 'inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
+
+// The recommended model is the one action the page is steering toward, so it
+// carries the only filled button in the list.
+export const modelDownloadButtonPrimary = 'inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
 export const modelProgressTrack = 'h-1 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
 

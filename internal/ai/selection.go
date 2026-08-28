@@ -61,6 +61,7 @@ type DownloadableModel struct {
 	Recommended bool    `json:"recommended"`
 	Embed       bool    `json:"embed"`
 	WeightGB    float64 `json:"weightGB"`
+	Summary     string  `json:"summary"`
 }
 
 // ListDownloadableModels returns catalog chat models plus embeddings for this host.
@@ -74,8 +75,10 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 	out := make([]DownloadableModel, 0, len(choices)+1)
 	for _, choice := range choices {
 		weight := 0.0
+		summary := ""
 		if entry, ok := catalogEntry(choice.ID); ok {
 			weight = entry.WeightGB
+			summary = entry.Summary
 		}
 		out = append(out, DownloadableModel{
 			ID:          choice.ID,
@@ -83,6 +86,7 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 			Compatible:  choice.Compatible,
 			Recommended: choice.Recommended,
 			WeightGB:    weight,
+			Summary:     summary,
 		})
 	}
 	out = append(out, DownloadableModel{
@@ -91,6 +95,7 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 		Compatible: true,
 		Embed:      true,
 		WeightGB:   0.274,
+		Summary:    "Indexes notes so chat can search them",
 	})
 	return out
 }

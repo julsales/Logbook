@@ -23,6 +23,7 @@ export namespace ai {
 	    recommended: boolean;
 	    embed: boolean;
 	    weightGB: number;
+	    summary: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DownloadableModel(source);
@@ -36,6 +37,7 @@ export namespace ai {
 	        this.recommended = source["recommended"];
 	        this.embed = source["embed"];
 	        this.weightGB = source["weightGB"];
+	        this.summary = source["summary"];
 	    }
 	}
 
