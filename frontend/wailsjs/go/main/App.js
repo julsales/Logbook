@@ -126,6 +126,14 @@ export function ImportSourceDocument(arg1) {
   return window['go']['main']['App']['ImportSourceDocument'](arg1);
 }
 
+export function IndexSourceDocument(arg1) {
+  return window['go']['main']['App']['IndexSourceDocument'](arg1);
+}
+
+export function IndexSourceDocument(arg1) {
+  return window['go']['main']['App']['IndexSourceDocument'](arg1);
+}
+
 export function ListChatMessages(arg1) {
   return window['go']['main']['App']['ListChatMessages'](arg1);
 }
