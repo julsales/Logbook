@@ -13,9 +13,9 @@ Always load:
 
 ## Active Phase
 
-**Current phase:** Phase 4 — Note-Specific Chat
+**Current phase:** Phase 5 — General RAG Chat
 
-Phase 3 local AI is complete; Phase 4 adds note-scoped side chat (CAG), Ask/Explain/Socratic modes, and chat-triggered study actions.
+Phase 4 note-specific side chat is complete; Phase 5 adds cross-note general chat (RAG), citations, and supplemental KB retrieval.
 
 Update both this file and root `AGENTS.md` when moving phases.
 
