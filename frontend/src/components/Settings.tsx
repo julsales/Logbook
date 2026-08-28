@@ -722,7 +722,10 @@ export function Settings({
 
               <div className={settingsCard}>
                 <div className={settingsCardHeader}>Chat Pre-Prompt</div>
-                <p className={settingHint}>Applies to chat only — does not affect summaries, flashcards, or quizzes.</p>
+                <p className={settingHint}>
+                  Applies to chat only — does not affect summaries, flashcards, or quizzes.
+                  For example: “Quiz me before you explain, and keep answers under five sentences.”
+                </p>
                 {prepromptError ? <p className={settingsAlert} role="alert">{prepromptError}</p> : null}
                 <div className={settingRowVertical}>
                   <textarea
