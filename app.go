@@ -16,6 +16,7 @@ import (
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
+	"logbook/internal/rag"
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
@@ -36,6 +37,7 @@ type App struct {
 	notes        *notes.Service
 	ops          *appinfra.Operations
 	quizzes      *quizzes.Service
+	rag          *rag.Service
 	review       *review.Service
 	runtime      *ai.Runtime
 	sourcedocs   *sourcedocs.Service
@@ -63,6 +65,7 @@ func newApp(logger *slog.Logger) *App {
 	completer := &ai.ChatClient{Logger: logger}
 	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
 	quizService := quizzes.NewService(workspaces)
+	ragService := rag.NewService(workspaces, logger)
 	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
 	app := &App{
 		chat:         chatService,
@@ -72,6 +75,7 @@ func newApp(logger *slog.Logger) *App {
 		logger:       logger,
 		notes:        noteService,
 		quizzes:      quizService,
+		rag:          ragService,
 		review:       reviewService,
 		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
 		sourcedocs:   sourcedocs.NewService(workspaces, logger),
@@ -350,6 +354,24 @@ func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
 		return sourcedocs.Document{}, fmt.Errorf("source document service is not ready")
 	}
 	return a.sourcedocs.Import(path)
+}
+
+func (a *App) IndexSourceDocument(id int64) error {
+	if a.sourcedocs == nil {
+		return fmt.Errorf("source document service is not ready")
+	}
+	if a.rag == nil {
+		return fmt.Errorf("rag service is not ready")
+	}
+	doc, err := a.sourcedocs.Get(id)
+	if err != nil {
+		return err
+	}
+	text, err := a.sourcedocs.Text(context.Background(), id)
+	if err != nil {
+		return err
+	}
+	return a.rag.IndexKB(doc.ID, doc.Title, text, doc.ContentHash)
 }
 
 func (a *App) GetSourceDocumentText(id int64) (string, error) {

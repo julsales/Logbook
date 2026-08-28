@@ -103,6 +103,14 @@ func (s *Service) Import(sourcePath string) (Document, error) {
 	return doc, nil
 }
 
+func (s *Service) Get(id int64) (Document, error) {
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return Document{}, err
+	}
+	return newRepository(current.DB()).getRequired(id)
+}
+
 func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err

@@ -73,6 +73,10 @@ export function ImportFile(arg1:string):Promise<notes.Note>;
 
 export function ImportSourceDocument(arg1:string):Promise<sourcedocs.Document>;
 
+export function IndexSourceDocument(arg1:number):Promise<void>;
+
+export function IndexSourceDocument(arg1:number):Promise<void>;
+
 export function ListChatMessages(arg1:number):Promise<Array<chat.Message>>;
 
 export function ListDueCards(arg1:number):Promise<Array<review.DueCard>>;
