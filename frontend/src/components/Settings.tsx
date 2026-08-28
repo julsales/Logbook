@@ -896,6 +896,21 @@ export function Settings({
                     </button>
                   </div>
                 )}
+                {prepromptOpen && savedPreprompt.trim() === '' ? (
+                  <div className={settingRow}>
+                    <span className={settingDesc}>Nothing here yet, and chat is fine without it.</span>
+                    <button
+                      className={settingsActionButton}
+                      type="button"
+                      onClick={() => {
+                        setPreprompt('');
+                        setPrepromptOpened(false);
+                      }}
+                    >
+                      Not now
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </section>
           ) : null}

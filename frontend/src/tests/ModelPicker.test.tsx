@@ -5,6 +5,14 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModelPicker} from '../components/ModelPicker';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {emitWorkspaceOpened} from '../lib/workspaceEvents';
+import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
+
+vi.mock('../lib/wailsEvents', async () => {
+  const mock = await import('./wailsEventMock');
+  return {
+    onWailsEvent: mock.onWailsEvent,
+  };
+});
 
 const mocks = vi.hoisted(() => ({
   listChatModelChoices: vi.fn(),
@@ -21,6 +29,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  resetWailsEventMock();
   mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
   mocks.listChatModelChoices.mockResolvedValue([
     {id: 'qwen3:8b', compatible: true, recommended: true, installed: true},
@@ -41,6 +50,22 @@ describe('ModelPicker', () => {
   it('shows the selected model in the corner control', async () => {
     render(<ModelPicker />);
     expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:8b');
+  });
+
+  it('drops the missing marker once the model finishes downloading', async () => {
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    render(<ModelPicker />);
+    expect(await screen.findByText('Not on this machine yet')).toBeInTheDocument();
+
+    mocks.listChatModelChoices.mockResolvedValue([
+      {id: 'qwen3:8b', compatible: true, recommended: true, installed: true},
+      {id: 'qwen3:4b', compatible: true, recommended: false, installed: true},
+    ]);
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'done'});
+
+    await waitFor(() => {
+      expect(screen.queryByText('Not on this machine yet')).not.toBeInTheDocument();
+    });
   });
 
   it('re-reads the workspace selection once the workspace is open', async () => {
