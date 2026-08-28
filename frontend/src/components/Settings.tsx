@@ -133,10 +133,12 @@ function groupForDownload(models: DownloadableModel[]) {
   return groups.filter((group) => group.items.length > 0);
 }
 
-function ModelGroup({label, children}: {label: string; children: ReactNode}) {
+function ModelGroup({label, children, sticky = false}: {label: string; children: ReactNode; sticky?: boolean}) {
   return (
     <div>
-      <p className={modelGroupLabel}>{label}</p>
+      {/* Inside the scroll well the label sticks, so a group that starts above
+          the fold still says what you are looking at. */}
+      <p className={sticky ? `${modelGroupLabel} sticky top-0 z-10` : modelGroupLabel}>{label}</p>
       <div className="flex flex-col">{children}</div>
     </div>
   );
@@ -747,7 +749,7 @@ export function Settings({
                             <p className={`${settingDesc} px-4 py-4`}>No models match that filter.</p>
                           ) : (
                             groupForDownload(matchedExtra).map((group) => (
-                              <ModelGroup key={group.label} label={group.label}>
+                              <ModelGroup key={group.label} label={group.label} sticky>
                                 {group.items.map((model) => (
                                   <CatalogDownloadRow
                                     key={model.id}
