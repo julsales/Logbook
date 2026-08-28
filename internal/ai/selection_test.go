@@ -126,3 +126,42 @@ func TestSaveSelectedChatModel_rejectsUnofficialIDs(t *testing.T) {
 		t.Fatalf("rejected IDs must not write settings, count = %d", n)
 	}
 }
+
+func TestListDownloadableModels_marksInstalledAndIncludesEmbed(t *testing.T) {
+	t.Parallel()
+
+	models := ListDownloadableModelsFor(Hardware{VRAMGB: 8, RAMGB: 16}, []string{"qwen3:8b", "nomic-embed-text:latest"})
+	if len(models) != len(ChatCatalog())+1 {
+		t.Fatalf("len = %d, want catalog+embed %d", len(models), len(ChatCatalog())+1)
+	}
+
+	var embed DownloadableModel
+	var rec DownloadableModel
+	foundEmbed := false
+	foundRec := false
+	for _, model := range models {
+		if model.ID == "" {
+			t.Fatal("downloadable model missing id")
+		}
+		if model.ID == EmbedModel {
+			foundEmbed = true
+			embed = model
+		}
+		if model.Recommended {
+			if foundRec {
+				t.Fatal("more than one recommended downloadable model")
+			}
+			foundRec = true
+			rec = model
+		}
+	}
+	if !foundEmbed {
+		t.Fatal("expected nomic-embed-text in the download list")
+	}
+	if !embed.Embed || !embed.Installed {
+		t.Fatalf("embed = %+v, want Embed+Installed", embed)
+	}
+	if rec.ID != "qwen3:8b" || !rec.Installed || rec.Embed {
+		t.Fatalf("recommended = %+v, want installed qwen3:8b", rec)
+	}
+}

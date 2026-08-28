@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"logbook/internal/ai"
 	"logbook/internal/notes"
 )
 
@@ -352,5 +353,26 @@ func TestAppSelectedChatModelRoundTrip(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("ListChatModelChoices() missing qwen3:4b: %+v", choices)
+	}
+
+	downloads := app.ListDownloadableModels()
+	if len(downloads) == 0 {
+		t.Fatal("ListDownloadableModels() is empty")
+	}
+	foundEmbed := false
+	for _, model := range downloads {
+		if model.ID == ai.EmbedModel {
+			foundEmbed = true
+		}
+	}
+	if !foundEmbed {
+		t.Fatalf("ListDownloadableModels() missing embed: %+v", downloads)
+	}
+
+	if _, err := app.StartModelPull("qwen3:4b"); err == nil {
+		t.Fatal("StartModelPull() error = nil, want not-ready rejection")
+	}
+	if _, err := app.StartModelPull("model.gguf"); err == nil {
+		t.Fatal("StartModelPull(model.gguf) error = nil, want rejection")
 	}
 }

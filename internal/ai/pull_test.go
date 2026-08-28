@@ -243,3 +243,75 @@ func TestPullModels_logsOmitPlantedSecrets(t *testing.T) {
 		t.Fatal("expected progress events for callback verification")
 	}
 }
+
+func TestPullOne_skipsExistingAndDoesNotPullEmbed(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer([]string{"qwen3:4b"})
+	t.Cleanup(srv.Close)
+
+	var pullCalls []string
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
+	}
+
+	if err := p.PullOne(context.Background(), "qwen3:4b", nil); err != nil {
+		t.Fatalf("PullOne() existing error = %v", err)
+	}
+	if len(pullCalls) != 0 {
+		t.Fatalf("PullOne existing invoked %v, want skip", pullCalls)
+	}
+
+	if err := p.PullOne(context.Background(), "qwen3:8b", nil); err != nil {
+		t.Fatalf("PullOne() missing error = %v", err)
+	}
+	if len(pullCalls) != 1 || pullCalls[0] != "qwen3:8b" {
+		t.Fatalf("PullOne missing invoked %v, want [qwen3:8b]", pullCalls)
+	}
+}
+
+func TestPullOne_rejectsUnofficialIDs(t *testing.T) {
+	t.Parallel()
+
+	var pullCalls []string
+	p := &Puller{
+		Host: "127.0.0.1:11434",
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
+	}
+	for _, id := range []string{"model.gguf", "https://evil.example/qwen", "phi3:mini"} {
+		if err := p.PullOne(context.Background(), id, nil); err == nil {
+			t.Fatalf("PullOne(%q) error = nil, want rejection", id)
+		}
+	}
+	if len(pullCalls) != 0 {
+		t.Fatalf("Pull invoked for %v, want no calls", pullCalls)
+	}
+}
+
+func TestListInstalled_returnsTagNames(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer([]string{"qwen3:8b", "nomic-embed-text:latest"})
+	t.Cleanup(srv.Close)
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+	}
+	got, err := p.ListInstalled(context.Background())
+	if err != nil {
+		t.Fatalf("ListInstalled() error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ListInstalled() = %v, want 2 names", got)
+	}
+}
