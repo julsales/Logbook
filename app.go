@@ -731,12 +731,35 @@ func (a *App) StartModelPull(id string) (string, error) {
 			}
 		})
 		if err != nil {
-			a.emitEvent("model:pull", map[string]any{"model": modelID, "status": "error"})
+			status := "error"
+			if ctx.Err() != nil {
+				status = "canceled"
+			}
+			a.emitEvent("model:pull", map[string]any{"model": modelID, "status": status})
 			return "", err
 		}
 		a.emitEvent("model:pull", map[string]any{"model": modelID, "status": "done"})
 		return "pulled " + modelID, nil
 	})
+}
+
+// CancelModelPull stops an in-flight download started by StartModelPull.
+func (a *App) CancelModelPull(jobID string) error {
+	if a.ops == nil {
+		return fmt.Errorf("operations are not ready")
+	}
+	a.ops.Cancel(strings.TrimSpace(jobID))
+	return nil
+}
+
+// RemoveModel deletes a downloaded model so the user can reclaim disk space.
+func (a *App) RemoveModel(id string) error {
+	if a.runtime == nil {
+		return fmt.Errorf("local AI is not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return a.runtime.NewPuller().RemoveModel(ctx, strings.TrimSpace(id))
 }
 
 func (a *App) GetChatPreprompt() (string, error) {

@@ -15,6 +15,8 @@ import {generalchat} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
 
+export function CancelModelPull(arg1:string):Promise<void>;
+
 export function CancelOperation(arg1:string):Promise<void>;
 
 export function CheckNoteFileStatus(arg1:number):Promise<notes.FileStatus>;
@@ -132,6 +134,8 @@ export function ReconcileAllNotes():Promise<notes.ReconcileResult>;
 export function ReconcileNote(arg1:number):Promise<notes.Note>;
 
 export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
+
+export function RemoveModel(arg1:string):Promise<void>;
 
 export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 

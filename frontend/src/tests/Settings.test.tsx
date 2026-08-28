@@ -8,6 +8,8 @@ import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 const mocks = vi.hoisted(() => ({
   listDownloadableModels: vi.fn(),
   startModelPull: vi.fn(),
+  cancelModelPull: vi.fn(),
+  removeModel: vi.fn(),
   selectedChatModel: vi.fn(),
   getChatPreprompt: vi.fn(),
   setChatPreprompt: vi.fn(),
@@ -24,6 +26,8 @@ vi.mock('../lib/wailsEvents', async () => {
 vi.mock('../../wailsjs/go/main/App', () => ({
   ListDownloadableModels: mocks.listDownloadableModels,
   StartModelPull: mocks.startModelPull,
+  CancelModelPull: mocks.cancelModelPull,
+  RemoveModel: mocks.removeModel,
   SelectedChatModel: mocks.selectedChatModel,
   GetChatPreprompt: mocks.getChatPreprompt,
   SetChatPreprompt: mocks.setChatPreprompt,
@@ -49,6 +53,8 @@ afterEach(() => {
   resetWailsEventMock();
   mocks.listDownloadableModels.mockResolvedValue(catalog);
   mocks.startModelPull.mockResolvedValue('job-pull');
+  mocks.cancelModelPull.mockResolvedValue(undefined);
+  mocks.removeModel.mockResolvedValue(undefined);
   mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
   mocks.getChatPreprompt.mockResolvedValue('You are a helpful study assistant.');
   mocks.setChatPreprompt.mockResolvedValue(undefined);
@@ -159,6 +165,49 @@ describe('Settings wireframe', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
       expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:4b')).toBeInTheDocument();
+    });
+  });
+
+  it('stops an in-flight download from the row that started it', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
+    await waitFor(() => {
+      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
+    });
+
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'pulling', completed: 10, total: 100});
+    await user.click(await screen.findByRole('button', {name: 'Stop downloading qwen3:4b'}));
+    await waitFor(() => {
+      expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-pull');
+    });
+
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'canceled'});
+    expect(await screen.findByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('confirms before removing a downloaded model', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'Remove qwen3:8b'}));
+    expect(screen.getByText(/free 5.2 GB on this machine/)).toBeInTheDocument();
+    expect(mocks.removeModel).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', {name: 'Keep qwen3:8b'}));
+    expect(screen.queryByRole('button', {name: 'Confirm removing qwen3:8b'})).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Remove qwen3:8b'}));
+    mocks.listDownloadableModels.mockResolvedValue(
+      catalog.map((model) => (model.id === 'qwen3:8b' ? {...model, installed: false} : model)),
+    );
+    await user.click(screen.getByRole('button', {name: 'Confirm removing qwen3:8b'}));
+
+    await waitFor(() => {
+      expect(mocks.removeModel).toHaveBeenCalledWith('qwen3:8b');
+      expect(screen.queryByRole('list', {name: 'Installed models'})).not.toBeInTheDocument();
     });
   });
 

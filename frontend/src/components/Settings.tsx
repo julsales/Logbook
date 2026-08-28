@@ -1,8 +1,10 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {Fragment, useEffect, useState, type ReactNode} from 'react';
 import {
+  CancelModelPull,
   GetChatPreprompt,
   ListDownloadableModels,
   LogFilePath,
+  RemoveModel,
   SelectedChatModel,
   SetChatPreprompt,
   StartModelPull,
@@ -139,6 +141,7 @@ function CatalogDownloadRow({
   confirmId,
   onDownload,
   onCancelConfirm,
+  onCancelDownload,
 }: {
   model: DownloadableModel;
   pulling: string;
@@ -146,24 +149,32 @@ function CatalogDownloadRow({
   confirmId: string;
   onDownload: (id: string) => void;
   onCancelConfirm: () => void;
+  onCancelDownload: () => void;
 }) {
   const busy = pulling === model.id;
   const unfit = !model.compatible && !model.embed;
   const awaitingConfirm = unfit && confirmId === model.id;
   const label = unfit ? `Download ${model.id} (may not fit this machine)` : `Download ${model.id}`;
-  const flag = busy ? 'Downloading' : unfit ? 'May not fit' : model.recommended ? 'Recommended' : '';
   const percent = busy && progress ? progress.percent : -1;
+  const flag = busy
+    ? percent >= 0 ? `${percent}%` : progress?.status || 'Starting…'
+    : unfit ? 'May not fit' : model.recommended ? 'Recommended' : '';
   return (
     <>
       <div className={modelRow}>
         <span className={modelDownloadName}>{model.id}</span>
         <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-        <span className={modelDownloadFlag}>{flag}</span>
+        <span className={modelDownloadFlag} aria-live={busy ? 'polite' : undefined}>{flag}</span>
         <span className={modelRowAction}>
           {busy ? (
-            <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
-              {percent >= 0 ? `${percent}%` : progress?.status || 'Starting…'}
-            </span>
+            <button
+              className={settingsInlineButton}
+              type="button"
+              aria-label={`Stop downloading ${model.id}`}
+              onClick={onCancelDownload}
+            >
+              Stop
+            </button>
           ) : (
             <button
               className={modelDownloadButton}
@@ -267,6 +278,8 @@ export function Settings({
   const [catalogError, setCatalogError] = useState(false);
   const [confirmId, setConfirmId] = useState('');
   const [pulling, setPulling] = useState('');
+  const [pullJob, setPullJob] = useState('');
+  const [removeId, setRemoveId] = useState('');
   const [progress, setProgress] = useState<PullProgress | null>(null);
   const [errorText, setErrorText] = useState('');
   const [prepromptError, setPrepromptError] = useState('');
@@ -324,14 +337,16 @@ export function Settings({
       const model = String(payload?.model ?? '');
       const status = String(payload?.status ?? '');
       if (!model) return;
-      if (status === 'done') {
+      if (status === 'done' || status === 'canceled') {
         setPulling('');
+        setPullJob('');
         setProgress(null);
         void loadModels();
         return;
       }
       if (status === 'error') {
         setPulling('');
+        setPullJob('');
         setProgress(null);
         setErrorText(`Could not download ${model}. Check that there is disk space and try again.`);
         return;
@@ -370,11 +385,31 @@ export function Settings({
     setPulling(id);
     setProgress({model: id, percent: -1, status: 'Starting…'});
     try {
-      await StartModelPull(id);
+      setPullJob(String((await StartModelPull(id)) ?? ''));
     } catch (err) {
       setPulling('');
       setProgress(null);
       setErrorText(err instanceof Error ? err.message : 'Could not start download.');
+    }
+  }
+
+  async function cancelDownload() {
+    if (!pullJob) return;
+    try {
+      await CancelModelPull(pullJob);
+    } catch {
+      setErrorText('Could not stop the download.');
+    }
+  }
+
+  async function remove(id: string) {
+    setRemoveId('');
+    setErrorText('');
+    try {
+      await RemoveModel(id);
+      await loadModels();
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : `Could not remove ${id}.`);
     }
   }
 
@@ -536,18 +571,55 @@ export function Settings({
                   <>
                     {installed.length > 0 ? (
                       <ModelGroup label="On this machine">
-                        <ul className={installedModelList} aria-label="Installed models">
+                        <div className={installedModelList} role="list" aria-label="Installed models">
                           {installed.map((model) => (
-                            <li className={modelRow} key={model.id}>
-                              <span className={modelDownloadName}>{model.id}</span>
-                              <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
-                              <span className={modelDownloadFlag}>
-                                {!model.embed && model.id === activeModel ? 'Active' : 'Ready'}
-                              </span>
-                              <span className={modelRowAction} aria-hidden="true" />
-                            </li>
+                            <Fragment key={model.id}>
+                              <div className={modelRow} role="listitem">
+                                <span className={modelDownloadName}>{model.id}</span>
+                                <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+                                <span className={modelDownloadFlag}>
+                                  {!model.embed && model.id === activeModel ? 'Active' : 'Ready'}
+                                </span>
+                                <span className={modelRowAction}>
+                                  <button
+                                    className={settingsInlineButton}
+                                    type="button"
+                                    aria-label={`Remove ${model.id}`}
+                                    onClick={() => setRemoveId(model.id)}
+                                  >
+                                    Remove
+                                  </button>
+                                </span>
+                              </div>
+                              {removeId === model.id ? (
+                                <div className={modelConfirmStrip}>
+                                  <span>
+                                    Remove {model.id} and free {formatSize(model.weightGB)} on this machine?
+                                    {model.id === activeModel ? ' Chat will stop answering until a model is downloaded again.' : ''}
+                                  </span>
+                                  <span className="flex gap-2">
+                                    <button
+                                      className={settingsInlineButton}
+                                      type="button"
+                                      aria-label={`Confirm removing ${model.id}`}
+                                      onClick={() => { void remove(model.id); }}
+                                    >
+                                      Remove anyway
+                                    </button>
+                                    <button
+                                      className={settingsInlineButton}
+                                      type="button"
+                                      aria-label={`Keep ${model.id}`}
+                                      onClick={() => setRemoveId('')}
+                                    >
+                                      Keep
+                                    </button>
+                                  </span>
+                                </div>
+                              ) : null}
+                            </Fragment>
                           ))}
-                        </ul>
+                        </div>
                       </ModelGroup>
                     ) : null}
                     {recommended.length > 0 ? (
@@ -561,6 +633,7 @@ export function Settings({
                             confirmId={confirmId}
                             onDownload={(id) => { void download(id); }}
                             onCancelConfirm={() => setConfirmId('')}
+                            onCancelDownload={() => { void cancelDownload(); }}
                           />
                         ))}
                       </ModelGroup>
@@ -583,6 +656,7 @@ export function Settings({
                                     confirmId={confirmId}
                                     onDownload={(id) => { void download(id); }}
                                     onCancelConfirm={() => setConfirmId('')}
+                                    onCancelDownload={() => { void cancelDownload(); }}
                                   />
                                 ))}
                               </ModelGroup>

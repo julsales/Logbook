@@ -6,6 +6,10 @@ export function AttachTag(arg1, arg2) {
   return window['go']['main']['App']['AttachTag'](arg1, arg2);
 }
 
+export function CancelModelPull(arg1) {
+  return window['go']['main']['App']['CancelModelPull'](arg1);
+}
+
 export function CancelOperation(arg1) {
   return window['go']['main']['App']['CancelOperation'](arg1);
 }
@@ -240,6 +244,10 @@ export function ReconcileNote(arg1) {
 
 export function RelinkNoteFromPath(arg1, arg2) {
   return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
+}
+
+export function RemoveModel(arg1) {
+  return window['go']['main']['App']['RemoveModel'](arg1);
 }
 
 export function RemoveNoteFromWorkspace(arg1) {
