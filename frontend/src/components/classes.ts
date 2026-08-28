@@ -143,7 +143,7 @@ export const modelRowAction = 'flex w-[7.5rem] shrink-0 items-center justify-end
 export const modelDownloadButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
 
 // Exactly one filled button is on screen at a time: the download that unblocks
-// chat. Everything else stays outlined.
+// chat while the selection is missing, and the hardware pick once it is not.
 export const modelDownloadButtonPrimary = 'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
 export const modelProgressTrack = 'h-1.5 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
