@@ -142,9 +142,9 @@ describe('Settings wireframe', () => {
     const user = userEvent.setup();
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
-    await user.click(screen.getByRole('button', {name: 'Confirm download qwen3:30b (may not fit this machine)'}));
+    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b (may not fit this machine)'}));
     expect(mocks.startModelPull).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b'}));
+    await user.click(screen.getByRole('button', {name: 'Confirm download qwen3:30b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
     });
