@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   listChatMessages: vi.fn(),
   listGeneralChatMessages: vi.fn(),
   recommendedChatModel: vi.fn(),
+  selectedChatModel: vi.fn(),
+  listChatModelChoices: vi.fn(),
+  setSelectedChatModel: vi.fn(),
   startChat: vi.fn(),
   startGeneralChat: vi.fn(),
   confirmChatFlashcards: vi.fn(),
@@ -30,6 +33,9 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
   ProposeChatAction: mocks.proposeChatAction,
   RecommendedChatModel: mocks.recommendedChatModel,
+  SelectedChatModel: mocks.selectedChatModel,
+  ListChatModelChoices: mocks.listChatModelChoices,
+  SetSelectedChatModel: mocks.setSelectedChatModel,
   StartChat: mocks.startChat,
   StartGeneralChat: mocks.startGeneralChat,
 }));
@@ -47,6 +53,9 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+  mocks.setSelectedChatModel.mockResolvedValue(undefined);
   mocks.listGeneralChatMessages.mockResolvedValue([]);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startGeneralChat.mockResolvedValue('job-g1');
@@ -54,12 +63,20 @@ afterEach(() => {
 });
 
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 mocks.listGeneralChatMessages.mockResolvedValue([]);
 mocks.listChatMessages.mockResolvedValue([]);
 mocks.startGeneralChat.mockResolvedValue('job-g1');
 mocks.startChat.mockResolvedValue('job-1');
 
 describe('GeneralChat empty state', () => {
+  it('shows a corner chat model picker', async () => {
+    render(<GeneralChat ollamaReady />);
+
+    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+  });
+
   it('shows the library empty state when there are no messages', async () => {
     render(<GeneralChat ollamaReady />);
 

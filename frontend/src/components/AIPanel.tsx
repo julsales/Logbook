@@ -4,13 +4,15 @@ import {
   ExplainSelection,
   GenerateNoteSummary,
   GetNoteSummary,
-  RecommendedChatModel,
+  SelectedChatModel,
   SummarizeSelection,
   UpdateNoteSummary,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {aiMarkdownBox, aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton, studyTabActive, studyTabBase} from './classes';
 import {MarkdownView} from './MarkdownView';
+import {ModelPicker} from './ModelPicker';
 import {SideChat} from './SideChat';
 
 type AIPanelTab = 'study' | 'chat';
@@ -71,11 +73,20 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
 
   useEffect(() => {
     if (!open) return;
-    void RecommendedChatModel().then((model) => {
+    void SelectedChatModel().then((model) => {
       if (model) setModelID(model);
-    });
+    }).catch(() => {});
     void loadSummary();
   }, [loadSummary, open, noteId]);
+
+  useEffect(() => {
+    function onChanged(event: Event) {
+      const id = String((event as CustomEvent<string>).detail ?? '');
+      if (id) setModelID(id);
+    }
+    window.addEventListener(CHAT_MODEL_EVENT, onChanged);
+    return () => window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -171,17 +182,20 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
   return (
     <aside className={aiPanel} role="complementary" aria-label="AI study panel">
       <div className={aiPanelHeader}>
-        <h2 className="m-0 text-[0.9375rem] font-semibold text-[var(--text)]">
+        <h2 className="m-0 min-w-0 truncate text-[0.9375rem] font-semibold text-[var(--text)]">
           {activeTab === 'chat' ? 'Ask AI about this note' : 'Study with AI'}
         </h2>
-        <button
-          className={secondaryButton}
-          type="button"
-          aria-label="Close AI panel"
-          onClick={onClose}
-        >
-          Close
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <ModelPicker />
+          <button
+            className={secondaryButton}
+            type="button"
+            aria-label="Close AI panel"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
       </div>
 
       <div className="flex shrink-0 flex-wrap gap-4 border-b border-[var(--border)] px-4 pt-2" role="tablist" aria-label="AI panel views">

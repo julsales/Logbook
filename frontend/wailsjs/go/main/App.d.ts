@@ -11,6 +11,7 @@ import {sourcedocs} from '../models';
 import {chat} from '../models';
 import {review} from '../models';
 import {generalchat} from '../models';
+import {ai} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
 
@@ -121,6 +122,12 @@ export function ProposeChatAction(arg1:number,arg2:string,arg3:string):Promise<c
 export function RateCard(arg1:number,arg2:string):Promise<review.DueCard>;
 
 export function RecommendedChatModel():Promise<string>;
+
+export function ListChatModelChoices():Promise<Array<ai.ChatModelChoice>>;
+
+export function SelectedChatModel():Promise<string>;
+
+export function SetSelectedChatModel(arg1:string):Promise<void>;
 
 export function ReconcileAllNotes():Promise<notes.ReconcileResult>;
 

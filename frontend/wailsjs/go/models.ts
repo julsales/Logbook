@@ -1,4 +1,23 @@
-export namespace chat {
+export namespace ai {
+	
+	export class ChatModelChoice {
+	    id: string;
+	    compatible: boolean;
+	    recommended: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChatModelChoice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.compatible = source["compatible"];
+	        this.recommended = source["recommended"];
+	    }
+	}
+
+}
 	
 	export class Message {
 	    id: number;

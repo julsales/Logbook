@@ -2,7 +2,7 @@
 
 ## Goal
 
-Recommend an official Ollama chat model from VRAM/RAM by filtering a catalog of compatible sizes, preferring models with strong tool calling. Reject unknown model IDs and arbitrary GGUF URLs. No download, no UI.
+Recommend an official Ollama chat model from VRAM/RAM by filtering a catalog of compatible sizes, preferring models with strong tool calling. Reject unknown model IDs and arbitrary GGUF URLs. No download in this task. The chat model picker is a compact corner chip (titlebar, AI drawer, general chat), not a Settings page.
 
 ## Catalog (official library names only)
 
@@ -50,9 +50,9 @@ Example outcomes (not a second allowlist — they follow the catalog + formula):
 | CPU, 8GB RAM | `qwen3:4b` |
 | CPU, 16GB RAM | `qwen3:8b` |
 
-User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID.
+User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID. The picker lists the full catalog (fitting models first), persists `chat.model` in the existing `settings` table, and empty/invalid stored values fall back to the hardware recommendation. `nomic-embed-text` is not a chat choice.
 
-`App.RecommendedChatModel` and chat study actions use `RecommendForHost()`, not `AllowedChatModels()[0]`.
+`App.RecommendedChatModel` stays hardware-only. `App.SelectedChatModel` / `SetSelectedChatModel` / `ListChatModelChoices` are the picker bindings. Chat study actions resolve the stored override via `ResolveChatModel`.
 
 ## Tests first
 
@@ -63,4 +63,4 @@ User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the
 5. Accept every catalog ID plus `nomic-embed-text`
 6. Probe parsers: `/proc/meminfo` MemTotal and `nvidia-smi` MiB → GB
 
-Package: `internal/ai` (catalog.go / models.go / hardware.go / probe.go).
+Package: `internal/ai` (catalog.go / models.go / hardware.go / probe.go / selection.go). UI: `frontend/src/components/ModelPicker.tsx`.

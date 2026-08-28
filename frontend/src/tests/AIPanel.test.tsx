@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   listChatMessages: vi.fn(),
   ollamaReady: vi.fn(),
   recommendedChatModel: vi.fn(),
+  selectedChatModel: vi.fn(),
+  listChatModelChoices: vi.fn(),
+  setSelectedChatModel: vi.fn(),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
 }));
@@ -33,6 +36,9 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListChatMessages: mocks.listChatMessages,
   OllamaReady: mocks.ollamaReady,
   RecommendedChatModel: mocks.recommendedChatModel,
+  SelectedChatModel: mocks.selectedChatModel,
+  ListChatModelChoices: mocks.listChatModelChoices,
+  SetSelectedChatModel: mocks.setSelectedChatModel,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
 }));
@@ -51,6 +57,9 @@ afterEach(() => {
   resetWailsEventMock();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+  mocks.setSelectedChatModel.mockResolvedValue(undefined);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.generateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Generated summary', Stale: false});
   mocks.updateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Edited summary', Stale: false});
@@ -61,8 +70,16 @@ afterEach(() => {
 
 mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 
 describe('AIPanel disabled state', () => {
+  it('shows a chat model picker in the drawer header', async () => {
+    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
+
+    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+  });
+
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} selection="selected text" />);
 
@@ -236,5 +253,19 @@ describe('Titlebar Ollama status', () => {
     );
 
     expect(screen.getByLabelText('Ollama ready')).toBeInTheDocument();
+  });
+
+  it('shows a corner chat model picker', async () => {
+    render(
+      <Titlebar
+        openTabs={[]}
+        onCloseTab={() => {}}
+        theme="dark"
+        onSelectTab={() => {}}
+        onToggleTheme={() => {}}
+      />,
+    );
+
+    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
   });
 });
