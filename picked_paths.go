@@ -26,6 +26,14 @@ func (a *App) rememberPickedPath(path string) {
 }
 
 func (a *App) requirePickedPath(path string) error {
+	return a.lookupPickedPath(path, true)
+}
+
+func (a *App) requirePickedWorkspacePath(path string) error {
+	return a.lookupPickedPath(path, false)
+}
+
+func (a *App) lookupPickedPath(path string, consume bool) error {
 	canonical, err := canonicalizePickedPath(path)
 	if err != nil {
 		return errPathNotPicked
@@ -34,6 +42,9 @@ func (a *App) requirePickedPath(path string) error {
 	defer a.pickedMu.Unlock()
 	if _, ok := a.pickedPaths[canonical]; !ok {
 		return errPathNotPicked
+	}
+	if consume {
+		delete(a.pickedPaths, canonical)
 	}
 	return nil
 }
