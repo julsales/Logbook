@@ -14,6 +14,18 @@ type ChatModelChoice struct {
 	ID          string `json:"id"`
 	Compatible  bool   `json:"compatible"`
 	Recommended bool   `json:"recommended"`
+	Installed   bool   `json:"installed"`
+}
+
+// MarkInstalledChoices flags the choices that are already on this machine, so a
+// picker can say which selections still need a download.
+func MarkInstalledChoices(choices []ChatModelChoice, installed []string) []ChatModelChoice {
+	out := make([]ChatModelChoice, len(choices))
+	copy(out, choices)
+	for i := range out {
+		out[i].Installed = modelInstalled(installed, out[i].ID)
+	}
+	return out
 }
 
 // ListChatModelChoices returns catalog chat models for this host.

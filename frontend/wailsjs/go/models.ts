@@ -4,6 +4,7 @@ export namespace ai {
 	    id: string;
 	    compatible: boolean;
 	    recommended: boolean;
+	    installed: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ChatModelChoice(source);
@@ -14,6 +15,7 @@ export namespace ai {
 	        this.id = source["id"];
 	        this.compatible = source["compatible"];
 	        this.recommended = source["recommended"];
+	        this.installed = source["installed"];
 	    }
 	}
 	export class DownloadableModel {

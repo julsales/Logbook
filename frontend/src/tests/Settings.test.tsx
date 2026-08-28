@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Settings} from '../components/Settings';
+import {emitChatModelChange} from '../lib/chatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -231,6 +232,16 @@ describe('Settings wireframe', () => {
     await waitFor(() => {
       expect(mocks.setChatPreprompt).toHaveBeenCalledWith('Be concise.');
     });
+  });
+
+  it('follows the titlebar when the chat model changes while settings are open', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    expect(await screen.findByText(/Balanced study companion · 5.2 GB · On this machine/)).toBeInTheDocument();
+
+    act(() => { emitChatModelChange('qwen3:4b'); });
+
+    expect(await screen.findByText(/Quick answers · 2.5 GB · Not downloaded yet/)).toBeInTheDocument();
   });
 
   it('shows progress and a stop on the chat model download', async () => {

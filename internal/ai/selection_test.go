@@ -185,3 +185,23 @@ func TestListDownloadableModelsFor_carriesPlainSummaries(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkInstalledChoices_flagsOnlyWhatIsOnDisk(t *testing.T) {
+	t.Parallel()
+
+	choices := ListChatModelChoicesFor(Hardware{VRAMGB: 8, RAMGB: 16})
+	if len(choices) < 2 {
+		t.Fatalf("ListChatModelChoicesFor() returned %d choices, want at least 2", len(choices))
+	}
+	marked := MarkInstalledChoices(choices, []string{choices[0].ID})
+
+	if !marked[0].Installed {
+		t.Fatalf("choice %q should be marked installed", marked[0].ID)
+	}
+	if marked[1].Installed {
+		t.Fatalf("choice %q should not be marked installed", marked[1].ID)
+	}
+	if choices[0].Installed {
+		t.Fatal("MarkInstalledChoices must not mutate its input")
+	}
+}

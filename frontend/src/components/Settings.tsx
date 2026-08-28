@@ -9,6 +9,7 @@ import {
   SetChatPreprompt,
   StartModelPull,
 } from '../../wailsjs/go/main/App';
+import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {
   backendRow,
@@ -218,7 +219,10 @@ function CatalogDownloadRow({
             aria-valuemax={100}
             aria-valuenow={percent >= 0 ? percent : undefined}
           >
-            <div className={modelProgressFill} style={{width: percent >= 0 ? `${percent}%` : '25%'}} />
+            <div
+              className={percent >= 0 ? modelProgressFill : `${modelProgressFill} progress-indeterminate`}
+              style={percent >= 0 ? {width: `${percent}%`} : undefined}
+            />
           </div>
         </div>
       ) : null}
@@ -344,6 +348,15 @@ export function Settings({
       setSavedPreprompt(value);
     });
   }, [section]);
+
+  useEffect(() => {
+    function onChatModelChange(event: Event) {
+      const id = String((event as CustomEvent<string>).detail ?? '');
+      if (id) setActiveModel(id);
+    }
+    window.addEventListener(CHAT_MODEL_EVENT, onChatModelChange);
+    return () => window.removeEventListener(CHAT_MODEL_EVENT, onChatModelChange);
+  }, []);
 
   useEffect(() => {
     if (!prepromptSaved) return;
@@ -607,7 +620,10 @@ export function Settings({
                       aria-valuemax={100}
                       aria-valuenow={activePercent >= 0 ? activePercent : undefined}
                     >
-                      <div className={modelProgressFill} style={{width: activePercent >= 0 ? `${activePercent}%` : '25%'}} />
+                      <div
+                        className={activePercent >= 0 ? modelProgressFill : `${modelProgressFill} progress-indeterminate`}
+                        style={activePercent >= 0 ? {width: `${activePercent}%`} : undefined}
+                      />
                     </div>
                   </div>
                 ) : null}
@@ -734,7 +750,7 @@ export function Settings({
                       </ModelGroup>
                     ) : null}
                     {recommended.length > 0 ? (
-                      <ModelGroup label="Recommended">
+                      <ModelGroup label={activeMissing ? 'Also fits this machine' : 'Recommended'}>
                         {/* Downloading from the library installs a model; it does not
                             move the chip. Saying so here is cheaper than a wrong 5 GB. */}
                         <p className={`${settingDesc} border-b border-[var(--border)] px-4 py-2`}>
