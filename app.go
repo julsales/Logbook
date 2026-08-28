@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	appinfra "logbook/internal/app"
 	"logbook/internal/ai"
+	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"

@@ -184,7 +184,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
         </button>
       </div>
 
-      <div className="flex shrink-0 gap-4 border-b border-[var(--border)] px-4 pt-2" role="tablist" aria-label="AI panel views">
+      <div className="flex shrink-0 flex-wrap gap-4 border-b border-[var(--border)] px-4 pt-2" role="tablist" aria-label="AI panel views">
         <button
           className={`${studyTabBase} ${activeTab === 'study' ? studyTabActive : ''}`}
           role="tab"
