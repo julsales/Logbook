@@ -9,9 +9,9 @@ Logbook is a **desktop app** (Wails v2) with a Go backend, React/TypeScript fron
 | Phase | Goal | Status |
 | --- | --- | --- |
 | **1 — Local Note Foundation** | Workspace, notes, import, editor, tags, export, review schema | **Hardening** |
-| **2 — Flashcards + FSRS** | Editable cards, due queue, review, basic quiz | Planned |
-| **3 — Local AI** | Ollama, summaries, note-scoped AI actions | Planned |
-| **4 — Note-specific chat** | CAG side chat (Ask / Explain / Socratic) | Planned |
+| **2 — Flashcards + FSRS** | Editable cards, due queue, review, basic quiz | **Complete** |
+| **3 — Local AI** | Ollama, summaries, note-scoped AI actions | **Complete** |
+| **4 — Note-specific chat** | CAG side chat (Ask / Explain / Socratic) | **In progress** |
 | **5 — General RAG** | Cross-note retrieval and expansion | Planned |
 
 Agent and product rules: [`AGENTS.md`](./AGENTS.md). Specs live under [`specs/`](./specs/). Design tokens: [`DESIGN.md`](./DESIGN.md).
