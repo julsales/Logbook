@@ -21,7 +21,6 @@ import {
   studyTabBase,
 } from './classes';
 import {MarkdownView} from './MarkdownView';
-import {ModelPicker} from './ModelPicker';
 
 type ChatMode = 'ask' | 'explain' | 'socratic';
 
@@ -160,9 +159,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   return (
     <section className={generalChatPage} aria-label="General chat" data-testid="general-chat-page">
       <div className={generalChatColumn}>
-        <div className="flex items-center justify-end">
-          <ModelPicker />
-        </div>
+        {modelID ? (
+          <p className="m-0 text-[0.6875rem] text-[var(--text-muted)]">Using {modelID}</p>
+        ) : null}
         {!ollamaReady ? (
           <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
             Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.

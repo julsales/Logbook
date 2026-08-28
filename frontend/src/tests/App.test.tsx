@@ -1290,10 +1290,25 @@ describe('Logbook app shell', () => {
     expect(header?.className).toMatch(/flex-wrap/);
   });
 
-  it('shows a corner chat model picker in the titlebar', async () => {
+  it('opens Settings from the sidebar and lets the user pick a chat model', async () => {
+    mocks.listChatModelChoices.mockResolvedValue([
+      {id: 'gemma3:4b', compatible: true, recommended: true},
+      {id: 'qwen3:4b', compatible: true, recommended: false},
+    ]);
+    const user = userEvent.setup();
     render(<App />);
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    await user.click(await screen.findByRole('button', {name: 'Settings'}));
+
+    expect(await screen.findByRole('heading', {name: 'Settings'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Local AI'})).toBeInTheDocument();
+    expect(await screen.findByRole('radio', {name: /gemma3:4b/i})).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(screen.getByRole('radio', {name: /qwen3:4b/i}));
+    await waitFor(() => {
+      expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
+    });
+    expect(screen.getByRole('radio', {name: /qwen3:4b/i})).toHaveAttribute('aria-checked', 'true');
   });
 
   it('opens the general chat page from the Chat nav control', async () => {

@@ -3,6 +3,7 @@ import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModelPicker} from '../components/ModelPicker';
+import {Settings} from '../components/Settings';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 
 const mocks = vi.hoisted(() => ({
@@ -37,9 +38,12 @@ mocks.listChatModelChoices.mockResolvedValue([
 ]);
 
 describe('ModelPicker', () => {
-  it('shows the selected model in the corner control', async () => {
+  it('lists catalog models with the recommended choice selected', async () => {
     render(<ModelPicker />);
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:8b');
+    expect(await screen.findByRole('radio', {name: /qwen3:8b/i})).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('Recommended')).toBeInTheDocument();
+    expect(screen.getByText('Fits this machine')).toBeInTheDocument();
+    expect(screen.getByText('May not fit')).toBeInTheDocument();
   });
 
   it('normalizes Wails Go-style choice fields', async () => {
@@ -47,14 +51,12 @@ describe('ModelPicker', () => {
       {ID: 'qwen3:8b', Compatible: true, Recommended: true},
       {ID: 'qwen3:4b', Compatible: true, Recommended: false},
     ]);
-    const user = userEvent.setup();
     render(<ModelPicker />);
-    await user.click(await screen.findByRole('button', {name: 'Chat model'}));
-    expect(screen.getByRole('option', {name: /qwen3:8b/i})).toBeInTheDocument();
+    expect(await screen.findByRole('radio', {name: /qwen3:8b/i})).toBeInTheDocument();
     expect(screen.getByText('Recommended')).toBeInTheDocument();
   });
 
-  it('lists catalog models and lets the user pick one', async () => {
+  it('lets the user pick a catalog model', async () => {
     const user = userEvent.setup();
     const seen: string[] = [];
     const onChanged = (event: Event) => {
@@ -63,18 +65,21 @@ describe('ModelPicker', () => {
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     render(<ModelPicker />);
 
-    await user.click(await screen.findByRole('button', {name: 'Chat model'}));
-    expect(screen.getByRole('option', {name: /qwen3:8b/i})).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('Recommended')).toBeInTheDocument();
-    expect(screen.getByText('Fits this machine')).toBeInTheDocument();
-    expect(screen.getByText('May not fit')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('option', {name: /qwen3:4b/i}));
+    await user.click(await screen.findByRole('radio', {name: /qwen3:4b/i}));
     await waitFor(() => {
       expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
     });
     expect(seen).toEqual(['qwen3:4b']);
-    expect(screen.getByRole('button', {name: 'Chat model'})).toHaveTextContent('qwen3:4b');
+    expect(screen.getByRole('radio', {name: /qwen3:4b/i})).toHaveAttribute('aria-checked', 'true');
     window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
+  });
+});
+
+describe('Settings', () => {
+  it('shows local AI status and the catalog on a dedicated page', async () => {
+    render(<Settings ollamaReady={false} />);
+    expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
+    expect(screen.getByText(/ollama is not ready/i)).toBeInTheDocument();
+    expect(await screen.findByRole('radio', {name: /qwen3:8b/i})).toBeInTheDocument();
   });
 });

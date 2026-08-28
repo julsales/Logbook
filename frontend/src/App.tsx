@@ -7,6 +7,7 @@ import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
 import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
+import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
 import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
@@ -507,11 +508,18 @@ function App() {
               setNoteListOpen(false);
             }}
             onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
+            onSettings={() => {
+              setAppView('settings');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
           />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
-            {appView === 'chat' ? (
+            {appView === 'settings' ? (
+              <Settings ollamaReady={ollamaReady} />
+            ) : appView === 'chat' ? (
               <GeneralChat ollamaReady={ollamaReady} />
             ) : appView === 'review' ? (
               <ReviewSession

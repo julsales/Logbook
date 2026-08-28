@@ -53,7 +53,7 @@ This file converts business rules and product use cases into user stories. Busin
   - Use cases: ollama pull progress stream via Wails events, download ETA, auto-download nomic-embed-text
 - As a free user, I can override the recommended model and pick any compatible Ollama model myself so I can choose my own speed/quality trade-off.
   - Rules: RN-14
-  - Use cases: corner model picker in the titlebar and chat surfaces, filtered by VRAM compatibility, changeable anytime
+  - Use cases: catalog picker on the Settings screen, filtered by VRAM compatibility, changeable anytime
 - As a free user, I can change the local chat model at any time so I can switch between smaller/faster models and larger/smarter ones without reinstalling.
   - Rules: RN-14, RN-16
   - Use cases: catalog picker persisted to SQLite `settings.chat.model`, regeneration on demand when model changes, previous cached outputs preserved until regenerated

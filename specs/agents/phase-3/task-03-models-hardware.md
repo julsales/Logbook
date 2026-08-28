@@ -2,7 +2,7 @@
 
 ## Goal
 
-Recommend an official Ollama chat model from VRAM/RAM by filtering a catalog of compatible sizes, preferring models with strong tool calling. Reject unknown model IDs and arbitrary GGUF URLs. No download in this task. The chat model picker is a compact corner chip (titlebar, AI drawer, general chat), not a Settings page.
+Recommend an official Ollama chat model from VRAM/RAM by filtering a catalog of compatible sizes, preferring models with strong tool calling. Reject unknown model IDs and arbitrary GGUF URLs. No download in this task. Users pick the chat model on the Settings screen (sidebar gear), not from the titlebar.
 
 ## Catalog (official library names only)
 
@@ -50,7 +50,7 @@ Example outcomes (not a second allowlist — they follow the catalog + formula):
 | CPU, 8GB RAM | `qwen3:4b` |
 | CPU, 16GB RAM | `qwen3:8b` |
 
-User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID. The picker lists the full catalog (fitting models first), persists `chat.model` in the existing `settings` table, and empty/invalid stored values fall back to the hardware recommendation. `nomic-embed-text` is not a chat choice.
+User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the embed ID. Settings lists the full catalog (fitting models first), persists `chat.model` in the existing `settings` table, and empty/invalid stored values fall back to the hardware recommendation. `nomic-embed-text` is not a chat choice. Chat and study surfaces show the active model as status text.
 
 `App.RecommendedChatModel` stays hardware-only. `App.SelectedChatModel` / `SetSelectedChatModel` / `ListChatModelChoices` are the picker bindings. Chat study actions resolve the stored override via `ResolveChatModel`.
 
@@ -63,4 +63,4 @@ User override: `ValidateModelID(id)` succeeds only for cataloged chat IDs or the
 5. Accept every catalog ID plus `nomic-embed-text`
 6. Probe parsers: `/proc/meminfo` MemTotal and `nvidia-smi` MiB → GB
 
-Package: `internal/ai` (catalog.go / models.go / hardware.go / probe.go / selection.go). UI: `frontend/src/components/ModelPicker.tsx`.
+Package: `internal/ai` (catalog.go / models.go / hardware.go / probe.go / selection.go). UI: `frontend/src/components/Settings.tsx` and `frontend/src/components/ModelPicker.tsx`.

@@ -84,4 +84,4 @@ export type QuizAttempt = {
 
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
 
-export type AppView = 'notes' | 'review' | 'quiz' | 'chat';
+export type AppView = 'notes' | 'review' | 'quiz' | 'chat' | 'settings';
