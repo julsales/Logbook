@@ -342,7 +342,6 @@ func (a *App) StartExport(noteID int64, kind string) (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	a.rememberPickedPath(path)
 	return a.ops.Start("export", kind, func(ctx context.Context, emit func(int, int, string)) (string, error) {
 		var exportErr error
 		switch strings.ToLower(kind) {
@@ -471,7 +470,6 @@ func (a *App) StartImport(kind string) (string, error) {
 		if path == "" {
 			return "", nil
 		}
-		a.rememberPickedPath(path)
 		return a.ops.Start("import", kind, func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			note, err := a.ingest.ImportFile(path)
 			if err != nil {
@@ -489,7 +487,6 @@ func (a *App) StartImport(kind string) (string, error) {
 		if path == "" {
 			return "", nil
 		}
-		a.rememberPickedPath(path)
 		return a.ops.Start("import", "pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			note, err := a.ingest.ImportPDF(path)
 			if err != nil {
@@ -507,7 +504,6 @@ func (a *App) StartImport(kind string) (string, error) {
 		if path == "" {
 			return "", nil
 		}
-		a.rememberPickedPath(path)
 		return a.ops.Start("import", "obsidian", func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			count, err := a.ingest.ImportDirectory(path, func(progress ingest.Progress) {
 				if ctx.Err() != nil {
@@ -560,6 +556,9 @@ func (a *App) StartSourceDocumentImport() (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("app is not ready")
 	}
+	if a.sourcedocs == nil {
+		return "", fmt.Errorf("source document service is not ready")
+	}
 	if err := a.ensureWorkspaceForImport(); err != nil {
 		return "", err
 	}
@@ -570,9 +569,8 @@ func (a *App) StartSourceDocumentImport() (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	a.rememberPickedPath(path)
 	return a.ops.Start("import", "kb-pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		doc, err := a.ImportSourceDocument(path)
+		doc, err := a.sourcedocs.Import(path)
 		if err != nil {
 			return "", err
 		}

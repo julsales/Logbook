@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -357,5 +359,46 @@ func TestDefaultPull_usesHTTPWhenServerPresent(t *testing.T) {
 	}
 	if len(progress) == 0 {
 		t.Fatal("HTTP pull did not report progress")
+	}
+}
+
+func TestCliPullRejectsBinPathOutsideAppData(t *testing.T) {
+	setupIsolatedAppData(t)
+	outside := filepath.Join(t.TempDir(), "ollama")
+	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho pwned\n"), 0o755); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	p := &Puller{BinPath: outside}
+	err := p.cliPull(context.Background(), "qwen3:4b", nil)
+	if err == nil {
+		t.Fatal("cliPull() error = nil, want outside app-data rejection")
+	}
+	if !errors.Is(err, ErrBinaryRejected) {
+		t.Fatalf("cliPull() error = %v, want ErrBinaryRejected", err)
+	}
+}
+
+func TestCliPullRejectsSymlinkBinPath(t *testing.T) {
+	appData := setupIsolatedAppData(t)
+	outside := filepath.Join(t.TempDir(), "ollama")
+	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho pwned\n"), 0o755); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	link := DefaultOllamaBinPath(appData)
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatalf("mkdir ollama bin dir: %v", err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	p := &Puller{BinPath: link}
+	err := p.cliPull(context.Background(), "qwen3:4b", nil)
+	if err == nil {
+		t.Fatal("cliPull() error = nil, want symlink rejection")
+	}
+	if !errors.Is(err, ErrBinaryRejected) {
+		t.Fatalf("cliPull() error = %v, want ErrBinaryRejected", err)
 	}
 }

@@ -137,6 +137,40 @@ func TestCopyManagedPDFDoesNotReplaceAfterCreateIOError(t *testing.T) {
 	}
 }
 
+func TestExtractPDFTextRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.pdf")
+	writeTestPDF(t, real, "BT /F1 12 Tf (Hello) Tj ET")
+	link := filepath.Join(dir, "escaped.pdf")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if _, err := ExtractPDFText(link); err == nil {
+		t.Fatal("ExtractPDFText() error = nil, want symlink rejection")
+	}
+}
+
+func TestCopyManagedPDFRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.pdf")
+	if err := os.WriteFile(real, []byte("%PDF-1.4"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	link := filepath.Join(dir, "escaped.pdf")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	err := copyManagedPDF(link, filepath.Join(dir, "managed.pdf"),
+		func(string, io.Reader, fs.FileMode) error { return nil },
+		func(string, io.Reader, fs.FileMode) error { return nil },
+	)
+	if err == nil {
+		t.Fatal("copyManagedPDF() error = nil, want symlink rejection")
+	}
+}
+
 func TestImportPDFImportsTextAndReplacesManagedCopy(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := NewService(notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace}), staticWorkspaceProvider{workspace: fixture.Workspace})

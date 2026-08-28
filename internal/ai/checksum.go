@@ -29,7 +29,12 @@ func verifyOrPinBinaryDigest(binPath string) error {
 		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return fmt.Errorf("%w: checksum", ErrBinaryRejected)
 		}
-		stored, readErr := os.ReadFile(pin)
+		pinFile, openErr := platform.OpenRegularNoFollow(pin)
+		if openErr != nil {
+			return fmt.Errorf("%w: checksum", ErrBinaryRejected)
+		}
+		stored, readErr := io.ReadAll(pinFile)
+		_ = pinFile.Close()
 		if readErr != nil {
 			return fmt.Errorf("%w: checksum", ErrBinaryRejected)
 		}
