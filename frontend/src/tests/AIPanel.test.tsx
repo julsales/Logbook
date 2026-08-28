@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
@@ -69,6 +69,24 @@ describe('AIPanel disabled state', () => {
     expect(screen.getByRole('button', {name: /explain selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /draft flashcards/i})).toBeDisabled();
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+    expect(screen.getByText(/local ai is not ready/i).textContent).not.toMatch(/settings/i);
+  });
+
+  it('still lets the user edit a cached summary when Ollama is not ready', async () => {
+    mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Cached summary', Stale: false});
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
+
+    expect(await screen.findByText('Cached summary')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: /edit summary/i}));
+    const textarea = screen.getByRole('textbox', {name: 'Edit summary'});
+    await user.clear(textarea);
+    await user.type(textarea, 'Hand-edited summary');
+    await user.click(screen.getByRole('button', {name: 'Save summary'}));
+
+    await waitFor(() => {
+      expect(mocks.updateNoteSummary).toHaveBeenCalledWith(41, 'Hand-edited summary');
+    });
   });
 });
 
@@ -178,7 +196,9 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Ollama not ready')).toBeInTheDocument();
+    const status = screen.getByLabelText('Ollama not ready');
+    expect(status).toBeInTheDocument();
+    expect(status.parentElement?.className ?? '').not.toMatch(/\bhidden\b/);
   });
 
   it('shows online status when Ollama is ready', () => {
