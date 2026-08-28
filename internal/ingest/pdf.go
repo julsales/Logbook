@@ -23,9 +23,12 @@ import (
 var ErrUnsupportedWithoutOCR = fmt.Errorf("unsupported_without_ocr")
 
 const (
-	MaxPDFFileBytes int64 = 32 << 20
-	MaxPDFPages           = 200
-	MaxPDFPageBytes int64 = 8 << 20
+	MaxPDFFileBytes          int64 = 32 << 20
+	MaxPDFPages                    = 200
+	MaxPDFPageBytes          int64 = 4 << 20
+	maxPDFExtractedTextBytes       = 16 << 20
+	maxPDFPages                    = MaxPDFPages
+	maxPDFPageContentBytes         = MaxPDFPageBytes
 )
 
 var (
@@ -138,8 +141,8 @@ func ExtractPDFText(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read PDF: %w", err)
 	}
-	if ctx.PageCount > MaxPDFPages {
-		return "", fmt.Errorf("PDF exceeds %d page limit", MaxPDFPages)
+	if err := checkPDFPageLimit(ctx.PageCount); err != nil {
+		return "", err
 	}
 	var b strings.Builder
 	for i := 1; i <= ctx.PageCount; i++ {
@@ -159,12 +162,37 @@ func ExtractPDFText(path string) (string, error) {
 			return "", fmt.Errorf("decode PDF page %d text: %w", i, err)
 		}
 		if pageText != "" {
-			b.WriteString(pageText)
-			b.WriteByte(' ')
+			if err := appendExtractedText(&b, pageText); err != nil {
+				return "", err
+			}
+			if err := appendExtractedText(&b, " "); err != nil {
+				return "", err
+			}
 		}
-		b.WriteString("\n\n")
+		if err := appendExtractedText(&b, "\n\n"); err != nil {
+			return "", err
+		}
 	}
 	return strings.TrimSpace(b.String()), nil
+}
+
+func extractPDFText(path string) (string, error) {
+	return ExtractPDFText(path)
+}
+
+func checkPDFPageLimit(pageCount int) error {
+	if pageCount > maxPDFPages {
+		return fmt.Errorf("PDF exceeds %d page limit", maxPDFPages)
+	}
+	return nil
+}
+
+func appendExtractedText(dst *strings.Builder, pageText string) error {
+	if dst.Len()+len(pageText) > maxPDFExtractedTextBytes {
+		return fmt.Errorf("extracted PDF text exceeds %d byte limit", maxPDFExtractedTextBytes)
+	}
+	dst.WriteString(pageText)
+	return nil
 }
 
 func readPDFPageContent(r io.Reader) ([]byte, error) {
