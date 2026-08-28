@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 )
 
 func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
@@ -27,7 +28,7 @@ func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
 	}
 
 	cmd := exec.Command(r.cfg.BinPath, "serve")
-	cmd.Env = append(os.Environ(),
+	cmd.Env = append(withoutOllamaEnv(os.Environ()),
 		"OLLAMA_HOST=127.0.0.1:"+port,
 		"OLLAMA_MODELS="+r.cfg.ModelsDir,
 	)
@@ -40,4 +41,15 @@ func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
 
 	r.logger.Info("ollama runtime spawned", "pid", cmd.Process.Pid, "host", host)
 	return &execProcessHandle{cmd: cmd}, nil
+}
+
+func withoutOllamaEnv(env []string) []string {
+	filtered := make([]string, 0, len(env))
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "OLLAMA_HOST=") || strings.HasPrefix(entry, "OLLAMA_MODELS=") {
+			continue
+		}
+		filtered = append(filtered, entry)
+	}
+	return filtered
 }
