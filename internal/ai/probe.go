@@ -61,6 +61,10 @@ func defaultReadVRAMGB() (float64, error) {
 	return parseNvidiaSMITotalGB(string(out))
 }
 
+func ramBytesToGB(n uint64) float64 {
+	return float64(n) / (1024 * 1024 * 1024)
+}
+
 func parseMeminfoTotalGB(data []byte) (float64, error) {
 	for _, line := range bytes.Split(data, []byte("\n")) {
 		if !bytes.HasPrefix(line, []byte("MemTotal:")) {

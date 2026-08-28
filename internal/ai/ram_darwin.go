@@ -9,5 +9,5 @@ func defaultReadRAMGB() (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return float64(n) / (1024 * 1024 * 1024), nil
+	return ramBytesToGB(n), nil
 }
