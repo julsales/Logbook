@@ -222,6 +222,23 @@ describe('AIPanel study actions when ready', () => {
   });
 });
 
+describe('AIPanel untrusted markdown', () => {
+  it('does not produce a navigable javascript href from summary markdown', async () => {
+    mocks.getNoteSummary.mockResolvedValue({
+      NoteID: 41,
+      Markdown: '[pwn](javascript:alert(1))',
+      Stale: false,
+    });
+
+    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
+
+    expect(await screen.findByText(/pwn/)).toBeInTheDocument();
+    const panel = screen.getByRole('complementary', {name: 'AI study panel'});
+    expect(panel.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(panel.innerHTML).not.toMatch(/javascript:/i);
+  });
+});
+
 describe('Titlebar Ollama status', () => {
   it('shows offline status when Ollama is not ready', () => {
     render(

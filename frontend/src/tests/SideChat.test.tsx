@@ -197,6 +197,28 @@ describe('SideChat flashcard confirm', () => {
   });
 });
 
+describe('SideChat untrusted markdown', () => {
+  it('does not produce a navigable javascript or protocol-relative href from assistant markdown', async () => {
+    mocks.listChatMessages.mockResolvedValue([
+      {id: 1, role: 'assistant', body: '[pwn](javascript:alert(1))'},
+      {id: 2, role: 'assistant', body: '[pwn](//evil.example)'},
+    ]);
+
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    expect(await screen.findAllByText(/pwn/)).toHaveLength(2);
+    const messages = screen.getByLabelText('Chat messages');
+    expect(messages.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(messages.querySelector('a[href*="javascript:"]')).toBeNull();
+    expect(messages.innerHTML).not.toMatch(/javascript:/i);
+    for (const anchor of Array.from(messages.querySelectorAll('a'))) {
+      const href = anchor.getAttribute('href') ?? '';
+      expect(href).not.toMatch(/^\/\//);
+      expect(href.toLowerCase()).not.toContain('javascript:');
+    }
+  });
+});
+
 describe('AIPanel chat tab', () => {
   it('renders SideChat with Ask AI title when chat tab is active', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} initialTab="chat" onClose={() => {}} />);
