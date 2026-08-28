@@ -116,6 +116,61 @@ func TestImportRejectsPathTraversal(t *testing.T) {
 	}
 }
 
+func TestTextRejectsTraversalRelPath(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	result, err := fixture.DB().Exec(
+		`INSERT INTO ai_source_documents (title, rel_path, content_hash) VALUES (?, ?, ?)`,
+		"Evil", "../../secret.txt", "deadbeef",
+	)
+	if err != nil {
+		t.Fatalf("insert error = %v", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId() error = %v", err)
+	}
+
+	if _, err := service.Text(context.Background(), id); err == nil {
+		t.Fatal("Text() error = nil, want traversal rejection")
+	}
+}
+
+func TestTextRejectsSidecarSymlink(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	result, err := fixture.DB().Exec(
+		`INSERT INTO ai_source_documents (title, rel_path, content_hash) VALUES (?, ?, ?)`,
+		"Linked", "kb/pdf/abcd/doc.pdf", "deadbeef",
+	)
+	if err != nil {
+		t.Fatalf("insert error = %v", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId() error = %v", err)
+	}
+
+	sidecar := filepath.Join(fixture.FilesDir, "kb", "pdf", "abcd", "doc.pdf.txt")
+	if err := os.MkdirAll(filepath.Dir(sidecar), 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.Symlink(outside, sidecar); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if _, err := service.Text(context.Background(), id); err == nil {
+		t.Fatal("Text() error = nil, want sidecar symlink rejection")
+	}
+}
+
 func TestImportRejectsSymlinkEscape(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := newTestService(t, fixture)

@@ -53,8 +53,8 @@ func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {
 	}
 }
 
-// NewDefaultRuntime binds loopback Ollama, the bundled binary when present,
-// otherwise PATH, and still allows HTTP reuse when no binary is installed.
+// NewDefaultRuntime binds loopback Ollama and the bundled binary when present.
+// HTTP reuse still works when no bundled binary is installed.
 func NewDefaultRuntime(appDataRoot string, logger *slog.Logger) *Runtime {
 	modelsDir := ""
 	if appDataRoot != "" {

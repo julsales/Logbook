@@ -16,6 +16,8 @@ import (
 	"logbook/internal/workspace"
 )
 
+const maxSidecarBytes = 16 << 20
+
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
 }
@@ -142,10 +144,21 @@ func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 	}
 
 	sidecarRel := doc.RelPath + ".txt"
-	sidecarAbs := filepath.Join(metadata.FilesPath, filepath.FromSlash(sidecarRel))
-	content, err := os.ReadFile(sidecarAbs)
+	sidecarAbs, err := resolveManagedRel(metadata.FilesPath, sidecarRel)
+	if err != nil {
+		return "", fmt.Errorf("resolve extracted text sidecar: %w", err)
+	}
+	f, err := platform.OpenRegularNoFollow(sidecarAbs)
 	if err != nil {
 		return "", fmt.Errorf("read extracted text sidecar: %w", err)
+	}
+	defer f.Close()
+	content, err := io.ReadAll(io.LimitReader(f, maxSidecarBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read extracted text sidecar: %w", err)
+	}
+	if int64(len(content)) > maxSidecarBytes {
+		return "", fmt.Errorf("extracted text sidecar exceeds %d byte limit", maxSidecarBytes)
 	}
 
 	if s.logger != nil {
