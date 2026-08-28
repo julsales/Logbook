@@ -59,7 +59,12 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		return Message{}, err
 	}
 
-	instructions, ok := buildInstructions(mode, trimmed)
+	preprompt, err := s.GetPreprompt()
+	if err != nil {
+		return Message{}, err
+	}
+
+	instructions, ok := buildInstructionsWithPreprompt(mode, trimmed, preprompt)
 	if !ok {
 		return Message{}, ErrUnknownMode
 	}
