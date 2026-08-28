@@ -95,9 +95,9 @@ func waitForOllamaHealth(ctx context.Context, client *http.Client, healthURL str
 		select {
 		case <-ctx.Done():
 			if lastErr != nil {
-				return fmt.Errorf("ollama health check failed: %w", lastErr)
+				return fmt.Errorf("%w: health check failed: %w", ErrNotReady, lastErr)
 			}
-			return ctx.Err()
+			return fmt.Errorf("%w: %w", ErrNotReady, ctx.Err())
 		case <-ticker.C:
 		}
 	}

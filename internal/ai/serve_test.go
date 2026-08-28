@@ -1,0 +1,144 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeServeStub(t *testing.T, recordDir string) string {
+	t.Helper()
+
+	argsFile := filepath.Join(recordDir, "args.txt")
+	envFile := filepath.Join(recordDir, "env.txt")
+	scriptPath := filepath.Join(recordDir, "ollama-stub.sh")
+	script := "#!/bin/sh\n" +
+		"printf '%s\\n' \"$@\" > " + argsFile + "\n" +
+		"echo \"OLLAMA_HOST=$OLLAMA_HOST\" > " + envFile + "\n" +
+		"echo \"OLLAMA_MODELS=$OLLAMA_MODELS\" >> " + envFile + "\n" +
+		"exec sleep 60\n"
+	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+		t.Fatalf("write stub script: %v", err)
+	}
+	return scriptPath
+}
+
+func TestDefaultServeDoesNotBindCommandToContext(t *testing.T) {
+	recordDir := t.TempDir()
+	stub := writeServeStub(t, recordDir)
+	modelsDir := filepath.Join(recordDir, "models")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	r := NewRuntime(RuntimeConfig{
+		BinPath:   stub,
+		Host:      "127.0.0.1:11434",
+		ModelsDir: modelsDir,
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	handle, err := defaultServe(ctx, r)
+	if err != nil {
+		t.Fatalf("defaultServe() with cancelled ctx error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = handle.Shutdown(context.Background())
+	})
+
+	time.Sleep(50 * time.Millisecond)
+	args, readErr := os.ReadFile(filepath.Join(recordDir, "args.txt"))
+	if readErr != nil {
+		t.Fatalf("stub did not record args: %v", readErr)
+	}
+	if strings.TrimSpace(string(args)) != "serve" {
+		t.Fatalf("args = %q, want serve only", strings.TrimSpace(string(args)))
+	}
+}
+
+func TestDefaultServeRecordsArgsAndEnv(t *testing.T) {
+	recordDir := t.TempDir()
+	stub := writeServeStub(t, recordDir)
+	modelsDir := filepath.Join(recordDir, "models")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+	}))
+	t.Cleanup(srv.Close)
+
+	r := NewRuntime(RuntimeConfig{
+		BinPath:        stub,
+		Host:           "127.0.0.1:11434",
+		ModelsDir:      modelsDir,
+		HealthCheckURL: srv.URL + "/api/tags",
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = r.Shutdown(context.Background())
+	})
+
+	args, err := os.ReadFile(filepath.Join(recordDir, "args.txt"))
+	if err != nil {
+		t.Fatalf("read args file: %v", err)
+	}
+	if got := strings.Split(strings.TrimSpace(string(args)), "\n"); len(got) != 1 || got[0] != "serve" {
+		t.Fatalf("args = %q, want only serve", strings.TrimSpace(string(args)))
+	}
+
+	envBytes, err := os.ReadFile(filepath.Join(recordDir, "env.txt"))
+	if err != nil {
+		t.Fatalf("read env file: %v", err)
+	}
+	env := strings.Split(strings.TrimSpace(string(envBytes)), "\n")
+	if len(env) != 2 {
+		t.Fatalf("env lines = %v, want 2 OLLAMA vars", env)
+	}
+	if env[0] != "OLLAMA_HOST=127.0.0.1:11434" && env[1] != "OLLAMA_HOST=127.0.0.1:11434" {
+		t.Fatalf("missing OLLAMA_HOST=127.0.0.1:11434 in %v", env)
+	}
+	if env[0] != "OLLAMA_MODELS="+modelsDir && env[1] != "OLLAMA_MODELS="+modelsDir {
+		t.Fatalf("missing OLLAMA_MODELS=%s in %v", modelsDir, env)
+	}
+}
+
+func TestDefaultServeDiscardsChildOutput(t *testing.T) {
+	recordDir := t.TempDir()
+	stub := writeServeStub(t, recordDir)
+	modelsDir := filepath.Join(recordDir, "models")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	r := NewRuntime(RuntimeConfig{
+		BinPath:   stub,
+		Host:      "127.0.0.1:11434",
+		ModelsDir: modelsDir,
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	handle, err := defaultServe(ctx, r)
+	if err != nil {
+		t.Fatalf("defaultServe() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = handle.Shutdown(context.Background())
+	})
+
+	cmd := handle.(*execProcessHandle).cmd
+	if cmd.Stdout == nil || cmd.Stdout == os.Stdout {
+		t.Fatalf("stdout should be discarded, got %#v", cmd.Stdout)
+	}
+	if cmd.Stderr == nil || cmd.Stderr == os.Stderr {
+		t.Fatalf("stderr should be discarded, got %#v", cmd.Stderr)
+	}
+}
