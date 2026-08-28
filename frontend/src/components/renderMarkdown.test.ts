@@ -38,12 +38,58 @@ describe('renderMarkdown', () => {
   });
 
   it('keeps safe external links and strips unsafe schemes', () => {
-    const safe = renderMarkdown('[example](https://example.com)');
-    expect(safe).toContain('<a href="https://example.com"');
+    const httpsLink = renderMarkdown('[x](https://example.com)');
+    expect(httpsLink).toContain('<a href="https://example.com"');
+    expect(httpsLink).toContain('rel="noopener noreferrer"');
 
-    const unsafe = renderMarkdown('[bad](javascript:alert(1))');
-    expect(unsafe).not.toContain('javascript:');
-    expect(unsafe).toContain('bad');
+    const httpLink = renderMarkdown('[x](http://example.com)');
+    expect(httpLink).toContain('<a href="http://example.com"');
+
+    const mailtoLink = renderMarkdown('[x](mailto:a@b.com)');
+    expect(mailtoLink).toContain('<a href="mailto:a@b.com"');
+
+    const fragment = renderMarkdown('[x](#section)');
+    expect(fragment).toContain('<a href="#section"');
+  });
+
+  it('strips javascript: links so they never become an href', () => {
+    const html = renderMarkdown('[x](javascript:alert(1))');
+    expect(html).not.toContain('javascript:');
+    expect(html).not.toContain('<a href');
+    expect(html).toContain('x');
+  });
+
+  it('strips protocol-relative URLs that would inherit the WebView origin', () => {
+    const html = renderMarkdown('[x](//evil.example)');
+    expect(html).not.toContain('href="//evil');
+    expect(html).not.toContain('//evil');
+    expect(html).not.toContain('<a href');
+  });
+
+  it('strips data: URLs', () => {
+    const html = renderMarkdown('[x](data:text/html,hi)');
+    expect(html).not.toContain('data:');
+    expect(html).not.toContain('<a href');
+  });
+
+  it('strips absolute and relative filesystem-style paths', () => {
+    const absolute = renderMarkdown('[x](/etc/passwd)');
+    expect(absolute).not.toContain('/etc/passwd');
+    expect(absolute).not.toContain('<a href');
+
+    const relative = renderMarkdown('[x](./secret)');
+    expect(relative).not.toContain('./secret');
+    expect(relative).not.toContain('<a href');
+  });
+
+  it('strips http URLs with an empty host', () => {
+    const html = renderMarkdown('[x](http://)');
+    expect(html).not.toContain('<a href');
+  });
+
+  it('HTML-escapes the sanitized href before interpolation', () => {
+    const html = renderMarkdown('[x](https://example.com/?q=a&b=c)');
+    expect(html).toContain('href="https://example.com/?q=a&amp;b=c"');
   });
 
   it('allows http(s) with a real host, mailto, and in-document fragments', () => {

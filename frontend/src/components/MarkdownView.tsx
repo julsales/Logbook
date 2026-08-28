@@ -1,4 +1,3 @@
-import {type MouseEvent} from 'react';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 import {renderMarkdown, sanitizeHref} from './renderMarkdown';
 
@@ -6,26 +5,36 @@ type MarkdownViewProps = {
   markdown: string;
 };
 
+function openInSystemBrowser(url: string) {
+  try {
+    BrowserOpenURL(url);
+  } catch {
+    // Unit tests / missing Wails runtime: preventDefault already blocked WebView navigation.
+  }
+}
+
+function isExternalHref(href: string): boolean {
+  const lower = href.toLowerCase();
+  return lower.startsWith('https:') || lower.startsWith('http:') || lower.startsWith('mailto:');
+}
+
 export function MarkdownView({markdown}: MarkdownViewProps) {
   const html = renderMarkdown(markdown);
 
-  function handleClick(event: MouseEvent<HTMLDivElement>) {
-    const node = event.target;
-    if (!(node instanceof Node)) {
+  function onClick(event: React.MouseEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (!(target instanceof Element)) {
       return;
     }
-    const el = node instanceof Element ? node : node.parentElement;
-    if (!el) {
-      return;
-    }
-    const anchor = el.closest('a');
+    const anchor = target.closest('a');
     if (!anchor || !event.currentTarget.contains(anchor)) {
       return;
     }
     event.preventDefault();
-    const href = sanitizeHref(anchor.getAttribute('href') ?? '');
-    if (/^(https?:|mailto:)/i.test(href)) {
-      BrowserOpenURL(href);
+    event.stopPropagation();
+    const safe = sanitizeHref(anchor.getAttribute('href') ?? '');
+    if (safe && isExternalHref(safe)) {
+      openInSystemBrowser(safe);
     }
   }
 
@@ -33,8 +42,8 @@ export function MarkdownView({markdown}: MarkdownViewProps) {
     <div
       className="markdown-body"
       dangerouslySetInnerHTML={{__html: html}}
-      onClick={handleClick}
-      onAuxClick={handleClick}
+      onClick={onClick}
+      onAuxClick={onClick}
     />
   );
 }
