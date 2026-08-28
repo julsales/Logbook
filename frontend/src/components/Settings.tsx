@@ -268,7 +268,7 @@ function ChevronIcon({open}: {open: boolean}) {
   return (
     <svg
       aria-hidden="true"
-      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? '-rotate-90' : ''}`}
+      className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -276,7 +276,7 @@ function ChevronIcon({open}: {open: boolean}) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="m9 6 6 6-6 6" />
+      <path d="m6 9 6 6 6-6" />
     </svg>
   );
 }
@@ -575,6 +575,7 @@ export function Settings({
                             : activeUnfit
                               ? 'Not downloaded, larger than this machine fits'
                               : 'Not downloaded yet',
+                          activeEntry && !activeEntry.recommended ? 'Not the pick for this machine' : '',
                         ].filter(Boolean).join(' · ')}
                       </span>
                     ) : null}
@@ -665,6 +666,9 @@ export function Settings({
                   A model is the local AI behind chat and summaries: bigger answers better, smaller runs faster.
                   Downloading installs one here, and the model name at the top right decides which one chat uses.
                 </p>
+                {pulling ? (
+                  <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>
+                ) : null}
                 {errorText ? (
                   <div className={settingsAlert} role="alert">
                     <span>{errorText}</span>
@@ -775,18 +779,6 @@ export function Settings({
                     ) : null}
                     {extra.length > 0 ? (
                       <>
-                        {moreOpen && extra.length > 6 ? (
-                          <div className={modelFilterRow}>
-                            <input
-                              className={modelFilterInput}
-                              type="search"
-                              value={filter}
-                              aria-label="Filter other models"
-                              placeholder="Filter other models, for example qwen or llama"
-                              onChange={(event) => setFilter(event.target.value)}
-                            />
-                          </div>
-                        ) : null}
                         <div
                           className={modelListScroll}
                           id="more-models"
@@ -794,6 +786,18 @@ export function Settings({
                           aria-label="More models"
                           hidden={!moreOpen}
                         >
+                          {extra.length > 6 ? (
+                            <div className={modelFilterRow}>
+                              <input
+                                className={modelFilterInput}
+                                type="search"
+                                value={filter}
+                                aria-label="Filter other models"
+                                placeholder="Filter other models, for example qwen or llama"
+                                onChange={(event) => setFilter(event.target.value)}
+                              />
+                            </div>
+                          ) : null}
                           {matchedExtra.length === 0 ? (
                             <p className={`${settingDesc} px-4 py-4`}>No models match that filter.</p>
                           ) : (

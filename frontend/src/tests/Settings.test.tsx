@@ -96,6 +96,14 @@ describe('Settings wireframe', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
+  it('says when the selected model is not what this machine would pick', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    await openAI(user);
+
+    expect(await screen.findByText(/Not the pick for this machine/)).toBeInTheDocument();
+  });
+
   it('confirms before downloading a chat model that will not fit', async () => {
     const user = userEvent.setup();
     mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
