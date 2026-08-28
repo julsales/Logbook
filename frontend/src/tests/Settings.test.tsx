@@ -286,6 +286,26 @@ describe('Settings wireframe', () => {
     });
   });
 
+  it('remembers a stop asked for before the download job exists', async () => {
+    const user = userEvent.setup();
+    let releaseStart: (jobID: string) => void = () => {};
+    mocks.startModelPull.mockReturnValue(new Promise<string>((resolve) => { releaseStart = resolve; }));
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b for chat'}));
+    // The job id only arrives once StartModelPull resolves, which is the window
+    // that boots the runtime. Stop must not be a dead control there.
+    await user.click(await screen.findByRole('button', {name: 'Stop downloading qwen3:4b'}));
+    expect(screen.getByText('Stopping…')).toBeInTheDocument();
+    expect(mocks.cancelModelPull).not.toHaveBeenCalled();
+
+    releaseStart('job-late');
+    await waitFor(() => {
+      expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-late');
+    });
+  });
+
   it('stops an in-flight download from the row that started it', async () => {
     const user = userEvent.setup();
     await openAI(user);
