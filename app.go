@@ -6,9 +6,10 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 
-	appinfra "logbook/internal/app"
 	"logbook/internal/ai"
+	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
@@ -35,6 +36,8 @@ type App struct {
 	logger       *slog.Logger
 	notes        *notes.Service
 	ops          *appinfra.Operations
+	pickedMu     sync.Mutex
+	pickedPaths  map[string]struct{}
 	quizzes      *quizzes.Service
 	review       *review.Service
 	runtime      *ai.Runtime
@@ -71,6 +74,7 @@ func newApp(logger *slog.Logger) *App {
 		ingest:       ingest.NewService(noteService, workspaces),
 		logger:       logger,
 		notes:        noteService,
+		pickedPaths:  make(map[string]struct{}),
 		quizzes:      quizService,
 		review:       reviewService,
 		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
@@ -153,6 +157,9 @@ func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, 
 }
 
 func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (workspace.WorkspaceMetadata, error) {
+	if err := a.requirePickedPath(filesDir); err != nil {
+		return workspace.WorkspaceMetadata{}, err
+	}
 	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
 	if err != nil {
 		return metadata, err
@@ -171,6 +178,9 @@ func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
 }
 
 func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMetadata, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return workspace.WorkspaceMetadata{}, err
+	}
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
 	if err != nil {
 		return metadata, err
@@ -180,6 +190,9 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 }
 
 func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return workspace.WorkspaceMetadata{}, err
+	}
 	metadata, err := a.workspaces.OpenWorkspace(path)
 	if err != nil {
 		return metadata, err
@@ -240,6 +253,9 @@ func (a *App) RestoreCachedCopy(id int64) (notes.Note, error) {
 }
 
 func (a *App) RelinkNoteFromPath(id int64, sourcePath string) (notes.Note, error) {
+	if err := a.requirePickedPath(sourcePath); err != nil {
+		return notes.Note{}, err
+	}
 	return a.notes.RelinkFromPath(id, sourcePath)
 }
 
@@ -252,18 +268,30 @@ func (a *App) ListOrphanMarkdown() ([]notes.OrphanMarkdown, error) {
 }
 
 func (a *App) ExportMarkdown(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportMarkdown(noteID, destPath)
 }
 
 func (a *App) ExportTxt(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportTxt(noteID, destPath)
 }
 
 func (a *App) ExportJSON(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportJSON(noteID, destPath)
 }
 
 func (a *App) ExportAnkiTSV(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportAnkiTSV(noteID, destPath)
 }
 
@@ -282,6 +310,7 @@ func (a *App) StartExport(noteID int64, kind string) (string, error) {
 	if path == "" {
 		return "", nil
 	}
+	a.rememberPickedPath(path)
 	return a.ops.Start("export", kind, func(ctx context.Context, emit func(int, int, string)) (string, error) {
 		var exportErr error
 		switch strings.ToLower(kind) {
@@ -314,7 +343,7 @@ func finishExport(path string, exportErr error, emit func(int, int, string)) (st
 }
 
 func (a *App) PickExportDestination(kind string) (string, error) {
-	return platform.PickExportDestination(a.ctx, kind)
+	return a.rememberPickedResult(platform.PickExportDestination(a.ctx, kind))
 }
 
 func (a *App) CreateTag(name string) (tags.Tag, error) {
@@ -342,12 +371,18 @@ func (a *App) SyncBodyTags(noteID int64, body string) ([]tags.Tag, error) {
 }
 
 func (a *App) ImportFile(path string) (notes.Note, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return notes.Note{}, err
+	}
 	return a.ingest.ImportFile(path)
 }
 
 func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
 	if a.sourcedocs == nil {
 		return sourcedocs.Document{}, fmt.Errorf("source document service is not ready")
+	}
+	if err := a.requirePickedPath(path); err != nil {
+		return sourcedocs.Document{}, err
 	}
 	return a.sourcedocs.Import(path)
 }
@@ -386,6 +421,7 @@ func (a *App) StartImport(kind string) (string, error) {
 		if path == "" {
 			return "", nil
 		}
+		a.rememberPickedPath(path)
 		return a.ops.Start("import", kind, func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			note, err := a.ingest.ImportFile(path)
 			if err != nil {
@@ -403,6 +439,7 @@ func (a *App) StartImport(kind string) (string, error) {
 		if path == "" {
 			return "", nil
 		}
+		a.rememberPickedPath(path)
 		return a.ops.Start("import", "pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			note, err := a.ingest.ImportPDF(path)
 			if err != nil {
@@ -420,6 +457,7 @@ func (a *App) StartImport(kind string) (string, error) {
 		if path == "" {
 			return "", nil
 		}
+		a.rememberPickedPath(path)
 		return a.ops.Start("import", "obsidian", func(ctx context.Context, emit func(int, int, string)) (string, error) {
 			count, err := a.ingest.ImportDirectory(path, func(progress ingest.Progress) {
 				if ctx.Err() != nil {
@@ -440,6 +478,9 @@ func (a *App) StartImport(kind string) (string, error) {
 
 func (a *App) StartObsidianImport(path string) error {
 	// Internal/test compatibility path. Prefer StartImport("obsidian").
+	if err := a.requirePickedPath(path); err != nil {
+		return err
+	}
 	if a.ctx == nil {
 		return fmt.Errorf("app is not ready")
 	}
@@ -465,20 +506,45 @@ func (a *App) StartObsidianImport(path string) error {
 	return err
 }
 
+func (a *App) StartSourceDocumentImport() (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("app is not ready")
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return "", err
+	}
+	path, err := platform.PickPDFImportFile(a.ctx)
+	if err != nil {
+		return "", err
+	}
+	if path == "" {
+		return "", nil
+	}
+	a.rememberPickedPath(path)
+	return a.ops.Start("import", "kb-pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
+		doc, err := a.ImportSourceDocument(path)
+		if err != nil {
+			return "", err
+		}
+		emit(1, 1, filepath.Base(path))
+		return fmt.Sprintf("imported %s", doc.Title), nil
+	})
+}
+
 func (a *App) PickObsidianImportFolder() (string, error) {
-	return platform.PickObsidianImportFolder(a.ctx)
+	return a.rememberPickedResult(platform.PickObsidianImportFolder(a.ctx))
 }
 
 func (a *App) PickWorkspaceFilesFolder() (string, error) {
-	return platform.PickWorkspaceFilesFolder(a.ctx)
+	return a.rememberPickedResult(platform.PickWorkspaceFilesFolder(a.ctx))
 }
 
 func (a *App) PickPDFImportFile() (string, error) {
-	return platform.PickPDFImportFile(a.ctx)
+	return a.rememberPickedResult(platform.PickPDFImportFile(a.ctx))
 }
 
 func (a *App) PickTXTImportFile() (string, error) {
-	return platform.PickTXTImportFile(a.ctx)
+	return a.rememberPickedResult(platform.PickTXTImportFile(a.ctx))
 }
 
 func (a *App) ListFlashcards(noteID int64) ([]flashcards.Flashcard, error) {
