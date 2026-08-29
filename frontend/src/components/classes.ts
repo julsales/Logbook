@@ -181,6 +181,9 @@ export const modelConfirmStrip = 'flex flex-wrap items-center justify-between ga
 
 export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 border-t border-[var(--border)] bg-transparent px-4 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
+// Browsing the library is an aside while chat is still waiting on a download.
+export const modelListMoreButtonQuiet = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 bg-transparent px-4 text-[0.75rem] text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]';
+
 export const settingsActionButton = 'inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
 
 // Destructive confirmations carry the danger colour so the safe option is not
