@@ -1,6 +1,6 @@
 module logbook
 
-go 1.25.0
+go 1.26
 
 tool github.com/wailsapp/wails/v2/cmd/wails
 
@@ -8,6 +8,7 @@ require (
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/mattn/go-sqlite3 v1.14.47
+	github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0
 	github.com/pdfcpu/pdfcpu v0.9.1
 	github.com/wailsapp/wails/v2 v2.13.0
 	golang.org/x/sys v0.45.0
@@ -106,7 +107,7 @@ require (
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/crypto v0.52.0 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
-	golang.org/x/image v0.40.0 // indirect
+	golang.org/x/image v0.41.0 // indirect
 	golang.org/x/mod v0.35.0 // indirect
 	golang.org/x/net v0.55.0 // indirect
 	golang.org/x/sync v0.20.0 // indirect
