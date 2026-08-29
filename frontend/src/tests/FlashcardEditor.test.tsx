@@ -22,6 +22,14 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   UpdateFlashcard: mocks.updateFlashcard,
 }));
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return {promise, resolve};
+}
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -81,5 +89,38 @@ describe('FlashcardEditor', () => {
 
     expect(onStartReview).toHaveBeenCalled();
     expect(onStartQuiz).toHaveBeenCalled();
+  });
+
+  it('ignores flashcard loads that finish after the selected note changes', async () => {
+    const firstLoad = deferred<{cards: unknown[]; history: unknown[]}>();
+    mocks.listFlashcards.mockImplementation((id: number) => {
+      if (id === 1) return firstLoad.promise.then((value) => value.cards);
+      return Promise.resolve([{id: 2, noteId: 2, front: 'New front', back: 'New back', sortOrder: 0}]);
+    });
+    mocks.listReviewHistory.mockImplementation((id: number) => {
+      if (id === 1) return firstLoad.promise.then((value) => value.history);
+      return Promise.resolve([{id: 20, flashcardId: 2, front: 'New history', result: 'good'}]);
+    });
+
+    const {rerender} = render(<FlashcardEditor noteId={1} />);
+    expect(await screen.findByText('Loading flashcards...')).toBeInTheDocument();
+
+    rerender(<FlashcardEditor noteId={2} />);
+    expect(await screen.findByText('New front')).toBeInTheDocument();
+    expect(screen.getByText('New back')).toBeInTheDocument();
+
+    firstLoad.resolve({
+      cards: [{id: 1, noteId: 1, front: 'Old front', back: 'Old back', sortOrder: 0}],
+      history: [{id: 10, flashcardId: 1, front: 'Old history', result: 'again'}],
+    });
+    await firstLoad.promise;
+    await waitFor(() => {
+      expect(screen.getByText('New front')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Old front')).not.toBeInTheDocument();
+    expect(screen.queryByText('Old back')).not.toBeInTheDocument();
+    expect(screen.queryByText('Old history')).not.toBeInTheDocument();
+    expect(screen.queryByText('again')).not.toBeInTheDocument();
   });
 });
