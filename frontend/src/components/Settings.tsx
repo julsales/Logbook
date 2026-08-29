@@ -176,7 +176,7 @@ function CatalogDownloadRow({
   const busy = pulling === model.id;
   const unfit = !model.compatible && !model.embed;
   const awaitingConfirm = unfit && confirmId === model.id;
-  const label = unfit ? `Download ${model.id} (may not fit this machine)` : `Download ${model.id}`;
+  const label = unfit ? `Install ${model.id} (may not fit this machine)` : `Install ${model.id}`;
   const percent = busy && progress ? progress.percent : -1;
   // The group label already says whether a model fits or is recommended, so the
   // status column only carries what changes: download progress.
@@ -212,7 +212,7 @@ function CatalogDownloadRow({
               onClick={() => { onDownload(model.id); }}
             >
               <DownloadIcon />
-              Download
+              Install
             </button>
           )}
         </span>
@@ -743,13 +743,9 @@ export function Settings({
                     Active Model and nothing is installed. A defensive paragraph
                     there would out-weigh the one button that starts chat. */}
                 <p className={settingHint}>
-                  {libraryEmpty
-                    ? `Downloading installs a model here without changing what chat uses. Want a smaller one? Choose it from the model name at the top right, then download it here.`
-                    : `Bigger models answer better, smaller ones run faster.${
-                        activeMissing
-                          ? ` Chat is waiting on ${activeModel}, so downloading anything else here installs it without unblocking chat.`
-                          : ' Downloading installs one here without changing what chat uses.'
-                      }`}
+                  {activeMissing
+                    ? `Installing from this list does not start chat — that waits on ${activeModel}. For a smaller one, choose it from the model name at the top right, then install it here.`
+                    : 'Bigger models answer better, smaller ones run faster. Installing keeps a model here without changing what chat uses.'}
                 </p>
                 {pulling ? (
                   <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>
