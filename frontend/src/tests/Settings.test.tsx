@@ -138,10 +138,10 @@ describe('Settings wireframe', () => {
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
     await user.click(screen.getByRole('button', {name: 'Install qwen3:30b (may not fit this machine)'}));
-    expect(screen.getByRole('button', {name: 'Confirm download qwen3:30b'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Confirm install qwen3:30b'})).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('button', {name: 'Confirm download qwen3:30b'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Confirm install qwen3:30b'})).not.toBeInTheDocument();
     expect(mocks.startModelPull).not.toHaveBeenCalled();
   });
 
@@ -414,11 +414,11 @@ describe('Settings wireframe', () => {
     expect(mocks.startModelPull).not.toHaveBeenCalled();
     expect(screen.getByText(/qwen3:30b is larger than this machine comfortably runs/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', {name: 'Cancel download qwen3:30b'}));
-    expect(screen.queryByRole('button', {name: 'Confirm download qwen3:30b'})).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Cancel install qwen3:30b'}));
+    expect(screen.queryByRole('button', {name: 'Confirm install qwen3:30b'})).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Install qwen3:30b (may not fit this machine)'}));
-    await user.click(screen.getByRole('button', {name: 'Confirm download qwen3:30b'}));
+    await user.click(screen.getByRole('button', {name: 'Confirm install qwen3:30b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
     });
