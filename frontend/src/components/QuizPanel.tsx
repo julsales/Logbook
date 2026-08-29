@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {CompleteQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
@@ -42,14 +42,33 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
+  const noteIdRef = useRef(noteId);
+  noteIdRef.current = noteId;
+
+  function stillOnNote(startedFor: number): boolean {
+    return noteIdRef.current === startedFor;
+  }
+
+  useEffect(() => {
+    setAttemptId(null);
+    setQuestions([]);
+    setIndex(0);
+    setAnswer('');
+    setFeedback(null);
+    setResult(null);
+    setLoading(false);
+    setAwaitingFinish(false);
+  }, [noteId]);
 
   async function begin() {
+    const startedFor = noteId;
     setLoading(true);
     setResult(null);
     setFeedback(null);
     setAwaitingFinish(false);
     try {
-      const started = await StartQuiz(noteId) as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
+      const started = await StartQuiz(startedFor) as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
+      if (!stillOnNote(startedFor)) return;
       const attempt = normalizeAttempt((started.attempt ?? started.Attempt ?? {}) as Record<string, unknown>);
       const qs = (started.questions ?? started.Questions ?? []).map((item) => normalizeQuestion(item as Record<string, unknown>));
       setAttemptId(attempt.id);
@@ -57,9 +76,10 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
       setIndex(0);
       setAnswer('');
     } catch (err) {
+      if (!stillOnNote(startedFor)) return;
       onError?.(err instanceof Error ? err.message : 'Could not start quiz.');
     } finally {
-      setLoading(false);
+      if (stillOnNote(startedFor)) setLoading(false);
     }
   }
 
@@ -71,9 +91,12 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
     }
     const question = questions[index];
     if (!question) return;
+    const submittedFor = noteId;
+    const submittedAttempt = attemptId;
     setLoading(true);
     try {
-      const updated = await SubmitQuizAnswer(attemptId, question.id, answer);
+      const updated = await SubmitQuizAnswer(submittedAttempt, question.id, answer);
+      if (!stillOnNote(submittedFor)) return;
       const normalized = normalizeQuestion(updated as unknown as Record<string, unknown>);
       const nextQuestions = [...questions];
       nextQuestions[index] = normalized;
@@ -87,22 +110,27 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
         setFeedback(null);
       }
     } catch (err) {
+      if (!stillOnNote(submittedFor)) return;
       onError?.(err instanceof Error ? err.message : 'Could not submit answer.');
     } finally {
-      setLoading(false);
+      if (stillOnNote(submittedFor)) setLoading(false);
     }
   }
 
   async function finishQuiz() {
     if (attemptId == null) return;
+    const submittedFor = noteId;
+    const submittedAttempt = attemptId;
     setLoading(true);
     try {
-      const completed = await CompleteQuiz(attemptId);
+      const completed = await CompleteQuiz(submittedAttempt);
+      if (!stillOnNote(submittedFor)) return;
       setResult(normalizeAttempt(completed as unknown as Record<string, unknown>));
     } catch (err) {
+      if (!stillOnNote(submittedFor)) return;
       onError?.(err instanceof Error ? err.message : 'Could not complete quiz.');
     } finally {
-      setLoading(false);
+      if (stillOnNote(submittedFor)) setLoading(false);
     }
   }
 
