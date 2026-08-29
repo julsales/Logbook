@@ -52,7 +52,7 @@ const mocks = vi.hoisted(() => ({
   reorderFlashcards: vi.fn(),
   submitQuizAnswer: vi.fn(),
   completeQuiz: vi.fn(),
-  startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
+  startQuiz: vi.fn(async (): Promise<{attempt: Record<string, unknown>; questions: Record<string, unknown>[]}> => ({attempt: {id: 1}, questions: []})),
 }));
 
 beforeAll(() => {
@@ -511,6 +511,99 @@ describe('Logbook app shell', () => {
 
     expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
     expect(await screen.findByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
+  });
+
+  it('leaves an in-progress quiz when a titlebar tab selects a different note', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Plasma Membrane', preview: 'A phospholipid bilayer.', updatedAt: '2026-07-06T12:01:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockImplementation((id: number) => Promise.resolve(id === 42 ? {
+      ID: 42,
+      Title: 'Plasma Membrane',
+      BodyMarkdown: 'A phospholipid bilayer.',
+      Source: 'manual',
+      SourcePath: '42-plasma-membrane.md',
+      CreatedAt: '2026-07-06T12:01:00Z',
+      UpdatedAt: '2026-07-06T12:01:00Z',
+    } : {
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    }));
+    mocks.startQuiz.mockResolvedValue({
+      attempt: {id: 10, noteId: 41, score: 0, total: 1},
+      questions: [{id: 101, attemptId: 10, prompt: 'What makes ATP?', answer: 'Mitochondria', sortOrder: 0}],
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(screen.getByRole('button', {name: /Plasma Membrane/i}));
+    await user.click(screen.getByRole('tab', {name: 'Mitochondria'}));
+    await user.click(screen.getByRole('tab', {name: 'Flashcards'}));
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+    expect(await screen.findByText('What makes ATP?')).toBeInTheDocument();
+    expect(mocks.startQuiz).toHaveBeenCalledWith(41);
+
+    await user.click(screen.getByRole('tab', {name: 'Plasma Membrane'}));
+
+    expect(screen.queryByText('What makes ATP?')).not.toBeInTheDocument();
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Plasma Membrane');
+    expect(mocks.submitQuizAnswer).not.toHaveBeenCalled();
+    expect(mocks.completeQuiz).not.toHaveBeenCalled();
+  });
+
+  it('leaves an in-progress quiz when the quizzed note tab is closed', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Plasma Membrane', preview: 'A phospholipid bilayer.', updatedAt: '2026-07-06T12:01:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockImplementation((id: number) => Promise.resolve(id === 42 ? {
+      ID: 42,
+      Title: 'Plasma Membrane',
+      BodyMarkdown: 'A phospholipid bilayer.',
+      Source: 'manual',
+      SourcePath: '42-plasma-membrane.md',
+      CreatedAt: '2026-07-06T12:01:00Z',
+      UpdatedAt: '2026-07-06T12:01:00Z',
+    } : {
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    }));
+    mocks.startQuiz.mockResolvedValue({
+      attempt: {id: 10, noteId: 41, score: 0, total: 1},
+      questions: [{id: 101, attemptId: 10, prompt: 'What makes ATP?', answer: 'Mitochondria', sortOrder: 0}],
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(screen.getByRole('button', {name: /Plasma Membrane/i}));
+    await user.click(screen.getByRole('tab', {name: 'Mitochondria'}));
+    await user.click(screen.getByRole('tab', {name: 'Flashcards'}));
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+    expect(await screen.findByText('What makes ATP?')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Close Mitochondria'}));
+
+    expect(screen.queryByText('What makes ATP?')).not.toBeInTheDocument();
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Plasma Membrane');
+    expect(mocks.submitQuizAnswer).not.toHaveBeenCalled();
+    expect(mocks.completeQuiz).not.toHaveBeenCalled();
   });
 
   it('shows a tags area with a plus button and creates a tag from typed input', async () => {

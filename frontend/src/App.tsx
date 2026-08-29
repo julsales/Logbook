@@ -113,6 +113,11 @@ function App() {
     };
   }, []);
 
+  function exitQuiz() {
+    setQuizNoteId(null);
+    setAppView((current) => (current === 'quiz' ? 'notes' : current));
+  }
+
   async function bootstrapWorkspace() {
     transitionWorkspace('checking');
     try {
@@ -166,6 +171,10 @@ function App() {
       }
     }
 
+    if (quizNoteId != null && id !== quizNoteId) {
+      exitQuiz();
+    }
+
     const loadID = ++noteLoadGen.current;
     try {
       setLoadingNote(true);
@@ -187,6 +196,10 @@ function App() {
   async function closeNoteTab(id: number) {
     if (selectedNote?.id === id && noteSignature(selectedNote) !== lastPersistedNote.current) {
       await persistNoteNow(selectedNote);
+    }
+
+    if (quizNoteId === id) {
+      exitQuiz();
     }
 
     const closingIndex = openTabs.findIndex((tab) => tab.id === id);
@@ -476,10 +489,7 @@ function App() {
                 key={quizNoteId}
                 noteId={quizNoteId}
                 onError={(message) => setBannerError(message)}
-                onExit={() => {
-                  setAppView('notes');
-                  setQuizNoteId(null);
-                }}
+                onExit={exitQuiz}
               />
             ) : loadingNote ? (
               <NoteLoading />
