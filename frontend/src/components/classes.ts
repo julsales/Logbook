@@ -124,6 +124,9 @@ export const settingsCard = 'mb-4 overflow-hidden rounded-[6px] border border-[v
 
 export const settingsCardHeader = 'm-0 border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
+// Same width, same border, less voice: for a card that has nothing in it yet.
+export const settingsCardHeaderQuiet = 'm-0 border-b border-[var(--border)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+
 export const settingRow = 'flex items-center justify-between gap-6 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
 
 export const settingRowVertical = 'flex flex-col items-stretch gap-4 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
@@ -152,7 +155,7 @@ export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
 
 export const modelDownloadID = 'machine-text truncate text-[0.8125rem] font-semibold text-[var(--text)]';
 
-export const modelFitBadge = 'shrink-0 rounded-[4px] border border-[var(--border)] px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
+export const modelFitBadge = 'shrink-0 rounded-[4px] border border-[var(--accent-green)] px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--accent-green)]';
 
 export const modelDownloadSummary = 'truncate text-[0.6875rem] text-[var(--text-secondary)]';
 
