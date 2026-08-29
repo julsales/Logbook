@@ -161,7 +161,7 @@ export function ModelPicker() {
         onClick={() => setOpen((current) => !current)}
       >
         {missing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
-        <span className="truncate">{label}</span>
+        <span className="machine-text truncate">{label}</span>
         {pulling ? (
           <span className="shrink-0 tabular-nums text-[0.625rem] text-[var(--text-secondary)]" aria-live="polite">
             {pullPercent !== null && pullPercent >= 0 ? `${pullPercent}%` : 'downloading'}
