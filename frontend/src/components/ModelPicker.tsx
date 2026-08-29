@@ -242,7 +242,7 @@ export function ModelPicker() {
                 emitChatModelInstall();
               }}
             >
-              {`Download ${modelID} in Settings`}
+              Download <span className="machine-text">{modelID}</span> in Settings
             </button>
           ) : null}
         </div>

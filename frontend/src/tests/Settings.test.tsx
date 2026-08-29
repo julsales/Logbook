@@ -96,6 +96,19 @@ describe('Settings wireframe', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
+  it('warns that installing from the library does not start chat', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    mocks.listDownloadableModels.mockResolvedValue(
+      catalog.map((model) => ({...model, installed: false})),
+    );
+    await openAI(user);
+
+    // The warning must survive the state where the card has no rows of its own.
+    expect(await screen.findByText(/Installing from this list does not start chat/)).toBeInTheDocument();
+    expect(screen.getByText(/that waits on qwen3:4b/)).toBeInTheDocument();
+  });
+
   it('says when the selected model is not what this machine would pick', async () => {
     const user = userEvent.setup();
     mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
@@ -124,7 +137,7 @@ describe('Settings wireframe', () => {
     const user = userEvent.setup();
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b (may not fit this machine)'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:30b (may not fit this machine)'}));
     expect(screen.getByRole('button', {name: 'Confirm download qwen3:30b'})).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
@@ -143,7 +156,7 @@ describe('Settings wireframe', () => {
       expect(card?.className).toMatch(/rounded-\[6px\]/);
     }
     expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:8b')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Install qwen3:4b'})).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'More models (4)'}));
     const list = screen.getByRole('region', {name: 'More models'});
@@ -152,7 +165,7 @@ describe('Settings wireframe', () => {
     expect(within(list).getByText('qwen3:4b')).toBeInTheDocument();
     expect(within(list).getByText('qwen3:30b')).toBeInTheDocument();
     expect(within(list).getByText('llama3.1:8b')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Install qwen3:4b'})).toBeEnabled();
   });
 
   it('downloads a model and shows progress on its own row', async () => {
@@ -160,7 +173,7 @@ describe('Settings wireframe', () => {
     await openAI(user);
 
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
@@ -175,7 +188,7 @@ describe('Settings wireframe', () => {
     emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'done'});
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', {name: 'Download qwen3:4b'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Install qwen3:4b'})).not.toBeInTheDocument();
       expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:4b')).toBeInTheDocument();
     });
   });
@@ -341,7 +354,7 @@ describe('Settings wireframe', () => {
     const user = userEvent.setup();
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
@@ -353,7 +366,7 @@ describe('Settings wireframe', () => {
     });
 
     emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'canceled'});
-    expect(await screen.findByRole('button', {name: 'Download qwen3:4b'})).toBeEnabled();
+    expect(await screen.findByRole('button', {name: 'Install qwen3:4b'})).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -386,7 +399,7 @@ describe('Settings wireframe', () => {
     render(<Settings ollamaReady={false} />);
     await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:4b'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:4b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
     });
@@ -397,14 +410,14 @@ describe('Settings wireframe', () => {
     const user = userEvent.setup();
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b (may not fit this machine)'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:30b (may not fit this machine)'}));
     expect(mocks.startModelPull).not.toHaveBeenCalled();
     expect(screen.getByText(/qwen3:30b is larger than this machine comfortably runs/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Cancel download qwen3:30b'}));
     expect(screen.queryByRole('button', {name: 'Confirm download qwen3:30b'})).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', {name: 'Download qwen3:30b (may not fit this machine)'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:30b (may not fit this machine)'}));
     await user.click(screen.getByRole('button', {name: 'Confirm download qwen3:30b'}));
     await waitFor(() => {
       expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:30b');
