@@ -109,3 +109,58 @@ func (r *repository) upsertEmbedding(chunkID int64, modelID string, vector []flo
 	}
 	return nil
 }
+
+type embeddedChunk struct {
+	ChunkID    int64
+	SourceKind string
+	SourceID   int64
+	Index      int
+	Text       string
+	Vector     []float32
+}
+
+func (r *repository) listEmbeddedChunks(modelID string) ([]embeddedChunk, error) {
+	rows, err := r.db.Query(
+		`SELECT c.id, c.source_kind, c.source_id, c.chunk_index, c.text, e.vector
+		 FROM rag_chunks c
+		 JOIN rag_embeddings e ON e.chunk_id = c.id
+		 WHERE e.model_id = ?`,
+		modelID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list embedded chunks: %w", err)
+	}
+	defer rows.Close()
+
+	var chunks []embeddedChunk
+	for rows.Next() {
+		var chunk embeddedChunk
+		var blob []byte
+		if err := rows.Scan(&chunk.ChunkID, &chunk.SourceKind, &chunk.SourceID, &chunk.Index, &chunk.Text, &blob); err != nil {
+			return nil, fmt.Errorf("scan embedded chunk: %w", err)
+		}
+		chunk.Vector = decodeVector(blob)
+		chunks = append(chunks, chunk)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate embedded chunks: %w", err)
+	}
+	return chunks, nil
+}
+
+func (r *repository) sourceTitle(sourceKind string, sourceID int64) string {
+	var query string
+	switch sourceKind {
+	case SourceKindNote:
+		query = `SELECT title FROM notes WHERE id = ?`
+	case SourceKindKB:
+		query = `SELECT title FROM ai_source_documents WHERE id = ?`
+	default:
+		return ""
+	}
+	var title string
+	if err := r.db.QueryRow(query, sourceID).Scan(&title); err != nil {
+		return ""
+	}
+	return title
+}
