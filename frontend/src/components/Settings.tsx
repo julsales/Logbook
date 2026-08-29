@@ -45,6 +45,7 @@ import {
   settingsAlert,
   settingsCard,
   settingsCardHeader,
+  settingsCardHeaderQuiet,
   settingsDangerButton,
   settingsHeader,
   settingsHeaderLead,
@@ -450,6 +451,9 @@ export function Settings({
   // The active model already has its own row and download, so it never appears
   // a second time in the catalog.
   const extra = downloadable.filter((model) => (!model.recommended || model.embed) && model.id !== activeModel);
+  // Nothing installed and no separate recommendation: this card is a disclosure,
+  // not a library, so it should not look like a peer of the one with the action.
+  const libraryEmpty = installed.length === 0 && recommended.length === 0;
   const query = filter.trim().toLowerCase();
   const matchedExtra = query
     ? extra.filter((model) => `${model.id} ${model.summary}`.toLowerCase().includes(query))
@@ -735,7 +739,7 @@ export function Settings({
               </div>
 
               <div className={settingsCard}>
-                <h4 className={settingsCardHeader}>Models</h4>
+                <h4 className={libraryEmpty ? settingsCardHeaderQuiet : settingsCardHeader}>Models</h4>
                 {/* On a first run this card has no rows: the hardware pick lives in
                     Active Model and nothing is installed. A defensive paragraph
                     there would out-weigh the one button that starts chat. */}
