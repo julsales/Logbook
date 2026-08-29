@@ -58,6 +58,9 @@
    than as a list that was cut off. */
 .model-picker-list {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent 100%);
+  /* Pad by the fade height so the gradient never lands on a whole row and makes
+     an available model look disabled. */
+  padding-bottom: 1.25rem;
 }
 
 /* A pull that has not reported a total yet must not paint a fixed fraction, or

@@ -621,7 +621,7 @@ export function Settings({
                 <h4 className={settingsCardHeader}>Active Model</h4>
                 <p className={settingHint}>
                   {activeMissing
-                    ? 'The local AI behind chat and summaries. Download it to start chat, or change which one from the model name at the top right of the window.'
+                    ? 'The local AI behind chat and summaries. Download it to start chat.'
                     : 'The local AI behind chat and summaries. Change which one from the model name at the top right of the window.'}
                 </p>
                 <div className={modelRow}>
@@ -744,7 +744,7 @@ export function Settings({
                     there would out-weigh the one button that starts chat. */}
                 <p className={settingHint}>
                   {libraryEmpty
-                    ? `Other models you can keep on this machine. None of them replaces ${activeModel} for chat.`
+                    ? `Downloading installs a model here without changing what chat uses. Want a smaller one? Choose it from the model name at the top right, then download it here.`
                     : `Bigger models answer better, smaller ones run faster.${
                         activeMissing
                           ? ` Chat is waiting on ${activeModel}, so downloading anything else here installs it without unblocking chat.`
