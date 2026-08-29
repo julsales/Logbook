@@ -241,15 +241,15 @@ function CatalogDownloadRow({
             <button
               className={settingsWarningButton}
               type="button"
-              aria-label={`Confirm download ${model.id}`}
+              aria-label={`Confirm install ${model.id}`}
               onClick={() => { onDownload(model.id); }}
             >
-              Download anyway
+              Install anyway
             </button>
             <button
               className={settingsInlineButton}
               type="button"
-              aria-label={`Cancel download ${model.id}`}
+              aria-label={`Cancel install ${model.id}`}
               autoFocus
               onClick={onCancelConfirm}
             >
@@ -450,9 +450,6 @@ export function Settings({
   // The active model already has its own row and download, so it never appears
   // a second time in the catalog.
   const extra = downloadable.filter((model) => (!model.recommended || model.embed) && model.id !== activeModel);
-  // Nothing on disk and no separate recommendation: the card is a disclosure,
-  // not a library, so it should not talk like one.
-  const libraryEmpty = installed.length === 0 && recommended.length === 0 && Boolean(activeModel);
   const query = filter.trim().toLowerCase();
   const matchedExtra = query
     ? extra.filter((model) => `${model.id} ${model.summary}`.toLowerCase().includes(query))
@@ -831,9 +828,9 @@ export function Settings({
                             onCancelConfirm={() => setConfirmId('')}
                             onCancelDownload={() => { void cancelDownload(); }}
                             stopping={stopRequested}
-                            // Every catalog row downloads the same way. Only the model
-                            // chat is waiting on gets the filled button.
-                            primary={!activeMissing}
+                            // The filled button means "this starts chat", which a
+                            // library row never does.
+                            primary={false}
                           />
                         ))}
                       </ModelGroup>
@@ -853,7 +850,13 @@ export function Settings({
                           hidden={!moreOpen}
                         >
                           {extra.length > 6 ? (
-                            <div className={`${modelFilterRow} sticky top-0 z-20 bg-[var(--surface)]`}>
+                            <div className={`${modelFilterRow} sticky top-0 z-20 flex-col items-stretch gap-2 bg-[var(--surface)]`}>
+                              {activeMissing ? (
+                                <span className={`${settingDesc} flex items-center gap-1.5`}>
+                                  <span className={statusDotMissing} aria-hidden="true" />
+                                  {`Chat still needs ${activeModel}. These stay on the machine only.`}
+                                </span>
+                              ) : null}
                               <input
                                 className={modelFilterInput}
                                 type="search"
