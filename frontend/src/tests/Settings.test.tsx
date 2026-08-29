@@ -414,7 +414,9 @@ describe('Settings wireframe', () => {
     await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
     await user.click(screen.getByRole('button', {name: 'Install qwen3:30b (may not fit this machine)'}));
     expect(mocks.startModelPull).not.toHaveBeenCalled();
-    expect(screen.getByText(/qwen3:30b is larger than this machine comfortably runs/)).toBeInTheDocument();
+    // The library confirm must not borrow the chat-speed warning: installing
+    // here never changes what chat uses.
+    expect(screen.getByText(/does not change what chat uses/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Cancel install qwen3:30b'}));
     expect(screen.queryByRole('button', {name: 'Confirm install qwen3:30b'})).not.toBeInTheDocument();

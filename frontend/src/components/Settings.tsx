@@ -238,7 +238,7 @@ function CatalogDownloadRow({
       ) : null}
       {awaitingConfirm ? (
         <div className={modelConfirmStrip}>
-          <span>{model.id} is larger than this machine comfortably runs. Downloading is allowed, but chat may be slow.</span>
+          <span>{model.id} is larger than this machine comfortably runs. Installing is allowed; it takes the disk space either way and does not change what chat uses.</span>
           <span className="flex gap-2">
             <button
               className={settingsWarningButton}
