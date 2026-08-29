@@ -27,6 +27,7 @@ import {
   modelFilterRow,
   modelGroupLabel,
   modelListMoreButton,
+  modelListMoreButtonQuiet,
   modelListScroll,
   modelProgressFill,
   modelProgressRow,
@@ -745,7 +746,7 @@ export function Settings({
                     there would out-weigh the one button that starts chat. */}
                 <p className={settingHint}>
                   {activeMissing
-                    ? `Installing from this list does not start chat — that waits on ${activeModel}. For a smaller one, choose it from the model name at the top right, then install it here.`
+                    ? 'Extra models you can keep on this machine. They do not start chat.'
                     : 'Bigger models answer better, smaller ones run faster. Installing keeps a model here without changing what chat uses.'}
                 </p>
                 {pulling ? (
@@ -853,14 +854,16 @@ export function Settings({
                           ref={moreRef}
                           hidden={!moreOpen}
                         >
+                          {/* The warning belongs to the whole disclosed list, not to a
+                              filter that only appears once the list is long. */}
+                          {activeMissing ? (
+                            <p className={`${settingDesc} sticky top-0 z-30 m-0 flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2`}>
+                              <span className={statusDotMissing} aria-hidden="true" />
+                              {`Chat still needs ${activeModel}. These stay on the machine only.`}
+                            </p>
+                          ) : null}
                           {extra.length > 6 ? (
-                            <div className={`${modelFilterRow} sticky top-0 z-20 flex-col items-stretch gap-2 bg-[var(--surface)]`}>
-                              {activeMissing ? (
-                                <span className={`${settingDesc} flex items-center gap-1.5`}>
-                                  <span className={statusDotMissing} aria-hidden="true" />
-                                  {`Chat still needs ${activeModel}. These stay on the machine only.`}
-                                </span>
-                              ) : null}
+                            <div className={`${modelFilterRow} sticky top-0 z-20 bg-[var(--surface)]`}>
                               <input
                                 className={modelFilterInput}
                                 type="search"
@@ -895,7 +898,7 @@ export function Settings({
                           )}
                         </div>
                         <button
-                          className={modelListMoreButton}
+                          className={libraryEmpty && activeMissing ? modelListMoreButtonQuiet : modelListMoreButton}
                           type="button"
                           aria-expanded={moreOpen}
                           aria-controls="more-models"
@@ -918,7 +921,7 @@ export function Settings({
               </div>
 
               <div className={settingsCard}>
-                <h4 className={settingsCardHeader}>Chat Pre-Prompt</h4>
+                <h4 className={prepromptOpen ? settingsCardHeader : settingsCardHeaderQuiet}>Chat Pre-Prompt</h4>
                 <p className={settingHint}>
                   A standing instruction for how chat should answer. Applies to chat only, not to summaries, flashcards, or quizzes.
                 </p>

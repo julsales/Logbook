@@ -104,9 +104,11 @@ describe('Settings wireframe', () => {
     );
     await openAI(user);
 
-    // The warning must survive the state where the card has no rows of its own.
-    expect(await screen.findByText(/Installing from this list does not start chat/)).toBeInTheDocument();
-    expect(screen.getByText(/that waits on qwen3:4b/)).toBeInTheDocument();
+    expect(await screen.findByText(/They do not start chat/)).toBeInTheDocument();
+
+    // Opening the list carries the warning with it, naming what chat waits on.
+    await user.click(screen.getByRole('button', {name: 'More models (3)'}));
+    expect(screen.getByText(/Chat still needs qwen3:4b/)).toBeInTheDocument();
   });
 
   it('says when the selected model is not what this machine would pick', async () => {
