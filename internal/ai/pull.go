@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os/exec"
 	"strings"
+	"sync"
 )
 
 // PullProgress describes one ollama pull progress event.
@@ -168,11 +169,14 @@ func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress fun
 	if err := ValidateModelID(modelID); err != nil {
 		return err
 	}
-	if p.BinPath == "" {
-		return fmt.Errorf("ollama binary path is required")
+
+	resolvedBin, err := prepareOllamaBinary(p.BinPath)
+	if err != nil {
+		p.logger().Warn("ollama binary rejected", "reason", rejectionReason(err))
+		return err
 	}
 
-	cmd := exec.CommandContext(ctx, p.BinPath, "pull", modelID)
+	cmd := exec.CommandContext(ctx, resolvedBin, "pull", modelID)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("stdout pipe: %w", err)
@@ -186,6 +190,8 @@ func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress fun
 		return fmt.Errorf("start pull: %w", err)
 	}
 
+	var progressMu sync.Mutex
+	report := onProgress
 	scanProgress := func(r io.Reader) {
 		scanner := bufio.NewScanner(r)
 		for scanner.Scan() {
@@ -201,20 +207,31 @@ func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress fun
 			if err := json.Unmarshal([]byte(line), &event); err != nil {
 				continue
 			}
-			if onProgress == nil {
+			if report == nil {
 				continue
 			}
-			onProgress(PullProgress{
+			progressMu.Lock()
+			report(PullProgress{
 				Model:     modelID,
 				Status:    event.Status,
 				Completed: event.Completed,
 				Total:     event.Total,
 			})
+			progressMu.Unlock()
 		}
 	}
 
-	scanProgress(stdout)
-	scanProgress(stderr)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		scanProgress(stdout)
+	}()
+	go func() {
+		defer wg.Done()
+		scanProgress(stderr)
+	}()
+	wg.Wait()
 
 	if err := cmd.Wait(); err != nil {
 		return fmt.Errorf("pull wait: %w", err)
