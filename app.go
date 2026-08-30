@@ -52,9 +52,10 @@ func newApp(logger *slog.Logger) *App {
 	workspaces := workspace.NewService(logger)
 	noteService := notes.NewService(workspaces)
 	reviewService := review.NewService(workspaces)
+	flashcardService := flashcards.NewService(workspaces, reviewService)
 	app := &App{
-		export:      export.NewService(noteService, workspaces),
-		flashcards:  flashcards.NewService(workspaces, reviewService),
+		export:      export.NewService(noteService, workspaces, flashcardService),
+		flashcards:  flashcardService,
 		ingest:      ingest.NewService(noteService, workspaces),
 		logger:      logger,
 		notes:       noteService,

@@ -18,11 +18,9 @@ Agents working on Logbook must load files in this order:
 
 ## Active Build Phase
 
-**Current phase:** Phase 1 hardening/foundation polish
+**Current phase:** Phase 2 — Flashcards + FSRS Study Loop
 
-Phase 1 (Local Note Foundation) was built; we are now hardening foundation gaps
-(path safety, split-brain fixes, reconciliation wiring, error UX, virtualization,
-PDF honesty) before moving to Phase 2 (Flashcards + FSRS).
+Phase 1 foundation is complete; Phase 2 adds the first active-recall study loop.
 
 Update this line and `specs/agents/index.md` when moving phases.
 
