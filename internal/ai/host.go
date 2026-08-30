@@ -7,7 +7,10 @@ import (
 	"strings"
 )
 
-const DefaultHost = "127.0.0.1:11434"
+const (
+	DefaultHost        = "127.0.0.1:11434"
+	requiredOllamaPort = "11434"
+)
 
 func validateHost(host string) error {
 	if strings.Contains(host, "0.0.0.0") {
@@ -20,6 +23,9 @@ func validateHost(host string) error {
 	}
 	if port == "" {
 		return fmt.Errorf("invalid ollama host %q: missing port", host)
+	}
+	if port != requiredOllamaPort {
+		return fmt.Errorf("ollama host must use port %s, got %q", requiredOllamaPort, port)
 	}
 	if hostOnly != "127.0.0.1" && hostOnly != "localhost" {
 		return fmt.Errorf("ollama host must be 127.0.0.1, got %q", hostOnly)
