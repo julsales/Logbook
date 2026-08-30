@@ -35,9 +35,10 @@ type Runtime struct {
 	cfg    RuntimeConfig
 	logger *slog.Logger
 
-	mu      sync.Mutex
-	process ProcessHandle
-	ready   bool
+	mu         sync.Mutex
+	process    ProcessHandle
+	ready      bool
+	generation uint64
 }
 
 func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {
@@ -59,6 +60,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 		r.mu.Unlock()
 		return nil
 	}
+	generation := r.generation
 	r.mu.Unlock()
 
 	host := r.cfg.Host
@@ -88,11 +90,14 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 
 	r.mu.Lock()
-	if r.process != nil {
-		existing := r.process
+	if r.generation != generation {
 		r.mu.Unlock()
 		_ = process.Shutdown(context.Background())
-		_ = existing
+		return fmt.Errorf("%w: runtime shut down during start", ErrNotReady)
+	}
+	if r.process != nil {
+		r.mu.Unlock()
+		_ = process.Shutdown(context.Background())
 		return fmt.Errorf("%w: runtime already starting", ErrNotReady)
 	}
 	r.process = process
@@ -114,7 +119,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.process != process {
+	if r.generation != generation || r.process != process {
 		return fmt.Errorf("%w: runtime shut down during health check", ErrNotReady)
 	}
 	r.ready = true
@@ -130,18 +135,16 @@ func (r *Runtime) Ready() bool {
 
 func (r *Runtime) Shutdown(ctx context.Context) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if !r.ready && r.process == nil {
-		return nil
-	}
-
-	var err error
-	if r.process != nil {
-		err = r.process.Shutdown(ctx)
-	}
+	r.generation++
+	process := r.process
 	r.process = nil
 	r.ready = false
+	r.mu.Unlock()
+
+	var err error
+	if process != nil {
+		err = process.Shutdown(ctx)
+	}
 	r.logger.Info("ollama runtime stopped")
 	return err
 }
