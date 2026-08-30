@@ -3,9 +3,11 @@ import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNo
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
+import {QuizPanel} from './components/QuizPanel';
+import {ReviewSession} from './components/ReviewSession';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
-import type {Note, NoteSummary, Tag, Theme} from './components/types';
+import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
@@ -49,6 +51,8 @@ function App() {
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
+  const [appView, setAppView] = useState<AppView>('notes');
+  const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
   const pendingSaves = useRef(new Map<number, PendingSave>());
@@ -448,13 +452,36 @@ function App() {
 
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
           <Sidebar
-            onToggleNotes={() => setNoteListOpen((open) => !open)}
+            activeView={appView}
+            onToggleNotes={() => {
+              setAppView('notes');
+              setNoteListOpen((open) => !open);
+            }}
+            onStudy={() => {
+              setAppView('review');
+              setNoteListOpen(false);
+            }}
             onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
           />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
-            {loadingNote ? (
+            {appView === 'review' ? (
+              <ReviewSession
+                onError={(message) => setBannerError(message)}
+                onExit={() => setAppView('notes')}
+              />
+            ) : appView === 'quiz' && quizNoteId ? (
+              <QuizPanel
+                key={quizNoteId}
+                noteId={quizNoteId}
+                onError={(message) => setBannerError(message)}
+                onExit={() => {
+                  setAppView('notes');
+                  setQuizNoteId(null);
+                }}
+              />
+            ) : loadingNote ? (
               <NoteLoading />
             ) : selectedNote ? (
               <NoteEditor
@@ -468,10 +495,16 @@ function App() {
                 onDetachTag={detachTagFromSelected}
                 onRecovered={recoverSelectedNote}
                 onError={(message) => setBannerError(message)}
+                onStartReview={() => setAppView('review')}
+                onStartQuiz={() => {
+                  setQuizNoteId(selectedNote.id);
+                  setAppView('quiz');
+                }}
               />
             ) : (
               <EmptyReader />
             )}
+            {appView === 'notes' ? (
             <NoteList
               open={noteListOpen}
               notes={filteredNotes}
@@ -483,6 +516,7 @@ function App() {
               onSearchChange={setSearchText}
               onSourceFilterChange={setSourceFilter}
             />
+            ) : null}
           </main>
         </div>
       </div>
