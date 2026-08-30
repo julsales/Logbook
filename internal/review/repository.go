@@ -110,7 +110,7 @@ LIMIT ?
 	}
 	defer rows.Close()
 
-	var cards []DueCard
+	cards := make([]DueCard, 0)
 	for rows.Next() {
 		var card DueCard
 		var stateRaw int
@@ -140,7 +140,7 @@ ORDER BY rl.reviewed_at DESC, rl.id DESC
 	}
 	defer rows.Close()
 
-	var entries []HistoryEntry
+	entries := make([]HistoryEntry, 0)
 	for rows.Next() {
 		var entry HistoryEntry
 		if err := rows.Scan(&entry.ID, &entry.ReviewItemID, &entry.FlashcardID, &entry.Front, &entry.Result, &entry.ReviewedAt); err != nil {

@@ -265,6 +265,9 @@ func TestOpenWorkspaceCreatesPhaseOneSchema(t *testing.T) {
 	assertTableExists(t, workspace.DB(), "settings")
 	assertTableExists(t, workspace.DB(), "review_items")
 	assertTableExists(t, workspace.DB(), "review_logs")
+	assertTableExists(t, workspace.DB(), "flashcards")
+	assertTableExists(t, workspace.DB(), "quiz_attempts")
+	assertTableExists(t, workspace.DB(), "quiz_questions")
 
 	assertIndexExists(t, workspace.DB(), "idx_notes_updated_at")
 	assertIndexExists(t, workspace.DB(), "idx_notes_source_path")

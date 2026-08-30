@@ -79,7 +79,7 @@ func (r *repository) listQuestions(attemptID int64) ([]Question, error) {
 	}
 	defer rows.Close()
 
-	var questions []Question
+	questions := make([]Question, 0)
 	for rows.Next() {
 		var q Question
 		var correct int
@@ -135,7 +135,7 @@ func (r *repository) listAttempts(noteID int64) ([]Attempt, error) {
 	}
 	defer rows.Close()
 
-	var attempts []Attempt
+	attempts := make([]Attempt, 0)
 	for rows.Next() {
 		var attempt Attempt
 		if err := rows.Scan(&attempt.ID, &attempt.NoteID, &attempt.Score, &attempt.Total, &attempt.CompletedAt); err != nil {
@@ -156,7 +156,7 @@ func (r *repository) listFlashcards(noteID int64) ([]generatedQuestion, error) {
 	}
 	defer rows.Close()
 
-	var questions []generatedQuestion
+	questions := make([]generatedQuestion, 0)
 	for rows.Next() {
 		var q generatedQuestion
 		if err := rows.Scan(&q.Prompt, &q.Answer); err != nil {
@@ -183,7 +183,7 @@ type generatedQuestion struct {
 
 func generateFromBody(body string) []generatedQuestion {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
-	var questions []generatedQuestion
+	questions := make([]generatedQuestion, 0)
 	seen := make(map[string]bool)
 
 	for _, match := range headingPattern.FindAllStringSubmatch(body, -1) {

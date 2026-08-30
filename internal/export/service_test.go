@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"logbook/internal/flashcards"
 	"logbook/internal/notes"
+	"logbook/internal/review"
 	"logbook/internal/testing/dbtest"
 	"logbook/internal/workspace"
 )
@@ -23,7 +25,7 @@ func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
 func TestExportMarkdownWritesFileAndRecordsExport(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	notesSvc := notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
-	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace})
+	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace}, nil)
 
 	created, err := notesSvc.Create("Mitochondria", "# Mitochondria\n\nATP powers the cell.")
 	if err != nil {
@@ -58,7 +60,7 @@ func TestExportMarkdownWritesFileAndRecordsExport(t *testing.T) {
 func TestExportTxtWritesPlainText(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	notesSvc := notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
-	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace})
+	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace}, nil)
 
 	created, err := notesSvc.Create("Mitochondria", "# Mitochondria\n\nATP powers the cell.")
 	if err != nil {
@@ -83,7 +85,7 @@ func TestExportTxtWritesPlainText(t *testing.T) {
 func TestExportJSONWritesStructuredNote(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	notesSvc := notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
-	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace})
+	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace}, nil)
 
 	created, err := notesSvc.Create("Mitochondria", "ATP powers the cell.")
 	if err != nil {
@@ -115,7 +117,7 @@ func TestExportJSONWritesStructuredNote(t *testing.T) {
 func TestExportAnkiTSVWritesTabSeparatedCards(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	notesSvc := notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
-	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace})
+	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace}, nil)
 
 	created, err := notesSvc.Create("Mitochondria", "# Title\n\nBody paragraph.")
 	if err != nil {
@@ -145,6 +147,35 @@ func TestExportAnkiTSVWritesTabSeparatedCards(t *testing.T) {
 	}
 	if parts[0] != "Mitochondria" {
 		t.Fatalf("front = %q, want title", parts[0])
+	}
+}
+
+func TestExportAnkiTSVUsesFlashcardsWhenPresent(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	notesSvc := notes.NewService(provider)
+	reviewSvc := review.NewService(provider)
+	flashcardSvc := flashcards.NewService(provider, reviewSvc)
+	exportSvc := NewService(notesSvc, provider, flashcardSvc)
+
+	created, err := notesSvc.Create("Mitochondria", "fallback body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := flashcardSvc.Create(created.ID, "Front card", "Back card"); err != nil {
+		t.Fatalf("Create() flashcard error = %v", err)
+	}
+
+	dest := filepath.Join(t.TempDir(), "cards.tsv")
+	if err := exportSvc.ExportAnkiTSV(created.ID, dest); err != nil {
+		t.Fatalf("ExportAnkiTSV() error = %v", err)
+	}
+	content, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if !strings.Contains(string(content), "Front card\tBack card") {
+		t.Fatalf("export content = %q", content)
 	}
 }
 
