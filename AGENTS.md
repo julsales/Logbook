@@ -18,9 +18,9 @@ Agents working on Logbook must load files in this order:
 
 ## Active Build Phase
 
-**Current phase:** Phase 2 — Flashcards + FSRS Study Loop
+**Current phase:** Phase 3 — Local AI Study Tools
 
-Phase 1 foundation is complete; Phase 2 adds the first active-recall study loop.
+Phase 2 study loop is complete; Phase 3 adds embedded Ollama, summaries, and note-scoped AI study actions.
 
 Update this line and `specs/agents/index.md` when moving phases.
 
