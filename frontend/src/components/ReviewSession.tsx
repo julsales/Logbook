@@ -63,7 +63,6 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
   const ratingInFlightRef = useRef(false);
 
   revealedRef.current = revealed;
-  ratingInFlightRef.current = ratingInFlight;
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -113,8 +112,9 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
   }, [current?.reviewItemId]);
 
   async function submitRating(ratingValue: ReviewRating) {
-    if (!current || ratingInFlight) return;
+    if (!current || ratingInFlightRef.current) return;
     const rated = current;
+    ratingInFlightRef.current = true;
     setRatingInFlight(true);
     try {
       await RateCard(rated.reviewItemId, ratingValue);
@@ -141,6 +141,7 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Could not save review.');
     } finally {
+      ratingInFlightRef.current = false;
       setRatingInFlight(false);
     }
   }
