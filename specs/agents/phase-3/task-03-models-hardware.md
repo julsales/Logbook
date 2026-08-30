@@ -27,6 +27,8 @@ Reject:
 
 Use injected VRAM GB and RAM GB (do not require real NVML in unit tests). A `Hardware` probe interface/func may wrap gopsutil later; tests pass fake numbers.
 
+VRAM selects the quality band. RAM then excludes models that need more system memory than `RAMGB`, including stepping down to a smaller chat model when the VRAM-preferred pick does not fit.
+
 | VRAM | Recommended chat model |
 |------|------------------------|
 | 4GB | `gemma3:4b` |
@@ -41,8 +43,9 @@ User override: `ValidateModelID(id)` succeeds only for allowlisted chat or embed
 ## Tests first
 
 1. Table-driven VRAM → recommended ID
-2. Filtered compatible list never includes models that do not fit (treat 7B as needing 8GB+)
+2. Filtered compatible list never includes models that do not fit (treat 7B as needing 8GB+ VRAM and 16GB RAM)
 3. Reject unknown IDs and GGUF/URL strings
 4. Accept allowlisted IDs
+5. Low RAM steps down the VRAM-preferred chat model (8GB VRAM + 8GB RAM must not recommend 7B/8B)
 
 Package: `internal/ai` (models.go / hardware.go). No Wails bindings.
