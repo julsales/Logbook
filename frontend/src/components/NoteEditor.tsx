@@ -138,9 +138,9 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
 
       <div className={`${scrollArea} flex-1 overflow-y-auto px-6 py-8 sm:px-12`}>
         {activeTab === 'flashcards' ? (
-          <FlashcardEditor noteId={note.id} onError={onError} onStartReview={onStartReview} onStartQuiz={onStartQuiz} />
+          <FlashcardEditor key={note.id} noteId={note.id} onError={onError} onStartReview={onStartReview} onStartQuiz={onStartQuiz} />
         ) : activeTab === 'quiz' ? (
-          <QuizPanel noteId={note.id} onError={onError} />
+          <QuizPanel key={note.id} noteId={note.id} onError={onError} />
         ) : (
         <article className="mx-auto max-w-[720px]" aria-label="Note content">
           <input
