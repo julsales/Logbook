@@ -1,5 +1,7 @@
 package ai
 
+import "slices"
+
 // Hardware describes injected VRAM/RAM capacity in gigabytes.
 // VRAMGB of 0 means CPU-only inference.
 type Hardware struct {
@@ -15,11 +17,10 @@ type Recommendation struct {
 	Compatible    []string
 }
 
-// Recommend selects an official chat model from injected hardware capacity.
+// Recommend selects an official chat model from injected VRAM and RAM capacity.
 func Recommend(h Hardware) Recommendation {
-	tier := classifyVRAM(h.VRAMGB)
-	chat, alternate := tier.chatAndAlternate()
-	compatible := compatibleChatModels(tier)
+	compatible := compatibleForHardware(h)
+	chat, alternate := selectChat(classifyVRAM(h.VRAMGB), compatible)
 
 	return Recommendation{
 		ChatModel:     chat,
@@ -75,4 +76,71 @@ func compatibleChatModels(t hardwareTier) []string {
 	default:
 		return []string{"gemma3:4b", "llama3.2:3b", "mistral:7b", "llama3.1:8b"}
 	}
+}
+
+func compatibleForHardware(h Hardware) []string {
+	tier := classifyVRAM(h.VRAMGB)
+	for t := tier; t >= tierCPU; t-- {
+		fitted := filterByRAM(compatibleChatModels(t), h.RAMGB)
+		if len(fitted) > 0 {
+			return fitted
+		}
+	}
+	return []string{"llama3.2:3b"}
+}
+
+func filterByRAM(ids []string, ramGB float64) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if ramGB >= minRAMGB(id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func minRAMGB(modelID string) float64 {
+	switch modelID {
+	case "mistral:7b", "llama3.1:8b":
+		return 16
+	case "gemma3:4b":
+		return 8
+	case "llama3.2:3b":
+		return 4
+	default:
+		return 8
+	}
+}
+
+func selectChat(tier hardwareTier, compatible []string) (string, []string) {
+	preferred, preferredAlt := tier.chatAndAlternate()
+	if slices.Contains(compatible, preferred) {
+		return preferred, intersectIDs(preferredAlt, compatible)
+	}
+
+	order := []string{"mistral:7b", "llama3.1:8b", "gemma3:4b", "llama3.2:3b"}
+	var chat string
+	var alternate []string
+	for _, id := range order {
+		if !slices.Contains(compatible, id) {
+			continue
+		}
+		if chat == "" {
+			chat = id
+			continue
+		}
+		alternate = append(alternate, id)
+		break
+	}
+	return chat, alternate
+}
+
+func intersectIDs(ids, allowed []string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if slices.Contains(allowed, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
