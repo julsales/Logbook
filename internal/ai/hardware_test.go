@@ -162,6 +162,22 @@ func TestRecommend_excludesModelsExceedingRAM(t *testing.T) {
 			wantCompatible: []string{"llama3.2:3b"},
 			forbid:         []string{"gemma3:4b", "mistral:7b", "llama3.1:8b"},
 		},
+		{
+			name:           "below 4gb ram recommends no chat model",
+			hw:             Hardware{VRAMGB: 0, RAMGB: 3.9},
+			wantChat:       "",
+			wantAlternate:  nil,
+			wantCompatible: nil,
+			forbid:         []string{"llama3.2:3b", "gemma3:4b", "mistral:7b", "llama3.1:8b"},
+		},
+		{
+			name:           "8gb vram with 2gb ram recommends no chat model",
+			hw:             Hardware{VRAMGB: 8, RAMGB: 2},
+			wantChat:       "",
+			wantAlternate:  nil,
+			wantCompatible: nil,
+			forbid:         []string{"llama3.2:3b", "gemma3:4b", "mistral:7b", "llama3.1:8b"},
+		},
 	}
 
 	for _, tt := range tests {
