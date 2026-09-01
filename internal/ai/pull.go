@@ -1,0 +1,240 @@
+package ai
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os/exec"
+	"strings"
+	"sync"
+)
+
+// PullProgress describes one ollama pull progress event.
+type PullProgress struct {
+	Model     string
+	Status    string
+	Completed int64
+	Total     int64
+}
+
+// PullFunc pulls one allowlisted model and reports progress.
+type PullFunc func(ctx context.Context, modelID string, onProgress func(PullProgress)) error
+
+// Puller downloads allowlisted chat and embed models via ollama pull.
+type Puller struct {
+	BinPath    string
+	Host       string
+	HTTPClient *http.Client
+	TagsURL    string
+	Pull       PullFunc
+	Logger     *slog.Logger
+}
+
+// PullModels validates chatID, skips models already listed in /api/tags, then pulls
+// chatID followed by the embed model.
+func (p *Puller) PullModels(ctx context.Context, chatID string, onProgress func(PullProgress)) error {
+	if err := ValidateModelID(chatID); err != nil {
+		if p.logger() != nil {
+			p.logger().Warn("model pull rejected", "reason", "unknown chat model")
+		}
+		return err
+	}
+
+	host := p.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	if err := validateHost(host); err != nil {
+		if p.logger() != nil {
+			p.logger().Warn("model pull rejected", "reason", "invalid host")
+		}
+		return err
+	}
+
+	tagsURL, err := p.resolveTagsURL(host)
+	if err != nil {
+		return err
+	}
+
+	existing, err := p.fetchExistingModels(ctx, tagsURL)
+	if err != nil {
+		if p.logger() != nil {
+			p.logger().Error("model pull tags fetch failed", "err", err)
+		}
+		return err
+	}
+
+	pull := p.Pull
+	if pull == nil {
+		pull = p.defaultPull
+	}
+
+	for _, modelID := range []string{chatID, EmbedModel} {
+		if existing.contains(modelID) {
+			if p.logger() != nil {
+				p.logger().Info("model pull skipped", "model", modelID, "reason", "already present")
+			}
+			continue
+		}
+		if p.logger() != nil {
+			p.logger().Info("model pull started", "model", modelID)
+		}
+		if err := pull(ctx, modelID, onProgress); err != nil {
+			if p.logger() != nil {
+				p.logger().Error("model pull failed", "model", modelID, "err", err)
+			}
+			return fmt.Errorf("pull %s: %w", modelID, err)
+		}
+		if p.logger() != nil {
+			p.logger().Info("model pull completed", "model", modelID)
+		}
+	}
+	return nil
+}
+
+func (p *Puller) logger() *slog.Logger {
+	if p.Logger != nil {
+		return p.Logger
+	}
+	return slog.Default()
+}
+
+func (p *Puller) resolveTagsURL(host string) (string, error) {
+	if p.TagsURL != "" {
+		return validateHealthURL(p.TagsURL)
+	}
+	return healthCheckURL(host, "")
+}
+
+type modelSet map[string]struct{}
+
+func (s modelSet) contains(name string) bool {
+	_, ok := s[name]
+	return ok
+}
+
+func (p *Puller) fetchExistingModels(ctx context.Context, tagsURL string) (modelSet, error) {
+	client := p.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, tagsURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build tags request: %w", err)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch tags: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w: unexpected status %d", ErrNotOllama, resp.StatusCode)
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read tags response: %w", err)
+	}
+	if err := validateOllamaTagsResponse(body); err != nil {
+		return nil, err
+	}
+
+	var payload struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("%w: invalid json response", ErrNotOllama)
+	}
+
+	set := make(modelSet, len(payload.Models))
+	for _, m := range payload.Models {
+		name := strings.TrimSpace(m.Name)
+		if name != "" {
+			set[name] = struct{}{}
+		}
+	}
+	return set, nil
+}
+
+func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
+	if err := ValidateModelID(modelID); err != nil {
+		return err
+	}
+
+	resolvedBin, err := prepareOllamaBinary(p.BinPath)
+	if err != nil {
+		p.logger().Warn("ollama binary rejected", "reason", rejectionReason(err))
+		return err
+	}
+
+	cmd := exec.CommandContext(ctx, resolvedBin, "pull", modelID)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("stdout pipe: %w", err)
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return fmt.Errorf("stderr pipe: %w", err)
+	}
+
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start pull: %w", err)
+	}
+
+	var progressMu sync.Mutex
+	report := onProgress
+	scanProgress := func(r io.Reader) {
+		scanner := bufio.NewScanner(r)
+		for scanner.Scan() {
+			line := strings.TrimSpace(scanner.Text())
+			if line == "" {
+				continue
+			}
+			var event struct {
+				Status    string `json:"status"`
+				Completed int64  `json:"completed"`
+				Total     int64  `json:"total"`
+			}
+			if err := json.Unmarshal([]byte(line), &event); err != nil {
+				continue
+			}
+			if report == nil {
+				continue
+			}
+			progressMu.Lock()
+			report(PullProgress{
+				Model:     modelID,
+				Status:    event.Status,
+				Completed: event.Completed,
+				Total:     event.Total,
+			})
+			progressMu.Unlock()
+		}
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		scanProgress(stdout)
+	}()
+	go func() {
+		defer wg.Done()
+		scanProgress(stderr)
+	}()
+	wg.Wait()
+
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("pull wait: %w", err)
+	}
+	return nil
+}
