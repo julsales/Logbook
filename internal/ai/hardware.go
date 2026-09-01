@@ -86,7 +86,7 @@ func compatibleForHardware(h Hardware) []string {
 			return fitted
 		}
 	}
-	return []string{"llama3.2:3b"}
+	return nil
 }
 
 func filterByRAM(ids []string, ramGB float64) []string {
