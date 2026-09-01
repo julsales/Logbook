@@ -11,17 +11,32 @@ import (
 	"logbook/internal/platform"
 )
 
-func prepareServePaths(binPath, modelsDir string) (string, string, error) {
+func managedAppData() (string, error) {
 	appData, err := platform.AppDataPath()
 	if err != nil {
-		return "", "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+		return "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
 	}
 	appData, err = filepath.Abs(filepath.Clean(appData))
 	if err != nil {
-		return "", "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+		return "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
 	}
+	return appData, nil
+}
 
-	resolvedBin, err := validateOllamaBinary(appData, binPath)
+func prepareOllamaBinary(binPath string) (string, error) {
+	appData, err := managedAppData()
+	if err != nil {
+		return "", err
+	}
+	return validateOllamaBinary(appData, binPath)
+}
+
+func prepareServePaths(binPath, modelsDir string) (string, string, error) {
+	resolvedBin, err := prepareOllamaBinary(binPath)
+	if err != nil {
+		return "", "", err
+	}
+	appData, err := managedAppData()
 	if err != nil {
 		return "", "", err
 	}
