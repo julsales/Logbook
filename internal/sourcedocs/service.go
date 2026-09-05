@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -22,7 +22,8 @@ type workspaceProvider interface {
 
 type Service struct {
 	workspaces  workspaceProvider
-	extractText func(string) (string, error)
+	extractText func([]byte) (string, error)
+	writeFile   func(string, []byte, os.FileMode) error
 	logger      *slog.Logger
 }
 
@@ -37,77 +38,103 @@ type Document struct {
 func NewService(workspaces workspaceProvider, logger *slog.Logger) *Service {
 	return &Service{
 		workspaces:  workspaces,
-		extractText: ingest.ExtractPDFText,
+		extractText: ingest.ExtractPDFTextBytes,
+		writeFile:   platform.AtomicCreate,
 		logger:      logger,
 	}
 }
 
 func (s *Service) Import(sourcePath string) (Document, error) {
-	if _, err := validateSourcePath(sourcePath); err != nil {
-		return Document{}, err
-	}
-	if strings.ToLower(filepath.Ext(sourcePath)) != ".pdf" {
-		return Document{}, fmt.Errorf("not a PDF file")
-	}
-
-	info, err := os.Stat(sourcePath)
-	if err != nil {
-		return Document{}, fmt.Errorf("source does not exist: %s", sourcePath)
-	}
-	if info.Size() > ingest.MaxPDFFileBytes {
-		return Document{}, fmt.Errorf("PDF exceeds %d byte limit", ingest.MaxPDFFileBytes)
-	}
-
-	contentHash, err := hashFile(sourcePath)
+	source, err := ApprovePDF(sourcePath)
 	if err != nil {
 		return Document{}, err
 	}
+	return s.ImportApproved(context.Background(), source)
+}
 
-	text, err := s.extractText(sourcePath)
+// ImportApproved hashes, extracts and publishes exactly one bounded source snapshot.
+func (s *Service) ImportApproved(ctx context.Context, source ApprovedPDF) (doc Document, err error) {
+	payload, err := source.snapshot(ctx)
 	if err != nil {
 		return Document{}, err
 	}
-
+	digest := sha256.Sum256(payload)
+	contentHash := hex.EncodeToString(digest[:])
+	text, err := s.extractText(payload)
+	if err != nil {
+		return Document{}, err
+	}
+	if err = ctx.Err(); err != nil {
+		return Document{}, err
+	}
 	current, err := s.workspaces.Current()
 	if err != nil {
 		return Document{}, err
+	}
+	if current == nil {
+		return Document{}, errors.New("workspace is not open")
 	}
 	metadata, err := current.Metadata()
 	if err != nil {
 		return Document{}, err
 	}
 
-	title := deriveTitle(sourcePath)
-	safeBase := filepath.Base(sourcePath)
-	relPath := filepath.ToSlash(filepath.Join("kb", "pdf", contentHash, safeBase))
-	managedAbs := filepath.Join(metadata.FilesPath, filepath.FromSlash(relPath))
-	if err := os.MkdirAll(filepath.Dir(managedAbs), 0o700); err != nil {
+	parent := filepath.Join(metadata.FilesPath, "kb", "pdf", contentHash)
+	if err = os.MkdirAll(parent, 0700); err != nil {
 		return Document{}, err
 	}
-	if err := copyManagedFile(sourcePath, managedAbs); err != nil {
-		return Document{}, fmt.Errorf("copy PDF into managed storage: %w", err)
-	}
-
-	sidecarRel := relPath + ".txt"
-	sidecarAbs := filepath.Join(metadata.FilesPath, filepath.FromSlash(sidecarRel))
-	if err := platform.AtomicCreate(sidecarAbs, []byte(text), 0o600); err != nil {
-		return Document{}, fmt.Errorf("write extracted text sidecar: %w", err)
-	}
-
-	doc, err := newRepository(current.DB()).insert(title, relPath, contentHash)
+	// A private attempt directory cannot collide with old failed or concurrent imports.
+	// Rollback only removes this attempt's files, never an existing import.
+	attempt, err := os.MkdirTemp(parent, "import-")
 	if err != nil {
 		return Document{}, err
 	}
-
-	if s.logger != nil {
-		s.logger.Info("source document imported",
-			"id", doc.ID,
-			"title", doc.Title,
-			"rel_path", doc.RelPath,
-			"content_hash", doc.ContentHash,
-		)
+	committed := false
+	defer func() {
+		if !committed {
+			if cleanupErr := os.RemoveAll(attempt); cleanupErr != nil {
+				err = errors.Join(err, fmt.Errorf("clean failed source import: %w", cleanupErr))
+			}
+		}
+	}()
+	managedAbs := filepath.Join(attempt, filepath.Base(source.path))
+	relPath, err := filepath.Rel(metadata.FilesPath, managedAbs)
+	if err != nil {
+		return Document{}, err
 	}
-
+	relPath = filepath.ToSlash(relPath)
+	if err = s.writeFile(managedAbs, payload, 0600); err != nil {
+		return Document{}, fmt.Errorf("copy PDF into managed storage: %w", err)
+	}
+	if err = s.writeFile(managedAbs+".txt", []byte(text), 0600); err != nil {
+		return Document{}, fmt.Errorf("write extracted text sidecar: %w", err)
+	}
+	if err = ctx.Err(); err != nil {
+		return Document{}, err
+	}
+	tx, err := current.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return Document{}, err
+	}
+	defer tx.Rollback()
+	duplicate, err := newRepository(tx).hasSource(contentHash, filepath.Base(source.path))
+	if err != nil {
+		return Document{}, err
+	}
+	if duplicate {
+		return Document{}, errors.New("source document already imported")
+	}
+	doc, err = newRepository(tx).insert(deriveTitle(source.path), relPath, contentHash)
+	if err != nil {
+		return Document{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return Document{}, err
+	}
+	committed = true
+	if s.logger != nil {
+		s.logger.Info("source document imported", "id", doc.ID, "title", doc.Title, "rel_path", doc.RelPath, "content_hash", doc.ContentHash)
+	}
 	return doc, nil
 }
 
@@ -145,33 +172,6 @@ func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 	}
 
 	return string(content), nil
-}
-
-func hashFile(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", fmt.Errorf("read source file: %w", err)
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(f, ingest.MaxPDFFileBytes+1))
-	if err != nil {
-		return "", fmt.Errorf("hash source file: %w", err)
-	}
-	if n > ingest.MaxPDFFileBytes {
-		return "", fmt.Errorf("PDF exceeds %d byte limit", ingest.MaxPDFFileBytes)
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-func copyManagedFile(sourcePath, managedPath string) error {
-	source, err := os.Open(sourcePath)
-	if err != nil {
-		return fmt.Errorf("read source: %w", err)
-	}
-	defer source.Close()
-	return platform.AtomicCreateFromReader(managedPath, io.LimitReader(source, ingest.MaxPDFFileBytes), 0o600)
 }
 
 func deriveTitle(path string) string {

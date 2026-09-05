@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"testing"
 
 	"logbook/internal/ingest"
+	"logbook/internal/platform"
 	"logbook/internal/testing/dbtest"
 	"logbook/internal/workspace"
 )
@@ -27,7 +30,7 @@ func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
 func newTestService(t *testing.T, fixture *dbtest.WorkspaceFixture) *Service {
 	t.Helper()
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace}, nil)
-	service.extractText = func(string) (string, error) {
+	service.extractText = func([]byte) (string, error) {
 		return "Extracted PDF knowledge base text.", nil
 	}
 	return service
@@ -37,6 +40,162 @@ func writeTestPDF(t *testing.T, path string, content []byte) {
 	t.Helper()
 	if err := os.WriteFile(path, content, 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
+	}
+}
+
+func TestImportRetryAfterDatabaseFailure(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+	source := filepath.Join(t.TempDir(), "retry.pdf")
+	writeTestPDF(t, source, []byte("%PDF-1.4 original"))
+	if _, err := fixture.DB().Exec(`CREATE TRIGGER reject_source BEFORE INSERT ON ai_source_documents BEGIN SELECT RAISE(FAIL, 'injected failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Import(source); err == nil {
+		t.Fatal("wanted insert failure")
+	}
+	if _, err := fixture.DB().Exec(`DROP TRIGGER reject_source`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Import(source); err != nil {
+		t.Fatalf("retry blocked by failed attempt: %v", err)
+	}
+}
+
+func TestImportSnapshotSurvivesSourceReplacement(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+	source := filepath.Join(t.TempDir(), "replace.pdf")
+	original := []byte("%PDF-1.4 approved original")
+	writeTestPDF(t, source, original)
+	service.extractText = func(payload []byte) (string, error) {
+		if !bytes.Equal(payload, original) {
+			t.Fatal("extractor did not receive approved snapshot")
+		}
+		replacement := filepath.Join(filepath.Dir(source), "replacement.pdf")
+		writeTestPDF(t, replacement, []byte("%PDF-1.4 unapproved replacement"))
+		if err := os.Rename(replacement, source); err != nil {
+			t.Fatal(err)
+		}
+		return "original text", nil
+	}
+	doc, err := service.Import(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := os.ReadFile(filepath.Join(fixture.FilesDir, filepath.FromSlash(doc.RelPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(stored, original) {
+		t.Fatal("stored PDF differs from hashed and extracted source")
+	}
+}
+
+func TestImportCleansAttemptOnWriteFailure(t *testing.T) {
+	for _, afterPublish := range []bool{false, true} {
+		t.Run(fmt.Sprint(afterPublish), func(t *testing.T) {
+			fixture := dbtest.NewWorkspace(t)
+			service := newTestService(t, fixture)
+			source := filepath.Join(t.TempDir(), "retry.pdf")
+			writeTestPDF(t, source, []byte("%PDF-1.4 original"))
+			var attempt string
+			service.writeFile = func(path string, data []byte, mode os.FileMode) error {
+				attempt = filepath.Dir(path)
+				if strings.HasSuffix(path, ".txt") {
+					if afterPublish {
+						if err := platform.AtomicCreate(path, data, mode); err != nil {
+							return err
+						}
+					}
+					return errors.New("injected sidecar failure")
+				}
+				return platform.AtomicCreate(path, data, mode)
+			}
+			if _, err := service.Import(source); err == nil {
+				t.Fatal("expected sidecar failure")
+			}
+			if _, err := os.Stat(attempt); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("failed attempt remains: %v", err)
+			}
+			service.writeFile = platform.AtomicCreate
+			if _, err := service.Import(source); err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+		})
+	}
+}
+
+func TestImportDoesNotDeletePreexistingOrphans(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+	payload := []byte("%PDF-1.4 original")
+	source := filepath.Join(t.TempDir(), "retry.pdf")
+	writeTestPDF(t, source, payload)
+	digest := sha256.Sum256(payload)
+	old := filepath.Join(fixture.FilesDir, "kb", "pdf", hex.EncodeToString(digest[:]), "retry.pdf")
+	if err := os.MkdirAll(filepath.Dir(old), 0700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestPDF(t, old, []byte("preexisting orphan - do not overwrite"))
+	if _, err := service.Import(source); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(old)
+	if err != nil || string(content) != "preexisting orphan - do not overwrite" {
+		t.Fatalf("preexisting file changed: %v", err)
+	}
+}
+
+func TestApprovedPDFRejectsReplacementAndMutation(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		t.Run(fmt.Sprint(replace), func(t *testing.T) {
+			fixture := dbtest.NewWorkspace(t)
+			service := newTestService(t, fixture)
+			source := filepath.Join(t.TempDir(), "approved.pdf")
+			writeTestPDF(t, source, []byte("%PDF-1.4 original"))
+			approval, err := ApprovePDF(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if replace {
+				other := filepath.Join(filepath.Dir(source), "other.pdf")
+				writeTestPDF(t, other, []byte("%PDF-1.4 replaced"))
+				if err := os.Rename(other, source); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeTestPDF(t, source, []byte("%PDF-1.4 modified in place and larger"))
+			}
+			service.extractText = func([]byte) (string, error) { t.Error("unapproved source reached extractor"); return "", nil }
+			if _, err := service.ImportApproved(context.Background(), approval); !errors.Is(err, ErrSourceChanged) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestImportCancellationBeforePublication(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+	source := filepath.Join(t.TempDir(), "cancel.pdf")
+	writeTestPDF(t, source, []byte("%PDF-1.4 original"))
+	approved, err := ApprovePDF(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	service.extractText = func([]byte) (string, error) { cancel(); return "private text", nil }
+	if _, err := service.ImportApproved(ctx, approved); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	var count int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatal("canceled import persisted")
 	}
 }
 
@@ -178,7 +337,7 @@ func TestTextReturnsExtractedContent(t *testing.T) {
 	service := newTestService(t, fixture)
 	const plantedText = "SECRET_KB_EXTRACTED_TEXT_for_ai_context_xyz"
 
-	service.extractText = func(string) (string, error) {
+	service.extractText = func([]byte) (string, error) {
 		return plantedText, nil
 	}
 
@@ -206,7 +365,7 @@ func TestSourceDocs_logsOmitExtractedText(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	service := NewService(staticWorkspaceProvider{workspace: fixture.Workspace}, logger)
-	service.extractText = func(string) (string, error) {
+	service.extractText = func([]byte) (string, error) {
 		return plantedText, nil
 	}
 

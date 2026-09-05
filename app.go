@@ -27,23 +27,23 @@ import (
 )
 
 type App struct {
-	ctx         context.Context
-	export      *export.Service
-	flashcards  *flashcards.Service
-	ingest      *ingest.Service
-	logger      *slog.Logger
-	notes       *notes.Service
-	ops         *appinfra.Operations
-	pickedMu    sync.Mutex
-	pickedPaths map[string]struct{}
-	quizzes     *quizzes.Service
-	review      *review.Service
-	runtime     *ai.Runtime
-	sourcedocs  *sourcedocs.Service
-	aiStudy     *appinfra.AIStudy
-	tags        *tags.Service
-	watcher     *notes.Watcher
-	workspaces  *workspace.Service
+	ctx           context.Context
+	export        *export.Service
+	flashcards    *flashcards.Service
+	ingest        *ingest.Service
+	logger        *slog.Logger
+	notes         *notes.Service
+	ops           *appinfra.Operations
+	pickedMu      sync.Mutex
+	pickedPaths   map[string]struct{}
+	quizzes       *quizzes.Service
+	review        *review.Service
+	runtime       *ai.Runtime
+	sourceImports *appinfra.SourceImports
+	aiStudy       *appinfra.AIStudy
+	tags          *tags.Service
+	watcher       *notes.Watcher
+	workspaces    *workspace.Service
 }
 
 // NewApp creates a new App application struct
@@ -71,7 +71,6 @@ func newApp(logger *slog.Logger) *App {
 		quizzes:     quizzes.NewService(workspaces),
 		review:      reviewService,
 		runtime:     ai.NewRuntime(ai.RuntimeConfig{}, logger),
-		sourcedocs:  sourcedocs.NewService(workspaces, logger),
 		tags:        tags.NewService(workspaces),
 		workspaces:  workspaces,
 	}
@@ -81,6 +80,7 @@ func newApp(logger *slog.Logger) *App {
 	app.aiStudy = appinfra.NewAIStudy(app.ops,
 		summaries.NewService(workspaces, noteService, completer, logger),
 		studyactions.NewService(workspaces, noteService, completer, logger), app.emitEvent)
+	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocs.NewService(workspaces, logger), app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -362,20 +362,11 @@ func (a *App) ImportFile(path string) (notes.Note, error) {
 }
 
 func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
-	if a.sourcedocs == nil {
-		return sourcedocs.Document{}, fmt.Errorf("source document service is not ready")
-	}
-	if err := a.requirePickedPath(path); err != nil {
-		return sourcedocs.Document{}, err
-	}
-	return a.sourcedocs.Import(path)
+	return a.sourceImports.Import(path)
 }
 
 func (a *App) GetSourceDocumentText(id int64) (string, error) {
-	if a.sourcedocs == nil {
-		return "", fmt.Errorf("source document service is not ready")
-	}
-	return a.sourcedocs.Text(context.Background(), id)
+	return a.sourceImports.Text(id)
 }
 
 func (a *App) ensureWorkspaceForImport() error {
@@ -491,28 +482,7 @@ func (a *App) StartObsidianImport(path string) error {
 }
 
 func (a *App) StartSourceDocumentImport() (string, error) {
-	if a.ctx == nil {
-		return "", fmt.Errorf("app is not ready")
-	}
-	if err := a.ensureWorkspaceForImport(); err != nil {
-		return "", err
-	}
-	path, err := platform.PickPDFImportFile(a.ctx)
-	if err != nil {
-		return "", err
-	}
-	if path == "" {
-		return "", nil
-	}
-	a.rememberPickedPath(path)
-	return a.ops.Start("import", "kb-pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		doc, err := a.ImportSourceDocument(path)
-		if err != nil {
-			return "", err
-		}
-		emit(1, 1, filepath.Base(path))
-		return fmt.Sprintf("imported %s", doc.Title), nil
-	})
+	return a.sourceImports.Start(a.ctx)
 }
 
 func (a *App) PickObsidianImportFolder() (string, error) {
