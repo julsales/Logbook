@@ -2,6 +2,7 @@ package sourcedocs
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -15,11 +16,12 @@ import (
 
 var ErrSourceChanged = errors.New("selected PDF changed; select it again")
 
-// ApprovedPDF pins the filesystem identity observed when the picker returns.
+// ApprovedPDF pins filesystem identity and the content digest read at approval.
 // Its fields are private so a raw JS path cannot manufacture an approval.
 type ApprovedPDF struct {
-	path string
-	info os.FileInfo
+	path   string
+	info   os.FileInfo
+	digest [sha256.Size]byte
 }
 
 func ApprovePDF(path string) (ApprovedPDF, error) {
@@ -54,7 +56,26 @@ func ApprovePDF(path string) (ApprovedPDF, error) {
 	if !sameSource(info, opened) {
 		return ApprovedPDF{}, ErrSourceChanged
 	}
-	return ApprovedPDF{path: abs, info: opened}, nil
+	// Metadata alone cannot detect an in-place rewrite with a restored mtime.
+	// Stream the bounded approval read so retained approvals hold no PDF payload.
+	hash := sha256.New()
+	n, err := io.Copy(hash, io.LimitReader(file, ingest.MaxPDFFileBytes+1))
+	if err != nil {
+		return ApprovedPDF{}, err
+	}
+	if n > ingest.MaxPDFFileBytes {
+		return ApprovedPDF{}, fmt.Errorf("PDF exceeds %d byte limit", ingest.MaxPDFFileBytes)
+	}
+	after, err := file.Stat()
+	if err != nil {
+		return ApprovedPDF{}, err
+	}
+	if !sameSource(opened, after) || n != after.Size() {
+		return ApprovedPDF{}, ErrSourceChanged
+	}
+	var digest [sha256.Size]byte
+	copy(digest[:], hash.Sum(nil))
+	return ApprovedPDF{path: abs, info: opened, digest: digest}, nil
 }
 
 func (source ApprovedPDF) snapshot(ctx context.Context) ([]byte, error) {
@@ -91,6 +112,9 @@ func (source ApprovedPDF) snapshot(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	if !sameSource(before, after) || int64(len(payload)) != after.Size() {
+		return nil, ErrSourceChanged
+	}
+	if sha256.Sum256(payload) != source.digest {
 		return nil, ErrSourceChanged
 	}
 	if err := ctx.Err(); err != nil {

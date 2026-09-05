@@ -175,6 +175,70 @@ func TestApprovedPDFRejectsReplacementAndMutation(t *testing.T) {
 	}
 }
 
+func TestApprovedPDFRejectsContentChangeWithPreservedMetadata(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+	path := filepath.Join(t.TempDir(), "approved.pdf")
+	original := []byte("%PDF-1.4 original")
+	altered := []byte("%PDF-1.4 tampered")
+	if len(original) != len(altered) {
+		t.Fatal("fixture lengths differ")
+	}
+	writeTestPDF(t, path, original)
+	approved, err := ApprovePDF(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestPDF(t, path, altered)
+	if err := os.Chtimes(path, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameSource(before, after) {
+		t.Fatal("fixture did not preserve identity, size and mtime")
+	}
+	called := false
+	service.extractText = func([]byte) (string, error) { called = true; return "tampered text", nil }
+	if _, err := service.ImportApproved(context.Background(), approved); !errors.Is(err, ErrSourceChanged) {
+		t.Errorf("ImportApproved() error = %v, want ErrSourceChanged", err)
+	}
+	if called {
+		t.Error("changed content reached the extractor")
+	}
+	var count int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Error("changed content was persisted")
+	}
+	if _, err := os.Stat(filepath.Join(fixture.FilesDir, "kb")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("changed content created managed storage: %v", err)
+	}
+
+	// Restoring the approved bytes permits the original approval to be used.
+	writeTestPDF(t, path, original)
+	if err := os.Chtimes(path, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	service.extractText = func(payload []byte) (string, error) {
+		if !bytes.Equal(payload, original) {
+			t.Error("wrong approved payload")
+		}
+		return "original text", nil
+	}
+	if _, err := service.ImportApproved(context.Background(), approved); err != nil {
+		t.Fatalf("restored approved content rejected: %v", err)
+	}
+}
+
 func TestImportCancellationBeforePublication(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	service := newTestService(t, fixture)
