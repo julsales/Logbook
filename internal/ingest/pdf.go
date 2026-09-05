@@ -25,7 +25,7 @@ var ErrUnsupportedWithoutOCR = fmt.Errorf("unsupported_without_ocr")
 const (
 	MaxPDFFileBytes          int64 = 32 << 20
 	MaxPDFPages                    = 200
-	MaxPDFPageBytes          int64 = 4 << 20
+	MaxPDFPageBytes          int64 = 8 << 20
 	maxPDFExtractedTextBytes       = 16 << 20
 	maxPDFPages                    = MaxPDFPages
 	maxPDFPageContentBytes         = MaxPDFPageBytes
@@ -136,6 +136,14 @@ func ExtractPDFText(path string) (string, error) {
 		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
 	}
 
+	return ExtractPDFTextBytes(payload)
+}
+
+// ExtractPDFTextBytes parses a bounded snapshot without reopening a mutable path.
+func ExtractPDFTextBytes(payload []byte) (string, error) {
+	if int64(len(payload)) > MaxPDFFileBytes {
+		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
+	}
 	conf := model.NewDefaultConfiguration()
 	ctx, err := api.ReadContext(bytes.NewReader(payload), conf)
 	if err != nil {
