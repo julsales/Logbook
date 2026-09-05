@@ -13,6 +13,8 @@ Add an OpenAI-compatible HTTP client against embedded Ollama for later summaries
 - User/imported note content is sent in a separate user message wrapped in clear delimiters, e.g.
   `BEGIN_UNTRUSTED_DOCUMENT` ... `END_UNTRUSTED_DOCUMENT`.
 - Never concatenate untrusted text into the system prompt.
+- Before sending a completion, perform a local Ollama protocol preflight against `/api/tags` and reject responses that are not valid Ollama-shaped JSON. This is a compatibility check, not authentication of the listening process: a hostile local process able to bind the loopback port can spoof HTTP responses. Closing that threat requires a process/socket trust anchor outside this HTTP client.
+- Any completion URL override must remain plain HTTP on literal `127.0.0.1`, target `/v1/chat/completions`, and must not carry user info, query, or fragment components.
 - Stream optional later; this task may be non-streaming complete JSON.
 - AI output is returned as plain text. Never executed, never used as a path, never passed to exec.
 - slog must not include prompts, note bodies, or model responses (log status/model id only).
