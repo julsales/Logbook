@@ -77,7 +77,8 @@ func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (st
 		return "", err
 	}
 
-	httpClient := c.httpClientWithoutRedirects()
+	httpClient, cleanupHTTPClient := c.httpClientWithoutRedirects()
+	defer cleanupHTTPClient()
 	// The preflight verifies the Ollama-compatible protocol before any note is sent.
 	// HTTP alone cannot authenticate a hostile process that owns the loopback port.
 	if err := checkOllamaHealth(ctx, httpClient, healthURL); err != nil {
@@ -177,12 +178,13 @@ func sanitizedChatError(operation string, err error) error {
 	return fmt.Errorf("%s failed", operation)
 }
 
-func (c *ChatClient) httpClientWithoutRedirects() *http.Client {
+func (c *ChatClient) httpClientWithoutRedirects() (*http.Client, func()) {
 	client := c.HTTPClient
 	if client == nil {
 		client = http.DefaultClient
 	}
 	copy := *client
+	cleanup := func() {}
 	transport := copy.Transport
 	if transport == nil {
 		transport = http.DefaultTransport
@@ -191,11 +193,12 @@ func (c *ChatClient) httpClientWithoutRedirects() *http.Client {
 		transport = transport.Clone()
 		transport.Proxy = nil
 		copy.Transport = transport
+		cleanup = transport.CloseIdleConnections
 	}
 	copy.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	return &copy
+	return &copy, cleanup
 }
 
 func (c *ChatClient) resolveCompletionsURL(host string) (string, error) {
