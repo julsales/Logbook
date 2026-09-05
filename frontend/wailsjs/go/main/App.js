@@ -102,8 +102,16 @@ export function GetRecoverySnapshot(arg1) {
   return window['go']['main']['App']['GetRecoverySnapshot'](arg1);
 }
 
+export function GetSourceDocumentText(arg1) {
+  return window['go']['main']['App']['GetSourceDocumentText'](arg1);
+}
+
 export function ImportFile(arg1) {
   return window['go']['main']['App']['ImportFile'](arg1);
+}
+
+export function ImportSourceDocument(arg1) {
+  return window['go']['main']['App']['ImportSourceDocument'](arg1);
 }
 
 export function ListDueCards(arg1) {
@@ -224,6 +232,10 @@ export function StartObsidianImport(arg1) {
 
 export function StartQuiz(arg1) {
   return window['go']['main']['App']['StartQuiz'](arg1);
+}
+
+export function StartSourceDocumentImport() {
+  return window['go']['main']['App']['StartSourceDocumentImport']();
 }
 
 export function SubmitQuizAnswer(arg1, arg2, arg3) {

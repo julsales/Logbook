@@ -17,6 +17,7 @@ import (
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"
+	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -26,22 +27,23 @@ import (
 )
 
 type App struct {
-	ctx         context.Context
-	export      *export.Service
-	flashcards  *flashcards.Service
-	ingest      *ingest.Service
-	logger      *slog.Logger
-	notes       *notes.Service
-	ops         *appinfra.Operations
-	pickedMu    sync.Mutex
-	pickedPaths map[string]struct{}
-	quizzes     *quizzes.Service
-	review      *review.Service
-	runtime     *ai.Runtime
-	aiStudy     *appinfra.AIStudy
-	tags        *tags.Service
-	watcher     *notes.Watcher
-	workspaces  *workspace.Service
+	ctx           context.Context
+	export        *export.Service
+	flashcards    *flashcards.Service
+	ingest        *ingest.Service
+	logger        *slog.Logger
+	notes         *notes.Service
+	ops           *appinfra.Operations
+	pickedMu      sync.Mutex
+	pickedPaths   map[string]struct{}
+	quizzes       *quizzes.Service
+	review        *review.Service
+	runtime       *ai.Runtime
+	sourceImports *appinfra.SourceImports
+	aiStudy       *appinfra.AIStudy
+	tags          *tags.Service
+	watcher       *notes.Watcher
+	workspaces    *workspace.Service
 }
 
 // NewApp creates a new App application struct
@@ -78,6 +80,7 @@ func newApp(logger *slog.Logger) *App {
 	app.aiStudy = appinfra.NewAIStudy(app.ops,
 		summaries.NewService(workspaces, noteService, completer, logger),
 		studyactions.NewService(workspaces, noteService, completer, logger), app.emitEvent)
+	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocs.NewService(workspaces, logger), app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -358,6 +361,14 @@ func (a *App) ImportFile(path string) (notes.Note, error) {
 	return a.ingest.ImportFile(path)
 }
 
+func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
+	return a.sourceImports.Import(path)
+}
+
+func (a *App) GetSourceDocumentText(id int64) (string, error) {
+	return a.sourceImports.Text(id)
+}
+
 func (a *App) ensureWorkspaceForImport() error {
 	if _, err := a.workspaces.Current(); err == nil {
 		return nil
@@ -468,6 +479,10 @@ func (a *App) StartObsidianImport(path string) error {
 		return fmt.Sprintf("imported %d notes", count), nil
 	})
 	return err
+}
+
+func (a *App) StartSourceDocumentImport() (string, error) {
+	return a.sourceImports.Start(a.ctx)
 }
 
 func (a *App) PickObsidianImportFolder() (string, error) {

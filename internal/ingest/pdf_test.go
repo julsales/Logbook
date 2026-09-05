@@ -56,10 +56,35 @@ func (r *repeatingReader) Read(p []byte) (int, error) {
 }
 
 func TestReadPDFPageContentRejectsOversizedPage(t *testing.T) {
-	r := &repeatingReader{remaining: int(maxPDFPageContentBytes) + 1}
+	r := &repeatingReader{remaining: int(MaxPDFPageBytes) + 1}
 	_, err := readPDFPageContent(r)
 	if err == nil {
-		t.Fatal("readPDFPageContent() error = nil, want oversize rejection")
+		t.Fatal("readPDFPageContent() error = nil, want page byte-limit rejection")
+	}
+	if !strings.Contains(err.Error(), "byte limit") {
+		t.Fatalf("readPDFPageContent() error = %v, want byte limit", err)
+	}
+}
+
+func TestExtractPDFTextRejectsOversizedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "huge.pdf")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := f.Truncate(MaxPDFFileBytes + 1); err != nil {
+		t.Fatalf("Truncate() error = %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	_, err = ExtractPDFText(path)
+	if err == nil {
+		t.Fatal("ExtractPDFText() error = nil, want file byte-limit rejection")
+	}
+	if !strings.Contains(err.Error(), "byte limit") {
+		t.Fatalf("ExtractPDFText() error = %v, want byte limit", err)
 	}
 }
 
@@ -154,6 +179,15 @@ func TestImportPDFRejectsImageOnlyDocument(t *testing.T) {
 func writeTestPDF(t *testing.T, path, content string) {
 	t.Helper()
 	writeTestPDFPages(t, path, 1, content)
+}
+
+func TestPDFPageDocumentedEightMiBLimit(t *testing.T) {
+	for _, size := range []int{4<<20 + 1, 8 << 20, 8<<20 + 1} {
+		_, err := readPDFPageContent(strings.NewReader(strings.Repeat(" ", size)))
+		if (err != nil) != (size > 8<<20) {
+			t.Errorf("%d bytes: error = %v", size, err)
+		}
+	}
 }
 
 func writeTestPDFPages(t *testing.T, path string, pageCount int, content string) {
