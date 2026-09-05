@@ -29,6 +29,9 @@ func validateOllamaTagsResponse(body []byte) error {
 	if err := json.Unmarshal(payload.Models, &models); err != nil {
 		return fmt.Errorf("%w: models field is not an array", ErrNotOllama)
 	}
+	if models == nil {
+		return fmt.Errorf("%w: models field is not an array", ErrNotOllama)
+	}
 	return nil
 }
 
