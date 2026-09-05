@@ -16,7 +16,7 @@ func (s *Service) DraftFlashcards(ctx, noteID, modelID, selectionOrBody string) 
 - Persist to `ai_study_artifacts` with kinds `selection_summary`, `explain`, `flashcard_draft`.
 - Do **not** insert into `flashcards` in this task.
 - Completer injected; ValidateModelID; delimiters via ChatClient.
-- Logs omit bodies.
+- Logs omit bodies and raw completer errors, including on failure.
 
 ## Tests first
 
@@ -24,6 +24,6 @@ func (s *Service) DraftFlashcards(ctx, noteID, modelID, selectionOrBody string) 
 2. Empty selection rejected.
 3. DraftFlashcards writes artifact kind flashcard_draft, flashcards table unchanged.
 4. Unknown model: no Completer call.
-5. Log redaction.
+5. Log redaction, including completer failures without raw error content.
 
 No UI.
