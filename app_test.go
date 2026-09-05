@@ -247,6 +247,13 @@ func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
 	}
 }
 
+func TestOllamaReadyFalseOnFreshApp(t *testing.T) {
+	app := NewApp()
+	if app.OllamaReady() {
+		t.Fatal("OllamaReady() = true on fresh app, want false before runtime start")
+	}
+}
+
 func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	var logs bytes.Buffer
 	app := newApp(slog.New(slog.NewJSONHandler(&logs, nil)))

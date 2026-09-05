@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
@@ -16,6 +17,8 @@ import (
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"
+	"logbook/internal/studyactions"
+	"logbook/internal/summaries"
 	"logbook/internal/tags"
 	"logbook/internal/workspace"
 
@@ -34,6 +37,8 @@ type App struct {
 	pickedPaths map[string]struct{}
 	quizzes     *quizzes.Service
 	review      *review.Service
+	runtime     *ai.Runtime
+	aiStudy     *appinfra.AIStudy
 	tags        *tags.Service
 	watcher     *notes.Watcher
 	workspaces  *workspace.Service
@@ -53,6 +58,7 @@ func newApp(logger *slog.Logger) *App {
 	noteService := notes.NewService(workspaces)
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
+	completer := &ai.ChatClient{Logger: logger}
 	app := &App{
 		export:      export.NewService(noteService, workspaces, flashcardService),
 		flashcards:  flashcardService,
@@ -62,12 +68,16 @@ func newApp(logger *slog.Logger) *App {
 		pickedPaths: make(map[string]struct{}),
 		quizzes:     quizzes.NewService(workspaces),
 		review:      reviewService,
+		runtime:     ai.NewRuntime(ai.RuntimeConfig{}, logger),
 		tags:        tags.NewService(workspaces),
 		workspaces:  workspaces,
 	}
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
+	app.aiStudy = appinfra.NewAIStudy(app.ops,
+		summaries.NewService(workspaces, noteService, completer, logger),
+		studyactions.NewService(workspaces, noteService, completer, logger), app.emitEvent)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -526,4 +536,40 @@ func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
 
 func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
 	return a.quizzes.ListAttempts(noteID)
+}
+
+func (a *App) OllamaReady() bool {
+	return a.runtime != nil && a.runtime.Ready()
+}
+
+func (a *App) RecommendedChatModel() string {
+	models := ai.AllowedChatModels()
+	if len(models) == 0 {
+		return ""
+	}
+	return models[0]
+}
+
+func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
+	return a.aiStudy.GetNoteSummary(noteID)
+}
+
+func (a *App) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
+	return a.aiStudy.GenerateNoteSummary(noteID, modelID)
+}
+
+func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
+	return a.aiStudy.UpdateNoteSummary(noteID, markdown)
+}
+
+func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
+	return a.aiStudy.SummarizeSelection(noteID, modelID, selection)
+}
+
+func (a *App) ExplainSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
+	return a.aiStudy.ExplainSelection(noteID, modelID, selection)
+}
+
+func (a *App) DraftFlashcards(noteID int64, modelID, selectionOrBody string) (studyactions.Artifact, error) {
+	return a.aiStudy.DraftFlashcards(noteID, modelID, selectionOrBody)
 }
