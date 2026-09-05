@@ -60,6 +60,9 @@ func TestAppDialogMethodsRequireStartupContext(t *testing.T) {
 	if err := app.StartObsidianImport(vaultDir); err == nil {
 		t.Fatal("StartObsidianImport() error = nil, want startup context error")
 	}
+	if _, err := app.StartSourceDocumentImport(); err == nil {
+		t.Fatal("StartSourceDocumentImport() error = nil, want startup context error")
+	}
 	if _, err := app.PickWorkspaceFilesFolder(); err == nil {
 		t.Fatal("PickWorkspaceFilesFolder() error = nil, want startup context error")
 	}
@@ -286,5 +289,144 @@ func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	}
 	if strings.Contains(output, workspaceName) {
 		t.Fatalf("logs leaked workspace name: %s", output)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsUnpickedPath(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	missing := filepath.Join(t.TempDir(), "missing.pdf")
+	_, err := app.ImportSourceDocument(missing)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want picker-approved rejection")
+	}
+	if !strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want not picker-approved", err)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsExistingUnpickedFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	source := filepath.Join(t.TempDir(), "secret.pdf")
+	if err := os.WriteFile(source, []byte("%PDF-1.4 unpicked"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	_, err := app.ImportSourceDocument(source)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want picker-approved rejection")
+	}
+	if !strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want not picker-approved", err)
+	}
+}
+
+func TestAppSourceImportRejectsReplacedPickerFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Test"); err != nil {
+		t.Fatal(err)
+	}
+	defer app.CloseWorkspace()
+	source := filepath.Join(t.TempDir(), "chosen.pdf")
+	if err := os.WriteFile(source, []byte("%PDF-1.4 approved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app.rememberPickedPath(source)
+	replacement := filepath.Join(filepath.Dir(source), "replacement.pdf")
+	if err := os.WriteFile(replacement, []byte("%PDF-1.4 replaced"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.ImportSourceDocument(source); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("expected changed identity rejection before parsing; got %v", err)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsMissingAfterRemember(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	missing := filepath.Join(t.TempDir(), "missing.pdf")
+	app.rememberPickedPath(missing)
+	_, err := app.ImportSourceDocument(missing)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want missing path failure")
+	}
+	if strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want missing-file failure after picker approval", err)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsPickedSymlink(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	outside := filepath.Join(t.TempDir(), "outside.pdf")
+	if err := os.WriteFile(outside, []byte("%PDF-1.4 outside"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	symlinkPath := filepath.Join(t.TempDir(), "escaped.pdf")
+	if err := os.Symlink(outside, symlinkPath); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	app.rememberPickedPath(symlinkPath)
+	_, err := app.ImportSourceDocument(symlinkPath)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want symlink rejection")
+	}
+	if strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want validateSourcePath symlink rejection", err)
 	}
 }
