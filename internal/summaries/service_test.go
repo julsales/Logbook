@@ -3,6 +3,7 @@ package summaries
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -26,11 +27,15 @@ type fakeCompleter struct {
 	calls   int
 	reply   string
 	lastDoc string
+	err     error
 }
 
 func (f *fakeCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
 	f.calls++
 	f.lastDoc = document
+	if f.err != nil {
+		return "", f.err
+	}
 	return f.reply, nil
 }
 
@@ -212,5 +217,80 @@ func TestSummaries_logsOmitDocumentAndResponse(t *testing.T) {
 	}
 	if !strings.Contains(out, "gemma3:4b") {
 		t.Fatalf("log should include model id for observability: %s", out)
+	}
+}
+
+func TestSummaries_logsOmitCompleterErrorContent(t *testing.T) {
+	const plantedDocument = "SECRET_NOTE_BODY_failure_xyz"
+	const plantedPrompt = "SECRET_PROMPT_failure_xyz"
+	const plantedResponse = "SECRET_RESPONSE_failure_xyz"
+
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	completerErr := errors.New("completer failed: " + plantedDocument + " " + plantedPrompt + " " + plantedResponse)
+	completer := &fakeCompleter{err: completerErr}
+
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	summaryService := NewService(provider, noteService, completer, logger)
+
+	note, err := noteService.Create("Cells", plantedDocument)
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	_, err = summaryService.Generate(context.Background(), note.ID, "gemma3:4b")
+	if err == nil {
+		t.Fatal("Generate() error = nil, want completer failure")
+	}
+	if !errors.Is(err, completerErr) {
+		t.Fatalf("Generate() error = %v, want to preserve completer error", err)
+	}
+	if completer.calls != 1 {
+		t.Fatalf("Completer.calls = %d, want 1", completer.calls)
+	}
+	if completer.lastDoc != note.BodyMarkdown {
+		t.Fatalf("Completer document = %q, want %q", completer.lastDoc, note.BodyMarkdown)
+	}
+
+	cached, err := summaryService.Get(note.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if cached.Markdown != "" {
+		t.Fatalf("cached Markdown = %q, want empty after failed generation", cached.Markdown)
+	}
+
+	out := buf.String()
+	for _, banned := range []string{plantedDocument, plantedPrompt, plantedResponse, completerErr.Error()} {
+		if strings.Contains(out, banned) {
+			t.Fatalf("log leaked %q: %s", banned, out)
+		}
+	}
+
+	decoder := json.NewDecoder(strings.NewReader(out))
+	var sawFailure bool
+	for decoder.More() {
+		var record struct {
+			Level  string `json:"level"`
+			Msg    string `json:"msg"`
+			Model  string `json:"model"`
+			NoteID int64  `json:"note_id"`
+		}
+		if err := decoder.Decode(&record); err != nil {
+			t.Fatalf("decode log record: %v", err)
+		}
+		if record.Level == "ERROR" && record.Msg == "summary generation failed" {
+			if record.Model != "gemma3:4b" || record.NoteID != note.ID {
+				t.Fatalf("failure log context = model %q, note_id %d; want model %q, note_id %d", record.Model, record.NoteID, "gemma3:4b", note.ID)
+			}
+			sawFailure = true
+		}
+	}
+	if !sawFailure {
+		t.Fatalf("logs should retain a sanitized ERROR failure record: %s", out)
+	}
+	if strings.Contains(out, "summary generation finished") {
+		t.Fatalf("logs should not report successful generation: %s", out)
 	}
 }

@@ -511,6 +511,7 @@ function App() {
               />
             ) : appView === 'quiz' && quizNoteId ? (
               <QuizPanel
+                key={quizNoteId}
                 noteId={quizNoteId}
                 onError={(message) => setBannerError(message)}
                 onExit={() => {
