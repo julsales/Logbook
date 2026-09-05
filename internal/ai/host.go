@@ -34,6 +34,44 @@ func validateHost(host string) error {
 	return nil
 }
 
+func validateCompletionsURL(raw string) (string, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", fmt.Errorf("invalid completions URL: %w", err)
+	}
+	if parsed.Scheme != "http" {
+		return "", fmt.Errorf("completions URL must use http scheme")
+	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("completions URL must not include user information")
+	}
+	if parsed.Hostname() != "127.0.0.1" {
+		return "", fmt.Errorf("completions URL must use 127.0.0.1, got %q", parsed.Hostname())
+	}
+	if parsed.Port() == "" {
+		return "", fmt.Errorf("completions URL must include a port")
+	}
+	if parsed.Path != "/v1/chat/completions" || parsed.RawPath != "" {
+		return "", fmt.Errorf("completions URL must target /v1/chat/completions")
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("completions URL must not include query or fragment")
+	}
+	return parsed.String(), nil
+}
+
+func completionsHealthURL(completionsURL string) (string, error) {
+	parsed, err := url.Parse(completionsURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid completions URL: %w", err)
+	}
+	parsed.Path = "/api/tags"
+	parsed.RawPath = ""
+	parsed.RawQuery = ""
+	parsed.Fragment = ""
+	return validateHealthURL(parsed.String())
+}
+
 func healthCheckURL(host string, override string) (string, error) {
 	if override != "" {
 		return validateHealthURL(override)
