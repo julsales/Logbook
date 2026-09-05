@@ -72,6 +72,36 @@ func TestOperationsRequiresWorkspace(t *testing.T) {
 	}
 }
 
+func TestCancelAllRejectsNewJobsWhileDraining(t *testing.T) {
+	ops := NewOperations(nil)
+	ops.SetWorkspace("ws-1")
+	canceled := make(chan struct{})
+	release := make(chan struct{})
+	drained := make(chan struct{})
+	_, err := ops.Start("ai", "", func(ctx context.Context, _ func(int, int, string)) (string, error) {
+		<-ctx.Done()
+		close(canceled)
+		<-release
+		return "", ctx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { ops.CancelAllAndWait(); close(drained) }()
+	<-canceled
+	_, err = ops.Start("ai", "", func(context.Context, func(int, int, string)) (string, error) { return "", nil })
+	close(release)
+	<-drained
+	if err == nil {
+		t.Fatal("new operation admitted while workspace is closing")
+	}
+	ops.SetWorkspace("ws-2")
+	if _, err := ops.Start("ai", "", func(context.Context, func(int, int, string)) (string, error) { return "", nil }); err != nil {
+		t.Fatal(err)
+	}
+	ops.CancelAllAndWait()
+}
+
 func TestCancelAllAndWaitUsesOneDeadlineForAllJobs(t *testing.T) {
 	var terminals atomic.Int32
 	ops := NewOperations(func(_ string, payload OperationEvent) {

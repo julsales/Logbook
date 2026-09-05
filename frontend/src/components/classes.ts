@@ -31,3 +31,21 @@ export const ratingEasy = 'rounded-[4px] border border-[var(--info)]/50 bg-[var(
 export const studyTabBase = 'relative border-0 bg-transparent px-1 pb-2 text-[0.8125rem] text-[var(--text-secondary)] transition hover:text-[var(--text)]';
 
 export const studyTabActive = 'font-semibold text-[var(--text)] after:absolute after:left-0 after:right-0 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--warning)]';
+
+export const statusDotOnline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--success)]';
+
+export const statusDotOffline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--danger)]';
+
+export const aiPanel = 'fixed top-10 right-0 bottom-0 z-30 flex w-full flex-col overflow-hidden border-l border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-3)] max-sm:inset-x-0 max-sm:rounded-none sm:w-[340px] sm:rounded-l-[8px]';
+
+export const aiPanelHeader = 'flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3';
+
+export const aiPanelBody = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4';
+
+export const aiPanelActions = 'flex flex-wrap gap-2';
+
+export const noteEditorHeader = 'flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3 sm:gap-4 sm:px-8';
+
+export const noteEditorToolbar = 'flex flex-wrap items-center justify-end gap-2';
+
+export const aiMarkdownBox = 'rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] p-3 text-[0.8125rem] text-[var(--text)]';

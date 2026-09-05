@@ -53,6 +53,14 @@ const mocks = vi.hoisted(() => ({
   submitQuizAnswer: vi.fn(),
   completeQuiz: vi.fn(),
   startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
+  draftFlashcards: vi.fn(),
+  explainSelection: vi.fn(),
+  generateNoteSummary: vi.fn(),
+  getNoteSummary: vi.fn(async () => ({NoteID: 0, Markdown: '', Stale: false})),
+  ollamaReady: vi.fn(async () => false),
+  recommendedChatModel: vi.fn(async () => 'gemma3:4b'),
+  summarizeSelection: vi.fn(),
+  updateNoteSummary: vi.fn(),
 }));
 
 beforeAll(() => {
@@ -108,6 +116,14 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SubmitQuizAnswer: mocks.submitQuizAnswer,
   CompleteQuiz: mocks.completeQuiz,
   StartQuiz: mocks.startQuiz,
+  DraftFlashcards: mocks.draftFlashcards,
+  ExplainSelection: mocks.explainSelection,
+  GenerateNoteSummary: mocks.generateNoteSummary,
+  GetNoteSummary: mocks.getNoteSummary,
+  OllamaReady: mocks.ollamaReady,
+  RecommendedChatModel: mocks.recommendedChatModel,
+  SummarizeSelection: mocks.summarizeSelection,
+  UpdateNoteSummary: mocks.updateNoteSummary,
   RestoreCachedCopy: mocks.restoreCachedCopy,
   RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
   UpdateNoteWithHash: async (req: any) => {
@@ -128,12 +144,18 @@ afterEach(() => {
   mocks.syncBodyTags.mockResolvedValue([]);
   mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
   mocks.createTag.mockResolvedValue(undefined);
+  mocks.ollamaReady.mockResolvedValue(false);
+  mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
+  mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
 });
 
 mocks.logFilePath.mockResolvedValue(paths.logFile);
 mocks.listNotes.mockResolvedValue([]);
 mocks.listTagsForNote.mockResolvedValue([]);
 mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+mocks.ollamaReady.mockResolvedValue(false);
+mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
+mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
 
 async function replaceMarkdownEditorText(user: ReturnType<typeof userEvent.setup>, text: string) {
   const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});
@@ -1166,5 +1188,53 @@ describe('Logbook app shell', () => {
     await waitFor(() => {
       expect(screen.getByText('No notes yet')).toBeInTheDocument();
     });
+  });
+
+  it('opens and closes the AI study panel from Study with AI', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Study with AI'}));
+    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+    expect(screen.getByText(/local ai is not ready/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
+    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+  });
+
+  it('wraps the note editor chrome so Study with AI does not overflow', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+
+    render(<App />);
+    await userEvent.setup().click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    const editor = screen.getByLabelText('Note editor');
+    const header = editor.querySelector('header');
+    expect(header?.className).toMatch(/flex-wrap/);
   });
 });

@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
-import {iconButton, tabButton, tabClose, tabItem, tabItemActive} from './classes';
+import {iconButton, statusDotOffline, statusDotOnline, tabButton, tabClose, tabItem, tabItemActive} from './classes';
 import type {Theme} from './types';
 
 type OpenNoteTab = {
@@ -13,11 +13,12 @@ type TitlebarProps = {
   onCloseTab: (id: number) => void;
   theme: Theme;
   workspaceLabel?: string;
+  ollamaReady?: boolean;
   onSelectTab: (id: number) => void;
   onToggleTheme: () => void;
 };
 
-export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLabel = 'No workspace open', onSelectTab, onToggleTheme}: TitlebarProps) {
+export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLabel = 'No workspace open', ollamaReady = false, onSelectTab, onToggleTheme}: TitlebarProps) {
   const tablistRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -48,8 +49,16 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLa
 
   return (
     <header className="flex h-10 shrink-0 items-center border-b border-[var(--border)] bg-[var(--surface)] text-[var(--text)]">
-      <div className="flex w-14 shrink-0 items-center justify-center px-1">
+      <div className="flex w-[72px] shrink-0 items-center justify-center gap-1.5 px-1">
         <span className="shrink-0 text-[0.68rem] font-semibold italic tracking-[-0.02em] text-[var(--text-secondary)]">Logbook</span>
+        <span
+          className="inline-flex items-center"
+          role="status"
+          aria-label={ollamaReady ? 'Ollama ready' : 'Ollama not ready'}
+          title={ollamaReady ? 'Ollama ready' : 'Ollama not ready'}
+        >
+          <span className={ollamaReady ? statusDotOnline : statusDotOffline} aria-hidden="true" />
+        </span>
       </div>
 
       <div className="flex min-w-0 flex-1 items-center gap-0 py-1">

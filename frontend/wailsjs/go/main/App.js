@@ -62,6 +62,14 @@ export function DetachTag(arg1, arg2) {
   return window['go']['main']['App']['DetachTag'](arg1, arg2);
 }
 
+export function DraftFlashcards(arg1, arg2, arg3) {
+  return window['go']['main']['App']['DraftFlashcards'](arg1, arg2, arg3);
+}
+
+export function ExplainSelection(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ExplainSelection'](arg1, arg2, arg3);
+}
+
 export function ExportAnkiTSV(arg1, arg2) {
   return window['go']['main']['App']['ExportAnkiTSV'](arg1, arg2);
 }
@@ -78,8 +86,16 @@ export function ExportTxt(arg1, arg2) {
   return window['go']['main']['App']['ExportTxt'](arg1, arg2);
 }
 
+export function GenerateNoteSummary(arg1, arg2) {
+  return window['go']['main']['App']['GenerateNoteSummary'](arg1, arg2);
+}
+
 export function GetNote(arg1) {
   return window['go']['main']['App']['GetNote'](arg1);
+}
+
+export function GetNoteSummary(arg1) {
+  return window['go']['main']['App']['GetNoteSummary'](arg1);
 }
 
 export function GetRecoverySnapshot(arg1) {
@@ -126,6 +142,10 @@ export function LogFilePath() {
   return window['go']['main']['App']['LogFilePath']();
 }
 
+export function OllamaReady() {
+  return window['go']['main']['App']['OllamaReady']();
+}
+
 export function OpenDefaultWorkspace() {
   return window['go']['main']['App']['OpenDefaultWorkspace']();
 }
@@ -160,6 +180,10 @@ export function PreviewCardRatings(arg1) {
 
 export function RateCard(arg1, arg2) {
   return window['go']['main']['App']['RateCard'](arg1, arg2);
+}
+
+export function RecommendedChatModel() {
+  return window['go']['main']['App']['RecommendedChatModel']();
 }
 
 export function ReconcileAllNotes() {
@@ -206,12 +230,20 @@ export function SubmitQuizAnswer(arg1, arg2, arg3) {
   return window['go']['main']['App']['SubmitQuizAnswer'](arg1, arg2, arg3);
 }
 
+export function SummarizeSelection(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SummarizeSelection'](arg1, arg2, arg3);
+}
+
 export function SyncBodyTags(arg1, arg2) {
   return window['go']['main']['App']['SyncBodyTags'](arg1, arg2);
 }
 
 export function UpdateFlashcard(arg1, arg2, arg3) {
   return window['go']['main']['App']['UpdateFlashcard'](arg1, arg2, arg3);
+}
+
+export function UpdateNoteSummary(arg1, arg2) {
+  return window['go']['main']['App']['UpdateNoteSummary'](arg1, arg2);
 }
 
 export function UpdateNoteWithHash(arg1) {

@@ -355,6 +355,60 @@ export namespace review {
 
 }
 
+export namespace studyactions {
+	
+	export class Artifact {
+	    ID: number;
+	    NoteID: number;
+	    Kind: string;
+	    Markdown: string;
+	    SourceHash: string;
+	    CreatedAt: string;
+	    UpdatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Artifact(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.NoteID = source["NoteID"];
+	        this.Kind = source["Kind"];
+	        this.Markdown = source["Markdown"];
+	        this.SourceHash = source["SourceHash"];
+	        this.CreatedAt = source["CreatedAt"];
+	        this.UpdatedAt = source["UpdatedAt"];
+	    }
+	}
+
+}
+
+export namespace summaries {
+	
+	export class Summary {
+	    NoteID: number;
+	    Markdown: string;
+	    SourceHash: string;
+	    UpdatedAt: string;
+	    Stale: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Summary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.NoteID = source["NoteID"];
+	        this.Markdown = source["Markdown"];
+	        this.SourceHash = source["SourceHash"];
+	        this.UpdatedAt = source["UpdatedAt"];
+	        this.Stale = source["Stale"];
+	    }
+	}
+
+}
+
 export namespace tags {
 	
 	export class Tag {
