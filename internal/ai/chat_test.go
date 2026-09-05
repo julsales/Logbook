@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestChatClient_Complete_requestSeparatesSystemAndDocument(t *testing.T) {
@@ -551,6 +553,55 @@ func TestChatClient_Complete_preservesContextCancellation(t *testing.T) {
 			t.Fatalf("HTTP calls = %d, want preflight plus completion", calls.Load())
 		}
 	})
+}
+
+func TestChatClient_Complete_closesOwnedTransportConnections(t *testing.T) {
+	t.Parallel()
+
+	var openConnections atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/tags" {
+			writeTestOllamaTags(w)
+			return
+		}
+		writeTestCompletion(w, "ok")
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		switch state {
+		case http.StateNew:
+			openConnections.Add(1)
+		case http.StateClosed:
+			openConnections.Add(-1)
+		}
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	callerProxy := func(*http.Request) (*url.URL, error) {
+		return nil, nil
+	}
+	transport := &http.Transport{IdleConnTimeout: 0, Proxy: callerProxy}
+	client := &ChatClient{
+		Host:           "127.0.0.1:11434",
+		CompletionsURL: srv.URL + "/v1/chat/completions",
+		HTTPClient:     &http.Client{Transport: transport},
+	}
+	for i := 0; i < 8; i++ {
+		if _, err := client.Complete(context.Background(), "gemma3:4b", "note"); err != nil {
+			t.Fatalf("Complete() call %d error = %v", i, err)
+		}
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for openConnections.Load() != 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := openConnections.Load(); got != 0 {
+		t.Fatalf("open server connections after repeated Complete calls = %d, want 0", got)
+	}
+	if transport.Proxy == nil {
+		t.Fatal("caller-owned transport configuration was modified")
+	}
 }
 
 func TestChatClient_Complete_logsDoNotIncludeTransportErrorContent(t *testing.T) {
