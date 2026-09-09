@@ -1,0 +1,5 @@
+{
+  "name": "Logbook (Wails v2 + Go + React)",
+  "user": "ubuntu",
+  "install": "./.cursor/install.sh"
+}
