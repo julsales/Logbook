@@ -25,6 +25,68 @@ const (
 // ankiLegacy1Meta is protobuf PackageMetadata { version = VERSION_LEGACY_1 }.
 var ankiLegacy1Meta = []byte{0x08, 0x01}
 
+const ankiCollectionSchema = `
+CREATE TABLE col (
+  id integer PRIMARY KEY,
+  crt integer NOT NULL,
+  mod integer NOT NULL,
+  scm integer NOT NULL,
+  ver integer NOT NULL,
+  dty integer NOT NULL,
+  usn integer NOT NULL,
+  ls integer NOT NULL,
+  conf text NOT NULL,
+  models text NOT NULL,
+  decks text NOT NULL,
+  dconf text NOT NULL,
+  tags text NOT NULL
+);
+CREATE TABLE notes (
+  id integer PRIMARY KEY,
+  guid text NOT NULL,
+  mid integer NOT NULL,
+  mod integer NOT NULL,
+  usn integer NOT NULL,
+  tags text NOT NULL,
+  flds text NOT NULL,
+  sfld text NOT NULL,
+  csum integer NOT NULL,
+  flags integer NOT NULL,
+  data text NOT NULL
+);
+CREATE TABLE cards (
+  id integer PRIMARY KEY,
+  nid integer NOT NULL,
+  did integer NOT NULL,
+  ord integer NOT NULL,
+  mod integer NOT NULL,
+  usn integer NOT NULL,
+  type integer NOT NULL,
+  queue integer NOT NULL,
+  due integer NOT NULL,
+  ivl integer NOT NULL,
+  factor integer NOT NULL,
+  reps integer NOT NULL,
+  lapses integer NOT NULL,
+  left integer NOT NULL,
+  odue integer NOT NULL,
+  odid integer NOT NULL,
+  flags integer NOT NULL,
+  data text NOT NULL
+);
+CREATE TABLE graves (usn integer NOT NULL, oid integer NOT NULL, type integer NOT NULL);
+CREATE TABLE revlog (
+  id integer PRIMARY KEY,
+  cid integer NOT NULL,
+  usn integer NOT NULL,
+  ease integer NOT NULL,
+  ivl integer NOT NULL,
+  lastIvl integer NOT NULL,
+  factor integer NOT NULL,
+  time integer NOT NULL,
+  type integer NOT NULL
+);`
+
 func ankiCardsForExport(cards []ankiCard, fallbackTitle, fallbackBody string) []ankiCard {
 	if len(cards) == 0 {
 		return []ankiCard{ankiCardFromNote(fallbackTitle, fallbackBody)}
@@ -143,72 +205,37 @@ func createCollectionDB(cards []ankiCard) ([]byte, error) {
 	}
 	defer db.Close()
 
-	schema := `
-CREATE TABLE col (
-  id integer PRIMARY KEY,
-  crt integer NOT NULL,
-  mod integer NOT NULL,
-  scm integer NOT NULL,
-  ver integer NOT NULL,
-  dty integer NOT NULL,
-  usn integer NOT NULL,
-  ls integer NOT NULL,
-  conf text NOT NULL,
-  models text NOT NULL,
-  decks text NOT NULL,
-  dconf text NOT NULL,
-  tags text NOT NULL
-);
-CREATE TABLE notes (
-  id integer PRIMARY KEY,
-  guid text NOT NULL,
-  mid integer NOT NULL,
-  mod integer NOT NULL,
-  usn integer NOT NULL,
-  tags text NOT NULL,
-  flds text NOT NULL,
-  sfld text NOT NULL,
-  csum integer NOT NULL,
-  flags integer NOT NULL,
-  data text NOT NULL
-);
-CREATE TABLE cards (
-  id integer PRIMARY KEY,
-  nid integer NOT NULL,
-  did integer NOT NULL,
-  ord integer NOT NULL,
-  mod integer NOT NULL,
-  usn integer NOT NULL,
-  type integer NOT NULL,
-  queue integer NOT NULL,
-  due integer NOT NULL,
-  ivl integer NOT NULL,
-  factor integer NOT NULL,
-  reps integer NOT NULL,
-  lapses integer NOT NULL,
-  left integer NOT NULL,
-  odue integer NOT NULL,
-  odid integer NOT NULL,
-  flags integer NOT NULL,
-  data text NOT NULL
-);
-CREATE TABLE graves (usn integer NOT NULL, oid integer NOT NULL, type integer NOT NULL);
-CREATE TABLE revlog (
-  id integer PRIMARY KEY,
-  cid integer NOT NULL,
-  usn integer NOT NULL,
-  ease integer NOT NULL,
-  ivl integer NOT NULL,
-  lastIvl integer NOT NULL,
-  factor integer NOT NULL,
-  time integer NOT NULL,
-  type integer NOT NULL
-);`
-	if _, err := db.Exec(schema); err != nil {
-		return nil, fmt.Errorf("create collection schema: %w", err)
+	if err := createAnkiCollectionSchema(db); err != nil {
+		return nil, err
 	}
 
-	now := time.Now().UnixMilli()
+	now := time.Now()
+	// Legacy Anki units: col.crt / notes.mod / cards.mod are Unix seconds;
+	// col.mod and col.scm are Unix milliseconds.
+	nowSecs := now.Unix()
+	nowMillis := now.UnixMilli()
+
+	if err := insertAnkiCollectionMetadata(db, nowSecs, nowMillis); err != nil {
+		return nil, err
+	}
+	if err := insertAnkiNotesAndCards(db, cards, nowSecs); err != nil {
+		return nil, err
+	}
+
+	if err := db.Close(); err != nil {
+		return nil, fmt.Errorf("close collection db: %w", err)
+	}
+	return os.ReadFile(tmpPath)
+}
+
+func createAnkiCollectionSchema(db *sql.DB) error {
+	if _, err := db.Exec(ankiCollectionSchema); err != nil {
+		return fmt.Errorf("create collection schema: %w", err)
+	}
+	return nil
+}
+
+func insertAnkiCollectionMetadata(db *sql.DB, nowSecs, nowMillis int64) error {
 	confJSON := `{"nextPos":1,"est":3,"fcoll":1,"curDeck":1,"curModel":1,"creationOffset":0,"collapseTime":1200,"addToCur":true,"activeDecks":[1],"newSpread":0,"dueCounts":true,"schedVer":2,"sortType":"noteFld","timeLim":0,"sortBackwards":false,"dayLearnFirst":false}`
 	modelsJSON := `{"1":{"id":1,"name":"Basic","type":0,"mod":0,"usn":0,"sortf":0,"did":1,"tmpls":[{"name":"Card 1","ord":0,"qfmt":"{{Front}}","afmt":"{{FrontSide}}\n\n<hr id=answer>\n\n{{Back}}","did":null,"bqfmt":"","bafmt":""}],"flds":[{"name":"Front","ord":0,"media":[]},{"name":"Back","ord":1,"media":[]}],"css":".card { font-family: arial; font-size: 20px; }","latexPre":"","latexPost":"","latexsvg":false,"tags":[]}}`
 	decksJSON := `{"1":{"id":1,"mod":0,"name":"Default","usn":0,"desc":"","dyn":0,"conf":1,"collapsed":false,"browserCollapsed":false,"extendNew":0,"extendRev":0,"newToday":[0,0],"revToday":[0,0],"lrnToday":[0,0],"timeToday":[0,0]}}`
@@ -216,39 +243,38 @@ CREATE TABLE revlog (
 
 	if _, err := db.Exec(
 		`INSERT INTO col (id, crt, mod, scm, ver, dty, usn, ls, conf, models, decks, dconf, tags) VALUES (1, ?, ?, ?, 11, 0, 0, 0, ?, ?, ?, ?, '{}')`,
-		now, now, now, confJSON, modelsJSON, decksJSON, dconfJSON,
+		nowSecs, nowMillis, nowMillis, confJSON, modelsJSON, decksJSON, dconfJSON,
 	); err != nil {
-		return nil, fmt.Errorf("insert collection row: %w", err)
+		return fmt.Errorf("insert collection row: %w", err)
 	}
+	return nil
+}
 
+func insertAnkiNotesAndCards(db *sql.DB, cards []ankiCard, nowSecs int64) error {
 	var noteID int64 = 1
 	var cardID int64 = 1
 	for _, card := range cards {
 		guid, err := newAnkiGUID()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		flds := card.Front + "\x1f" + card.Back
 		if _, err := db.Exec(
 			`INSERT INTO notes (id, guid, mid, mod, usn, tags, flds, sfld, csum, flags, data) VALUES (?, ?, ?, ?, 0, '', ?, ?, 0, 0, '')`,
-			noteID, guid, ankiModelID, now, flds, card.Front,
+			noteID, guid, ankiModelID, nowSecs, flds, card.Front,
 		); err != nil {
-			return nil, fmt.Errorf("insert note: %w", err)
+			return fmt.Errorf("insert note: %w", err)
 		}
 		if _, err := db.Exec(
 			`INSERT INTO cards (id, nid, did, ord, mod, usn, type, queue, due, ivl, factor, reps, lapses, left, odue, odid, flags, data) VALUES (?, ?, ?, 0, ?, 0, 0, 0, 0, 0, 2500, 0, 0, 0, 0, 0, 0, '')`,
-			cardID, noteID, ankiDeckID, now,
+			cardID, noteID, ankiDeckID, nowSecs,
 		); err != nil {
-			return nil, fmt.Errorf("insert card: %w", err)
+			return fmt.Errorf("insert card: %w", err)
 		}
 		noteID++
 		cardID++
 	}
-
-	if err := db.Close(); err != nil {
-		return nil, fmt.Errorf("close collection db: %w", err)
-	}
-	return os.ReadFile(tmpPath)
+	return nil
 }
 
 func newAnkiGUID() (string, error) {
