@@ -70,6 +70,10 @@ export function ExplainSelection(arg1, arg2, arg3) {
   return window['go']['main']['App']['ExplainSelection'](arg1, arg2, arg3);
 }
 
+export function ExportAnkiApkg(arg1, arg2) {
+  return window['go']['main']['App']['ExportAnkiApkg'](arg1, arg2);
+}
+
 export function ExportAnkiTSV(arg1, arg2) {
   return window['go']['main']['App']['ExportAnkiTSV'](arg1, arg2);
 }

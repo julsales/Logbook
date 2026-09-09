@@ -60,20 +60,28 @@ func PickExportDestination(ctx context.Context, kind string) (string, error) {
 		return "", fmt.Errorf("app is not ready")
 	}
 
-	var filters []runtime.FileFilter
-	switch kind {
-	case "markdown":
-		filters = []runtime.FileFilter{{DisplayName: "Markdown files (*.md)", Pattern: "*.md"}}
-	case "txt":
-		filters = []runtime.FileFilter{{DisplayName: "Text files (*.txt)", Pattern: "*.txt"}}
-	case "json":
-		filters = []runtime.FileFilter{{DisplayName: "JSON files (*.json)", Pattern: "*.json"}}
-	case "anki-tsv":
-		filters = []runtime.FileFilter{{DisplayName: "Text files (*.txt)", Pattern: "*.txt"}}
-	}
-
 	return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{
 		Title:   "Export " + kind,
-		Filters: filters,
+		Filters: ExportFileFilters(kind),
 	})
+}
+
+// ExportFileFilters returns native save-dialog filters for an export kind.
+func ExportFileFilters(kind string) []runtime.FileFilter {
+	switch kind {
+	case "markdown", "md":
+		return []runtime.FileFilter{{DisplayName: "Markdown files (*.md)", Pattern: "*.md"}}
+	case "txt", "text":
+		return []runtime.FileFilter{{DisplayName: "Text files (*.txt)", Pattern: "*.txt"}}
+	case "json":
+		return []runtime.FileFilter{{DisplayName: "JSON files (*.json)", Pattern: "*.json"}}
+	case "anki-tsv", "anki", "tsv":
+		return []runtime.FileFilter{{DisplayName: "Text files (*.txt)", Pattern: "*.txt"}}
+	case "anki-apkg", "apkg":
+		return []runtime.FileFilter{{DisplayName: "Anki package (*.apkg)", Pattern: "*.apkg"}}
+	case "pdf":
+		return []runtime.FileFilter{{DisplayName: "PDF files (*.pdf)", Pattern: "*.pdf"}}
+	default:
+		return nil
+	}
 }
