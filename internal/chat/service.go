@@ -64,7 +64,13 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		return Message{}, ErrUnknownMode
 	}
 
-	chatCtx := Build(note, selection)
+	chatCtx, err := Build(note, Selection{Text: selection})
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("chat send rejected", "reason", "invalid selection", "note_id", noteID)
+		}
+		return Message{}, err
+	}
 
 	if s.logger != nil {
 		s.logger.Info("chat send started", "model", modelID, "note_id", noteID)
