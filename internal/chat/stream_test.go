@@ -112,10 +112,14 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 
 	events := rec.snapshot()
 	var sawToken, sawDone bool
+	var firstTokenIdx, doneIdx = -1, -1
 	var donePayload DonePayload
-	for _, ev := range events {
+	for i, ev := range events {
 		switch ev.name {
 		case EventToken:
+			if firstTokenIdx < 0 {
+				firstTokenIdx = i
+			}
 			sawToken = true
 			payload, ok := ev.payload.(TokenPayload)
 			if !ok {
@@ -131,6 +135,7 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 				t.Fatal("token payload must not be empty")
 			}
 		case EventDone:
+			doneIdx = i
 			sawDone = true
 			var ok bool
 			donePayload, ok = ev.payload.(DonePayload)
@@ -146,6 +151,9 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 	}
 	if !sawDone {
 		t.Fatalf("events = %+v, want %s", events, EventDone)
+	}
+	if firstTokenIdx < 0 || doneIdx < 0 || firstTokenIdx > doneIdx {
+		t.Fatalf("event order = %+v, want %s before %s", events, EventToken, EventDone)
 	}
 	if donePayload.ThreadID != got.ThreadID || donePayload.MessageID != got.ID {
 		t.Fatalf("done payload = %+v, want threadId=%d messageId=%d", donePayload, got.ThreadID, got.ID)
@@ -420,4 +428,74 @@ func countAssistantMessagesForNote(t *testing.T, db *sql.DB, noteID int64) int {
 		t.Fatalf("count assistant messages: %v", err)
 	}
 	return count
+}
+
+
+func TestChunkReply_preservesWhitespace(t *testing.T) {
+	reply := "Line one.\n\n- item\n\tindented  code"
+	chunks := chunkReply(reply)
+	if got := strings.Join(chunks, ""); got != reply {
+		t.Fatalf("joined chunks = %q, want original %q (chunks=%q)", got, reply, chunks)
+	}
+	if len(chunks) < 2 {
+		t.Fatalf("chunks = %q, want multiple tokens", chunks)
+	}
+}
+
+func TestSend_persistError_emitsErrorAndNoDone(t *testing.T) {
+	noteService, service, _, fixture := newTestServices(t)
+	blocker := newBlockingCompleter("Should not be persisted.")
+	service.completer = blocker
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", "")
+		errCh <- err
+	}()
+
+	select {
+	case <-blocker.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("completer was not invoked")
+	}
+
+	// Close after Completer entry so validation/note load succeeded, but persist fails.
+	if err := fixture.Workspace.Close(); err != nil {
+		t.Fatalf("Close() workspace error = %v", err)
+	}
+	close(blocker.proceed)
+
+	select {
+	case err := <-errCh:
+		if err == nil {
+			t.Fatal("Send() error = nil, want persist error")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Send() did not finish")
+	}
+
+	var sawError, sawDone, sawToken bool
+	for _, ev := range rec.snapshot() {
+		switch ev.name {
+		case EventError:
+			sawError = true
+		case EventDone:
+			sawDone = true
+		case EventToken:
+			sawToken = true
+		}
+	}
+	if !sawError {
+		t.Fatalf("events = %+v, want %s", rec.snapshot(), EventError)
+	}
+	if sawDone || sawToken {
+		t.Fatalf("events = %+v, must not emit token/done after persist failure", rec.snapshot())
+	}
 }
