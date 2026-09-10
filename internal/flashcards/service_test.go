@@ -1,6 +1,8 @@
 package flashcards
 
 import (
+	"database/sql"
+	"fmt"
 	"testing"
 
 	"logbook/internal/notes"
@@ -97,5 +99,36 @@ func TestFlashcardCreateRejectsEmptyFields(t *testing.T) {
 	}
 	if _, err := service.Update(card.ID, " ", "Answer"); err == nil {
 		t.Fatal("expected empty front on update to be rejected")
+	}
+}
+
+func TestCreateManyThen_afterErrorRollsBackAllCards(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	reviewService := review.NewService(provider)
+	service := NewService(provider, reviewService)
+
+	note, err := noteService.Create("Cells", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	_, err = service.CreateManyThen(note.ID, []CardDraft{
+		{Front: "Q1", Back: "A1"},
+		{Front: "Q2", Back: "A2"},
+	}, func(*sql.Tx) error {
+		return fmt.Errorf("consume failed")
+	})
+	if err == nil {
+		t.Fatal("CreateManyThen() error = nil, want after-func error")
+	}
+
+	cards, listErr := service.ListByNote(note.ID)
+	if listErr != nil {
+		t.Fatalf("ListByNote() error = %v", listErr)
+	}
+	if len(cards) != 0 {
+		t.Fatalf("flashcards after rollback = %d, want 0", len(cards))
 	}
 }

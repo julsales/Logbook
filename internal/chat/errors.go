@@ -7,4 +7,5 @@ var (
 	ErrEmptyMessage       = errors.New("empty message")
 	ErrUnknownAction      = errors.New("unknown chat action")
 	ErrStudyToolsNotReady = errors.New("chat study tools are not ready")
+	ErrAlreadyConfirmed   = errors.New("flashcard draft already confirmed")
 )

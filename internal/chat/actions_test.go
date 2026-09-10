@@ -323,3 +323,91 @@ func TestProposeAction_nilStudyTools_returnsError(t *testing.T) {
 		t.Fatal("ProposeAction() without study tools must error")
 	}
 }
+
+func TestConfirmFlashcards_secondConfirmDoesNotDuplicate(t *testing.T) {
+	noteService, service, _, flashcardSvc, _, fixture := newActionsTestFixture(t, draftFlashcardMarkdown)
+
+	note, err := noteService.Create("Energy", "ATP is produced in mitochondria.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	proposal, err := service.ProposeAction(context.Background(), note.ID, ActionDraftFlashcards, "ATP is produced in mitochondria.")
+	if err != nil {
+		t.Fatalf("ProposeAction() error = %v", err)
+	}
+	if err := service.ConfirmFlashcards(context.Background(), note.ID, proposal.ID); err != nil {
+		t.Fatalf("ConfirmFlashcards() error = %v", err)
+	}
+	if err := service.ConfirmFlashcards(context.Background(), note.ID, proposal.ID); !errors.Is(err, ErrAlreadyConfirmed) {
+		t.Fatalf("second ConfirmFlashcards() error = %v, want %v", err, ErrAlreadyConfirmed)
+	}
+	cards, err := flashcardSvc.ListByNote(note.ID)
+	if err != nil {
+		t.Fatalf("ListByNote() error = %v", err)
+	}
+	if len(cards) != 2 {
+		t.Fatalf("flashcard count = %d, want 2", len(cards))
+	}
+	if count := countStudyArtifacts(t, fixture.Workspace.DB(), proposal.ID); count != 0 {
+		t.Fatalf("draft artifact count = %d, want 0 after confirm", count)
+	}
+}
+
+func TestParseFlashcardPairs_markdownAndMultiline(t *testing.T) {
+	markdown := "**Q:** What is ATP?\n**A:** Energy currency\nof the cell\n\n- Q: Where is ATP made?\n- A: Mitochondria"
+	pairs, err := parseFlashcardPairs(markdown)
+	if err != nil {
+		t.Fatalf("parseFlashcardPairs() error = %v", err)
+	}
+	if len(pairs) != 2 {
+		t.Fatalf("pairs = %+v, want 2", pairs)
+	}
+	if pairs[0].Front != "What is ATP?" || pairs[0].Back != "Energy currency\nof the cell" {
+		t.Fatalf("pair[0] = %+v", pairs[0])
+	}
+	if pairs[1].Front != "Where is ATP made?" || pairs[1].Back != "Mitochondria" {
+		t.Fatalf("pair[1] = %+v", pairs[1])
+	}
+}
+
+func TestConfirmFlashcards_savesParsedMultilineDraft(t *testing.T) {
+	const markdown = "**Q:** What is ATP?\n**A:** Energy currency\nof the cell\n\n- Q: Where is ATP made?\n- A: Mitochondria"
+	noteService, service, _, flashcardSvc, _, _ := newActionsTestFixture(t, markdown)
+
+	note, err := noteService.Create("Energy", "ATP is produced in mitochondria.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	proposal, err := service.ProposeAction(context.Background(), note.ID, ActionDraftFlashcards, "ATP is produced in mitochondria.")
+	if err != nil {
+		t.Fatalf("ProposeAction() error = %v", err)
+	}
+	if proposal.Markdown != markdown {
+		t.Fatalf("proposal markdown = %q, want displayed draft", proposal.Markdown)
+	}
+	if err := service.ConfirmFlashcards(context.Background(), note.ID, proposal.ID); err != nil {
+		t.Fatalf("ConfirmFlashcards() error = %v", err)
+	}
+	cards, err := flashcardSvc.ListByNote(note.ID)
+	if err != nil {
+		t.Fatalf("ListByNote() error = %v", err)
+	}
+	if len(cards) != 2 {
+		t.Fatalf("flashcard count = %d, want 2", len(cards))
+	}
+	if cards[0].Front != "What is ATP?" || cards[0].Back != "Energy currency\nof the cell" {
+		t.Fatalf("card[0] = %+v, want displayed draft content", cards[0])
+	}
+	if cards[1].Front != "Where is ATP made?" || cards[1].Back != "Mitochondria" {
+		t.Fatalf("card[1] = %+v, want displayed draft content", cards[1])
+	}
+}
+
+func countStudyArtifacts(t *testing.T, db *sql.DB, id int64) int {
+	t.Helper()
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM ai_study_artifacts WHERE id = ?`, id).Scan(&count); err != nil {
+		t.Fatalf("count study artifacts: %v", err)
+	}
+	return count
+}

@@ -29,42 +29,83 @@ func (s *Service) ListByNote(noteID int64) ([]Flashcard, error) {
 	return newRepository(current.DB()).listByNote(noteID)
 }
 
+// CardDraft is a front/back pair waiting to be persisted.
+type CardDraft struct {
+	Front string
+	Back  string
+}
+
 func (s *Service) Create(noteID int64, front, back string) (Flashcard, error) {
-	front = normalizeText(front)
-	back = normalizeText(back)
-	if front == "" || back == "" {
-		return Flashcard{}, fmt.Errorf("flashcard front and back are required")
+	cards, err := s.createMany(noteID, []CardDraft{{Front: front, Back: back}}, nil)
+	if err != nil {
+		return Flashcard{}, err
+	}
+	return cards[0], nil
+}
+
+// CreateMany inserts every draft and its review item in one transaction.
+func (s *Service) CreateMany(noteID int64, drafts []CardDraft) ([]Flashcard, error) {
+	return s.createMany(noteID, drafts, nil)
+}
+
+// CreateManyThen inserts every draft in one transaction, then runs then before commit.
+func (s *Service) CreateManyThen(noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
+	return s.createMany(noteID, drafts, then)
+}
+
+func (s *Service) createMany(noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
+	if len(drafts) == 0 {
+		return nil, fmt.Errorf("flashcard drafts are required")
+	}
+	normalized := make([]CardDraft, 0, len(drafts))
+	for _, draft := range drafts {
+		front := normalizeText(draft.Front)
+		back := normalizeText(draft.Back)
+		if front == "" || back == "" {
+			return nil, fmt.Errorf("flashcard front and back are required")
+		}
+		normalized = append(normalized, CardDraft{Front: front, Back: back})
 	}
 
 	current, err := s.currentWorkspace()
 	if err != nil {
-		return Flashcard{}, err
+		return nil, err
 	}
 
 	tx, err := current.DB().Begin()
 	if err != nil {
-		return Flashcard{}, fmt.Errorf("begin flashcard transaction: %w", err)
+		return nil, fmt.Errorf("begin flashcard transaction: %w", err)
 	}
 	defer tx.Rollback()
 
 	repo := newRepository(tx)
 	sortOrder, err := repo.nextSortOrder(noteID)
 	if err != nil {
-		return Flashcard{}, err
+		return nil, err
 	}
-	card, err := repo.create(noteID, front, back, sortOrder)
-	if err != nil {
-		return Flashcard{}, err
+
+	cards := make([]Flashcard, 0, len(normalized))
+	for i, draft := range normalized {
+		card, err := repo.create(noteID, draft.Front, draft.Back, sortOrder+i)
+		if err != nil {
+			return nil, err
+		}
+		reviewItemID, err := s.reviews.CreateForFlashcard(noteID, card.ID, tx)
+		if err != nil {
+			return nil, err
+		}
+		card.ReviewItemID = reviewItemID
+		cards = append(cards, card)
 	}
-	reviewItemID, err := s.reviews.CreateForFlashcard(noteID, card.ID, tx)
-	if err != nil {
-		return Flashcard{}, err
+	if then != nil {
+		if err := then(tx); err != nil {
+			return nil, err
+		}
 	}
-	card.ReviewItemID = reviewItemID
 	if err := tx.Commit(); err != nil {
-		return Flashcard{}, fmt.Errorf("commit flashcard transaction: %w", err)
+		return nil, fmt.Errorf("commit flashcard transaction: %w", err)
 	}
-	return card, nil
+	return cards, nil
 }
 
 func (s *Service) Update(id int64, front, back string) (Flashcard, error) {
