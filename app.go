@@ -84,6 +84,7 @@ func newApp(logger *slog.Logger) *App {
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
+	chatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops,
 		summaries.NewService(workspaces, noteService, completer, logger),
 		studyactions.NewService(workspaces, noteService, completer, logger), app.emitEvent)
