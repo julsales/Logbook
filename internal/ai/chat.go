@@ -49,6 +49,11 @@ type chatCompletionResponse struct {
 
 // Complete sends document content in a delimited user message and returns the assistant reply.
 func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (string, error) {
+	return c.CompleteWithInstructions(ctx, modelID, "", document)
+}
+
+// CompleteWithInstructions sends instructions outside delimiters and document inside them.
+func (c *ChatClient) CompleteWithInstructions(ctx context.Context, modelID, instructions, document string) (string, error) {
 	if err := ValidateModelID(modelID); err != nil {
 		if c.logger() != nil {
 			c.logger().Warn("chat completion rejected", "reason", "unknown model")
@@ -88,7 +93,7 @@ func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (st
 		return "", sanitizedChatError("ollama preflight", err)
 	}
 
-	payload, err := marshalChatCompletionRequest(modelID, document)
+	payload, err := marshalChatCompletionRequest(modelID, instructions, document)
 	if err != nil {
 		return "", fmt.Errorf("marshal chat completion request failed")
 	}
@@ -126,12 +131,27 @@ func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (st
 	return content, nil
 }
 
-func marshalChatCompletionRequest(modelID, document string) ([]byte, error) {
+func buildUserContent(instructions, document string) string {
+	wrapped := wrapUntrustedDocument(document)
+	if strings.TrimSpace(instructions) == "" {
+		return wrapped
+	}
+	var b strings.Builder
+	// Escape delimiter tokens in instructions too: the user message is concatenated
+	// here and must not forge BEGIN/END_UNTRUSTED_DOCUMENT markers.
+	b.WriteString(escapeUntrustedDelimiters(instructions))
+	b.WriteByte('\n')
+	b.WriteByte('\n')
+	b.WriteString(wrapped)
+	return b.String()
+}
+
+func marshalChatCompletionRequest(modelID, instructions, document string) ([]byte, error) {
 	return json.Marshal(chatCompletionRequest{
 		Model: modelID,
 		Messages: []chatCompletionMessage{
 			{Role: "system", Content: systemPrompt},
-			{Role: "user", Content: wrapUntrustedDocument(document)},
+			{Role: "user", Content: buildUserContent(instructions, document)},
 		},
 	})
 }
