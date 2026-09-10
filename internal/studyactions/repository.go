@@ -61,9 +61,27 @@ func (r *repository) get(id int64) (Artifact, error) {
 		&artifact.UpdatedAt,
 	); err != nil {
 		if err == sql.ErrNoRows {
-			return Artifact{}, fmt.Errorf("study artifact not found")
+			return Artifact{}, ErrNotFound
 		}
 		return Artifact{}, fmt.Errorf("get study artifact: %w", err)
 	}
 	return artifact, nil
+}
+
+func (r *repository) delete(id, noteID int64, kind string) error {
+	result, err := r.db.Exec(
+		`DELETE FROM ai_study_artifacts WHERE id = ? AND note_id = ? AND kind = ?`,
+		id, noteID, kind,
+	)
+	if err != nil {
+		return fmt.Errorf("delete study artifact: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete study artifact: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

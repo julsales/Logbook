@@ -2,8 +2,11 @@ package chat
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"logbook/internal/ai"
 	"logbook/internal/flashcards"
@@ -20,11 +23,11 @@ const (
 
 // Proposal is a typed chat action result awaiting user confirmation or UI handoff.
 type Proposal struct {
-	ID       int64                 `json:"id"`
-	NoteID   int64                 `json:"noteId"`
-	Kind     string                `json:"kind"`
-	Markdown string                `json:"markdown"`
-	Quiz     *quizzes.StartResult  `json:"quiz,omitempty"`
+	ID       int64                `json:"id"`
+	NoteID   int64                `json:"noteId"`
+	Kind     string               `json:"kind"`
+	Markdown string               `json:"markdown"`
+	Quiz     *quizzes.StartResult `json:"quiz,omitempty"`
 }
 
 func (s *Service) SetStudyTools(actions *studyactions.Service, cards *flashcards.Service, quizSvc *quizzes.Service) {
@@ -64,6 +67,9 @@ func (s *Service) ConfirmFlashcards(ctx context.Context, noteID, proposalID int6
 
 	artifact, err := s.studyactions.Get(proposalID)
 	if err != nil {
+		if errors.Is(err, studyactions.ErrNotFound) {
+			return ErrAlreadyConfirmed
+		}
 		return err
 	}
 	if artifact.NoteID != noteID {
@@ -82,13 +88,27 @@ func (s *Service) ConfirmFlashcards(ctx context.Context, noteID, proposalID int6
 		s.logger.Info("chat flashcard confirm started", "note_id", noteID, "proposal_id", proposalID, "count", len(pairs))
 	}
 
-	for _, pair := range pairs {
-		if _, err := s.flashcards.Create(noteID, pair.Front, pair.Back); err != nil {
-			if s.logger != nil {
-				s.logger.Error("chat flashcard confirm failed", "note_id", noteID, "proposal_id", proposalID, "err", err)
+	drafts := make([]flashcards.CardDraft, len(pairs))
+	for i, pair := range pairs {
+		drafts[i] = flashcards.CardDraft{Front: pair.Front, Back: pair.Back}
+	}
+	_, err = s.flashcards.CreateManyThen(noteID, drafts, func(tx *sql.Tx) error {
+		if err := s.studyactions.DeleteInTx(tx, proposalID, noteID, studyactions.KindFlashcardDraft); err != nil {
+			if errors.Is(err, studyactions.ErrNotFound) {
+				return ErrAlreadyConfirmed
 			}
-			return fmt.Errorf("confirm flashcards: %w", err)
+			return err
 		}
+		return nil
+	})
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Error("chat flashcard confirm failed", "note_id", noteID, "proposal_id", proposalID, "err", err)
+		}
+		if errors.Is(err, ErrAlreadyConfirmed) {
+			return err
+		}
+		return fmt.Errorf("confirm flashcards: %w", err)
 	}
 
 	if s.logger != nil {
@@ -191,38 +211,122 @@ type flashcardPair struct {
 func parseFlashcardPairs(markdown string) ([]flashcardPair, error) {
 	lines := strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n")
 	pairs := make([]flashcardPair, 0)
-	var pendingFront string
-	hasFront := false
+	var front, back string
+	hasFront, hasBack := false, false
+
+	flush := func() error {
+		if !hasFront && !hasBack {
+			return nil
+		}
+		if !hasFront || !hasBack {
+			return fmt.Errorf("flashcard draft missing question or answer")
+		}
+		trimmedFront := strings.TrimSpace(front)
+		trimmedBack := strings.TrimSpace(back)
+		if trimmedFront == "" || trimmedBack == "" {
+			return fmt.Errorf("flashcard draft has empty question or answer")
+		}
+		pairs = append(pairs, flashcardPair{Front: trimmedFront, Back: trimmedBack})
+		front, back = "", ""
+		hasFront, hasBack = false, false
+		return nil
+	}
+
+	appendText := func(dest *string, text string) {
+		if *dest == "" {
+			*dest = text
+			return
+		}
+		*dest += "\n" + text
+	}
 
 	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "Q:") {
-			if hasFront {
+		label, text, labeled := flashcardLineLabel(line)
+		switch {
+		case labeled && (label == 'Q' || label == 'q'):
+			if hasFront && !hasBack {
 				return nil, fmt.Errorf("flashcard draft missing answer for question")
 			}
-			pendingFront = strings.TrimSpace(strings.TrimPrefix(trimmed, "Q:"))
+			if err := flush(); err != nil {
+				return nil, err
+			}
+			front = text
 			hasFront = true
-			continue
-		}
-		if strings.HasPrefix(trimmed, "A:") {
+		case labeled && (label == 'A' || label == 'a'):
 			if !hasFront {
 				continue
 			}
-			back := strings.TrimSpace(strings.TrimPrefix(trimmed, "A:"))
-			if pendingFront == "" || back == "" {
-				return nil, fmt.Errorf("flashcard draft has empty question or answer")
+			if hasBack {
+				appendText(&back, text)
+				continue
 			}
-			pairs = append(pairs, flashcardPair{Front: pendingFront, Back: back})
-			pendingFront = ""
-			hasFront = false
+			back = text
+			hasBack = true
+		case hasBack:
+			appendText(&back, strings.TrimSpace(line))
+		case hasFront:
+			appendText(&front, strings.TrimSpace(line))
 		}
 	}
 
-	if hasFront {
-		return nil, fmt.Errorf("flashcard draft missing answer for question")
+	if err := flush(); err != nil {
+		return nil, err
 	}
 	if len(pairs) == 0 {
 		return nil, fmt.Errorf("flashcard draft has no cards")
 	}
 	return pairs, nil
+}
+
+func flashcardLineLabel(line string) (label byte, text string, ok bool) {
+	s := strings.TrimSpace(line)
+	if s == "" {
+		return 0, "", false
+	}
+	switch {
+	case strings.HasPrefix(s, "- "):
+		s = strings.TrimSpace(s[2:])
+	case strings.HasPrefix(s, "* "):
+		s = strings.TrimSpace(s[2:])
+	case strings.HasPrefix(s, "• "):
+		s = strings.TrimSpace(s[2:])
+	}
+	s = trimLeadingListIndex(s)
+	s = strings.TrimPrefix(s, "**")
+	if len(s) < 2 {
+		return 0, "", false
+	}
+	c := s[0]
+	if c != 'Q' && c != 'q' && c != 'A' && c != 'a' {
+		return 0, "", false
+	}
+	rest := strings.TrimSpace(s[1:])
+	rest = strings.TrimPrefix(rest, "**")
+	rest = strings.TrimSpace(rest)
+	if !strings.HasPrefix(rest, ":") {
+		return 0, "", false
+	}
+	text = strings.TrimSpace(rest[1:])
+	text = strings.TrimPrefix(text, "**")
+	text = strings.TrimSuffix(text, "**")
+	text = strings.TrimSpace(text)
+	return c, text, true
+}
+
+func trimLeadingListIndex(s string) string {
+	i := 0
+	for i < len(s) && unicode.IsDigit(rune(s[i])) {
+		i++
+	}
+	if i == 0 || i >= len(s) {
+		return s
+	}
+	if s[i] != '.' && s[i] != ')' {
+		return s
+	}
+	rest := strings.TrimSpace(s[i+1:])
+	if rest == "" {
+		return s
+	}
+	return rest
 }

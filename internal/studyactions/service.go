@@ -2,6 +2,7 @@ package studyactions
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,7 +13,10 @@ import (
 	"logbook/internal/workspace"
 )
 
-var ErrEmptySelection = errors.New("empty selection")
+var (
+	ErrEmptySelection = errors.New("empty selection")
+	ErrNotFound       = errors.New("study artifact not found")
+)
 
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
@@ -144,6 +148,15 @@ func (s *Service) Get(id int64) (Artifact, error) {
 		return Artifact{}, err
 	}
 	return newRepository(current.DB()).get(id)
+}
+
+// DeleteInTx removes an artifact inside an existing transaction.
+// Returns ErrNotFound when the row is already gone or does not match.
+func (s *Service) DeleteInTx(tx *sql.Tx, id, noteID int64, kind string) error {
+	if tx == nil {
+		return fmt.Errorf("study artifact delete: nil transaction")
+	}
+	return newRepository(tx).delete(id, noteID, kind)
 }
 
 func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
