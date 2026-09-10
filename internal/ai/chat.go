@@ -137,7 +137,9 @@ func buildUserContent(instructions, document string) string {
 		return wrapped
 	}
 	var b strings.Builder
-	b.WriteString(instructions)
+	// Escape delimiter tokens in instructions too: the user message is concatenated
+	// here and must not forge BEGIN/END_UNTRUSTED_DOCUMENT markers.
+	b.WriteString(escapeUntrustedDelimiters(instructions))
 	b.WriteByte('\n')
 	b.WriteByte('\n')
 	b.WriteString(wrapped)

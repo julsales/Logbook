@@ -90,16 +90,7 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 	}
 
 	repo := newRepository(current.DB())
-	threadID, err := repo.getOrCreateThread(noteID)
-	if err != nil {
-		return Message{}, err
-	}
-
-	if _, err := repo.insertMessage(threadID, "user", mode, trimmed); err != nil {
-		return Message{}, err
-	}
-
-	assistant, err := repo.insertMessage(threadID, "assistant", mode, reply)
+	assistant, err := repo.persistExchange(current.DB(), noteID, mode, trimmed, reply)
 	if err != nil {
 		return Message{}, err
 	}
