@@ -191,9 +191,11 @@ func wrapUntrustedDocument(document string) string {
 // text so forged BEGIN/END markers cannot close or reopen the untrusted region.
 func neutralizeUntrustedDelimiters(document string) string {
 	const zwsp = "\u200b"
+	begin := strings.Replace(UntrustedBegin, "_DOCUMENT", "_"+zwsp+"DOCUMENT", 1)
+	end := strings.Replace(UntrustedEnd, "_DOCUMENT", "_"+zwsp+"DOCUMENT", 1)
 	return strings.NewReplacer(
-		UntrustedBegin, "BEGIN_UNTRUSTED_"+zwsp+"DOCUMENT",
-		UntrustedEnd, "END_UNTRUSTED_"+zwsp+"DOCUMENT",
+		UntrustedBegin, begin,
+		UntrustedEnd, end,
 	).Replace(document)
 }
 
