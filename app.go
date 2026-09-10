@@ -78,9 +78,13 @@ func newApp(logger *slog.Logger) *App {
 		tags:        tags.NewService(workspaces),
 		workspaces:  workspaces,
 	}
+	chatService.SetEmit(func(event string, payload any) {
+		app.emitEvent(event, payload)
+	})
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
+	chatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops,
 		summaries.NewService(workspaces, noteService, completer, logger),
 		studyactions.NewService(workspaces, noteService, completer, logger), app.emitEvent)
@@ -113,6 +117,13 @@ func (a *App) emitEvent(event string, payload any) {
 	runtime.EventsEmit(a.ctx, event, payload)
 }
 
+
+func (a *App) cancelOperations() {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+	}
+}
+
 func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
 	if a.ops != nil {
 		a.ops.CancelAllAndWait()
@@ -142,6 +153,7 @@ func (a *App) DefaultWorkspacePath() (string, error) {
 }
 
 func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, error) {
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateDefaultWorkspace(name)
 	if err != nil {
 		return metadata, err
@@ -154,6 +166,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 	if err := a.requirePickedPath(filesDir); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
 	if err != nil {
 		return metadata, err
@@ -163,6 +176,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 }
 
 func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
+	a.cancelOperations()
 	metadata, err := a.workspaces.OpenDefaultWorkspace()
 	if err != nil {
 		return metadata, err
@@ -175,6 +189,7 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 	if err := a.requirePickedPath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
 	if err != nil {
 		return metadata, err
@@ -187,6 +202,7 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 	if err := a.requirePickedPath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.OpenWorkspace(path)
 	if err != nil {
 		return metadata, err
@@ -590,6 +606,13 @@ func (a *App) SetChatPreprompt(text string) error {
 		return fmt.Errorf("chat service is not ready")
 	}
 	return a.chat.SetPreprompt(text)
+}
+
+func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
 }
 
 func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {

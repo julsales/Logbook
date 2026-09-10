@@ -124,6 +124,8 @@ export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
 export function SetChatPreprompt(arg1:string):Promise<void>;
 
+export function StartChat(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
+
 export function StartExport(arg1:number,arg2:string):Promise<string>;
 
 export function StartImport(arg1:string):Promise<string>;
