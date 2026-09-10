@@ -73,7 +73,8 @@ func (s *Service) Generate(ctx context.Context, noteID int64, modelID string) (S
 	markdown, err := s.completer.Complete(ctx, modelID, note.BodyMarkdown)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Error("summary generation failed", "model", modelID, "note_id", noteID, "err", err)
+			// Completer errors may contain the untrusted note, prompt, or response.
+			s.logger.Error("summary generation failed", "model", modelID, "note_id", noteID)
 		}
 		return Summary{}, fmt.Errorf("generate summary: %w", err)
 	}

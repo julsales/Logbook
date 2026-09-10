@@ -18,6 +18,14 @@ func newRepository(db documentDatabase) *repository {
 	return &repository{db: db}
 }
 
+// hasSource preserves duplicate rejection across legacy and per-attempt layouts.
+func (r *repository) hasSource(hash, base string) (bool, error) {
+	var exists bool
+	suffix := "/" + base
+	err := r.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM ai_source_documents WHERE content_hash = ? AND substr(rel_path, -length(?)) = ?)`, hash, suffix, suffix).Scan(&exists)
+	return exists, err
+}
+
 func (r *repository) insert(title, relPath, contentHash string) (Document, error) {
 	result, err := r.db.Exec(
 		`INSERT INTO ai_source_documents (title, rel_path, content_hash) VALUES (?, ?, ?)`,
