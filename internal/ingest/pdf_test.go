@@ -181,6 +181,15 @@ func writeTestPDF(t *testing.T, path, content string) {
 	writeTestPDFPages(t, path, 1, content)
 }
 
+func TestPDFPageDocumentedEightMiBLimit(t *testing.T) {
+	for _, size := range []int{4<<20 + 1, 8 << 20, 8<<20 + 1} {
+		_, err := readPDFPageContent(strings.NewReader(strings.Repeat(" ", size)))
+		if (err != nil) != (size > 8<<20) {
+			t.Errorf("%d bytes: error = %v", size, err)
+		}
+	}
+}
+
 func writeTestPDFPages(t *testing.T, path string, pageCount int, content string) {
 	t.Helper()
 	if pageCount < 1 {

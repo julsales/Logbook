@@ -11,17 +11,32 @@ import (
 	"logbook/internal/platform"
 )
 
-func prepareServePaths(binPath, modelsDir string) (string, string, error) {
+func managedAppData() (string, error) {
 	appData, err := platform.AppDataPath()
 	if err != nil {
-		return "", "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+		return "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
 	}
 	appData, err = filepath.Abs(filepath.Clean(appData))
 	if err != nil {
-		return "", "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+		return "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
 	}
+	return appData, nil
+}
 
-	resolvedBin, err := validateOllamaBinary(appData, binPath)
+func prepareOllamaBinary(binPath string) (string, error) {
+	appData, err := managedAppData()
+	if err != nil {
+		return "", err
+	}
+	return validateOllamaBinary(appData, binPath)
+}
+
+func prepareServePaths(binPath, modelsDir string) (string, string, error) {
+	resolvedBin, err := prepareOllamaBinary(binPath)
+	if err != nil {
+		return "", "", err
+	}
+	appData, err := managedAppData()
 	if err != nil {
 		return "", "", err
 	}
@@ -56,7 +71,15 @@ func validateOllamaBinary(appData, binPath string) (string, error) {
 		return "", fmt.Errorf("%w: not a regular file", ErrBinaryRejected)
 	}
 
-	expectedDir := filepath.Dir(DefaultOllamaBinPath(appData))
+	expectedBin, err := filepath.Abs(filepath.Clean(DefaultOllamaBinPath(appData)))
+	if err != nil {
+		return "", fmt.Errorf("%w: outside app-data", ErrBinaryRejected)
+	}
+	if !sameFilePath(absBin, expectedBin) {
+		return "", fmt.Errorf("%w: not the bundled binary", ErrBinaryRejected)
+	}
+
+	expectedDir := filepath.Dir(expectedBin)
 	resolvedExpectedDir, err := resolveDirWithinRoot(appData, expectedDir)
 	if err != nil {
 		return "", fmt.Errorf("%w: outside app-data", ErrBinaryRejected)
@@ -147,6 +170,16 @@ func resolveDirWithinRoot(root, dir string) (string, error) {
 		return "", fmt.Errorf("escapes root")
 	}
 	return resolved, nil
+}
+
+func sameFilePath(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return false
 }
 
 func pathWithinRoot(root, target string) bool {

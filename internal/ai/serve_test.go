@@ -342,6 +342,40 @@ func TestStartRejectsBinPathSymlink(t *testing.T) {
 	}
 }
 
+func TestStartRejectsBinPathNotDesignatedOllama(t *testing.T) {
+	appData := setupIsolatedAppData(t)
+	ollamaDir := filepath.Dir(DefaultOllamaBinPath(appData))
+	if err := os.MkdirAll(ollamaDir, 0o755); err != nil {
+		t.Fatalf("mkdir ollama dir: %v", err)
+	}
+	imposter := filepath.Join(ollamaDir, "not-ollama")
+	if err := os.WriteFile(imposter, []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatalf("write imposter binary: %v", err)
+	}
+	modelsDir := DefaultModelsDir(appData)
+	if err := os.MkdirAll(modelsDir, 0o755); err != nil {
+		t.Fatalf("mkdir models dir: %v", err)
+	}
+
+	r := NewRuntime(RuntimeConfig{
+		BinPath:   imposter,
+		Host:      "127.0.0.1:11434",
+		ModelsDir: modelsDir,
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	err := r.Start(context.Background())
+	if err == nil {
+		t.Cleanup(func() { _ = r.Shutdown(context.Background()) })
+		t.Fatal("expected error for BinPath that is not the bundled ollama binary")
+	}
+	if !errors.Is(err, ErrBinaryRejected) {
+		t.Fatalf("expected ErrBinaryRejected, got %v", err)
+	}
+	if r.Ready() {
+		t.Fatal("runtime should not be ready after unexpected BinPath rejection")
+	}
+}
+
 func TestStartRejectsBinPathOutsideAppData(t *testing.T) {
 	appData := setupIsolatedAppData(t)
 	outside, err := exec.LookPath("yes")

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
 import {flashcardAddTile, flashcardDeckGrid, flashcardTile, flashcardTileAction, ratingButton} from './studyClasses';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
@@ -63,24 +63,35 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
   const [selection, setSelection] = useState<EditSelection>(null);
   const [draftFront, setDraftFront] = useState('');
   const [draftBack, setDraftBack] = useState('');
+  const noteIdRef = useRef(noteId);
+  noteIdRef.current = noteId;
 
   const refresh = useCallback(async () => {
+    const requestedNoteId = noteId;
     setLoading(true);
     try {
       const [listed, reviewHistory] = await Promise.all([
-        ListFlashcards(noteId),
-        ListReviewHistory(noteId),
+        ListFlashcards(requestedNoteId),
+        ListReviewHistory(requestedNoteId),
       ]);
+      if (noteIdRef.current !== requestedNoteId) return;
       setCards(((listed ?? []) as unknown as Record<string, unknown>[]).map(normalizeFlashcard));
       setHistory(((reviewHistory ?? []) as unknown as Record<string, unknown>[]).map(normalizeHistory));
     } catch (err) {
+      if (noteIdRef.current !== requestedNoteId) return;
       onError?.(err instanceof Error ? err.message : 'Could not load flashcards.');
     } finally {
-      setLoading(false);
+      if (noteIdRef.current === requestedNoteId) setLoading(false);
     }
   }, [noteId, onError]);
 
   useEffect(() => {
+    setCards([]);
+    setHistory([]);
+    setEditOpen(false);
+    setSelection(null);
+    setDraftFront('');
+    setDraftBack('');
     void refresh();
   }, [refresh]);
 
