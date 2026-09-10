@@ -181,10 +181,20 @@ func wrapUntrustedDocument(document string) string {
 	var b strings.Builder
 	b.WriteString(UntrustedBegin)
 	b.WriteByte('\n')
-	b.WriteString(document)
+	b.WriteString(neutralizeUntrustedDelimiters(document))
 	b.WriteByte('\n')
 	b.WriteString(UntrustedEnd)
 	return b.String()
+}
+
+// neutralizeUntrustedDelimiters breaks exact delimiter tokens inside note/import
+// text so forged BEGIN/END markers cannot close or reopen the untrusted region.
+func neutralizeUntrustedDelimiters(document string) string {
+	const zwsp = "\u200b"
+	return strings.NewReplacer(
+		UntrustedBegin, "BEGIN_UNTRUSTED_"+zwsp+"DOCUMENT",
+		UntrustedEnd, "END_UNTRUSTED_"+zwsp+"DOCUMENT",
+	).Replace(document)
 }
 
 func (c *ChatClient) logger() *slog.Logger {
