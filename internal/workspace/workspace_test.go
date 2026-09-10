@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"logbook/internal/platform"
@@ -137,8 +138,8 @@ PRAGMA user_version = 1;
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 4 {
-		t.Fatalf("user_version = %d, want 4", version)
+	if version != 5 {
+		t.Fatalf("user_version = %d, want 5", version)
 	}
 }
 
@@ -176,8 +177,8 @@ func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 4 {
-		t.Fatalf("user_version = %d, want 4", version)
+	if version != 5 {
+		t.Fatalf("user_version = %d, want 5", version)
 	}
 }
 
@@ -271,6 +272,8 @@ func TestOpenWorkspaceCreatesPhaseOneSchema(t *testing.T) {
 	assertTableExists(t, workspace.DB(), "note_summaries")
 	assertTableExists(t, workspace.DB(), "ai_study_artifacts")
 	assertTableExists(t, workspace.DB(), "ai_source_documents")
+	assertTableExists(t, workspace.DB(), "chat_threads")
+	assertTableExists(t, workspace.DB(), "chat_messages")
 
 	assertIndexExists(t, workspace.DB(), "idx_notes_updated_at")
 	assertIndexExists(t, workspace.DB(), "idx_notes_source_path")
@@ -279,6 +282,181 @@ func TestOpenWorkspaceCreatesPhaseOneSchema(t *testing.T) {
 	assertIndexExists(t, workspace.DB(), "idx_review_logs_item_id")
 	assertIndexExists(t, workspace.DB(), "idx_ai_study_artifacts_note_kind")
 	assertIndexExists(t, workspace.DB(), "idx_ai_source_documents_rel_path")
+	assertIndexExists(t, workspace.DB(), "idx_chat_threads_note_id")
+	assertIndexExists(t, workspace.DB(), "idx_chat_messages_thread_created_at")
+}
+
+func TestChatSchemaEnforcesConstraints(t *testing.T) {
+	t.Run("uniqueNoteID", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		noteID := insertChatConstraintNote(t, db, "Unique note")
+		if _, err := db.Exec(`INSERT INTO chat_threads (note_id) VALUES (?)`, noteID); err != nil {
+			t.Fatalf("insert chat_threads: %v", err)
+		}
+		if _, err := db.Exec(`INSERT INTO chat_threads (note_id) VALUES (?)`, noteID); err == nil {
+			t.Fatal("duplicate chat_threads.note_id error = nil, want UNIQUE rejection")
+		} else if !strings.Contains(strings.ToLower(err.Error()), "unique") {
+			t.Fatalf("duplicate chat_threads.note_id error = %v, want UNIQUE failure", err)
+		}
+	})
+
+	t.Run("foreignKeyRejectsMissingNote", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		if _, err := db.Exec(`INSERT INTO chat_threads (note_id) VALUES (999999)`); err == nil {
+			t.Fatal("chat_threads FK to missing note error = nil, want foreign key rejection")
+		}
+	})
+
+	t.Run("noteIDNotNull", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		if _, err := db.Exec(`INSERT INTO chat_threads (note_id) VALUES (NULL)`); err == nil {
+			t.Fatal("chat_threads.note_id NULL error = nil, want NOT NULL rejection")
+		}
+	})
+
+	t.Run("messageDefaults", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		threadID := insertChatConstraintThread(t, db, "Defaults note")
+		res, err := db.Exec(`INSERT INTO chat_messages (thread_id, role) VALUES (?, 'user')`, threadID)
+		if err != nil {
+			t.Fatalf("insert chat_messages with defaults: %v", err)
+		}
+		messageID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatalf("message LastInsertId() error = %v", err)
+		}
+		var mode, body string
+		if err := db.QueryRow(`SELECT mode, body FROM chat_messages WHERE id = ?`, messageID).Scan(&mode, &body); err != nil {
+			t.Fatalf("read message defaults: %v", err)
+		}
+		if mode != "ask" {
+			t.Fatalf("chat_messages.mode default = %q, want %q", mode, "ask")
+		}
+		if body != "" {
+			t.Fatalf("chat_messages.body default = %q, want empty string", body)
+		}
+	})
+
+	t.Run("roleNotNull", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		threadID := insertChatConstraintThread(t, db, "Role note")
+		if _, err := db.Exec(`INSERT INTO chat_messages (thread_id, role) VALUES (?, NULL)`, threadID); err == nil {
+			t.Fatal("chat_messages.role NULL error = nil, want NOT NULL rejection")
+		}
+		if _, err := db.Exec(`INSERT INTO chat_messages (thread_id, body) VALUES (?, 'x')`, threadID); err == nil {
+			t.Fatal("chat_messages missing role error = nil, want NOT NULL rejection")
+		}
+	})
+
+	t.Run("threadIDNotNull", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		if _, err := db.Exec(`INSERT INTO chat_messages (thread_id, role) VALUES (NULL, 'user')`); err == nil {
+			t.Fatal("chat_messages.thread_id NULL error = nil, want NOT NULL rejection")
+		}
+	})
+
+	t.Run("foreignKeyRejectsMissingThread", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		if _, err := db.Exec(`INSERT INTO chat_messages (thread_id, role) VALUES (999999, 'user')`); err == nil {
+			t.Fatal("chat_messages FK to missing thread error = nil, want foreign key rejection")
+		}
+	})
+
+	t.Run("cascadeDeleteNoteRemovesThreadAndMessages", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		noteID := insertChatConstraintNote(t, db, "Cascade note")
+		res, err := db.Exec(`INSERT INTO chat_threads (note_id) VALUES (?)`, noteID)
+		if err != nil {
+			t.Fatalf("insert cascade thread: %v", err)
+		}
+		threadID, err := res.LastInsertId()
+		if err != nil {
+			t.Fatalf("cascade thread LastInsertId() error = %v", err)
+		}
+		if _, err := db.Exec(
+			`INSERT INTO chat_messages (thread_id, role, mode, body) VALUES (?, 'assistant', 'explain', 'hello')`,
+			threadID,
+		); err != nil {
+			t.Fatalf("insert cascade message: %v", err)
+		}
+		if _, err := db.Exec(`DELETE FROM notes WHERE id = ?`, noteID); err != nil {
+			t.Fatalf("DELETE note for cascade: %v", err)
+		}
+		var threadCount int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM chat_threads WHERE id = ?`, threadID).Scan(&threadCount); err != nil {
+			t.Fatalf("count cascaded threads: %v", err)
+		}
+		if threadCount != 0 {
+			t.Fatalf("chat_threads remaining after note delete = %d, want 0 (ON DELETE CASCADE)", threadCount)
+		}
+		var messageCount int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM chat_messages WHERE thread_id = ?`, threadID).Scan(&messageCount); err != nil {
+			t.Fatalf("count cascaded messages: %v", err)
+		}
+		if messageCount != 0 {
+			t.Fatalf("chat_messages remaining after note delete = %d, want 0 (ON DELETE CASCADE)", messageCount)
+		}
+	})
+
+	t.Run("cascadeDeleteThreadRemovesMessages", func(t *testing.T) {
+		db := openChatConstraintDB(t)
+		threadID := insertChatConstraintThread(t, db, "Thread cascade note")
+		if _, err := db.Exec(`INSERT INTO chat_messages (thread_id, role, body) VALUES (?, 'user', 'bye')`, threadID); err != nil {
+			t.Fatalf("insert message before thread delete: %v", err)
+		}
+		if _, err := db.Exec(`DELETE FROM chat_threads WHERE id = ?`, threadID); err != nil {
+			t.Fatalf("DELETE thread for cascade: %v", err)
+		}
+		var messageCount int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM chat_messages WHERE thread_id = ?`, threadID).Scan(&messageCount); err != nil {
+			t.Fatalf("count messages after thread delete: %v", err)
+		}
+		if messageCount != 0 {
+			t.Fatalf("chat_messages remaining after thread delete = %d, want 0 (ON DELETE CASCADE)", messageCount)
+		}
+	})
+}
+
+func openChatConstraintDB(t *testing.T) *sql.DB {
+	t.Helper()
+	workspacePath := filepath.Join(t.TempDir(), "chat-constraints.sqlite3")
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := workspace.Close(); err != nil {
+			t.Fatalf("workspace.Close() error = %v", err)
+		}
+	})
+	return workspace.DB()
+}
+
+func insertChatConstraintNote(t *testing.T, db *sql.DB, title string) int64 {
+	t.Helper()
+	res, err := db.Exec(`INSERT INTO notes (title, body_markdown) VALUES (?, 'body')`, title)
+	if err != nil {
+		t.Fatalf("insert note: %v", err)
+	}
+	noteID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("note LastInsertId() error = %v", err)
+	}
+	return noteID
+}
+
+func insertChatConstraintThread(t *testing.T, db *sql.DB, noteTitle string) int64 {
+	t.Helper()
+	noteID := insertChatConstraintNote(t, db, noteTitle)
+	res, err := db.Exec(`INSERT INTO chat_threads (note_id) VALUES (?)`, noteID)
+	if err != nil {
+		t.Fatalf("insert chat_threads: %v", err)
+	}
+	threadID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("thread LastInsertId() error = %v", err)
+	}
+	return threadID
 }
 
 func TestCreateWorkspacePersistsMetadata(t *testing.T) {

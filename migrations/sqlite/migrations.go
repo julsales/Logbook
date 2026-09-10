@@ -19,9 +19,13 @@ var migration003 string
 //go:embed 004_phase_three.sql
 var migration004 string
 
+//go:embed 005_phase_four.sql
+var migration005 string
+
 var Migrations = []Migration{
 	{Version: 1, SQL: migration001},
 	{Version: 2, SQL: migration002},
 	{Version: 3, SQL: migration003},
 	{Version: 4, SQL: migration004},
+	{Version: 5, SQL: migration005},
 }
