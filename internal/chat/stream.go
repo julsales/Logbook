@@ -1,24 +1,36 @@
 package chat
 
-import "strings"
-
 func chunkReply(reply string) []string {
 	if reply == "" {
 		return nil
 	}
-	words := strings.Fields(reply)
-	if len(words) <= 1 {
-		return []string{reply}
-	}
+	// Keep original separators so concatenating tokens reproduces the reply
+	// (Markdown newlines, indentation, and repeated spaces must survive).
 	var chunks []string
-	for i, word := range words {
-		if i < len(words)-1 {
-			chunks = append(chunks, word+" ")
-		} else {
-			chunks = append(chunks, word)
+	i := 0
+	n := len(reply)
+	for i < n {
+		j := i
+		for j < n && !isASCIISpace(reply[j]) {
+			j++
 		}
+		k := j
+		for k < n && isASCIISpace(reply[k]) {
+			k++
+		}
+		chunks = append(chunks, reply[i:k])
+		i = k
 	}
 	return chunks
+}
+
+func isASCIISpace(b byte) bool {
+	switch b {
+	case ' ', '\t', '\n', '\r', '\v', '\f':
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Service) emitChatEvent(event string, payload any, modelID string, noteID int64) {

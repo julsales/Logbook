@@ -67,7 +67,8 @@ func (s *Service) DraftFlashcards(ctx context.Context, noteID int64, modelID, se
 	markdown, err := s.completer.Complete(ctx, modelID, document)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Error("flashcard draft failed", "model", modelID, "note_id", noteID, "err", err)
+			// Completer errors may contain the untrusted note, prompt, or response.
+			s.logger.Error("flashcard draft failed", "model", modelID, "note_id", noteID)
 		}
 		return Artifact{}, fmt.Errorf("draft flashcards: %w", err)
 	}
@@ -114,7 +115,8 @@ func (s *Service) runSelectionAction(ctx context.Context, noteID int64, modelID,
 	markdown, err := s.completer.Complete(ctx, modelID, trimmed)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Error(action+" failed", "model", modelID, "note_id", noteID, "err", err)
+			// Completer errors may contain the untrusted selection, prompt, or response.
+			s.logger.Error(action+" failed", "model", modelID, "note_id", noteID)
 		}
 		return Artifact{}, fmt.Errorf("%s: %w", action, err)
 	}
