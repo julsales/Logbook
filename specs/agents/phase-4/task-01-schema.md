@@ -31,6 +31,7 @@ Reuse existing `settings` for the chat pre-prompt key later (`chat.preprompt`). 
 - Add `migrations/sqlite/005_phase_four.sql`
 - Embed and register it in `migrations/sqlite/migrations.go` as version 5
 - Extend workspace schema tests to assert the two tables and indexes exist after `OpenWorkspace`
+- Exercise chat schema constraints in tests: unique `note_id`, foreign-key cascades, NOT NULL columns, and `mode`/`body` defaults
 - Update root `AGENTS.md` and `specs/agents/index.md` **Current phase** to Phase 4 — Note-Specific Chat
 - Add this `tasks.md` and the Phase 4 task spec files in the same change if they are not already committed
 
