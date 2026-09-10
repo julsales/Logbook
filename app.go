@@ -117,6 +117,13 @@ func (a *App) emitEvent(event string, payload any) {
 	runtime.EventsEmit(a.ctx, event, payload)
 }
 
+
+func (a *App) cancelOperations() {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+	}
+}
+
 func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
 	if a.ops != nil {
 		a.ops.CancelAllAndWait()
@@ -146,6 +153,7 @@ func (a *App) DefaultWorkspacePath() (string, error) {
 }
 
 func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, error) {
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateDefaultWorkspace(name)
 	if err != nil {
 		return metadata, err
@@ -158,6 +166,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 	if err := a.requirePickedPath(filesDir); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
 	if err != nil {
 		return metadata, err
@@ -167,6 +176,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 }
 
 func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
+	a.cancelOperations()
 	metadata, err := a.workspaces.OpenDefaultWorkspace()
 	if err != nil {
 		return metadata, err
@@ -179,6 +189,7 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 	if err := a.requirePickedPath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
 	if err != nil {
 		return metadata, err
@@ -191,6 +202,7 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 	if err := a.requirePickedPath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.OpenWorkspace(path)
 	if err != nil {
 		return metadata, err

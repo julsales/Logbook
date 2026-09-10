@@ -120,6 +120,7 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 	repo := newRepository(current.DB())
 	assistant, err := repo.persistExchange(current.DB(), noteID, mode, trimmed, reply)
 	if err != nil {
+		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send failed"}, modelID, noteID)
 		return Message{}, err
 	}
 
