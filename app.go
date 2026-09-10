@@ -10,6 +10,7 @@ import (
 
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
+	"logbook/internal/chat"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/ingest"
@@ -28,6 +29,7 @@ import (
 
 type App struct {
 	ctx           context.Context
+	chat          *chat.Service
 	export        *export.Service
 	flashcards    *flashcards.Service
 	ingest        *ingest.Service
@@ -61,7 +63,9 @@ func newApp(logger *slog.Logger) *App {
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	completer := &ai.ChatClient{Logger: logger}
+	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
 	app := &App{
+		chat:        chatService,
 		export:      export.NewService(noteService, workspaces, flashcardService),
 		flashcards:  flashcardService,
 		ingest:      ingest.NewService(noteService, workspaces),
@@ -572,6 +576,20 @@ func (a *App) RecommendedChatModel() string {
 		return ""
 	}
 	return models[0]
+}
+
+func (a *App) GetChatPreprompt() (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.GetPreprompt()
+}
+
+func (a *App) SetChatPreprompt(text string) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.SetPreprompt(text)
 }
 
 func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
