@@ -30,7 +30,7 @@ func (s *Service) Update(noteID int64, markdown string) (Summary, error)
 
 `ValidateModelID` before Generate.
 
-Logs: no note bodies, prompts, or model text.
+Logs: no note bodies, prompts, model text, or raw completer errors (including on failure).
 
 ## Tests first (dbtest workspace)
 
@@ -39,6 +39,6 @@ Logs: no note bodies, prompts, or model text.
 3. After note body change, Get returns Stale=true and still does not call Completer.
 4. Update edits markdown without regenerating.
 5. Unknown model rejected, Completer not called.
-6. Logs omit planted note body and assistant output.
+6. Logs omit planted note body and assistant output, including when the completer fails.
 
 Use a fake Completer in tests. No Wails UI in this PR.

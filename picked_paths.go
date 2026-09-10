@@ -13,6 +13,7 @@ func (a *App) rememberPickedPath(path string) {
 	if strings.TrimSpace(path) == "" {
 		return
 	}
+	a.sourceImports.Remember(path)
 	canonical, err := canonicalizePickedPath(path)
 	if err != nil {
 		return
