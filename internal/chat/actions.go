@@ -22,6 +22,8 @@ const (
 	ActionStartQuiz          = "start_quiz"
 )
 
+const actionJobTimeout = 2 * time.Minute
+
 // Proposal is a typed chat action result awaiting user confirmation or UI handoff.
 type Proposal struct {
 	ID       int64                `json:"id"`
@@ -31,10 +33,38 @@ type Proposal struct {
 	Quiz     *quizzes.StartResult `json:"quiz,omitempty"`
 }
 
+// ActionDonePayload is emitted on EventActionDone when a tracked chat action finishes.
+type ActionDonePayload struct {
+	JobID    string               `json:"jobId"`
+	ID       int64                `json:"id"`
+	NoteID   int64                `json:"noteId"`
+	Kind     string               `json:"kind"`
+	Markdown string               `json:"markdown"`
+	Quiz     *quizzes.StartResult `json:"quiz,omitempty"`
+}
+
+// ActionErrorPayload is emitted on EventActionError. Message is generic and must not
+// include completer text, note bodies, or untrusted kind strings.
+type ActionErrorPayload struct {
+	JobID   string `json:"jobId"`
+	NoteID  int64  `json:"noteId"`
+	Kind    string `json:"kind,omitempty"`
+	Message string `json:"message"`
+}
+
 func (s *Service) SetStudyTools(actions *studyactions.Service, cards *flashcards.Service, quizSvc *quizzes.Service) {
 	s.studyactions = actions
 	s.flashcards = cards
 	s.quizzes = quizSvc
+}
+
+func knownActionKind(kind string) bool {
+	switch kind {
+	case ActionSummarizeSelection, ActionExplainSelection, ActionDraftFlashcards, ActionStartQuiz:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Service) ProposeAction(ctx context.Context, noteID int64, kind, selection string) (Proposal, error) {
@@ -42,58 +72,88 @@ func (s *Service) ProposeAction(ctx context.Context, noteID int64, kind, selecti
 		return Proposal{}, ErrStudyToolsNotReady
 	}
 
-	switch kind {
-	case ActionSummarizeSelection, ActionExplainSelection, ActionDraftFlashcards, ActionStartQuiz:
-	default:
+	if !knownActionKind(kind) {
 		if s.logger != nil {
 			s.logger.Warn("chat action rejected", "reason", "unknown action", "note_id", noteID)
 		}
 		return Proposal{}, ErrUnknownAction
 	}
 
-	run := func(jobCtx context.Context) (Proposal, error) {
-		modelID := ai.AllowedChatModels()[0]
-		switch kind {
-		case ActionSummarizeSelection:
-			return s.proposeStudyArtifact(jobCtx, noteID, kind, modelID, selection, s.studyactions.SummarizeSelection)
-		case ActionExplainSelection:
-			return s.proposeStudyArtifact(jobCtx, noteID, kind, modelID, selection, s.studyactions.ExplainSelection)
-		case ActionDraftFlashcards:
-			return s.proposeDraftFlashcards(jobCtx, noteID, modelID, selection)
-		default:
-			return s.proposeStartQuiz(noteID)
-		}
+	modelID := ai.AllowedChatModels()[0]
+	switch kind {
+	case ActionSummarizeSelection:
+		return s.proposeStudyArtifact(ctx, noteID, kind, modelID, selection, s.studyactions.SummarizeSelection)
+	case ActionExplainSelection:
+		return s.proposeStudyArtifact(ctx, noteID, kind, modelID, selection, s.studyactions.ExplainSelection)
+	case ActionDraftFlashcards:
+		return s.proposeDraftFlashcards(ctx, noteID, modelID, selection)
+	default:
+		return s.proposeStartQuiz(noteID)
 	}
-	if s.jobs == nil {
-		return run(ctx)
-	}
-	return s.runTrackedAction(run)
 }
 
-func (s *Service) runTrackedAction(run func(context.Context) (Proposal, error)) (Proposal, error) {
+// StartProposeAction returns a workspace job id immediately. The Wails binding must
+// not wait for generation; results arrive on EventActionDone / EventActionError.
+func (s *Service) StartProposeAction(ctx context.Context, noteID int64, kind, selection string) (string, error) {
+	if s.jobs == nil {
+		return "", errors.New("chat job starter is not configured")
+	}
+	if s.studyactions == nil || s.flashcards == nil || s.quizzes == nil {
+		return "", ErrStudyToolsNotReady
+	}
+	if !knownActionKind(kind) {
+		if s.logger != nil {
+			s.logger.Warn("chat action rejected", "reason", "unknown action", "note_id", noteID)
+		}
+		return "", ErrUnknownAction
+	}
 	if _, err := s.currentWorkspace(); err != nil {
-		return Proposal{}, err
+		return "", err
 	}
-	type result struct {
-		proposal Proposal
-		err      error
-	}
-	done := make(chan result, 1)
-	_, err := s.jobs.Start("chat", "action", func(parent context.Context, _ func(int, int, string)) (string, error) {
-		ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
-		defer cancel()
-		proposal, err := run(ctx)
-		done <- result{proposal: proposal, err: err}
-		if err != nil {
+	// Ignore the caller's ctx for lifetime: Operations owns cancel on workspace close.
+	_ = ctx
+
+	idCh := make(chan string, 1)
+	id, err := s.jobs.Start("chat", "action", func(jobCtx context.Context, emit func(int, int, string)) (string, error) {
+		var jobID string
+		select {
+		case jobID = <-idCh:
+		case <-jobCtx.Done():
 			return "", errors.New("chat action failed")
 		}
+
+		emit(0, 1, "chat action")
+		runCtx, cancel := context.WithTimeout(jobCtx, actionJobTimeout)
+		defer cancel()
+
+		proposal, err := s.ProposeAction(runCtx, noteID, kind, selection)
+		if err != nil {
+			s.emitChatEvent(EventActionError, ActionErrorPayload{
+				JobID:   jobID,
+				NoteID:  noteID,
+				Kind:    kind,
+				Message: "chat action failed",
+			}, "", noteID)
+			emit(1, 1, "chat action failed")
+			return "", errors.New("chat action failed")
+		}
+
+		s.emitChatEvent(EventActionDone, ActionDonePayload{
+			JobID:    jobID,
+			ID:       proposal.ID,
+			NoteID:   proposal.NoteID,
+			Kind:     proposal.Kind,
+			Markdown: proposal.Markdown,
+			Quiz:     proposal.Quiz,
+		}, "", proposal.NoteID)
+		emit(1, 1, "chat action")
 		return "", nil
 	})
 	if err != nil {
-		return Proposal{}, err
+		return "", err
 	}
-	completed := <-done
-	return completed.proposal, completed.err
+	idCh <- id
+	return id, nil
 }
 
 func (s *Service) ConfirmFlashcards(ctx context.Context, noteID, proposalID int64) error {

@@ -617,11 +617,11 @@ func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) 
 	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
 }
 
-func (a *App) ProposeChatAction(noteID int64, kind, selection string) (chat.Proposal, error) {
+func (a *App) ProposeChatAction(noteID int64, kind, selection string) (string, error) {
 	if a.chat == nil {
-		return chat.Proposal{}, fmt.Errorf("chat service is not ready")
+		return "", fmt.Errorf("chat service is not ready")
 	}
-	return a.chat.ProposeAction(context.Background(), noteID, kind, selection)
+	return a.chat.StartProposeAction(context.Background(), noteID, kind, selection)
 }
 
 func (a *App) ConfirmChatFlashcards(noteID, proposalID int64) error {
