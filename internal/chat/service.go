@@ -8,7 +8,10 @@ import (
 	"strings"
 
 	"logbook/internal/ai"
+	"logbook/internal/flashcards"
 	"logbook/internal/notes"
+	"logbook/internal/quizzes"
+	"logbook/internal/studyactions"
 	"logbook/internal/workspace"
 )
 
@@ -22,12 +25,15 @@ type JobStarter interface {
 }
 
 type Service struct {
-	workspaces workspaceProvider
-	notes      *notes.Service
-	completer  Completer
-	logger     *slog.Logger
-	emit       func(event string, payload any)
-	jobs       JobStarter
+	workspaces   workspaceProvider
+	notes        *notes.Service
+	completer    Completer
+	studyactions *studyactions.Service
+	flashcards   *flashcards.Service
+	quizzes      *quizzes.Service
+	logger       *slog.Logger
+	emit         func(event string, payload any)
+	jobs         JobStarter
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {

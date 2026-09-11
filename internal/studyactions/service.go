@@ -2,6 +2,7 @@ package studyactions
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,7 +13,10 @@ import (
 	"logbook/internal/workspace"
 )
 
-var ErrEmptySelection = errors.New("empty selection")
+var (
+	ErrEmptySelection = errors.New("empty selection")
+	ErrNotFound       = errors.New("study artifact not found")
+)
 
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
@@ -55,6 +59,11 @@ func (s *Service) DraftFlashcards(ctx context.Context, noteID int64, modelID, se
 		return Artifact{}, ErrEmptySelection
 	}
 
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Artifact{}, err
+	}
+
 	note, err := s.notes.Get(noteID)
 	if err != nil {
 		return Artifact{}, err
@@ -71,11 +80,6 @@ func (s *Service) DraftFlashcards(ctx context.Context, noteID int64, modelID, se
 			s.logger.Error("flashcard draft failed", "model", modelID, "note_id", noteID)
 		}
 		return Artifact{}, fmt.Errorf("draft flashcards: %w", err)
-	}
-
-	current, err := s.currentWorkspace()
-	if err != nil {
-		return Artifact{}, err
 	}
 
 	artifact, err := newRepository(current.DB()).insert(noteID, KindFlashcardDraft, markdown, note.ContentHash)
@@ -103,6 +107,11 @@ func (s *Service) runSelectionAction(ctx context.Context, noteID int64, modelID,
 		return Artifact{}, ErrEmptySelection
 	}
 
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Artifact{}, err
+	}
+
 	note, err := s.notes.Get(noteID)
 	if err != nil {
 		return Artifact{}, err
@@ -121,11 +130,6 @@ func (s *Service) runSelectionAction(ctx context.Context, noteID int64, modelID,
 		return Artifact{}, fmt.Errorf("%s: %w", action, err)
 	}
 
-	current, err := s.currentWorkspace()
-	if err != nil {
-		return Artifact{}, err
-	}
-
 	artifact, err := newRepository(current.DB()).insert(noteID, kind, markdown, note.ContentHash)
 	if err != nil {
 		return Artifact{}, err
@@ -136,6 +140,31 @@ func (s *Service) runSelectionAction(ctx context.Context, noteID int64, modelID,
 	}
 
 	return artifact, nil
+}
+
+func (s *Service) Get(id int64) (Artifact, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Artifact{}, err
+	}
+	return s.GetOn(current.DB(), id)
+}
+
+// GetOn loads an artifact from the provided workspace database.
+func (s *Service) GetOn(db *sql.DB, id int64) (Artifact, error) {
+	if db == nil {
+		return Artifact{}, fmt.Errorf("workspace not open")
+	}
+	return newRepository(db).get(id)
+}
+
+// DeleteInTx removes an artifact inside an existing transaction.
+// Returns ErrNotFound when the row is already gone or does not match.
+func (s *Service) DeleteInTx(tx *sql.Tx, id, noteID int64, kind string) error {
+	if tx == nil {
+		return fmt.Errorf("study artifact delete: nil transaction")
+	}
+	return newRepository(tx).delete(id, noteID, kind)
 }
 
 func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
