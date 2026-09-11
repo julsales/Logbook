@@ -1,9 +1,11 @@
 package chat
 
 const (
-	EventToken = "chat:token"
-	EventDone  = "chat:done"
-	EventError = "chat:error"
+	EventToken       = "chat:token"
+	EventDone        = "chat:done"
+	EventError       = "chat:error"
+	EventActionDone  = "chat:action:done"
+	EventActionError = "chat:action:error"
 )
 
 type TokenPayload struct {

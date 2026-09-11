@@ -8,7 +8,9 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"logbook/internal/flashcards"
 	"logbook/internal/notes"
@@ -477,4 +479,287 @@ func countStudyArtifacts(t *testing.T, db *sql.DB, id int64) int {
 		t.Fatalf("count study artifacts: %v", err)
 	}
 	return count
+}
+
+func countStudyArtifactsForNote(t *testing.T, db *sql.DB, noteID int64) int {
+	t.Helper()
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM ai_study_artifacts WHERE note_id = ?`, noteID).Scan(&count); err != nil {
+		t.Fatalf("count study artifacts for note: %v", err)
+	}
+	return count
+}
+
+func waitForChatEvent(t *testing.T, rec *recordingEmit, name string) recordedEvent {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		for _, ev := range rec.snapshot() {
+			if ev.name == name {
+				return ev
+			}
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s, events=%+v", name, rec.snapshot())
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+type progressCall struct {
+	current int
+	total   int
+	label   string
+}
+
+type capturingJobs struct {
+	mu    sync.Mutex
+	emits []progressCall
+}
+
+func (c *capturingJobs) Start(operation, format string, run func(context.Context, func(int, int, string)) (string, error)) (string, error) {
+	go func() {
+		_, _ = run(context.Background(), func(current, total int, label string) {
+			c.mu.Lock()
+			c.emits = append(c.emits, progressCall{current: current, total: total, label: label})
+			c.mu.Unlock()
+		})
+	}()
+	return "job-progress", nil
+}
+
+func (c *capturingJobs) snapshot() []progressCall {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]progressCall, len(c.emits))
+	copy(out, c.emits)
+	return out
+}
+
+type countingJobs struct {
+	starts int
+}
+
+func (c *countingJobs) Start(operation, format string, run func(context.Context, func(int, int, string)) (string, error)) (string, error) {
+	c.starts++
+	return "should-not-run", nil
+}
+
+type blockingStudyCompleter struct {
+	entered chan struct{}
+	proceed chan struct{}
+	reply   string
+}
+
+func newBlockingStudyCompleter(reply string) *blockingStudyCompleter {
+	return &blockingStudyCompleter{
+		entered: make(chan struct{}),
+		proceed: make(chan struct{}),
+		reply:   reply,
+	}
+}
+
+func (b *blockingStudyCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
+	select {
+	case <-b.entered:
+	default:
+		close(b.entered)
+	}
+	select {
+	case <-b.proceed:
+		return b.reply, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func TestStartProposeAction_returnsBeforeCompleterFinishes(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	blocker := newBlockingStudyCompleter("Async selection summary.")
+	studySvc := studyactions.NewService(provider, noteService, blocker, nil)
+	reviewSvc := review.NewService(provider)
+	flashcardSvc := flashcards.NewService(provider, reviewSvc)
+	quizSvc := quizzes.NewService(provider)
+	service := NewService(provider, noteService, &chatCompleter{rec: &callRecorder{}, reply: "chat"}, nil)
+	service.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, service, fixture.WorkspacePath)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	type startResult struct {
+		jobID string
+		err   error
+	}
+	started := make(chan startResult, 1)
+	go func() {
+		jobID, err := service.StartProposeAction(context.Background(), note.ID, ActionSummarizeSelection, "ATP selection")
+		started <- startResult{jobID: jobID, err: err}
+	}()
+
+	select {
+	case <-blocker.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("completer was not invoked")
+	}
+
+	var result startResult
+	select {
+	case result = <-started:
+	case <-time.After(100 * time.Millisecond):
+		t.Fatal("StartProposeAction did not return while completer was blocked")
+	}
+	if result.err != nil {
+		t.Fatalf("StartProposeAction() error = %v", result.err)
+	}
+	if result.jobID == "" {
+		t.Fatal("StartProposeAction() job id is empty")
+	}
+
+	close(blocker.proceed)
+
+	ev := waitForChatEvent(t, rec, EventActionDone)
+	payload, ok := ev.payload.(ActionDonePayload)
+	if !ok {
+		t.Fatalf("done payload type = %T, want ActionDonePayload", ev.payload)
+	}
+	if payload.JobID != result.jobID {
+		t.Fatalf("done jobId = %q, want %q", payload.JobID, result.jobID)
+	}
+	if payload.Kind != ActionSummarizeSelection || payload.Markdown != "Async selection summary." {
+		t.Fatalf("done payload = %+v", payload)
+	}
+}
+
+func TestStartProposeAction_emitsJobProgress(t *testing.T) {
+	noteService, service, _, _, _, _ := newActionsTestFixture(t, "Selection summary.")
+	jobs := &capturingJobs{}
+	service.SetJobStarter(jobs)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	if _, err := service.StartProposeAction(context.Background(), note.ID, ActionSummarizeSelection, "ATP selection"); err != nil {
+		t.Fatalf("StartProposeAction() error = %v", err)
+	}
+	waitForChatEvent(t, rec, EventActionDone)
+
+	emits := jobs.snapshot()
+	if len(emits) < 2 {
+		t.Fatalf("progress emits = %d, want at least 2: %+v", len(emits), emits)
+	}
+	if emits[0].current != 0 || emits[0].total != 1 || emits[0].label != "chat action" {
+		t.Fatalf("first progress = %+v, want 0/1 chat action", emits[0])
+	}
+	last := emits[len(emits)-1]
+	if last.current != 1 || last.total != 1 || last.label != "chat action" {
+		t.Fatalf("last progress = %+v, want 1/1 chat action", last)
+	}
+}
+
+func TestStartProposeAction_completerError_emitsActionErrorWithoutSecrets(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	const secretErr = "model exploded with SECRET_SELECTION_body"
+	studySvc := studyactions.NewService(provider, noteService, &studyCompleter{rec: &callRecorder{}, err: errors.New(secretErr)}, nil)
+	service := NewService(provider, noteService, &chatCompleter{rec: &callRecorder{}, reply: "chat"}, nil)
+	service.SetStudyTools(studySvc, flashcards.NewService(provider, review.NewService(provider)), quizzes.NewService(provider))
+	attachChatJobs(t, service, fixture.WorkspacePath)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	jobID, err := service.StartProposeAction(context.Background(), note.ID, ActionSummarizeSelection, "ATP selection")
+	if err != nil {
+		t.Fatalf("StartProposeAction() error = %v", err)
+	}
+
+	ev := waitForChatEvent(t, rec, EventActionError)
+	payload, ok := ev.payload.(ActionErrorPayload)
+	if !ok {
+		t.Fatalf("error payload type = %T, want ActionErrorPayload", ev.payload)
+	}
+	if payload.JobID != jobID {
+		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+	}
+	if payload.Message != "chat action failed" {
+		t.Fatalf("error message = %q, want generic failure", payload.Message)
+	}
+	if strings.Contains(payload.Kind, secretErr) || strings.Contains(payload.JobID, secretErr) {
+		t.Fatalf("error payload leaked completer text: %+v", payload)
+	}
+}
+
+func TestStartProposeAction_unknownKind_doesNotStartJob(t *testing.T) {
+	noteService, service, _, _, _, _ := newActionsTestFixture(t, "unused")
+	jobs := &countingJobs{}
+	service.SetJobStarter(jobs)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	_, err = service.StartProposeAction(context.Background(), note.ID, "rm -rf /", "selection")
+	if !errors.Is(err, ErrUnknownAction) {
+		t.Fatalf("StartProposeAction() error = %v, want %v", err, ErrUnknownAction)
+	}
+	if jobs.starts != 0 {
+		t.Fatalf("jobs started = %d, want 0", jobs.starts)
+	}
+}
+
+func TestStartProposeAction_cancelAllAndWaitStopsCompleterAndSkipsPersist(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	blocker := newBlockingStudyCompleter("Should not persist.")
+	studySvc := studyactions.NewService(provider, noteService, blocker, nil)
+	service := NewService(provider, noteService, &chatCompleter{rec: &callRecorder{}, reply: "chat"}, nil)
+	service.SetStudyTools(studySvc, flashcards.NewService(provider, review.NewService(provider)), quizzes.NewService(provider))
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(fixture.WorkspacePath)
+	service.SetJobStarter(ops)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	if _, err := service.StartProposeAction(context.Background(), note.ID, ActionSummarizeSelection, "ATP selection"); err != nil {
+		t.Fatalf("StartProposeAction() error = %v", err)
+	}
+
+	select {
+	case <-blocker.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("completer was not invoked")
+	}
+
+	ops.CancelAllAndWait()
+
+	if got := countStudyArtifactsForNote(t, fixture.DB(), note.ID); got != 0 {
+		t.Fatalf("ai_study_artifacts count = %d, want 0 after CancelAllAndWait", got)
+	}
+	for _, ev := range rec.snapshot() {
+		if ev.name == EventActionDone {
+			t.Fatalf("unexpected %s after cancel: %+v", EventActionDone, rec.snapshot())
+		}
+	}
 }
