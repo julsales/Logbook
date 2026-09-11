@@ -27,6 +27,9 @@ func validateSourcePath(raw string) (string, error) {
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 		return "", fmt.Errorf("source path escapes its declared root")
 	}
+	if hasRedirectingAncestor(abs) {
+		return "", fmt.Errorf("source path escapes its declared root")
+	}
 
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {

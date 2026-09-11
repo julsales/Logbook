@@ -50,10 +50,30 @@ func (s *Service) CreateMany(noteID int64, drafts []CardDraft) ([]Flashcard, err
 
 // CreateManyThen inserts every draft in one transaction, then runs then before commit.
 func (s *Service) CreateManyThen(noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
-	return s.createMany(noteID, drafts, then)
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	return s.CreateManyThenOn(current.DB(), noteID, drafts, then)
+}
+
+// CreateManyThenOn inserts drafts on the provided database in one transaction.
+func (s *Service) CreateManyThenOn(db *sql.DB, noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
+	if db == nil {
+		return nil, fmt.Errorf("workspace not open")
+	}
+	return s.createManyOn(db, noteID, drafts, then)
 }
 
 func (s *Service) createMany(noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	return s.createManyOn(current.DB(), noteID, drafts, then)
+}
+
+func (s *Service) createManyOn(db *sql.DB, noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("flashcard drafts are required")
 	}
@@ -67,12 +87,7 @@ func (s *Service) createMany(noteID int64, drafts []CardDraft, then func(*sql.Tx
 		normalized = append(normalized, CardDraft{Front: front, Back: back})
 	}
 
-	current, err := s.currentWorkspace()
-	if err != nil {
-		return nil, err
-	}
-
-	tx, err := current.DB().Begin()
+	tx, err := db.Begin()
 	if err != nil {
 		return nil, fmt.Errorf("begin flashcard transaction: %w", err)
 	}

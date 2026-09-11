@@ -3,6 +3,7 @@ package sourcedocs
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,29 @@ func TestValidateSourcePathRejectsLeafSymlink(t *testing.T) {
 	}
 	if _, err := validateSourcePath(link); err == nil {
 		t.Fatal("validateSourcePath() error = nil, want symlink rejection")
+	}
+}
+
+func TestValidateSourcePathRejectsParentSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("windows ancestor junctions are allowed")
+	}
+	root := t.TempDir()
+	realDir := filepath.Join(root, "real")
+	if err := os.Mkdir(realDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(realDir, "reference.pdf")
+	if err := os.WriteFile(target, []byte("%PDF-1.4 target"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(root, "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+	path := filepath.Join(linkDir, "reference.pdf")
+	if _, err := validateSourcePath(path); err == nil {
+		t.Fatal("validateSourcePath() error = nil, want parent symlink rejection")
 	}
 }
 

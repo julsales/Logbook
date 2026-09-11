@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 
 	"logbook/internal/ai"
@@ -41,23 +42,58 @@ func (s *Service) ProposeAction(ctx context.Context, noteID int64, kind, selecti
 		return Proposal{}, ErrStudyToolsNotReady
 	}
 
-	modelID := ai.AllowedChatModels()[0]
-
 	switch kind {
-	case ActionSummarizeSelection:
-		return s.proposeStudyArtifact(ctx, noteID, kind, modelID, selection, s.studyactions.SummarizeSelection)
-	case ActionExplainSelection:
-		return s.proposeStudyArtifact(ctx, noteID, kind, modelID, selection, s.studyactions.ExplainSelection)
-	case ActionDraftFlashcards:
-		return s.proposeDraftFlashcards(ctx, noteID, modelID, selection)
-	case ActionStartQuiz:
-		return s.proposeStartQuiz(noteID)
+	case ActionSummarizeSelection, ActionExplainSelection, ActionDraftFlashcards, ActionStartQuiz:
 	default:
 		if s.logger != nil {
-			s.logger.Warn("chat action rejected", "reason", "unknown action", "note_id", noteID, "kind", kind)
+			s.logger.Warn("chat action rejected", "reason", "unknown action", "note_id", noteID)
 		}
 		return Proposal{}, ErrUnknownAction
 	}
+
+	run := func(jobCtx context.Context) (Proposal, error) {
+		modelID := ai.AllowedChatModels()[0]
+		switch kind {
+		case ActionSummarizeSelection:
+			return s.proposeStudyArtifact(jobCtx, noteID, kind, modelID, selection, s.studyactions.SummarizeSelection)
+		case ActionExplainSelection:
+			return s.proposeStudyArtifact(jobCtx, noteID, kind, modelID, selection, s.studyactions.ExplainSelection)
+		case ActionDraftFlashcards:
+			return s.proposeDraftFlashcards(jobCtx, noteID, modelID, selection)
+		default:
+			return s.proposeStartQuiz(noteID)
+		}
+	}
+	if s.jobs == nil {
+		return run(ctx)
+	}
+	return s.runTrackedAction(run)
+}
+
+func (s *Service) runTrackedAction(run func(context.Context) (Proposal, error)) (Proposal, error) {
+	if _, err := s.currentWorkspace(); err != nil {
+		return Proposal{}, err
+	}
+	type result struct {
+		proposal Proposal
+		err      error
+	}
+	done := make(chan result, 1)
+	_, err := s.jobs.Start("chat", "action", func(parent context.Context, _ func(int, int, string)) (string, error) {
+		ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
+		defer cancel()
+		proposal, err := run(ctx)
+		done <- result{proposal: proposal, err: err}
+		if err != nil {
+			return "", errors.New("chat action failed")
+		}
+		return "", nil
+	})
+	if err != nil {
+		return Proposal{}, err
+	}
+	completed := <-done
+	return completed.proposal, completed.err
 }
 
 func (s *Service) ConfirmFlashcards(ctx context.Context, noteID, proposalID int64) error {
@@ -65,7 +101,13 @@ func (s *Service) ConfirmFlashcards(ctx context.Context, noteID, proposalID int6
 		return ErrStudyToolsNotReady
 	}
 
-	artifact, err := s.studyactions.Get(proposalID)
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	db := current.DB()
+
+	artifact, err := s.studyactions.GetOn(db, proposalID)
 	if err != nil {
 		if errors.Is(err, studyactions.ErrNotFound) {
 			return ErrAlreadyConfirmed
@@ -92,7 +134,7 @@ func (s *Service) ConfirmFlashcards(ctx context.Context, noteID, proposalID int6
 	for i, pair := range pairs {
 		drafts[i] = flashcards.CardDraft{Front: pair.Front, Back: pair.Back}
 	}
-	_, err = s.flashcards.CreateManyThen(noteID, drafts, func(tx *sql.Tx) error {
+	_, err = s.flashcards.CreateManyThenOn(db, noteID, drafts, func(tx *sql.Tx) error {
 		if err := s.studyactions.DeleteInTx(tx, proposalID, noteID, studyactions.KindFlashcardDraft); err != nil {
 			if errors.Is(err, studyactions.ErrNotFound) {
 				return ErrAlreadyConfirmed
@@ -103,7 +145,7 @@ func (s *Service) ConfirmFlashcards(ctx context.Context, noteID, proposalID int6
 	})
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Error("chat flashcard confirm failed", "note_id", noteID, "proposal_id", proposalID, "err", err)
+			s.logger.Error("chat flashcard confirm failed", "note_id", noteID, "proposal_id", proposalID)
 		}
 		if errors.Is(err, ErrAlreadyConfirmed) {
 			return err
@@ -128,7 +170,7 @@ func (s *Service) proposeStudyArtifact(ctx context.Context, noteID int64, kind, 
 	artifact, err := run(ctx, noteID, modelID, selection)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Error("chat action failed", "kind", kind, "note_id", noteID, "model", modelID, "err", err)
+			s.logger.Error("chat action failed", "kind", kind, "note_id", noteID, "model", modelID)
 		}
 		return Proposal{}, err
 	}
@@ -162,7 +204,7 @@ func (s *Service) proposeDraftFlashcards(ctx context.Context, noteID int64, mode
 	artifact, err := s.studyactions.DraftFlashcards(ctx, noteID, modelID, document)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Error("chat action failed", "kind", ActionDraftFlashcards, "note_id", noteID, "model", modelID, "err", err)
+			s.logger.Error("chat action failed", "kind", ActionDraftFlashcards, "note_id", noteID, "model", modelID)
 		}
 		return Proposal{}, err
 	}
@@ -187,7 +229,7 @@ func (s *Service) proposeStartQuiz(noteID int64) (Proposal, error) {
 	result, err := s.quizzes.Start(noteID)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Error("chat action failed", "kind", ActionStartQuiz, "note_id", noteID, "err", err)
+			s.logger.Error("chat action failed", "kind", ActionStartQuiz, "note_id", noteID)
 		}
 		return Proposal{}, err
 	}

@@ -16,6 +16,8 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/studyactions"
 	"logbook/internal/testing/dbtest"
+
+	appinfra "logbook/internal/app"
 )
 
 const draftFlashcardMarkdown = `Q: What is ATP?
@@ -37,7 +39,16 @@ func newActionsTestFixture(t *testing.T, studyReply string) (*notes.Service, *Se
 	quizSvc := quizzes.NewService(provider)
 	chatSvc := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat reply"}, nil)
 	chatSvc.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, chatSvc, fixture.WorkspacePath)
 	return noteService, chatSvc, rec, flashcardSvc, quizSvc, fixture
+}
+
+func attachChatJobs(t *testing.T, service *Service, workspacePath string) {
+	t.Helper()
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(workspacePath)
+	service.SetJobStarter(ops)
+	t.Cleanup(ops.CancelAllAndWait)
 }
 
 func countFlashcards(t *testing.T, db *sql.DB, noteID int64) int {
@@ -207,6 +218,7 @@ func TestProposeAction_startQuiz_returnsQuizWithoutFlashcards(t *testing.T) {
 	quizSvc := quizzes.NewService(provider)
 	chatSvc := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat"}, nil)
 	chatSvc.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, chatSvc, fixture.WorkspacePath)
 
 	note, err := noteService.Create("Quiz", "## Photosynthesis\nPlants convert light.")
 	if err != nil {
@@ -278,6 +290,7 @@ func TestProposeAction_logsOmitBodies(t *testing.T) {
 	quizSvc := quizzes.NewService(provider)
 	service := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat"}, logger)
 	service.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, service, fixture.WorkspacePath)
 
 	const plantedNoteToken = "SECRET_NOTE_BODY_actions_abc"
 	const plantedSelectionToken = "SECRET_SELECTION_actions_xyz"
@@ -321,6 +334,60 @@ func TestProposeAction_nilStudyTools_returnsError(t *testing.T) {
 	_, err = service.ProposeAction(context.Background(), note.ID, ActionSummarizeSelection, "selection")
 	if err == nil {
 		t.Fatal("ProposeAction() without study tools must error")
+	}
+}
+
+func TestProposeAction_unknownKind_logsOmitRawKind(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	service := NewService(provider, noteService, &chatCompleter{rec: &callRecorder{}, reply: "chat"}, logger)
+	service.SetStudyTools(
+		studyactions.NewService(provider, noteService, &studyCompleter{rec: &callRecorder{}, reply: "unused"}, logger),
+		flashcards.NewService(provider, review.NewService(provider)),
+		quizzes.NewService(provider),
+	)
+
+	note, err := noteService.Create("Cells", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	const plantedKind = "SECRET_KIND_/tmp/hostile"
+	_, err = service.ProposeAction(context.Background(), note.ID, plantedKind, "selection")
+	if !errors.Is(err, ErrUnknownAction) {
+		t.Fatalf("ProposeAction() error = %v, want %v", err, ErrUnknownAction)
+	}
+	if strings.Contains(buf.String(), plantedKind) {
+		t.Fatalf("log leaked raw kind: %s", buf.String())
+	}
+}
+
+func TestProposeAction_completerError_logsOmitErrText(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	rec := &callRecorder{}
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	const secretErr = "model exploded with SECRET_SELECTION_body"
+	studySvc := studyactions.NewService(provider, noteService, &studyCompleter{rec: rec, err: errors.New(secretErr)}, logger)
+	service := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat"}, logger)
+	service.SetStudyTools(studySvc, flashcards.NewService(provider, review.NewService(provider)), quizzes.NewService(provider))
+	attachChatJobs(t, service, fixture.WorkspacePath)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	_, err = service.ProposeAction(context.Background(), note.ID, ActionSummarizeSelection, "ATP selection")
+	if err == nil {
+		t.Fatal("ProposeAction() error = nil, want completer error")
+	}
+	out := buf.String()
+	if strings.Contains(out, secretErr) || strings.Contains(out, "ATP selection") {
+		t.Fatalf("log leaked completer/selection text: %s", out)
 	}
 }
 
