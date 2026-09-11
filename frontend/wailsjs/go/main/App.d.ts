@@ -20,6 +20,8 @@ export function CloseWorkspace():Promise<void>;
 
 export function CompleteQuiz(arg1:number):Promise<quizzes.Attempt>;
 
+export function ConfirmChatFlashcards(arg1:number,arg2:number):Promise<void>;
+
 export function CreateDefaultWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 
 export function CreateDefaultWorkspaceWithFilesDir(arg1:string,arg2:string):Promise<workspace.WorkspaceMetadata>;
@@ -105,6 +107,8 @@ export function PickTXTImportFile():Promise<string>;
 export function PickWorkspaceFilesFolder():Promise<string>;
 
 export function PreviewCardRatings(arg1:number):Promise<Array<review.RatingPreview>>;
+
+export function ProposeChatAction(arg1:number,arg2:string,arg3:string):Promise<string>;
 
 export function RateCard(arg1:number,arg2:string):Promise<review.DueCard>;
 

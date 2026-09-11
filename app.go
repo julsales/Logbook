@@ -64,6 +64,8 @@ func newApp(logger *slog.Logger) *App {
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	completer := &ai.ChatClient{Logger: logger}
 	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
+	quizService := quizzes.NewService(workspaces)
+	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
 	app := &App{
 		chat:        chatService,
 		export:      export.NewService(noteService, workspaces, flashcardService),
@@ -72,12 +74,13 @@ func newApp(logger *slog.Logger) *App {
 		logger:      logger,
 		notes:       noteService,
 		pickedPaths: make(map[string]struct{}),
-		quizzes:     quizzes.NewService(workspaces),
+		quizzes:     quizService,
 		review:      reviewService,
 		runtime:     ai.NewRuntime(ai.RuntimeConfig{}, logger),
 		tags:        tags.NewService(workspaces),
 		workspaces:  workspaces,
 	}
+	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetEmit(func(event string, payload any) {
 		app.emitEvent(event, payload)
 	})
@@ -87,7 +90,7 @@ func newApp(logger *slog.Logger) *App {
 	chatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops,
 		summaries.NewService(workspaces, noteService, completer, logger),
-		studyactions.NewService(workspaces, noteService, completer, logger), app.emitEvent)
+		studyactionsService, app.emitEvent)
 	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocs.NewService(workspaces, logger), app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
@@ -116,7 +119,6 @@ func (a *App) emitEvent(event string, payload any) {
 	}
 	runtime.EventsEmit(a.ctx, event, payload)
 }
-
 
 func (a *App) cancelOperations() {
 	if a.ops != nil {
@@ -613,6 +615,20 @@ func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) 
 		return "", fmt.Errorf("chat service is not ready")
 	}
 	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
+}
+
+func (a *App) ProposeChatAction(noteID int64, kind, selection string) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.StartProposeAction(context.Background(), noteID, kind, selection)
+}
+
+func (a *App) ConfirmChatFlashcards(noteID, proposalID int64) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ConfirmFlashcards(context.Background(), noteID, proposalID)
 }
 
 func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
