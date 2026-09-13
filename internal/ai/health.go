@@ -29,6 +29,9 @@ func validateOllamaTagsResponse(body []byte) error {
 	if err := json.Unmarshal(payload.Models, &models); err != nil {
 		return fmt.Errorf("%w: models field is not an array", ErrNotOllama)
 	}
+	if models == nil {
+		return fmt.Errorf("%w: models field is not an array", ErrNotOllama)
+	}
 	return nil
 }
 
@@ -49,7 +52,7 @@ func checkOllamaHealth(ctx context.Context, client *http.Client, healthURL strin
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: unexpected status %d", ErrNotOllama, resp.StatusCode)
+		return fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))

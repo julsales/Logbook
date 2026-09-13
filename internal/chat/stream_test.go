@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	appinfra "logbook/internal/app"
 	"logbook/internal/notes"
 	"logbook/internal/testing/dbtest"
+	"logbook/internal/workspace"
 )
 
 type recordingEmit struct {
@@ -62,13 +64,35 @@ func newBlockingCompleter(reply string) *blockingCompleter {
 }
 
 func (b *blockingCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
-	close(b.entered)
+	select {
+	case <-b.entered:
+		// already signaled
+	default:
+		close(b.entered)
+	}
 	select {
 	case <-b.proceed:
 		return b.reply, nil
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
+}
+
+type switchingWorkspaceProvider struct {
+	mu        sync.Mutex
+	workspace *workspace.Workspace
+}
+
+func (p *switchingWorkspaceProvider) Current() (*workspace.Workspace, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.workspace, nil
+}
+
+func (p *switchingWorkspaceProvider) set(ws *workspace.Workspace) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.workspace = ws
 }
 
 func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
@@ -88,10 +112,14 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 
 	events := rec.snapshot()
 	var sawToken, sawDone bool
+	var firstTokenIdx, doneIdx = -1, -1
 	var donePayload DonePayload
-	for _, ev := range events {
+	for i, ev := range events {
 		switch ev.name {
 		case EventToken:
+			if firstTokenIdx < 0 {
+				firstTokenIdx = i
+			}
 			sawToken = true
 			payload, ok := ev.payload.(TokenPayload)
 			if !ok {
@@ -107,6 +135,7 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 				t.Fatal("token payload must not be empty")
 			}
 		case EventDone:
+			doneIdx = i
 			sawDone = true
 			var ok bool
 			donePayload, ok = ev.payload.(DonePayload)
@@ -122,6 +151,9 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 	}
 	if !sawDone {
 		t.Fatalf("events = %+v, want %s", events, EventDone)
+	}
+	if firstTokenIdx < 0 || doneIdx < 0 || firstTokenIdx > doneIdx {
+		t.Fatalf("event order = %+v, want %s before %s", events, EventToken, EventDone)
 	}
 	if donePayload.ThreadID != got.ThreadID || donePayload.MessageID != got.ID {
 		t.Fatalf("done payload = %+v, want threadId=%d messageId=%d", donePayload, got.ThreadID, got.ID)
@@ -219,11 +251,16 @@ func TestSend_logsOmitTokenText(t *testing.T) {
 }
 
 func TestStartSend_returnsBeforeCompleterFinishes(t *testing.T) {
-	noteService, service, _, _ := newTestServices(t)
+	noteService, service, _, fixture := newTestServices(t)
 	blocker := newBlockingCompleter("Async assistant reply.")
 	service.completer = blocker
 	rec := &recordingEmit{}
 	service.SetEmit(rec.record)
+
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(fixture.WorkspacePath)
+	service.SetJobStarter(ops)
+	t.Cleanup(ops.CancelAllAndWait)
 
 	note, err := noteService.Create("Cells", "Body text.")
 	if err != nil {
@@ -278,6 +315,105 @@ func TestStartSend_returnsBeforeCompleterFinishes(t *testing.T) {
 	}
 }
 
+func TestStartSend_cancelAllAndWaitStopsCompleterAndSkipsPersist(t *testing.T) {
+	noteService, service, _, fixture := newTestServices(t)
+	blocker := newBlockingCompleter("Should not persist.")
+	service.completer = blocker
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(fixture.WorkspacePath)
+	service.SetJobStarter(ops)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	if _, err := service.StartSend(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", ""); err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+
+	select {
+	case <-blocker.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("completer was not invoked")
+	}
+
+	ops.CancelAllAndWait()
+
+	var count int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM chat_messages`).Scan(&count); err != nil {
+		t.Fatalf("count chat_messages: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("chat_messages count = %d, want 0 after CancelAllAndWait", count)
+	}
+	for _, ev := range rec.snapshot() {
+		if ev.name == EventDone {
+			t.Fatalf("unexpected %s after cancel: %+v", EventDone, rec.snapshot())
+		}
+	}
+}
+
+func TestSend_pinsWorkspaceThroughCompleter(t *testing.T) {
+	first := dbtest.NewWorkspace(t)
+	second := dbtest.NewWorkspace(t)
+	provider := &switchingWorkspaceProvider{workspace: first.Workspace}
+	noteService := notes.NewService(provider)
+	blocker := newBlockingCompleter("Pinned workspace reply.")
+	service := NewService(provider, noteService, blocker, nil)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	// Create a colliding note id in the replacement workspace so a wrong DB
+	// write would succeed instead of failing loudly.
+	provider.set(second.Workspace)
+	if _, err := noteService.Create("Other", "Other body."); err != nil {
+		t.Fatalf("Create() second note error = %v", err)
+	}
+	provider.set(first.Workspace)
+
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", "")
+		errCh <- err
+	}()
+
+	select {
+	case <-blocker.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("completer was not invoked")
+	}
+
+	provider.set(second.Workspace)
+	close(blocker.proceed)
+
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("Send() error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Send() did not finish")
+	}
+
+	if countAssistantMessagesForNote(t, first.DB(), note.ID) != 1 {
+		t.Fatal("assistant message should persist in the pinned (first) workspace")
+	}
+	var secondCount int
+	if err := second.DB().QueryRow(`SELECT COUNT(*) FROM chat_messages`).Scan(&secondCount); err != nil {
+		t.Fatalf("count second chat_messages: %v", err)
+	}
+	if secondCount != 0 {
+		t.Fatalf("replacement workspace chat_messages = %d, want 0", secondCount)
+	}
+}
+
 func countAssistantMessagesForNote(t *testing.T, db *sql.DB, noteID int64) int {
 	t.Helper()
 	var count int
@@ -292,4 +428,74 @@ func countAssistantMessagesForNote(t *testing.T, db *sql.DB, noteID int64) int {
 		t.Fatalf("count assistant messages: %v", err)
 	}
 	return count
+}
+
+
+func TestChunkReply_preservesWhitespace(t *testing.T) {
+	reply := "Line one.\n\n- item\n\tindented  code"
+	chunks := chunkReply(reply)
+	if got := strings.Join(chunks, ""); got != reply {
+		t.Fatalf("joined chunks = %q, want original %q (chunks=%q)", got, reply, chunks)
+	}
+	if len(chunks) < 2 {
+		t.Fatalf("chunks = %q, want multiple tokens", chunks)
+	}
+}
+
+func TestSend_persistError_emitsErrorAndNoDone(t *testing.T) {
+	noteService, service, _, fixture := newTestServices(t)
+	blocker := newBlockingCompleter("Should not be persisted.")
+	service.completer = blocker
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", "")
+		errCh <- err
+	}()
+
+	select {
+	case <-blocker.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("completer was not invoked")
+	}
+
+	// Close after Completer entry so validation/note load succeeded, but persist fails.
+	if err := fixture.Workspace.Close(); err != nil {
+		t.Fatalf("Close() workspace error = %v", err)
+	}
+	close(blocker.proceed)
+
+	select {
+	case err := <-errCh:
+		if err == nil {
+			t.Fatal("Send() error = nil, want persist error")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Send() did not finish")
+	}
+
+	var sawError, sawDone, sawToken bool
+	for _, ev := range rec.snapshot() {
+		switch ev.name {
+		case EventError:
+			sawError = true
+		case EventDone:
+			sawDone = true
+		case EventToken:
+			sawToken = true
+		}
+	}
+	if !sawError {
+		t.Fatalf("events = %+v, want %s", rec.snapshot(), EventError)
+	}
+	if sawDone || sawToken {
+		t.Fatalf("events = %+v, must not emit token/done after persist failure", rec.snapshot())
+	}
 }

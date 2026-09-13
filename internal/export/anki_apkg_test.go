@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"logbook/internal/flashcards"
 	"logbook/internal/notes"
@@ -112,6 +113,59 @@ func TestExportAnkiApkgCreatesZipWithExpectedFiles(t *testing.T) {
 		}
 		if !bytes.Equal(raw, []byte{0x08, 0x01}) {
 			t.Fatalf("meta = %x, want protobuf field1 varint 1 (08 01)", raw)
+		}
+	}
+}
+
+func TestExportAnkiApkgUsesCorrectTimestampUnits(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	notesSvc := notes.NewService(provider)
+	reviewSvc := review.NewService(provider)
+	flashcardSvc := flashcards.NewService(provider, reviewSvc)
+	exportSvc := NewService(notesSvc, provider, flashcardSvc)
+
+	created, err := notesSvc.Create("Timestamp Units", "body")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := flashcardSvc.Create(created.ID, "Front", "Back"); err != nil {
+		t.Fatalf("Create() flashcard error = %v", err)
+	}
+
+	beforeSecs := time.Now().Unix() - 2
+	beforeMillis := beforeSecs * 1000
+
+	dest := filepath.Join(t.TempDir(), "timestamps.apkg")
+	if err := exportSvc.ExportAnkiApkg(created.ID, dest); err != nil {
+		t.Fatalf("ExportAnkiApkg() error = %v", err)
+	}
+
+	afterSecs := time.Now().Unix() + 2
+	afterMillis := afterSecs * 1000
+
+	db := openApkgCollection(t, dest)
+	var crt, colMod, scm, noteMod, cardMod int64
+	if err := db.QueryRow(`SELECT crt, mod, scm FROM col LIMIT 1`).Scan(&crt, &colMod, &scm); err != nil {
+		t.Fatalf("query col timestamps error = %v", err)
+	}
+	if err := db.QueryRow(`SELECT mod FROM notes LIMIT 1`).Scan(&noteMod); err != nil {
+		t.Fatalf("query notes.mod error = %v", err)
+	}
+	if err := db.QueryRow(`SELECT mod FROM cards LIMIT 1`).Scan(&cardMod); err != nil {
+		t.Fatalf("query cards.mod error = %v", err)
+	}
+
+	// Legacy Anki: col.crt, notes.mod, and cards.mod are Unix seconds.
+	for name, got := range map[string]int64{"col.crt": crt, "notes.mod": noteMod, "cards.mod": cardMod} {
+		if got < beforeSecs || got > afterSecs {
+			t.Fatalf("%s = %d, want Unix seconds in [%d, %d]", name, got, beforeSecs, afterSecs)
+		}
+	}
+	// col.mod and col.scm are Unix milliseconds.
+	for name, got := range map[string]int64{"col.mod": colMod, "col.scm": scm} {
+		if got < beforeMillis || got > afterMillis {
+			t.Fatalf("%s = %d, want Unix milliseconds in [%d, %d]", name, got, beforeMillis, afterMillis)
 		}
 	}
 }
