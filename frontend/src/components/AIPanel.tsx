@@ -105,8 +105,6 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
     }
   }, [open]);
 
-  if (!open) return null;
-
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
   const editDisabled = busy;
@@ -171,7 +169,14 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
   }
 
   return (
-    <aside className={aiPanel} role="complementary" aria-label="AI study panel">
+    <aside
+      className={`${aiPanel}${open ? '' : ' hidden'}`}
+      hidden={!open}
+      aria-hidden={!open}
+      style={open ? undefined : {display: 'none'}}
+      role="complementary"
+      aria-label="AI study panel"
+    >
       <div className={aiPanelHeader}>
         <h2 className="m-0 text-[0.9375rem] font-semibold text-[var(--text)]">
           {activeTab === 'chat' ? 'Ask AI about this note' : 'Study with AI'}
@@ -208,7 +213,11 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
       </div>
 
       <div className={aiPanelBody}>
-        {activeTab === 'chat' ? (
+        <div
+          className={activeTab === 'chat' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          hidden={activeTab !== 'chat'}
+          aria-hidden={activeTab !== 'chat'}
+        >
           <SideChat
             noteId={noteId}
             open={open}
@@ -217,9 +226,13 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
             noteBody={noteBody}
             onQuizStarted={onQuizStarted}
           />
-        ) : (
-          <>
-            {!ollamaReady ? (
+        </div>
+        <div
+          className={activeTab === 'study' ? 'flex min-h-0 flex-1 flex-col gap-3' : 'hidden'}
+          hidden={activeTab !== 'study'}
+          aria-hidden={activeTab !== 'study'}
+        >
+          {!ollamaReady ? (
               <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
                 Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
               </p>
@@ -338,8 +351,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
             </div>
           ) : null}
         </section>
-          </>
-        )}
+        </div>
       </div>
     </aside>
   );

@@ -1222,7 +1222,7 @@ describe('Logbook app shell', () => {
 
     await user.click(screen.getByRole('button', {name: 'Study with AI'}));
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    expect(screen.getByText(/local ai is not ready/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/local ai is not ready/i).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
     expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();

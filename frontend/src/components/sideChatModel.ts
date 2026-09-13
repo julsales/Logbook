@@ -76,10 +76,17 @@ export function eventJobId(payload: ChatEventFields | null | undefined): string 
   return String(payload?.jobId ?? payload?.JobID ?? '');
 }
 
-export function shouldApplyChatStream(eventThreadIdValue: number, acceptedThreadId: number, pendingSend: boolean): boolean {
-  if (!eventThreadIdValue) return false;
-  if (acceptedThreadId > 0) return eventThreadIdValue === acceptedThreadId;
-  return pendingSend;
+export function shouldApplyChatStream(opts: {
+  eventNoteId: number;
+  eventThreadId: number;
+  noteId: number;
+  acceptedThreadId: number;
+  pendingSend: boolean;
+}): boolean {
+  if (!opts.pendingSend || !opts.eventThreadId || opts.noteId <= 0) return false;
+  if (opts.eventNoteId !== opts.noteId) return false;
+  if (opts.acceptedThreadId > 0) return opts.eventThreadId === opts.acceptedThreadId;
+  return true;
 }
 
 export function shouldApplyChatError(opts: {
@@ -118,6 +125,9 @@ export function bindThreadId(acceptedThreadId: number, eventThreadIdValue: numbe
 export function applyChatToken(messages: ChatMessage[], messageId: number, token: string): ChatMessage[] {
   const index = messages.findIndex((message) => message.id === messageId);
   if (index >= 0) {
+    if (!messages[index].streaming) {
+      return messages;
+    }
     const next = [...messages];
     next[index] = {
       ...next[index],
@@ -208,7 +218,9 @@ export function actionSelectionError(kind: string, selection: string, noteBody: 
   return '';
 }
 
-export function actionSelectionArg(kind: string, selection: string): string {
+export function actionSelectionArg(kind: string, selection: string, noteBody = ''): string {
   if (kind === ACTION_QUIZ) return '';
-  return selection.trim();
+  const trimmed = selection.trim();
+  if (kind === ACTION_DRAFT) return trimmed || noteBody.trim();
+  return trimmed;
 }

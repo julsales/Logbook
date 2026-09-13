@@ -31,8 +31,8 @@ const modeLabels: Record<ChatMode, string> = {
   socratic: 'Socratic',
 };
 
-export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = '', onQuizStarted}: SideChatProps) {
-  const chat = useSideChat({noteId, open, ollamaReady, selection, noteBody, onQuizStarted});
+export function SideChat({noteId, ollamaReady, selection = '', noteBody = '', onQuizStarted}: SideChatProps) {
+  const chat = useSideChat({noteId, ollamaReady, selection, noteBody, onQuizStarted});
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
