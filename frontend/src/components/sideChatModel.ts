@@ -79,12 +79,17 @@ export function eventJobId(payload: ChatEventFields | null | undefined): string 
 export function shouldApplyChatStream(opts: {
   eventNoteId: number;
   eventThreadId: number;
+  eventJobId?: string;
   noteId: number;
   acceptedThreadId: number;
   pendingSend: boolean;
+  pendingJobIds?: string[];
 }): boolean {
-  if (!opts.pendingSend || !opts.eventThreadId || opts.noteId <= 0) return false;
+  if (!opts.eventThreadId || opts.noteId <= 0) return false;
   if (opts.eventNoteId !== opts.noteId) return false;
+  const pendingJobs = opts.pendingJobIds ?? [];
+  if (opts.eventJobId) return pendingJobs.includes(opts.eventJobId) || pendingJobs.includes('');
+  if (!opts.pendingSend && pendingJobs.length === 0) return false;
   if (opts.acceptedThreadId > 0) return opts.eventThreadId === opts.acceptedThreadId;
   return true;
 }
@@ -101,32 +106,127 @@ export function hasPendingSend(count: number): boolean {
   return count > 0;
 }
 
+export function finishPendingSendJob(jobs: string[], eventJobId: string): string[] {
+  if (eventJobId) return jobs.filter((id) => id !== eventJobId);
+  const placeholder = jobs.lastIndexOf('');
+  if (placeholder >= 0) return jobs.filter((_, index) => index !== placeholder);
+  return jobs.slice(1);
+}
+
 export function shouldApplyChatError(opts: {
   eventNoteId: number;
   eventThreadId: number;
+  eventJobId?: string;
   noteId: number;
   acceptedThreadId: number;
   pendingSend: boolean;
+  pendingJobIds?: string[];
 }): boolean {
-  if (opts.eventNoteId > 0) return opts.eventNoteId === opts.noteId;
+  if (opts.eventNoteId > 0 && opts.eventNoteId !== opts.noteId) return false;
+  const pendingJobs = opts.pendingJobIds ?? [];
+  if (opts.eventJobId) return pendingJobs.includes(opts.eventJobId) || pendingJobs.includes('');
+  if (opts.eventNoteId > 0) return opts.pendingSend || pendingJobs.length > 0;
   if (opts.eventThreadId > 0) {
     if (opts.acceptedThreadId > 0) return opts.eventThreadId === opts.acceptedThreadId;
-    return opts.pendingSend;
+    return opts.pendingSend || pendingJobs.length > 0;
   }
-  return opts.pendingSend;
+  return opts.pendingSend || pendingJobs.length > 0;
 }
 
 export function shouldApplyChatAction(opts: {
   eventNoteId: number;
   eventJobId: string;
-  noteId: number;
-  pendingJobId: string;
-  pendingNoteId: number;
+  pendingJobForEventNote: string | undefined;
 }): boolean {
-  if (opts.eventNoteId !== opts.noteId) return false;
-  if (opts.pendingNoteId !== opts.noteId) return false;
-  if (opts.pendingJobId && opts.eventJobId && opts.eventJobId !== opts.pendingJobId) return false;
-  return opts.pendingNoteId > 0;
+  if (opts.eventNoteId <= 0) return false;
+  if (opts.pendingJobForEventNote === undefined) return false;
+  if (opts.pendingJobForEventNote && opts.eventJobId && opts.eventJobId !== opts.pendingJobForEventNote) {
+    return false;
+  }
+  return true;
+}
+
+export function mergeLoadedHistory(current: ChatMessage[], loaded: ChatMessage[]): ChatMessage[] {
+  if (loaded.length === 0) return current;
+  const loadedIds = new Set(loaded.map((message) => message.id));
+  const leftovers = current.filter((message) => {
+    if (loadedIds.has(message.id)) return false;
+    return message.id < 0 || Boolean(message.streaming);
+  });
+  return leftovers.length === 0 ? loaded : [...loaded, ...leftovers];
+}
+
+export type HeldChatAction = {
+  type: 'done' | 'error';
+  payload: ChatEventFields;
+};
+
+let sendJobsByNote: Record<number, string[]> = {};
+let actionJobByNote: Record<number, string> = {};
+let heldActionByNote: Record<number, HeldChatAction> = {};
+
+export function resetChatSession() {
+  sendJobsByNote = {};
+  actionJobByNote = {};
+  heldActionByNote = {};
+}
+
+export function rememberSendJob(noteId: number, jobId: string) {
+  if (noteId <= 0) return;
+  sendJobsByNote[noteId] = [...(sendJobsByNote[noteId] ?? []), jobId];
+}
+
+export function bindSendJob(noteId: number, jobId: string) {
+  if (noteId <= 0 || !jobId) return;
+  const jobs = sendJobsByNote[noteId] ?? [];
+  const idx = jobs.indexOf('');
+  if (idx >= 0) {
+    const next = [...jobs];
+    next[idx] = jobId;
+    sendJobsByNote[noteId] = next;
+    return;
+  }
+  if (!jobs.includes(jobId)) {
+    sendJobsByNote[noteId] = [...jobs, jobId];
+  }
+}
+
+export function forgetSendJob(noteId: number, jobId: string) {
+  const next = finishPendingSendJob(sendJobsByNote[noteId] ?? [], jobId);
+  if (next.length === 0) delete sendJobsByNote[noteId];
+  else sendJobsByNote[noteId] = next;
+}
+
+export function sendJobsFor(noteId: number): string[] {
+  return sendJobsByNote[noteId] ?? [];
+}
+
+export function rememberActionJob(noteId: number, jobId: string) {
+  if (noteId <= 0) return;
+  actionJobByNote[noteId] = jobId;
+}
+
+export function forgetActionJob(noteId: number) {
+  delete actionJobByNote[noteId];
+}
+
+export function actionJobFor(noteId: number): string {
+  return actionJobByNote[noteId] ?? '';
+}
+
+export function hasActionJob(noteId: number): boolean {
+  return Object.prototype.hasOwnProperty.call(actionJobByNote, noteId);
+}
+
+export function holdActionResult(noteId: number, type: HeldChatAction['type'], payload: ChatEventFields) {
+  if (noteId <= 0) return;
+  heldActionByNote[noteId] = {type, payload};
+}
+
+export function takeHeldAction(noteId: number): HeldChatAction | undefined {
+  const held = heldActionByNote[noteId];
+  delete heldActionByNote[noteId];
+  return held;
 }
 
 export function bindThreadId(acceptedThreadId: number, eventThreadIdValue: number): number {

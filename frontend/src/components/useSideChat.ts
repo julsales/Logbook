@@ -13,11 +13,12 @@ import {
   ACTION_EXPLAIN,
   ACTION_QUIZ,
   ACTION_SUMMARIZE,
+  actionJobFor,
   actionSelectionArg,
   actionSelectionError,
   applyChatDone,
   applyChatToken,
-  beginPendingSend,
+  bindSendJob,
   bindThreadId,
   eventErrorMessage,
   eventJobId,
@@ -25,18 +26,26 @@ import {
   eventNoteId,
   eventThreadId,
   eventToken,
-  finishPendingSend,
-  hasPendingSend,
+  forgetActionJob,
+  forgetSendJob,
+  hasActionJob,
+  holdActionResult,
+  mergeLoadedHistory,
   normalizeMessages,
   normalizeProposal,
   normalizeQuizStart,
+  rememberActionJob,
+  rememberSendJob,
+  sendJobsFor,
   shouldApplyChatAction,
   shouldApplyChatError,
   shouldApplyChatStream,
+  takeHeldAction,
   threadIdFromMessages,
   type ChatEventFields,
   type ChatMessage,
   type ChatMode,
+  type HeldChatAction,
   type ProposalState,
 } from './sideChatModel';
 
@@ -60,16 +69,44 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
 
   const noteIdRef = useRef(noteId);
   const threadIdRef = useRef(0);
-  const pendingSendCountRef = useRef(0);
-  const pendingJobRef = useRef('');
-  const pendingActionNoteRef = useRef(0);
   const loadGenRef = useRef(0);
   const localChatRef = useRef(false);
   const onQuizStartedRef = useRef(onQuizStarted);
   noteIdRef.current = noteId;
   onQuizStartedRef.current = onQuizStarted;
 
-  const resetTransientState = useCallback(() => {
+  const applyHeldOrDoneAction = useCallback((payload: ChatEventFields, forNote: number) => {
+    const kind = String(payload?.kind ?? payload?.Kind ?? '');
+    if (kind === ACTION_QUIZ) {
+      const quiz = normalizeQuizStart(payload?.quiz ?? payload?.Quiz);
+      if (quiz) {
+        onQuizStartedRef.current?.(quiz);
+        return;
+      }
+      if (noteIdRef.current === forNote) {
+        setErrorText('Quiz started, but no questions were returned.');
+      }
+      return;
+    }
+    if (noteIdRef.current === forNote) {
+      setProposal(normalizeProposal(payload));
+      return;
+    }
+    holdActionResult(forNote, 'done', payload);
+  }, []);
+
+  const consumeHeldAction = useCallback((held: HeldChatAction | undefined, forNote: number) => {
+    if (!held) return;
+    if (held.type === 'error') {
+      setErrorText(eventErrorMessage(held.payload) === 'Chat failed.' ? 'Chat action failed.' : eventErrorMessage(held.payload));
+      setActionBusy(false);
+      return;
+    }
+    setActionBusy(false);
+    applyHeldOrDoneAction(held.payload, forNote);
+  }, [applyHeldOrDoneAction]);
+
+  const resetViewState = useCallback(() => {
     setMessages([]);
     setInput('');
     setErrorText('');
@@ -77,9 +114,6 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
     setSelectionMessage('');
     setActionBusy(false);
     threadIdRef.current = 0;
-    pendingSendCountRef.current = 0;
-    pendingJobRef.current = '';
-    pendingActionNoteRef.current = 0;
     localChatRef.current = false;
     loadGenRef.current += 1;
   }, []);
@@ -93,37 +127,60 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
       if (gen !== loadGenRef.current) return;
       if (localChatRef.current) return;
       const loaded = normalizeMessages(raw);
-      setMessages(loaded);
-      threadIdRef.current = threadIdFromMessages(loaded);
+      setMessages((current) => mergeLoadedHistory(current, loaded));
+      const loadedThread = threadIdFromMessages(loaded);
+      if (loadedThread) threadIdRef.current = loadedThread;
     } catch {
       if (noteIdRef.current !== forNote) return;
       if (gen !== loadGenRef.current) return;
       if (localChatRef.current) return;
+      if (sendJobsFor(forNote).length > 0) return;
       setMessages([]);
       threadIdRef.current = 0;
     }
   }, []);
 
+  const refreshAfterJob = useCallback(async (forNote: number) => {
+    if (forNote <= 0 || noteIdRef.current !== forNote) return;
+    try {
+      const raw = await ListChatMessages(forNote);
+      if (noteIdRef.current !== forNote) return;
+      const loaded = normalizeMessages(raw);
+      setMessages((current) => mergeLoadedHistory(current, loaded));
+      const mergedThread = threadIdFromMessages(loaded);
+      if (mergedThread) threadIdRef.current = mergedThread;
+    } catch {
+      // Keep the in-memory transcript if history reload fails.
+    }
+  }, []);
+
   useEffect(() => {
-    resetTransientState();
+    resetViewState();
     void RecommendedChatModel().then((model) => {
       if (model) setModelID(model);
     });
+    consumeHeldAction(takeHeldAction(noteId), noteId);
+    if (hasActionJob(noteId)) setActionBusy(true);
     void loadMessages(noteId);
-  }, [loadMessages, noteId, resetTransientState]);
+  }, [consumeHeldAction, loadMessages, noteId, resetViewState]);
 
   useEffect(() => {
     const unsubscribeToken = onWailsEvent<ChatEventFields>('chat:token', (payload) => {
       const threadId = eventThreadId(payload);
       const messageId = eventMessageId(payload);
       const token = eventToken(payload);
+      const eventNote = eventNoteId(payload);
       if (!messageId || !token) return;
+      const pendingJobIds = sendJobsFor(eventNote);
+      if (eventNote !== noteIdRef.current) return;
       if (!shouldApplyChatStream({
-        eventNoteId: eventNoteId(payload),
+        eventNoteId: eventNote,
         eventThreadId: threadId,
+        eventJobId: eventJobId(payload),
         noteId: noteIdRef.current,
         acceptedThreadId: threadIdRef.current,
-        pendingSend: hasPendingSend(pendingSendCountRef.current),
+        pendingSend: pendingJobIds.length > 0,
+        pendingJobIds,
       })) return;
       threadIdRef.current = bindThreadId(threadIdRef.current, threadId);
       setMessages((current) => applyChatToken(current, messageId, token));
@@ -132,67 +189,85 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
     const unsubscribeDone = onWailsEvent<ChatEventFields>('chat:done', (payload) => {
       const threadId = eventThreadId(payload);
       const messageId = eventMessageId(payload);
+      const eventNote = eventNoteId(payload);
+      const jobId = eventJobId(payload);
       if (!messageId) return;
-      if (!shouldApplyChatStream({
-        eventNoteId: eventNoteId(payload),
-        eventThreadId: threadId,
-        noteId: noteIdRef.current,
-        acceptedThreadId: threadIdRef.current,
-        pendingSend: hasPendingSend(pendingSendCountRef.current),
-      })) return;
-      threadIdRef.current = bindThreadId(threadIdRef.current, threadId);
-      pendingSendCountRef.current = finishPendingSend(pendingSendCountRef.current);
-      setMessages((current) => applyChatDone(current, messageId));
+      const pendingJobIds = sendJobsFor(eventNote);
+      const matchesJob = jobId
+        ? pendingJobIds.includes(jobId) || pendingJobIds.includes('')
+        : pendingJobIds.length > 0;
+      if (!matchesJob && eventNote !== noteIdRef.current) return;
+      if (eventNote === noteIdRef.current) {
+        if (!shouldApplyChatStream({
+          eventNoteId: eventNote,
+          eventThreadId: threadId,
+          eventJobId: jobId,
+          noteId: noteIdRef.current,
+          acceptedThreadId: threadIdRef.current,
+          pendingSend: pendingJobIds.length > 0,
+          pendingJobIds,
+        })) return;
+        threadIdRef.current = bindThreadId(threadIdRef.current, threadId);
+        setMessages((current) => applyChatDone(current, messageId));
+        void refreshAfterJob(eventNote);
+      } else if (!matchesJob) {
+        return;
+      }
+      if (jobId) bindSendJob(eventNote, jobId);
+      forgetSendJob(eventNote, jobId);
     });
 
     const unsubscribeError = onWailsEvent<ChatEventFields>('chat:error', (payload) => {
-      if (!shouldApplyChatError({
-        eventNoteId: eventNoteId(payload),
-        eventThreadId: eventThreadId(payload),
-        noteId: noteIdRef.current,
-        acceptedThreadId: threadIdRef.current,
-        pendingSend: hasPendingSend(pendingSendCountRef.current),
-      })) return;
-      pendingSendCountRef.current = finishPendingSend(pendingSendCountRef.current);
-      setErrorText(eventErrorMessage(payload));
+      const eventNote = eventNoteId(payload);
+      const jobId = eventJobId(payload);
+      const pendingJobIds = sendJobsFor(eventNote);
+      const matchesJob = jobId
+        ? pendingJobIds.includes(jobId) || pendingJobIds.includes('')
+        : pendingJobIds.length > 0;
+      if (eventNote === noteIdRef.current) {
+        if (!shouldApplyChatError({
+          eventNoteId: eventNote,
+          eventThreadId: eventThreadId(payload),
+          eventJobId: jobId,
+          noteId: noteIdRef.current,
+          acceptedThreadId: threadIdRef.current,
+          pendingSend: pendingJobIds.length > 0,
+          pendingJobIds,
+        })) return;
+        setErrorText(eventErrorMessage(payload));
+      } else if (!matchesJob) {
+        return;
+      }
+      if (jobId) bindSendJob(eventNote, jobId);
+      forgetSendJob(eventNote, jobId);
     });
 
     const unsubscribeActionDone = onWailsEvent<ChatEventFields>('chat:action:done', (payload) => {
+      const eventNote = eventNoteId(payload);
       if (!shouldApplyChatAction({
-        eventNoteId: eventNoteId(payload),
+        eventNoteId: eventNote,
         eventJobId: eventJobId(payload),
-        noteId: noteIdRef.current,
-        pendingJobId: pendingJobRef.current,
-        pendingNoteId: pendingActionNoteRef.current,
+        pendingJobForEventNote: hasActionJob(eventNote) ? actionJobFor(eventNote) : undefined,
       })) return;
-      pendingJobRef.current = '';
-      pendingActionNoteRef.current = 0;
-      setActionBusy(false);
-      const kind = String(payload?.kind ?? payload?.Kind ?? '');
-      if (kind === ACTION_QUIZ) {
-        const quiz = normalizeQuizStart(payload?.quiz ?? payload?.Quiz);
-        if (quiz) {
-          onQuizStartedRef.current?.(quiz);
-          return;
-        }
-        setErrorText('Quiz started, but no questions were returned.');
-        return;
-      }
-      setProposal(normalizeProposal(payload));
+      forgetActionJob(eventNote);
+      if (eventNote === noteIdRef.current) setActionBusy(false);
+      applyHeldOrDoneAction(payload, eventNote);
     });
 
     const unsubscribeActionError = onWailsEvent<ChatEventFields>('chat:action:error', (payload) => {
+      const eventNote = eventNoteId(payload);
       if (!shouldApplyChatAction({
-        eventNoteId: eventNoteId(payload),
+        eventNoteId: eventNote,
         eventJobId: eventJobId(payload),
-        noteId: noteIdRef.current,
-        pendingJobId: pendingJobRef.current,
-        pendingNoteId: pendingActionNoteRef.current,
+        pendingJobForEventNote: hasActionJob(eventNote) ? actionJobFor(eventNote) : undefined,
       })) return;
-      pendingJobRef.current = '';
-      pendingActionNoteRef.current = 0;
-      setActionBusy(false);
-      setErrorText(eventErrorMessage(payload) === 'Chat failed.' ? 'Chat action failed.' : eventErrorMessage(payload));
+      forgetActionJob(eventNote);
+      if (eventNote === noteIdRef.current) {
+        setActionBusy(false);
+        setErrorText(eventErrorMessage(payload) === 'Chat failed.' ? 'Chat action failed.' : eventErrorMessage(payload));
+        return;
+      }
+      holdActionResult(eventNote, 'error', payload);
     });
 
     return () => {
@@ -202,7 +277,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
       unsubscribeActionDone();
       unsubscribeActionError();
     };
-  }, []);
+  }, [applyHeldOrDoneAction, refreshAfterJob]);
 
   const trimmedSelection = selection.trim();
   const sendDisabled = !ollamaReady || !input.trim();
@@ -217,12 +292,13 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
     setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
     localChatRef.current = true;
     loadGenRef.current += 1;
-    pendingSendCountRef.current = beginPendingSend(pendingSendCountRef.current);
+    rememberSendJob(sentFor, '');
     try {
-      await StartChat(sentFor, modelID, mode, text, trimmedSelection);
+      const jobId = await StartChat(sentFor, modelID, mode, text, trimmedSelection);
+      bindSendJob(sentFor, String(jobId ?? ''));
     } catch (err) {
+      forgetSendJob(sentFor, '');
       if (noteIdRef.current !== sentFor) return;
-      pendingSendCountRef.current = finishPendingSend(pendingSendCountRef.current);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
   }
@@ -239,16 +315,13 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
     setErrorText('');
     setProposal(null);
     setActionBusy(true);
-    pendingActionNoteRef.current = startedFor;
-    pendingJobRef.current = '';
+    rememberActionJob(startedFor, '');
     try {
       const jobId = await ProposeChatAction(startedFor, kind, actionSelectionArg(kind, trimmedSelection, noteBody));
-      if (noteIdRef.current !== startedFor) return;
-      pendingJobRef.current = String(jobId ?? '');
+      rememberActionJob(startedFor, String(jobId ?? ''));
     } catch (err) {
+      forgetActionJob(startedFor);
       if (noteIdRef.current !== startedFor) return;
-      pendingJobRef.current = '';
-      pendingActionNoteRef.current = 0;
       setActionBusy(false);
       setErrorText(err instanceof Error ? err.message : 'Could not run chat action.');
     }
