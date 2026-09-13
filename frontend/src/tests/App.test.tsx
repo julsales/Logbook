@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import App from '../App';
 import {WORKSPACE_ERROR} from '../lib/workspaceErrors';
+import {resetChatSession} from '../components/sideChatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const paths = {
@@ -144,6 +145,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
+  resetChatSession();
   mocks.logFilePath.mockResolvedValue(paths.logFile);
   mocks.listNotes.mockResolvedValue([]);
   mocks.listTagsForNote.mockResolvedValue([]);

@@ -376,12 +376,91 @@ func TestStartSend_returnsBeforeCompleterFinishes(t *testing.T) {
 		events := rec.snapshot()
 		for _, ev := range events {
 			if ev.name == EventDone {
+				payload, ok := ev.payload.(DonePayload)
+				if !ok {
+					t.Fatalf("done payload type = %T, want DonePayload", ev.payload)
+				}
+				if payload.JobID != result.jobID {
+					t.Fatalf("done jobId = %q, want %q", payload.JobID, result.jobID)
+				}
+				if payload.NoteID != note.ID {
+					t.Fatalf("done noteId = %d, want %d", payload.NoteID, note.ID)
+				}
+				for _, tokenEv := range events {
+					if tokenEv.name != EventToken {
+						continue
+					}
+					tokenPayload, ok := tokenEv.payload.(TokenPayload)
+					if !ok {
+						t.Fatalf("token payload type = %T, want TokenPayload", tokenEv.payload)
+					}
+					if tokenPayload.JobID != result.jobID {
+						t.Fatalf("token jobId = %q, want %q", tokenPayload.JobID, result.jobID)
+					}
+				}
 				return
 			}
 		}
 		select {
 		case <-deadline:
 			t.Fatalf("timed out waiting for %s, events=%+v", EventDone, events)
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+func TestStartSend_errorIncludesJobID(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	completer := &errorCompleter{err: errors.New("model exploded with secret output")}
+	service := NewService(provider, noteService, completer, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(fixture.WorkspacePath)
+	service.SetJobStarter(ops)
+	t.Cleanup(ops.CancelAllAndWait)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	jobID, err := service.StartSend(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", "")
+	if err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+	if jobID == "" {
+		t.Fatal("StartSend() job id is empty")
+	}
+
+	deadline := time.After(2 * time.Second)
+	for {
+		for _, ev := range rec.snapshot() {
+			if ev.name != EventError {
+				continue
+			}
+			payload, ok := ev.payload.(ErrorPayload)
+			if !ok {
+				t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+			}
+			if payload.JobID != jobID {
+				t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+			}
+			if payload.NoteID != note.ID {
+				t.Fatalf("error noteId = %d, want %d", payload.NoteID, note.ID)
+			}
+			if strings.Contains(payload.Message, "secret") {
+				t.Fatalf("error payload leaked completer text: %q", payload.Message)
+			}
+			return
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s, events=%+v", EventError, rec.snapshot())
 		default:
 			time.Sleep(10 * time.Millisecond)
 		}
