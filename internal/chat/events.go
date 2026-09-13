@@ -21,5 +21,6 @@ type DonePayload struct {
 
 type ErrorPayload struct {
 	ThreadID int64  `json:"threadId"`
+	NoteID   int64  `json:"noteId"`
 	Message  string `json:"message"`
 }

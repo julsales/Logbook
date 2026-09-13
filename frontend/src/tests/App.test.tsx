@@ -157,7 +157,7 @@ afterEach(() => {
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startChat.mockResolvedValue('job-1');
-  mocks.proposeChatAction.mockResolvedValue({id: 9, kind: 'draft_flashcards', markdown: 'Q: Term\nA: Def'});
+  mocks.proposeChatAction.mockResolvedValue('job-1');
 });
 
 mocks.logFilePath.mockResolvedValue(paths.logFile);
@@ -1250,6 +1250,47 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Ask AI about this note'})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
+  });
+
+  it('opens a chat-started quiz without calling StartQuiz again', async () => {
+    mocks.ollamaReady.mockResolvedValue(true);
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('button', {name: 'Ask AI'}));
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+
+    await waitFor(() => {
+      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'start_quiz', '');
+    });
+    emitWailsEvent('chat:action:done', {
+      jobId: 'job-1',
+      id: 0,
+      noteId: 41,
+      kind: 'start_quiz',
+      markdown: '',
+      quiz: {
+        attempt: {id: 77, noteId: 41, score: 0, total: 1},
+        questions: [{id: 201, attemptId: 77, prompt: 'Chat quiz question', answer: 'ATP', sortOrder: 0}],
+      },
+    });
+
+    expect(await screen.findByText('Chat quiz question')).toBeInTheDocument();
+    expect(mocks.startQuiz).not.toHaveBeenCalled();
+    expect(screen.queryByText('Quiz started.')).not.toBeInTheDocument();
   });
 
   it('wraps the note editor chrome so Study with AI does not overflow', async () => {

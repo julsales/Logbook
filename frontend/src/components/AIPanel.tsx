@@ -11,6 +11,7 @@ import {
 import {onWailsEvent} from '../lib/wailsEvents';
 import {aiMarkdownBox, aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton, studyTabActive, studyTabBase} from './classes';
 import {MarkdownView} from './MarkdownView';
+import type {QuizStart} from './types';
 import {SideChat} from './SideChat';
 
 type AIPanelTab = 'study' | 'chat';
@@ -28,6 +29,7 @@ type AIPanelProps = {
   noteBody?: string;
   initialTab?: AIPanelTab;
   onClose: () => void;
+  onQuizStarted?: (quiz: QuizStart) => void;
 };
 
 type ProgressPayload = {
@@ -42,7 +44,7 @@ const phaseLabels: Record<string, string> = {
   draft_flashcards: 'Drafting flashcards…',
 };
 
-export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose}: AIPanelProps) {
+export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose, onQuizStarted}: AIPanelProps) {
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
   const [summary, setSummary] = useState<SummaryState>({markdown: '', stale: false});
   const [modelID, setModelID] = useState('gemma3:4b');
@@ -213,6 +215,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
             ollamaReady={ollamaReady}
             selection={selection}
             noteBody={noteBody}
+            onQuizStarted={onQuizStarted}
           />
         ) : (
           <>

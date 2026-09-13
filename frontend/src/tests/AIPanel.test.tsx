@@ -26,13 +26,16 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  ConfirmChatFlashcards: vi.fn(),
   DraftFlashcards: mocks.draftFlashcards,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
   ListChatMessages: mocks.listChatMessages,
   OllamaReady: mocks.ollamaReady,
+  ProposeChatAction: vi.fn(async () => 'job-1'),
   RecommendedChatModel: mocks.recommendedChatModel,
+  StartChat: vi.fn(async () => 'job-1'),
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
 }));

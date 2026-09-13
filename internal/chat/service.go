@@ -115,18 +115,18 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		if s.logger != nil {
 			s.logger.Error("chat send failed", "model", modelID, "note_id", noteID, "err", err)
 		}
-		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send failed"}, modelID, noteID)
+		s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, Message: "chat send failed"}, modelID, noteID)
 		return Message{}, fmt.Errorf("chat send: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send canceled"}, modelID, noteID)
+		s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, Message: "chat send canceled"}, modelID, noteID)
 		return Message{}, err
 	}
 
 	repo := newRepository(current.DB())
 	assistant, err := repo.persistExchange(current.DB(), noteID, mode, trimmed, reply)
 	if err != nil {
-		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send failed"}, modelID, noteID)
+		s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, Message: "chat send failed"}, modelID, noteID)
 		return Message{}, err
 	}
 
