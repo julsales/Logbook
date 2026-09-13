@@ -137,9 +137,9 @@ describe('SideChat streaming', () => {
     await user.type(input, 'Hello?');
     await user.click(screen.getByRole('button', {name: 'Send'}));
 
-    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, token: 'Hello '});
-    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, token: 'world'});
-    emitWailsEvent('chat:done', {threadId: 1, messageId: 2});
+    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, noteId: 41, token: 'Hello '});
+    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, noteId: 41, token: 'world'});
+    emitWailsEvent('chat:done', {threadId: 1, messageId: 2, noteId: 41});
 
     await waitFor(() => {
       expect(screen.getByText('Hello world')).toBeInTheDocument();
@@ -158,7 +158,7 @@ describe('SideChat streaming', () => {
     rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="" />);
     expect(await screen.findByText('B body')).toBeInTheDocument();
 
-    emitWailsEvent('chat:token', {threadId: 10, messageId: 1, token: ' leaked'});
+    emitWailsEvent('chat:token', {threadId: 10, messageId: 1, noteId: 41, token: ' leaked'});
     emitWailsEvent('chat:error', {threadId: 10, noteId: 41, message: 'Note A failed'});
 
     await waitFor(() => {
@@ -166,6 +166,46 @@ describe('SideChat streaming', () => {
     });
     expect(screen.queryByText('Note A failed')).not.toBeInTheDocument();
     expect(screen.getByText('B body')).toBeInTheDocument();
+  });
+
+  it('does not bind another note\'s tokens after switching notes and sending', async () => {
+    mocks.listChatMessages.mockImplementation(async (id: number) => {
+      if (id === 41) return [{id: 1, threadId: 10, role: 'assistant', body: 'A body'}];
+      return [];
+    });
+    const user = userEvent.setup();
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText('A body')).toBeInTheDocument();
+
+    rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText(/ask a question/i)).toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Note B question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    expect(screen.getByText('Note B question')).toBeInTheDocument();
+
+    emitWailsEvent('chat:token', {threadId: 10, messageId: 1, noteId: 41, token: ' leaked'});
+    expect(screen.queryByText(/leaked/)).not.toBeInTheDocument();
+
+    emitWailsEvent('chat:token', {threadId: 20, messageId: 8, noteId: 42, token: 'B reply'});
+    expect(await screen.findByText('B reply')).toBeInTheDocument();
+    expect(screen.queryByText(/leaked/)).not.toBeInTheDocument();
+    expect(screen.getByText('Note B question')).toBeInTheDocument();
+  });
+
+  it('does not append tokens onto loaded complete replies without a pending send', async () => {
+    mocks.listChatMessages.mockResolvedValue([
+      {id: 2, threadId: 10, role: 'assistant', body: 'Hello world'},
+    ]);
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText('Hello world')).toBeInTheDocument();
+
+    emitWailsEvent('chat:token', {threadId: 10, messageId: 2, noteId: 41, token: ' extra'});
+    emitWailsEvent('chat:done', {threadId: 10, messageId: 2, noteId: 41});
+
+    expect(screen.getByText('Hello world')).toBeInTheDocument();
+    expect(screen.queryByText(/extra/)).not.toBeInTheDocument();
   });
 });
 
@@ -188,6 +228,30 @@ describe('SideChat note changes', () => {
       expect(screen.queryByText('Note A question')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Note B question')).toBeInTheDocument();
+  });
+
+  it('ignores ListChatMessages that resolve after a local send', async () => {
+    let resolveHistory!: (value: unknown) => void;
+    mocks.listChatMessages.mockImplementation(() => new Promise((resolve) => {
+      resolveHistory = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    await waitFor(() => {
+      expect(mocks.listChatMessages).toHaveBeenCalledWith(41);
+    });
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    expect(screen.getByText('What is ATP?')).toBeInTheDocument();
+
+    resolveHistory([{id: 1, threadId: 10, role: 'assistant', body: 'Stale history'}]);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Stale history')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('What is ATP?')).toBeInTheDocument();
   });
 
   it('clears a draft preview when the open note changes', async () => {
@@ -224,6 +288,9 @@ describe('SideChat flashcard confirm', () => {
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
 
     await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await waitFor(() => {
+      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'draft_flashcards', 'Note body');
+    });
     await finishChatAction({
       jobId: 'job-1',
       id: 9,
@@ -347,5 +414,39 @@ describe('AIPanel chat tab', () => {
     expect(drawer.className).toContain('max-sm:inset-x-0');
     expect(aiPanel).toMatch(/sm:w-\[340px\]/);
     expect(aiPanel).toMatch(/max-sm:inset-x-0/);
+  });
+
+  it('keeps chat action listeners when switching to Study or closing the drawer', async () => {
+    const user = userEvent.setup();
+    const {rerender} = render(
+      <AIPanel noteId={41} open ollamaReady selection="" noteBody="Note body" initialTab="chat" onClose={() => {}} />,
+    );
+
+    await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await waitFor(() => {
+      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'draft_flashcards', 'Note body');
+    });
+
+    await user.click(screen.getByRole('tab', {name: 'Study'}));
+    emitWailsEvent('chat:action:done', {
+      jobId: 'job-1',
+      id: 9,
+      noteId: 41,
+      kind: 'draft_flashcards',
+      markdown: 'Q: Term\nA: Def',
+    });
+
+    await user.click(screen.getByRole('tab', {name: 'Chat'}));
+    expect(await screen.findByText(/Q: Term/)).toBeInTheDocument();
+
+    rerender(
+      <AIPanel noteId={41} open={false} ollamaReady selection="" noteBody="Note body" initialTab="chat" onClose={() => {}} />,
+    );
+    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+
+    rerender(
+      <AIPanel noteId={41} open ollamaReady selection="" noteBody="Note body" initialTab="chat" onClose={() => {}} />,
+    );
+    expect(await screen.findByText(/Q: Term/)).toBeInTheDocument();
   });
 });

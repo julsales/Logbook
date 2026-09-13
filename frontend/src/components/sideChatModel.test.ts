@@ -3,6 +3,7 @@ import {
   ACTION_DRAFT,
   ACTION_EXPLAIN,
   ACTION_SUMMARIZE,
+  actionSelectionArg,
   actionSelectionError,
   applyChatToken,
   bindThreadId,
@@ -15,14 +16,49 @@ import {
 } from './sideChatModel';
 
 describe('shouldApplyChatStream', () => {
+  const pendingThisNote = {
+    eventNoteId: 42,
+    eventThreadId: 20,
+    noteId: 42,
+    acceptedThreadId: 20,
+    pendingSend: true,
+  };
+
   it('ignores tokens from another thread after a thread is bound', () => {
-    expect(shouldApplyChatStream(10, 20, true)).toBe(false);
-    expect(shouldApplyChatStream(20, 20, false)).toBe(true);
+    expect(shouldApplyChatStream({...pendingThisNote, eventThreadId: 10})).toBe(false);
+    expect(shouldApplyChatStream(pendingThisNote)).toBe(true);
   });
 
-  it('accepts the first thread only while a send is pending', () => {
-    expect(shouldApplyChatStream(10, 0, true)).toBe(true);
-    expect(shouldApplyChatStream(10, 0, false)).toBe(false);
+  it('accepts the first thread only while a send is pending for this note', () => {
+    expect(shouldApplyChatStream({...pendingThisNote, acceptedThreadId: 0})).toBe(true);
+    expect(shouldApplyChatStream({...pendingThisNote, acceptedThreadId: 0, pendingSend: false})).toBe(false);
+  });
+
+  it('rejects another note\'s tokens while a send is pending after a note switch', () => {
+    expect(shouldApplyChatStream({
+      eventNoteId: 41,
+      eventThreadId: 10,
+      noteId: 42,
+      acceptedThreadId: 0,
+      pendingSend: true,
+    })).toBe(false);
+    expect(shouldApplyChatStream({
+      eventNoteId: 42,
+      eventThreadId: 20,
+      noteId: 42,
+      acceptedThreadId: 0,
+      pendingSend: true,
+    })).toBe(true);
+  });
+
+  it('rejects tokens that omit noteId even while a send is pending', () => {
+    expect(shouldApplyChatStream({
+      eventNoteId: 0,
+      eventThreadId: 20,
+      noteId: 42,
+      acceptedThreadId: 0,
+      pendingSend: true,
+    })).toBe(false);
   });
 });
 
@@ -96,9 +132,14 @@ describe('bindThreadId', () => {
 });
 
 describe('message helpers', () => {
-  it('appends tokens onto the matching assistant bubble', () => {
-    const next = applyChatToken([{id: 2, role: 'assistant', body: 'Hello '}], 2, 'world');
+  it('appends tokens onto a streaming assistant bubble', () => {
+    const next = applyChatToken([{id: 2, role: 'assistant', body: 'Hello ', streaming: true}], 2, 'world');
     expect(next[0].body).toBe('Hello world');
+  });
+
+  it('does not append tokens onto a loaded complete message', () => {
+    const loaded = [{id: 2, role: 'assistant' as const, body: 'Hello world'}];
+    expect(applyChatToken(loaded, 2, ' extra')).toEqual(loaded);
   });
 
   it('reads thread ids from loaded messages', () => {
@@ -116,6 +157,14 @@ describe('actionSelectionError', () => {
     expect(actionSelectionError(ACTION_EXPLAIN, 'ATP', 'body')).toBe('');
     expect(actionSelectionError(ACTION_DRAFT, '', '')).toMatch(/draft flashcards/i);
     expect(actionSelectionError(ACTION_DRAFT, '', 'body')).toBe('');
+  });
+});
+
+describe('actionSelectionArg', () => {
+  it('uses note body for drafts when selection is empty', () => {
+    expect(actionSelectionArg(ACTION_DRAFT, '', 'body')).toBe('body');
+    expect(actionSelectionArg(ACTION_DRAFT, 'sel', 'body')).toBe('sel');
+    expect(actionSelectionArg(ACTION_SUMMARIZE, '', 'body')).toBe('');
   });
 });
 

@@ -11,12 +11,14 @@ const (
 type TokenPayload struct {
 	ThreadID  int64  `json:"threadId"`
 	MessageID int64  `json:"messageId"`
+	NoteID    int64  `json:"noteId"`
 	Token     string `json:"token"`
 }
 
 type DonePayload struct {
 	ThreadID  int64 `json:"threadId"`
 	MessageID int64 `json:"messageId"`
+	NoteID    int64 `json:"noteId"`
 }
 
 type ErrorPayload struct {

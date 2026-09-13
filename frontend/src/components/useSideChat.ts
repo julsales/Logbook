@@ -39,14 +39,13 @@ import {
 
 type UseSideChatArgs = {
   noteId: number;
-  open: boolean;
   ollamaReady: boolean;
   selection: string;
   noteBody: string;
   onQuizStarted?: (quiz: QuizStart) => void;
 };
 
-export function useSideChat({noteId, open, ollamaReady, selection, noteBody, onQuizStarted}: UseSideChatArgs) {
+export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizStarted}: UseSideChatArgs) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
@@ -61,6 +60,8 @@ export function useSideChat({noteId, open, ollamaReady, selection, noteBody, onQ
   const pendingSendRef = useRef(false);
   const pendingJobRef = useRef('');
   const pendingActionNoteRef = useRef(0);
+  const loadGenRef = useRef(0);
+  const localChatRef = useRef(false);
   const onQuizStartedRef = useRef(onQuizStarted);
   noteIdRef.current = noteId;
   onQuizStartedRef.current = onQuizStarted;
@@ -76,47 +77,51 @@ export function useSideChat({noteId, open, ollamaReady, selection, noteBody, onQ
     pendingSendRef.current = false;
     pendingJobRef.current = '';
     pendingActionNoteRef.current = 0;
+    localChatRef.current = false;
+    loadGenRef.current += 1;
   }, []);
 
   const loadMessages = useCallback(async (forNote: number) => {
-    if (!open || forNote <= 0) return;
+    if (forNote <= 0) return;
+    const gen = loadGenRef.current;
     try {
       const raw = await ListChatMessages(forNote);
       if (noteIdRef.current !== forNote) return;
+      if (gen !== loadGenRef.current) return;
+      if (localChatRef.current) return;
       const loaded = normalizeMessages(raw);
       setMessages(loaded);
       threadIdRef.current = threadIdFromMessages(loaded);
     } catch {
       if (noteIdRef.current !== forNote) return;
+      if (gen !== loadGenRef.current) return;
+      if (localChatRef.current) return;
       setMessages([]);
       threadIdRef.current = 0;
     }
-  }, [open]);
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
     resetTransientState();
     void RecommendedChatModel().then((model) => {
       if (model) setModelID(model);
     });
     void loadMessages(noteId);
-  }, [loadMessages, noteId, open, resetTransientState]);
+  }, [loadMessages, noteId, resetTransientState]);
 
   useEffect(() => {
-    if (!open) {
-      resetTransientState();
-    }
-  }, [open, resetTransientState]);
-
-  useEffect(() => {
-    if (!open) return;
-
     const unsubscribeToken = onWailsEvent<ChatEventFields>('chat:token', (payload) => {
       const threadId = eventThreadId(payload);
       const messageId = eventMessageId(payload);
       const token = eventToken(payload);
       if (!messageId || !token) return;
-      if (!shouldApplyChatStream(threadId, threadIdRef.current, pendingSendRef.current)) return;
+      if (!shouldApplyChatStream({
+        eventNoteId: eventNoteId(payload),
+        eventThreadId: threadId,
+        noteId: noteIdRef.current,
+        acceptedThreadId: threadIdRef.current,
+        pendingSend: pendingSendRef.current,
+      })) return;
       threadIdRef.current = bindThreadId(threadIdRef.current, threadId);
       setMessages((current) => applyChatToken(current, messageId, token));
     });
@@ -125,7 +130,13 @@ export function useSideChat({noteId, open, ollamaReady, selection, noteBody, onQ
       const threadId = eventThreadId(payload);
       const messageId = eventMessageId(payload);
       if (!messageId) return;
-      if (!shouldApplyChatStream(threadId, threadIdRef.current, pendingSendRef.current)) return;
+      if (!shouldApplyChatStream({
+        eventNoteId: eventNoteId(payload),
+        eventThreadId: threadId,
+        noteId: noteIdRef.current,
+        acceptedThreadId: threadIdRef.current,
+        pendingSend: pendingSendRef.current,
+      })) return;
       threadIdRef.current = bindThreadId(threadIdRef.current, threadId);
       pendingSendRef.current = false;
       setMessages((current) => applyChatDone(current, messageId));
@@ -188,7 +199,7 @@ export function useSideChat({noteId, open, ollamaReady, selection, noteBody, onQ
       unsubscribeActionDone();
       unsubscribeActionError();
     };
-  }, [open]);
+  }, []);
 
   const trimmedSelection = selection.trim();
   const sendDisabled = !ollamaReady || !input.trim();
@@ -201,6 +212,8 @@ export function useSideChat({noteId, open, ollamaReady, selection, noteBody, onQ
     setInput('');
     setErrorText('');
     setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
+    localChatRef.current = true;
+    loadGenRef.current += 1;
     pendingSendRef.current = true;
     try {
       await StartChat(sentFor, modelID, mode, text, trimmedSelection);
@@ -226,7 +239,7 @@ export function useSideChat({noteId, open, ollamaReady, selection, noteBody, onQ
     pendingActionNoteRef.current = startedFor;
     pendingJobRef.current = '';
     try {
-      const jobId = await ProposeChatAction(startedFor, kind, actionSelectionArg(kind, trimmedSelection));
+      const jobId = await ProposeChatAction(startedFor, kind, actionSelectionArg(kind, trimmedSelection, noteBody));
       if (noteIdRef.current !== startedFor) return;
       pendingJobRef.current = String(jobId ?? '');
     } catch (err) {

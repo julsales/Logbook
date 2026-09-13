@@ -69,13 +69,16 @@ describe('AIPanel disabled state', () => {
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} selection="selected text" />);
 
-    expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
+    const disabledCopy = await screen.findAllByText(/local ai is not ready/i);
+    expect(disabledCopy.length).toBeGreaterThan(0);
     expect(screen.getByRole('button', {name: /generate summary/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /summarize selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /explain selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /draft flashcards/i})).toBeDisabled();
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    expect(screen.getByText(/local ai is not ready/i).textContent).not.toMatch(/settings/i);
+    for (const node of disabledCopy) {
+      expect(node.textContent).not.toMatch(/settings/i);
+    }
   });
 
   it('still lets the user edit a cached summary when Ollama is not ready', async () => {

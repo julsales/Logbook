@@ -41,6 +41,12 @@ func (r *recordingEmit) snapshot() []recordedEvent {
 	return out
 }
 
+func (r *recordingEmit) reset() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = nil
+}
+
 type errorCompleter struct {
 	err error
 }
@@ -131,6 +137,9 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 			if payload.MessageID != got.ID {
 				t.Fatalf("token messageId = %d, want %d", payload.MessageID, got.ID)
 			}
+			if payload.NoteID != note.ID {
+				t.Fatalf("token noteId = %d, want %d", payload.NoteID, note.ID)
+			}
 			if payload.Token == "" {
 				t.Fatal("token payload must not be empty")
 			}
@@ -155,14 +164,75 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 	if firstTokenIdx < 0 || doneIdx < 0 || firstTokenIdx > doneIdx {
 		t.Fatalf("event order = %+v, want %s before %s", events, EventToken, EventDone)
 	}
-	if donePayload.ThreadID != got.ThreadID || donePayload.MessageID != got.ID {
-		t.Fatalf("done payload = %+v, want threadId=%d messageId=%d", donePayload, got.ThreadID, got.ID)
+	if donePayload.ThreadID != got.ThreadID || donePayload.MessageID != got.ID || donePayload.NoteID != note.ID {
+		t.Fatalf("done payload = %+v, want threadId=%d messageId=%d noteId=%d", donePayload, got.ThreadID, got.ID, note.ID)
 	}
 	if got.Role != "assistant" || got.Body != completer.reply {
 		t.Fatalf("Send() returned %+v, want assistant body %q", got, completer.reply)
 	}
 	if countAssistantMessagesForNote(t, fixture.DB(), note.ID) != 1 {
 		t.Fatalf("assistant message count for note should be 1")
+	}
+}
+
+func TestSend_validationFailures_emitGenericNoteScopedError(t *testing.T) {
+	noteService, service, completer, fixture := newTestServices(t)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	cases := []struct {
+		name    string
+		model   string
+		mode    string
+		message string
+	}{
+		{name: "unknown mode", model: "gemma3:4b", mode: "debate", message: "Hello?"},
+		{name: "unknown model", model: "phi3:mini", mode: ModeAsk, message: "Hello?"},
+		{name: "empty message", model: "gemma3:4b", mode: ModeAsk, message: "  "},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := service.Send(context.Background(), note.ID, tc.model, tc.mode, tc.message, "")
+			if err == nil {
+				t.Fatal("Send() error = nil, want validation error")
+			}
+			if completer.calls != 0 {
+				t.Fatalf("Completer.calls = %d, want 0", completer.calls)
+			}
+
+			var sawError bool
+			for _, ev := range rec.snapshot() {
+				if ev.name != EventError {
+					t.Fatalf("unexpected event %s: %+v", ev.name, ev.payload)
+				}
+				payload, ok := ev.payload.(ErrorPayload)
+				if !ok {
+					t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+				}
+				sawError = true
+				if payload.NoteID != note.ID {
+					t.Fatalf("error NoteID = %d, want %d", payload.NoteID, note.ID)
+				}
+				if payload.Message != "chat send failed" {
+					t.Fatalf("error message = %q, want generic chat send failed", payload.Message)
+				}
+				if strings.Contains(payload.Message, tc.mode) || strings.Contains(payload.Message, tc.model) {
+					t.Fatalf("error payload leaked validation detail: %q", payload.Message)
+				}
+			}
+			if !sawError {
+				t.Fatalf("events = %+v, want %s", rec.snapshot(), EventError)
+			}
+			if countChatMessages(t, fixture.DB()) != 0 {
+				t.Fatalf("chat_messages rows should be empty")
+			}
+			rec.reset()
+		})
 	}
 }
 
@@ -194,6 +264,9 @@ func TestSend_completerError_emitsErrorAndNoAssistantRow(t *testing.T) {
 			payload, ok := ev.payload.(ErrorPayload)
 			if !ok {
 				t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+			}
+			if payload.NoteID != note.ID {
+				t.Fatalf("error NoteID = %d, want %d", payload.NoteID, note.ID)
 			}
 			if payload.Message == "" {
 				t.Fatal("error payload message must not be empty")
@@ -429,7 +502,6 @@ func countAssistantMessagesForNote(t *testing.T, db *sql.DB, noteID int64) int {
 	}
 	return count
 }
-
 
 func TestChunkReply_preservesWhitespace(t *testing.T) {
 	reply := "Line one.\n\n- item\n\tindented  code"

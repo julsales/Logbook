@@ -53,19 +53,28 @@ func (s *Service) SetJobStarter(jobs JobStarter) {
 	s.jobs = jobs
 }
 
+func (s *Service) failSend(modelID string, noteID int64, err error) (Message, error) {
+	message := "chat send failed"
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		message = "chat send canceled"
+	}
+	s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, Message: message}, modelID, noteID)
+	return Message{}, err
+}
+
 func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message, selection string) (Message, error) {
 	if _, ok := stylePrefix(mode); !ok {
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "unknown mode", "note_id", noteID)
 		}
-		return Message{}, ErrUnknownMode
+		return s.failSend(modelID, noteID, ErrUnknownMode)
 	}
 
 	if err := ai.ValidateModelID(modelID); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "unknown model", "note_id", noteID)
 		}
-		return Message{}, err
+		return s.failSend(modelID, noteID, err)
 	}
 
 	trimmed := strings.TrimSpace(message)
@@ -73,29 +82,29 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "empty message", "note_id", noteID)
 		}
-		return Message{}, ErrEmptyMessage
+		return s.failSend(modelID, noteID, ErrEmptyMessage)
 	}
 
 	// Pin the open workspace before any Completer work so close/replace cannot
 	// redirect persistence onto a different database.
 	current, err := s.currentWorkspace()
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, err)
 	}
 
 	note, err := s.notes.Get(noteID)
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, err)
 	}
 
 	preprompt, err := s.GetPreprompt()
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, err)
 	}
 
 	instructions, ok := buildInstructionsWithPreprompt(mode, trimmed, preprompt)
 	if !ok {
-		return Message{}, ErrUnknownMode
+		return s.failSend(modelID, noteID, ErrUnknownMode)
 	}
 
 	chatCtx, err := Build(note, Selection{Text: selection})
@@ -103,7 +112,7 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "invalid selection", "note_id", noteID)
 		}
-		return Message{}, err
+		return s.failSend(modelID, noteID, err)
 	}
 
 	if s.logger != nil {
@@ -115,19 +124,16 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		if s.logger != nil {
 			s.logger.Error("chat send failed", "model", modelID, "note_id", noteID, "err", err)
 		}
-		s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, Message: "chat send failed"}, modelID, noteID)
-		return Message{}, fmt.Errorf("chat send: %w", err)
+		return s.failSend(modelID, noteID, fmt.Errorf("chat send: %w", err))
 	}
 	if err := ctx.Err(); err != nil {
-		s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, Message: "chat send canceled"}, modelID, noteID)
-		return Message{}, err
+		return s.failSend(modelID, noteID, err)
 	}
 
 	repo := newRepository(current.DB())
 	assistant, err := repo.persistExchange(current.DB(), noteID, mode, trimmed, reply)
 	if err != nil {
-		s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, Message: "chat send failed"}, modelID, noteID)
-		return Message{}, err
+		return s.failSend(modelID, noteID, err)
 	}
 
 	if s.logger != nil {
@@ -138,6 +144,7 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		s.emitChatEvent(EventToken, TokenPayload{
 			ThreadID:  assistant.ThreadID,
 			MessageID: assistant.ID,
+			NoteID:    noteID,
 			Token:     token,
 		}, modelID, noteID)
 	}
@@ -145,6 +152,7 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 	s.emitChatEvent(EventDone, DonePayload{
 		ThreadID:  assistant.ThreadID,
 		MessageID: assistant.ID,
+		NoteID:    noteID,
 	}, modelID, noteID)
 
 	return assistant, nil
