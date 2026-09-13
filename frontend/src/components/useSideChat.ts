@@ -17,6 +17,7 @@ import {
   actionSelectionError,
   applyChatDone,
   applyChatToken,
+  beginPendingSend,
   bindThreadId,
   eventErrorMessage,
   eventJobId,
@@ -24,6 +25,8 @@ import {
   eventNoteId,
   eventThreadId,
   eventToken,
+  finishPendingSend,
+  hasPendingSend,
   normalizeMessages,
   normalizeProposal,
   normalizeQuizStart,
@@ -57,7 +60,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
 
   const noteIdRef = useRef(noteId);
   const threadIdRef = useRef(0);
-  const pendingSendRef = useRef(false);
+  const pendingSendCountRef = useRef(0);
   const pendingJobRef = useRef('');
   const pendingActionNoteRef = useRef(0);
   const loadGenRef = useRef(0);
@@ -74,7 +77,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
     setSelectionMessage('');
     setActionBusy(false);
     threadIdRef.current = 0;
-    pendingSendRef.current = false;
+    pendingSendCountRef.current = 0;
     pendingJobRef.current = '';
     pendingActionNoteRef.current = 0;
     localChatRef.current = false;
@@ -120,7 +123,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
         eventThreadId: threadId,
         noteId: noteIdRef.current,
         acceptedThreadId: threadIdRef.current,
-        pendingSend: pendingSendRef.current,
+        pendingSend: hasPendingSend(pendingSendCountRef.current),
       })) return;
       threadIdRef.current = bindThreadId(threadIdRef.current, threadId);
       setMessages((current) => applyChatToken(current, messageId, token));
@@ -135,10 +138,10 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
         eventThreadId: threadId,
         noteId: noteIdRef.current,
         acceptedThreadId: threadIdRef.current,
-        pendingSend: pendingSendRef.current,
+        pendingSend: hasPendingSend(pendingSendCountRef.current),
       })) return;
       threadIdRef.current = bindThreadId(threadIdRef.current, threadId);
-      pendingSendRef.current = false;
+      pendingSendCountRef.current = finishPendingSend(pendingSendCountRef.current);
       setMessages((current) => applyChatDone(current, messageId));
     });
 
@@ -148,9 +151,9 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
         eventThreadId: eventThreadId(payload),
         noteId: noteIdRef.current,
         acceptedThreadId: threadIdRef.current,
-        pendingSend: pendingSendRef.current,
+        pendingSend: hasPendingSend(pendingSendCountRef.current),
       })) return;
-      pendingSendRef.current = false;
+      pendingSendCountRef.current = finishPendingSend(pendingSendCountRef.current);
       setErrorText(eventErrorMessage(payload));
     });
 
@@ -214,12 +217,12 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
     setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
     localChatRef.current = true;
     loadGenRef.current += 1;
-    pendingSendRef.current = true;
+    pendingSendCountRef.current = beginPendingSend(pendingSendCountRef.current);
     try {
       await StartChat(sentFor, modelID, mode, text, trimmedSelection);
     } catch (err) {
       if (noteIdRef.current !== sentFor) return;
-      pendingSendRef.current = false;
+      pendingSendCountRef.current = finishPendingSend(pendingSendCountRef.current);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
   }
