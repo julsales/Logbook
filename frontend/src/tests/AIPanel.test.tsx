@@ -110,6 +110,27 @@ describe('AIPanel drawer', () => {
 });
 
 describe('AIPanel study actions when ready', () => {
+  it.each([
+    ['Generate summary', mocks.generateNoteSummary],
+    ['Summarize selection', mocks.summarizeSelection],
+    ['Explain selection', mocks.explainSelection],
+    ['Draft flashcards', mocks.draftFlashcards],
+  ] as const)('re-enables actions when %s rejects after timeout or cancellation', async (label, binding) => {
+    let rejectRequest!: (reason: string) => void;
+    binding.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRequest = reject; }));
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="private selection" onClose={() => {}} />);
+    const action = await screen.findByRole('button', {name: new RegExp(label, 'i')});
+    await waitFor(() => expect(action).toBeEnabled());
+    await user.click(action);
+    expect(action).toBeDisabled();
+    rejectRequest('context deadline exceeded');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    for (const name of ['Generate summary', 'Summarize selection', 'Explain selection', 'Draft flashcards']) {
+      expect(screen.getByRole('button', {name: new RegExp(name, 'i')})).toBeEnabled();
+    }
+  });
+
   it('calls GenerateNoteSummary when generating a note summary', async () => {
     const user = userEvent.setup();
     render(<AIPanel noteId={41} open ollamaReady selection="mitochondria" onClose={() => {}} />);

@@ -49,10 +49,14 @@ func (c *summaryCompleter) Complete(ctx context.Context, modelID, document strin
 type studyCompleter struct {
 	rec   *callRecorder
 	reply string
+	err   error
 }
 
 func (c *studyCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
 	c.rec.studyDocs = append(c.rec.studyDocs, document)
+	if c.err != nil {
+		return "", c.err
+	}
 	return c.reply, nil
 }
 

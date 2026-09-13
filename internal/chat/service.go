@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -12,12 +13,15 @@ import (
 	"logbook/internal/quizzes"
 	"logbook/internal/studyactions"
 	"logbook/internal/workspace"
-
-	"github.com/google/uuid"
 )
 
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
+}
+
+// JobStarter starts a workspace-tracked background job (implemented by app.Operations).
+type JobStarter interface {
+	Start(operation, format string, run func(ctx context.Context, emit func(current, total int, label string)) (string, error)) (string, error)
 }
 
 type Service struct {
@@ -29,6 +33,7 @@ type Service struct {
 	quizzes      *quizzes.Service
 	logger       *slog.Logger
 	emit         func(event string, payload any)
+	jobs         JobStarter
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {
@@ -42,6 +47,10 @@ func NewService(workspaces workspaceProvider, noteService *notes.Service, comple
 
 func (s *Service) SetEmit(emit func(event string, payload any)) {
 	s.emit = emit
+}
+
+func (s *Service) SetJobStarter(jobs JobStarter) {
+	s.jobs = jobs
 }
 
 func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message, selection string) (Message, error) {
@@ -67,6 +76,13 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		return Message{}, ErrEmptyMessage
 	}
 
+	// Pin the open workspace before any Completer work so close/replace cannot
+	// redirect persistence onto a different database.
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Message{}, err
+	}
+
 	note, err := s.notes.Get(noteID)
 	if err != nil {
 		return Message{}, err
@@ -82,7 +98,13 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		return Message{}, ErrUnknownMode
 	}
 
-	chatCtx := Build(note, selection)
+	chatCtx, err := Build(note, Selection{Text: selection})
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("chat send rejected", "reason", "invalid selection", "note_id", noteID)
+		}
+		return Message{}, err
+	}
 
 	if s.logger != nil {
 		s.logger.Info("chat send started", "model", modelID, "note_id", noteID)
@@ -96,24 +118,15 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send failed"}, modelID, noteID)
 		return Message{}, fmt.Errorf("chat send: %w", err)
 	}
-
-	current, err := s.currentWorkspace()
-	if err != nil {
+	if err := ctx.Err(); err != nil {
+		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send canceled"}, modelID, noteID)
 		return Message{}, err
 	}
 
 	repo := newRepository(current.DB())
-	threadID, err := repo.getOrCreateThread(noteID)
+	assistant, err := repo.persistExchange(current.DB(), noteID, mode, trimmed, reply)
 	if err != nil {
-		return Message{}, err
-	}
-
-	if _, err := repo.insertMessage(threadID, "user", mode, trimmed); err != nil {
-		return Message{}, err
-	}
-
-	assistant, err := repo.insertMessage(threadID, "assistant", mode, reply)
-	if err != nil {
+		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send failed"}, modelID, noteID)
 		return Message{}, err
 	}
 
@@ -123,14 +136,14 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 
 	for _, token := range chunkReply(reply) {
 		s.emitChatEvent(EventToken, TokenPayload{
-			ThreadID:  threadID,
+			ThreadID:  assistant.ThreadID,
 			MessageID: assistant.ID,
 			Token:     token,
 		}, modelID, noteID)
 	}
 
 	s.emitChatEvent(EventDone, DonePayload{
-		ThreadID:  threadID,
+		ThreadID:  assistant.ThreadID,
 		MessageID: assistant.ID,
 	}, modelID, noteID)
 
@@ -138,14 +151,22 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 }
 
 func (s *Service) StartSend(ctx context.Context, noteID int64, modelID, mode, message, selection string) (string, error) {
+	if s.jobs == nil {
+		return "", errors.New("chat job starter is not configured")
+	}
 	if _, err := s.currentWorkspace(); err != nil {
 		return "", err
 	}
-	jobID := uuid.NewString()
-	go func() {
-		_, _ = s.Send(ctx, noteID, modelID, mode, message, selection)
-	}()
-	return jobID, nil
+	// Ignore the caller's ctx for lifetime: Operations owns cancel on workspace close.
+	_ = ctx
+	return s.jobs.Start("chat", "send", func(jobCtx context.Context, _ func(int, int, string)) (string, error) {
+		_, err := s.Send(jobCtx, noteID, modelID, mode, message, selection)
+		if err != nil {
+			// Keep operation:done free of completer/note text; chat:error already emitted.
+			return "", errors.New("chat send failed")
+		}
+		return "", nil
+	})
 }
 
 func (s *Service) ListMessages(noteID int64) ([]Message, error) {

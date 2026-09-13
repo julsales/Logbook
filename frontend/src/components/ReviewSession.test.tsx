@@ -145,4 +145,21 @@ describe('ReviewSession', () => {
       expect(mocks.rateCard).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('ignores a second rating key before the save lock commits', async () => {
+    mocks.listDueCards.mockResolvedValue([sampleCard]);
+    mocks.rateCard.mockImplementation(() => new Promise(() => {}));
+    const user = userEvent.setup();
+
+    render(<ReviewSession />);
+    await screen.findByText('What is ATP?');
+    await user.click(screen.getByRole('button', {name: /Show answer/i}));
+    await screen.findByRole('button', {name: /Good/i});
+
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: '3', bubbles: true}));
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: '4', bubbles: true}));
+
+    expect(mocks.rateCard).toHaveBeenCalledTimes(1);
+    expect(mocks.rateCard).toHaveBeenCalledWith(5, 'good');
+  });
 });
