@@ -60,13 +60,20 @@ afterEach(() => {
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startChat.mockResolvedValue('job-1');
-  mocks.proposeChatAction.mockResolvedValue({id: 9, kind: 'draft_flashcards', markdown: 'Q: Term\nA: Def'});
+  mocks.proposeChatAction.mockResolvedValue('job-1');
   mocks.confirmChatFlashcards.mockResolvedValue(undefined);
 });
 
 mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
 mocks.listChatMessages.mockResolvedValue([]);
+
+async function finishChatAction(payload: Record<string, unknown>) {
+  await waitFor(() => {
+    expect(mocks.proposeChatAction).toHaveBeenCalled();
+  });
+  emitWailsEvent('chat:action:done', payload);
+}
 
 describe('SideChat disabled state', () => {
   it('shows disabled copy and disables Send and Draft flashcards when Ollama is not ready', async () => {
@@ -138,6 +145,77 @@ describe('SideChat streaming', () => {
       expect(screen.getByText('Hello world')).toBeInTheDocument();
     });
   });
+
+  it('does not append tokens or errors from another note after the drawer switches notes', async () => {
+    mocks.listChatMessages.mockImplementation(async (id: number) => {
+      if (id === 41) return [{id: 1, threadId: 10, role: 'assistant', body: 'A body'}];
+      return [{id: 5, threadId: 20, role: 'assistant', body: 'B body'}];
+    });
+
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText('A body')).toBeInTheDocument();
+
+    rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText('B body')).toBeInTheDocument();
+
+    emitWailsEvent('chat:token', {threadId: 10, messageId: 1, token: ' leaked'});
+    emitWailsEvent('chat:error', {threadId: 10, noteId: 41, message: 'Note A failed'});
+
+    await waitFor(() => {
+      expect(screen.queryByText(/leaked/)).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText('Note A failed')).not.toBeInTheDocument();
+    expect(screen.getByText('B body')).toBeInTheDocument();
+  });
+});
+
+describe('SideChat note changes', () => {
+  it('ignores ListChatMessages that resolve after switching notes', async () => {
+    let resolveA!: (value: unknown) => void;
+    mocks.listChatMessages
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveA = resolve;
+      }))
+      .mockResolvedValueOnce([{id: 5, threadId: 20, role: 'user', body: 'Note B question'}]);
+
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="" />);
+
+    expect(await screen.findByText('Note B question')).toBeInTheDocument();
+    resolveA([{id: 1, threadId: 10, role: 'user', body: 'Note A question'}]);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Note A question')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Note B question')).toBeInTheDocument();
+  });
+
+  it('clears a draft preview when the open note changes', async () => {
+    const user = userEvent.setup();
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
+
+    await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await finishChatAction({
+      jobId: 'job-1',
+      id: 9,
+      noteId: 41,
+      kind: 'draft_flashcards',
+      markdown: 'Q: Term\nA: Def',
+    });
+    expect(await screen.findByText(/Q: Term/)).toBeInTheDocument();
+
+    rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="Other body" />);
+    expect(screen.queryByText(/Q: Term/)).not.toBeInTheDocument();
+
+    emitWailsEvent('chat:action:done', {
+      jobId: 'job-1',
+      id: 9,
+      noteId: 41,
+      kind: 'draft_flashcards',
+      markdown: 'Q: Late\nA: Nope',
+    });
+    expect(screen.queryByText(/Q: Late/)).not.toBeInTheDocument();
+  });
 });
 
 describe('SideChat flashcard confirm', () => {
@@ -146,9 +224,12 @@ describe('SideChat flashcard confirm', () => {
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
 
     await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
-
-    await waitFor(() => {
-      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'draft_flashcards', '');
+    await finishChatAction({
+      jobId: 'job-1',
+      id: 9,
+      noteId: 41,
+      kind: 'draft_flashcards',
+      markdown: 'Q: Term\nA: Def',
     });
     expect(await screen.findByText(/Q: Term/)).toBeInTheDocument();
 
@@ -165,6 +246,13 @@ describe('SideChat flashcard confirm', () => {
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
 
     await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await finishChatAction({
+      jobId: 'job-1',
+      id: 9,
+      noteId: 41,
+      kind: 'draft_flashcards',
+      markdown: 'Q: Term\nA: Def',
+    });
     expect(await screen.findByText(/Q: Term/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Dismiss'}));
@@ -173,16 +261,51 @@ describe('SideChat flashcard confirm', () => {
   });
 
   it('does not show Confirm for summarize selection previews', async () => {
-    mocks.proposeChatAction.mockResolvedValue({id: 4, kind: 'summarize_selection', markdown: 'Selection summary preview'});
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="ATP stores energy" noteBody="Body" />);
 
     await user.click(await screen.findByRole('button', {name: 'Summarize selection'}));
+    await finishChatAction({
+      jobId: 'job-1',
+      id: 4,
+      noteId: 41,
+      kind: 'summarize_selection',
+      markdown: 'Selection summary preview',
+    });
     expect(await screen.findByText('Selection summary preview')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Confirm'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Dismiss'})).toBeInTheDocument();
     expect(mocks.confirmChatFlashcards).not.toHaveBeenCalled();
     expect(mocks.createFlashcard).not.toHaveBeenCalled();
+  });
+});
+
+describe('SideChat quiz handoff', () => {
+  it('passes the committed quiz to onQuizStarted instead of discarding it', async () => {
+    const onQuizStarted = vi.fn();
+    const user = userEvent.setup();
+    const quiz = {
+      attempt: {id: 77, noteId: 41, score: 0, total: 1},
+      questions: [{id: 1, attemptId: 77, prompt: 'What is ATP?', answer: 'energy', sortOrder: 0}],
+    };
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" onQuizStarted={onQuizStarted} />);
+
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+    await finishChatAction({
+      jobId: 'job-1',
+      id: 0,
+      noteId: 41,
+      kind: 'start_quiz',
+      markdown: '',
+      quiz,
+    });
+
+    await waitFor(() => {
+      expect(onQuizStarted).toHaveBeenCalledTimes(1);
+    });
+    expect(onQuizStarted.mock.calls[0][0].attempt.id).toBe(77);
+    expect(onQuizStarted.mock.calls[0][0].questions[0].prompt).toBe('What is ATP?');
+    expect(screen.queryByText('Quiz started.')).not.toBeInTheDocument();
   });
 });
 

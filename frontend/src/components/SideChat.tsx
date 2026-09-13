@@ -1,12 +1,3 @@
-import {useCallback, useEffect, useState} from 'react';
-import {
-  ConfirmChatFlashcards,
-  ListChatMessages,
-  ProposeChatAction,
-  RecommendedChatModel,
-  StartChat,
-} from '../../wailsjs/go/main/App';
-import {onWailsEvent} from '../lib/wailsEvents';
 import {
   aiMarkdownBox,
   aiPanelActions,
@@ -21,44 +12,9 @@ import {
   studyTabBase,
 } from './classes';
 import {MarkdownView} from './MarkdownView';
-
-type ChatMode = 'ask' | 'explain' | 'socratic';
-
-type ChatMessage = {
-  id: number;
-  role: 'user' | 'assistant';
-  body: string;
-  streaming?: boolean;
-};
-
-type TokenPayload = {
-  threadId?: number;
-  ThreadID?: number;
-  messageId?: number;
-  MessageID?: number;
-  token?: string;
-  Token?: string;
-};
-
-type DonePayload = {
-  threadId?: number;
-  ThreadID?: number;
-  messageId?: number;
-  MessageID?: number;
-};
-
-type ErrorPayload = {
-  threadId?: number;
-  ThreadID?: number;
-  message?: string;
-  Message?: string;
-};
-
-type ProposalState = {
-  id: number;
-  kind: string;
-  markdown: string;
-};
+import {ACTION_DRAFT, type ChatMode} from './sideChatModel';
+import type {QuizStart} from './types';
+import {useSideChat} from './useSideChat';
 
 type SideChatProps = {
   noteId: number;
@@ -66,6 +22,7 @@ type SideChatProps = {
   ollamaReady: boolean;
   selection?: string;
   noteBody?: string;
+  onQuizStarted?: (quiz: QuizStart) => void;
 };
 
 const modeLabels: Record<ChatMode, string> = {
@@ -74,191 +31,8 @@ const modeLabels: Record<ChatMode, string> = {
   socratic: 'Socratic',
 };
 
-export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = ''}: SideChatProps) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [mode, setMode] = useState<ChatMode>('ask');
-  const [input, setInput] = useState('');
-  const [modelID, setModelID] = useState('gemma3:4b');
-  const [errorText, setErrorText] = useState('');
-  const [proposal, setProposal] = useState<ProposalState | null>(null);
-  const [selectionMessage, setSelectionMessage] = useState('');
-  const [quizNote, setQuizNote] = useState('');
-  const [actionBusy, setActionBusy] = useState(false);
-
-  const loadMessages = useCallback(async () => {
-    if (!open || noteId <= 0) return;
-    try {
-      const raw = await ListChatMessages(noteId);
-      setMessages(normalizeMessages(raw));
-    } catch {
-      setMessages([]);
-    }
-  }, [noteId, open]);
-
-  useEffect(() => {
-    if (!open) return;
-    void RecommendedChatModel().then((model) => {
-      if (model) setModelID(model);
-    });
-    void loadMessages();
-  }, [loadMessages, open, noteId]);
-
-  useEffect(() => {
-    if (!open) {
-      setInput('');
-      setErrorText('');
-      setProposal(null);
-      setSelectionMessage('');
-      setQuizNote('');
-      setActionBusy(false);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const unsubscribeToken = onWailsEvent<TokenPayload>('chat:token', (payload) => {
-      const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
-      const token = String(payload?.token ?? payload?.Token ?? '');
-      if (!messageId || !token) return;
-      setMessages((current) => {
-        const index = current.findIndex((message) => message.id === messageId);
-        if (index >= 0) {
-          const next = [...current];
-          next[index] = {
-            ...next[index],
-            body: next[index].body + token,
-            streaming: true,
-          };
-          return next;
-        }
-        return [...current, {id: messageId, role: 'assistant', body: token, streaming: true}];
-      });
-    });
-
-    const unsubscribeDone = onWailsEvent<DonePayload>('chat:done', (payload) => {
-      const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
-      if (!messageId) return;
-      setMessages((current) => current.map((message) => (
-        message.id === messageId ? {...message, streaming: false} : message
-      )));
-    });
-
-    const unsubscribeError = onWailsEvent<ErrorPayload>('chat:error', (payload) => {
-      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
-    });
-
-    return () => {
-      unsubscribeToken();
-      unsubscribeDone();
-      unsubscribeError();
-    };
-  }, [open]);
-
-  const trimmedSelection = selection.trim();
-  const sendDisabled = !ollamaReady || !input.trim();
-  const actionDisabled = !ollamaReady || actionBusy;
-
-  async function handleSend() {
-    const text = input.trim();
-    if (!text || !ollamaReady) return;
-    setInput('');
-    setErrorText('');
-    setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
-    try {
-      await StartChat(noteId, modelID, mode, text, trimmedSelection);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not send message.');
-    }
-  }
-
-  async function handleDraftFlashcards() {
-    if (actionDisabled) return;
-    const draftSource = trimmedSelection || noteBody.trim();
-    if (!draftSource) {
-      setSelectionMessage('Select text in the note, or add note body, to draft flashcards.');
-      return;
-    }
-    setSelectionMessage('');
-    setErrorText('');
-    setActionBusy(true);
-    try {
-      const raw = await ProposeChatAction(noteId, 'draft_flashcards', trimmedSelection);
-      setProposal(normalizeProposal(raw));
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not draft flashcards.');
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleSummarizeSelection() {
-    if (actionDisabled) return;
-    if (!trimmedSelection) {
-      setSelectionMessage('Select text in the note to use selection actions.');
-      return;
-    }
-    setSelectionMessage('');
-    setErrorText('');
-    setActionBusy(true);
-    try {
-      const raw = await ProposeChatAction(noteId, 'summarize_selection', trimmedSelection);
-      setProposal(normalizeProposal(raw));
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not summarize selection.');
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleExplainSelection() {
-    if (actionDisabled) return;
-    if (!trimmedSelection) {
-      setSelectionMessage('Select text in the note to use selection actions.');
-      return;
-    }
-    setSelectionMessage('');
-    setErrorText('');
-    setActionBusy(true);
-    try {
-      const raw = await ProposeChatAction(noteId, 'explain_selection', trimmedSelection);
-      setProposal(normalizeProposal(raw));
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not explain selection.');
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleStartQuiz() {
-    if (actionDisabled) return;
-    setSelectionMessage('');
-    setErrorText('');
-    setQuizNote('');
-    setActionBusy(true);
-    try {
-      await ProposeChatAction(noteId, 'start_quiz', trimmedSelection);
-      setQuizNote('Quiz started.');
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not start quiz.');
-    } finally {
-      setActionBusy(false);
-    }
-  }
-
-  async function handleConfirmFlashcards() {
-    if (!proposal) return;
-    setActionBusy(true);
-    setErrorText('');
-    try {
-      await ConfirmChatFlashcards(noteId, proposal.id);
-      setProposal(null);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not confirm flashcards.');
-    } finally {
-      setActionBusy(false);
-    }
-  }
+export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = '', onQuizStarted}: SideChatProps) {
+  const chat = useSideChat({noteId, open, ollamaReady, selection, noteBody, onQuizStarted});
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -268,19 +42,19 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         </p>
       ) : null}
 
-      {errorText ? (
-        <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
+      {chat.errorText ? (
+        <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{chat.errorText}</p>
       ) : null}
 
       <div className={chatModeRow} role="group" aria-label="Chat mode">
         {(Object.keys(modeLabels) as ChatMode[]).map((chatMode) => (
           <button
             key={chatMode}
-            className={`${studyTabBase} ${mode === chatMode ? studyTabActive : ''}`}
+            className={`${studyTabBase} ${chat.mode === chatMode ? studyTabActive : ''}`}
             type="button"
-            aria-pressed={mode === chatMode}
+            aria-pressed={chat.mode === chatMode}
             disabled={!ollamaReady}
-            onClick={() => setMode(chatMode)}
+            onClick={() => chat.setMode(chatMode)}
           >
             {modeLabels[chatMode]}
           </button>
@@ -288,12 +62,12 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       </div>
 
       <div className={chatMessages} aria-label="Chat messages">
-        {messages.length === 0 ? (
+        {chat.messages.length === 0 ? (
           <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">
             Ask a question about the note you're reading.
           </p>
         ) : (
-          messages.map((message) => (
+          chat.messages.map((message) => (
             <div
               key={message.id}
               className={message.role === 'user' ? chatBubbleUser : chatBubbleAssistant}
@@ -310,38 +84,35 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       </div>
 
       <section aria-label="Chat study actions">
-        {selectionMessage ? (
-          <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{selectionMessage}</p>
-        ) : null}
-        {quizNote ? (
-          <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{quizNote}</p>
+        {chat.selectionMessage ? (
+          <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{chat.selectionMessage}</p>
         ) : null}
         <div className={aiPanelActions}>
-          <button className={secondaryButton} type="button" disabled={actionDisabled} onClick={() => { void handleSummarizeSelection(); }}>
+          <button className={secondaryButton} type="button" disabled={chat.actionDisabled} onClick={() => { void chat.summarizeSelection(); }}>
             Summarize selection
           </button>
-          <button className={secondaryButton} type="button" disabled={actionDisabled} onClick={() => { void handleExplainSelection(); }}>
+          <button className={secondaryButton} type="button" disabled={chat.actionDisabled} onClick={() => { void chat.explainSelection(); }}>
             Explain selection
           </button>
-          <button className={secondaryButton} type="button" disabled={actionDisabled} onClick={() => { void handleDraftFlashcards(); }}>
+          <button className={secondaryButton} type="button" disabled={chat.actionDisabled} onClick={() => { void chat.draftFlashcards(); }}>
             Draft flashcards
           </button>
-          <button className={secondaryButton} type="button" disabled={actionDisabled} onClick={() => { void handleStartQuiz(); }}>
+          <button className={secondaryButton} type="button" disabled={chat.actionDisabled} onClick={() => { void chat.startQuiz(); }}>
             Start quiz
           </button>
         </div>
-        {proposal ? (
+        {chat.proposal ? (
           <div className="mt-3 flex flex-col gap-2">
             <div className={aiMarkdownBox}>
-              <MarkdownView markdown={proposal.markdown} />
+              <MarkdownView markdown={chat.proposal.markdown} />
             </div>
             <div className={aiPanelActions}>
-              {proposal.kind === 'draft_flashcards' ? (
-                <button className={primaryButton} type="button" disabled={actionBusy} onClick={() => { void handleConfirmFlashcards(); }}>
+              {chat.proposal.kind === ACTION_DRAFT ? (
+                <button className={primaryButton} type="button" disabled={chat.actionBusy} onClick={() => { void chat.handleConfirmFlashcards(); }}>
                   Confirm
                 </button>
               ) : null}
-              <button className={secondaryButton} type="button" onClick={() => setProposal(null)}>
+              <button className={secondaryButton} type="button" onClick={() => chat.setProposal(null)}>
                 Dismiss
               </button>
             </div>
@@ -355,48 +126,20 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
           type="text"
           placeholder="Ask about this note…"
           aria-label="Chat message"
-          value={input}
+          value={chat.input}
           disabled={!ollamaReady}
-          onChange={(event) => setInput(event.target.value)}
+          onChange={(event) => chat.setInput(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
-              void handleSend();
+              void chat.handleSend();
             }
           }}
         />
-        <button className={primaryButton} type="button" disabled={sendDisabled} onClick={() => { void handleSend(); }}>
+        <button className={primaryButton} type="button" disabled={chat.sendDisabled} onClick={() => { void chat.handleSend(); }}>
           Send
         </button>
       </div>
     </div>
   );
-}
-
-function normalizeMessages(raw: unknown): ChatMessage[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item) => {
-    const record = item as Record<string, unknown>;
-    const role = String(record.Role ?? record.role ?? '');
-    return {
-      id: Number(record.ID ?? record.id ?? 0),
-      role: role === 'assistant' ? 'assistant' : 'user',
-      body: String(record.Body ?? record.body ?? ''),
-    };
-  });
-}
-
-function normalizeProposal(raw: {
-  ID?: number;
-  id?: number;
-  Kind?: string;
-  kind?: string;
-  Markdown?: string;
-  markdown?: string;
-}): ProposalState {
-  return {
-    id: raw.ID ?? raw.id ?? 0,
-    kind: String(raw.Kind ?? raw.kind ?? ''),
-    markdown: raw.Markdown ?? raw.markdown ?? '',
-  };
 }

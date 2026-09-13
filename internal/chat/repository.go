@@ -96,3 +96,39 @@ func (r *repository) persistExchange(db *sql.DB, noteID int64, mode, userBody, a
 	}
 	return assistant, nil
 }
+
+func (r *repository) listMessages(noteID int64) ([]Message, error) {
+	var threadID int64
+	err := r.db.QueryRow(`SELECT id FROM chat_threads WHERE note_id = ?`, noteID).Scan(&threadID)
+	if err == sql.ErrNoRows {
+		return []Message{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lookup chat thread: %w", err)
+	}
+
+	rows, err := r.db.Query(
+		`SELECT id, thread_id, role, mode, body, created_at FROM chat_messages WHERE thread_id = ? ORDER BY id ASC`,
+		threadID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query chat messages: %w", err)
+	}
+	defer rows.Close()
+
+	var messages []Message
+	for rows.Next() {
+		var msg Message
+		if err := rows.Scan(&msg.ID, &msg.ThreadID, &msg.Role, &msg.Mode, &msg.Body, &msg.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scan chat message: %w", err)
+		}
+		messages = append(messages, msg)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate chat messages: %w", err)
+	}
+	if messages == nil {
+		return []Message{}, nil
+	}
+	return messages, nil
+}
