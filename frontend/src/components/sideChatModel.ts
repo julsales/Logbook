@@ -89,6 +89,18 @@ export function shouldApplyChatStream(opts: {
   return true;
 }
 
+export function beginPendingSend(count: number): number {
+  return count + 1;
+}
+
+export function finishPendingSend(count: number): number {
+  return count > 0 ? count - 1 : 0;
+}
+
+export function hasPendingSend(count: number): boolean {
+  return count > 0;
+}
+
 export function shouldApplyChatError(opts: {
   eventNoteId: number;
   eventThreadId: number;

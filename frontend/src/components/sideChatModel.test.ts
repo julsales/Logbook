@@ -6,7 +6,10 @@ import {
   actionSelectionArg,
   actionSelectionError,
   applyChatToken,
+  beginPendingSend,
   bindThreadId,
+  finishPendingSend,
+  hasPendingSend,
   normalizeMessages,
   normalizeQuizStart,
   shouldApplyChatAction,
@@ -121,6 +124,17 @@ describe('shouldApplyChatAction', () => {
       pendingJobId: '',
       pendingNoteId: 42,
     })).toBe(true);
+  });
+});
+
+describe('pending send count', () => {
+  it('stays pending until every in-flight send finishes', () => {
+    const afterTwo = beginPendingSend(beginPendingSend(0));
+    expect(hasPendingSend(afterTwo)).toBe(true);
+    const afterFirstDone = finishPendingSend(afterTwo);
+    expect(hasPendingSend(afterFirstDone)).toBe(true);
+    expect(hasPendingSend(finishPendingSend(afterFirstDone))).toBe(false);
+    expect(finishPendingSend(0)).toBe(0);
   });
 });
 

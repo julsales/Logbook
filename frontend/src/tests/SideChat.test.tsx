@@ -207,6 +207,28 @@ describe('SideChat streaming', () => {
     expect(screen.getByText('Hello world')).toBeInTheDocument();
     expect(screen.queryByText(/extra/)).not.toBeInTheDocument();
   });
+
+  it('keeps the second reply after the first in-flight send completes', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'First?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.type(input, 'Second?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    expect(screen.getByText('First?')).toBeInTheDocument();
+    expect(screen.getByText('Second?')).toBeInTheDocument();
+
+    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, noteId: 41, token: 'Reply A'});
+    emitWailsEvent('chat:done', {threadId: 1, messageId: 2, noteId: 41});
+    emitWailsEvent('chat:token', {threadId: 1, messageId: 4, noteId: 41, token: 'Reply B'});
+    emitWailsEvent('chat:done', {threadId: 1, messageId: 4, noteId: 41});
+
+    expect(await screen.findByText('Reply A')).toBeInTheDocument();
+    expect(screen.getByText('Reply B')).toBeInTheDocument();
+  });
 });
 
 describe('SideChat note changes', () => {
