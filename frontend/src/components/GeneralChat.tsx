@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ListGeneralChatMessages,
   RecommendedChatModel,
@@ -74,13 +74,31 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
+  const inFlightJobsRef = useRef(0);
+  const pendingUserIdsRef = useRef<number[]>([]);
 
-  const loadMessages = useCallback(async () => {
+  const removePendingUserMessage = useCallback((pendingUserId?: number) => {
+    if (pendingUserId !== undefined) {
+      pendingUserIdsRef.current = pendingUserIdsRef.current.filter((id) => id !== pendingUserId);
+      setMessages((current) => current.filter((message) => message.id !== pendingUserId));
+      return;
+    }
+    const oldest = pendingUserIdsRef.current.shift();
+    if (oldest === undefined) return;
+    setMessages((current) => current.filter((message) => message.id !== oldest));
+  }, []);
+
+  const loadMessages = useCallback(async (options?: {preserveOnError?: boolean}) => {
     try {
       const raw = await ListGeneralChatMessages();
       setMessages(normalizeMessages(raw));
+      pendingUserIdsRef.current = [];
     } catch {
-      setMessages([]);
+      if (options?.preserveOnError) {
+        setErrorText('Could not refresh chat history.');
+      } else {
+        setMessages([]);
+      }
     }
   }, []);
 
@@ -117,11 +135,16 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
-      void loadMessages();
+      inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
+      if (inFlightJobsRef.current === 0) {
+        void loadMessages({preserveOnError: true});
+      }
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
       setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
+      inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
+      removePendingUserMessage();
     });
 
     return () => {
@@ -129,7 +152,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       unsubscribeDone();
       unsubscribeError();
     };
-  }, [loadMessages]);
+  }, [loadMessages, removePendingUserMessage]);
 
   const sendDisabled = !ollamaReady || !input.trim();
 
@@ -138,10 +161,16 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     if (!text || !ollamaReady) return;
     setInput('');
     setErrorText('');
-    setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
+    const pendingUserId = -Date.now();
+    pendingUserIdsRef.current.push(pendingUserId);
+    setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
-      await StartGeneralChat(modelID, mode, text);
+      const jobId = await StartGeneralChat(modelID, mode, text);
+      if (jobId) {
+        inFlightJobsRef.current += 1;
+      }
     } catch (err) {
+      removePendingUserMessage(pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
   }

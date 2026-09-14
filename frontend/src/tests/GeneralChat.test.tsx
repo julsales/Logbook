@@ -145,6 +145,95 @@ describe('GeneralChat citations and streaming', () => {
   });
 });
 
+describe('GeneralChat failed sends', () => {
+  it('removes the optimistic user message when StartGeneralChat rejects', async () => {
+    mocks.startGeneralChat.mockRejectedValue(new Error('workspace not open'));
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('workspace not open');
+    });
+    expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+  });
+
+  it('removes the optimistic user message when generalchat:error fires before persistence', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(screen.getByText('What is ATP?')).toBeInTheDocument();
+    });
+
+    emitWailsEvent('generalchat:error', {message: 'general chat retrieve failed'});
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('general chat retrieve failed');
+    });
+    expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+  });
+});
+
+describe('GeneralChat overlapping streams', () => {
+  it('does not reload history while a newer stream is still in flight', async () => {
+    mocks.startGeneralChat
+      .mockResolvedValueOnce('job-1')
+      .mockResolvedValueOnce('job-2');
+    mocks.listGeneralChatMessages.mockResolvedValue([]);
+
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const input = await screen.findByPlaceholderText('Search across your library…');
+
+    await user.type(input, 'First question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.type(input, 'Second question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+    });
+
+    emitWailsEvent('generalchat:token', {messageId: 2, token: 'First '});
+    emitWailsEvent('generalchat:done', {messageId: 2});
+
+    emitWailsEvent('generalchat:token', {messageId: 3, token: 'Second answer'});
+    expect(await screen.findByText('Second answer')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-role="assistant"]')).toHaveLength(2);
+    expect(mocks.listGeneralChatMessages).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GeneralChat reload failures', () => {
+  it('keeps visible history when ListGeneralChatMessages rejects after done', async () => {
+    mocks.listGeneralChatMessages
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('database unavailable'));
+
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const input = await screen.findByPlaceholderText('Search across your library…');
+
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    emitWailsEvent('generalchat:token', {messageId: 2, token: 'ATP stores energy.'});
+    emitWailsEvent('generalchat:done', {messageId: 2});
+
+    expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
+    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh chat history.');
+  });
+});
+
 describe('GeneralChat disabled state', () => {
   it('shows disabled copy and disables Send when Ollama is not ready', async () => {
     render(<GeneralChat ollamaReady={false} />);
