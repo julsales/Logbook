@@ -672,16 +672,10 @@ func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
 }
 
 func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
-	if a.generalchat == nil {
-		return "", fmt.Errorf("general chat service is not ready")
-	}
 	return a.generalchat.StartSend(context.Background(), modelID, mode, message)
 }
 
 func (a *App) ListGeneralChatMessages() ([]generalchat.Message, error) {
-	if a.generalchat == nil {
-		return nil, fmt.Errorf("general chat service is not ready")
-	}
 	return a.generalchat.ListMessages()
 }
 
