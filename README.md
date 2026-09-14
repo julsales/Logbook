@@ -43,10 +43,10 @@ cd frontend && npm run dev
 ## Test
 
 CI runs Linux pure-Go tests, a **Linux CGO path/SQLite lane** (mirrors Windows),
-and a Windows path/SQLite lane on every push and pull request. Pull requests
-also build `Logbook-x86_64.AppImage` and smoke it on Ubuntu 24.04 plus Debian /
-Fedora / Arch / openSUSE / KDE portal containers. Pushes to `main` do **not**
-publish an AppImage.
+and a Windows path/SQLite lane on every push and pull request. Both CGO lanes
+run `scripts/test-model-pull.sh` (loopback Ollama `/api/pull`, no real weights).
+Pull requests also build `Logbook-x86_64.AppImage` and the Windows NSIS
+installer. Pushes to `main` do **not** publish installers.
 
 ```bash
 # Go
@@ -60,6 +60,10 @@ npm run test
 
 # Linux packaging sources (desktop file, AppStream, KDE portal hook)
 scripts/check-linux-packaging-sources.sh
+scripts/check-windows-packaging-sources.sh
+
+# Model pull against a loopback Ollama stub (Linux and Windows CI)
+scripts/test-model-pull.sh
 ```
 
 ## Build
@@ -98,9 +102,21 @@ Host WebKit2GTK 4.1 is bundled into the AppImage. Distros still on WebKit 4.0
 only (stock Ubuntu 20.04) are not supported. openSUSE Leap 15.x may fail the
 glibc 2.35 ceiling; Tumbleweed is the openSUSE target.
 
+### Windows NSIS
+
+On Windows, Wails produces `logbook.exe` and `logbook-amd64-installer.exe`:
+
+```bash
+go tool wails build -nsis
+scripts/smoke-windows-exe.sh
+```
+
+The installer bootstraps WebView2. Pull-request CI smokes the exe with
+`LOGBOOK_PACKAGING_SMOKE=1` (no GUI).
+
 ### Stable releases
 
-Users download versioned AppImages from GitHub Releases, not from CI artifacts.
+Users download versioned builds from GitHub Releases, not from CI artifacts.
 CI artifacts expire and are tied to a commit; a release is a `vMAJOR.MINOR.PATCH`
 tag whose `MAJOR.MINOR.PATCH` matches `info.productVersion` in `wails.json`.
 
@@ -111,9 +127,9 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The **Release** workflow rebuilds the AppImage, re-runs the distro smokes, and
-publishes `Logbook-0.1.0-x86_64.AppImage` plus a SHA-256 checksum. A tag with a
-suffix (`v0.1.0-rc.1`) is marked as a prerelease. Do not expect a new downloadable
+The **Release** workflow publishes `Logbook-0.1.0-x86_64.AppImage` and
+`Logbook-0.1.0-amd64-installer.exe` plus SHA-256 checksums. A tag with a suffix
+(`v0.1.0-rc.1`) is marked as a prerelease. Do not expect a new downloadable
 version on every merge to `main`.
 
 ## Wails bindings
