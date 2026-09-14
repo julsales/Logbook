@@ -38,6 +38,7 @@ type App struct {
 	generalchat  *generalchat.Service
 	ingest       *ingest.Service
 	logger       *slog.Logger
+	models       *ai.ModelManager
 	notes        *notes.Service
 	ops          *appinfra.Operations
 	pickedMu     sync.Mutex
@@ -107,6 +108,9 @@ func newApp(logger *slog.Logger) *App {
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
+	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {
+		app.emitEvent(event, payload)
+	})
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -130,6 +134,9 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.ops != nil {
 		a.ops.CancelAllAndWait()
 		a.ops.SetWorkspace("")
+	}
+	if a.models != nil {
+		a.models.CancelAllAndWait()
 	}
 	if a.watcher != nil {
 		a.watcher.Stop()
@@ -704,66 +711,26 @@ func (a *App) ListDownloadableModels() []ai.DownloadableModel {
 }
 
 func (a *App) StartModelPull(id string) (string, error) {
-	if err := ai.ValidateModelID(id); err != nil {
-		return "", err
-	}
-	if a.runtime == nil {
+	if a.models == nil {
 		return "", fmt.Errorf("local AI is not configured")
 	}
-	if !a.runtime.Ready() {
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		defer cancel()
-		if err := a.runtime.Start(ctx); err != nil {
-			a.logger.Warn("ollama runtime start failed")
-			return "", fmt.Errorf("local AI is not ready: could not start Ollama")
-		}
-	}
-	if a.ops == nil {
-		return "", fmt.Errorf("operations are not ready")
-	}
-	modelID := strings.TrimSpace(id)
-	return a.ops.Start("model-pull", modelID, func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		err := a.runtime.NewPuller().PullOne(ctx, modelID, func(pp ai.PullProgress) {
-			a.emitEvent("model:pull", map[string]any{
-				"model":     pp.Model,
-				"status":    pp.Status,
-				"completed": pp.Completed,
-				"total":     pp.Total,
-			})
-			if pp.Total > 0 {
-				emit(int(pp.Completed), int(pp.Total), pp.Model)
-			}
-		})
-		if err != nil {
-			status := "error"
-			if ctx.Err() != nil {
-				status = "canceled"
-			}
-			a.emitEvent("model:pull", map[string]any{"model": modelID, "status": status})
-			return "", err
-		}
-		a.emitEvent("model:pull", map[string]any{"model": modelID, "status": "done"})
-		return "pulled " + modelID, nil
-	})
+	return a.models.StartPull(a.runtime, id)
 }
 
 // CancelModelPull stops an in-flight download started by StartModelPull.
 func (a *App) CancelModelPull(jobID string) error {
-	if a.ops == nil {
-		return fmt.Errorf("operations are not ready")
+	if a.models == nil {
+		return fmt.Errorf("local AI is not configured")
 	}
-	a.ops.Cancel(strings.TrimSpace(jobID))
-	return nil
+	return a.models.CancelPull(jobID)
 }
 
 // RemoveModel deletes a downloaded model so the user can reclaim disk space.
 func (a *App) RemoveModel(id string) error {
-	if a.runtime == nil {
+	if a.models == nil {
 		return fmt.Errorf("local AI is not configured")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	return a.runtime.NewPuller().RemoveModel(ctx, strings.TrimSpace(id))
+	return a.models.Remove(a.runtime, id)
 }
 
 func (a *App) GetChatPreprompt() (string, error) {
