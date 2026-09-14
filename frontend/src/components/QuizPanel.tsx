@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {CompleteQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
@@ -42,6 +42,17 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
+
+  useEffect(() => {
+    setAttemptId(null);
+    setQuestions([]);
+    setIndex(0);
+    setAnswer('');
+    setFeedback(null);
+    setResult(null);
+    setLoading(false);
+    setAwaitingFinish(false);
+  }, [noteId]);
 
   async function begin() {
     setLoading(true);

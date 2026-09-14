@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ConfirmChatFlashcards,
   ListChatMessages,
@@ -37,6 +37,10 @@ type TokenPayload = {
   ThreadID?: number;
   messageId?: number;
   MessageID?: number;
+  noteId?: number;
+  NoteID?: number;
+  jobId?: string;
+  JobID?: string;
   token?: string;
   Token?: string;
 };
@@ -46,11 +50,19 @@ type DonePayload = {
   ThreadID?: number;
   messageId?: number;
   MessageID?: number;
+  noteId?: number;
+  NoteID?: number;
+  jobId?: string;
+  JobID?: string;
 };
 
 type ErrorPayload = {
   threadId?: number;
   ThreadID?: number;
+  noteId?: number;
+  NoteID?: number;
+  jobId?: string;
+  JobID?: string;
   message?: string;
   Message?: string;
 };
@@ -67,6 +79,7 @@ type SideChatProps = {
   ollamaReady: boolean;
   selection?: string;
   noteBody?: string;
+  onQuizStarted?: () => void;
 };
 
 const modeLabels: Record<ChatMode, string> = {
@@ -75,7 +88,7 @@ const modeLabels: Record<ChatMode, string> = {
   socratic: 'Socratic',
 };
 
-export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = ''}: SideChatProps) {
+export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = '', onQuizStarted}: SideChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
@@ -83,20 +96,41 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const [errorText, setErrorText] = useState('');
   const [proposal, setProposal] = useState<ProposalState | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
-  const [quizNote, setQuizNote] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+  const pendingByJobRef = useRef(new Map<string, number>());
+  const pendingSeqRef = useRef(0);
+  const noteIdRef = useRef(noteId);
+  const loadEpochRef = useRef(0);
+  const failedJobsRef = useRef(new Set<string>());
+  noteIdRef.current = noteId;
+
+  const removePendingUserMessage = useCallback((pendingUserId?: number) => {
+    if (pendingUserId === undefined) return;
+    for (const [jobId, userId] of pendingByJobRef.current) {
+      if (userId === pendingUserId) pendingByJobRef.current.delete(jobId);
+    }
+    setMessages((current) => current.filter((message) => message.id !== pendingUserId));
+  }, []);
 
   const loadMessages = useCallback(async () => {
     if (!open || noteId <= 0) return;
+    const epoch = loadEpochRef.current;
     try {
       const raw = await ListChatMessages(noteId);
+      if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
     } catch {
-      setMessages([]);
+      if (loadEpochRef.current !== epoch) return;
+      setErrorText('Could not load chat history.');
     }
   }, [noteId, open]);
 
   useEffect(() => {
+    pendingByJobRef.current.clear();
+    failedJobsRef.current.clear();
+    loadEpochRef.current += 1;
+    setErrorText('');
+    setMessages([]);
     if (!open) return;
     void SelectedChatModel().then((model) => {
       if (model) setModelID(model);
@@ -119,7 +153,6 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       setErrorText('');
       setProposal(null);
       setSelectionMessage('');
-      setQuizNote('');
       setActionBusy(false);
     }
   }, [open]);
@@ -127,7 +160,11 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   useEffect(() => {
     if (!open) return;
 
+    const eventNoteId = (payload: {noteId?: number; NoteID?: number}) =>
+      Number(payload?.noteId ?? payload?.NoteID ?? 0);
+
     const unsubscribeToken = onWailsEvent<TokenPayload>('chat:token', (payload) => {
+      if (eventNoteId(payload) !== noteIdRef.current) return;
       const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
       const token = String(payload?.token ?? payload?.Token ?? '');
       if (!messageId || !token) return;
@@ -147,6 +184,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     });
 
     const unsubscribeDone = onWailsEvent<DonePayload>('chat:done', (payload) => {
+      if (eventNoteId(payload) !== noteIdRef.current) return;
       const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
       if (!messageId) return;
       setMessages((current) => current.map((message) => (
@@ -155,7 +193,15 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('chat:error', (payload) => {
+      if (eventNoteId(payload) !== noteIdRef.current) return;
       setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
+      const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      const pendingUserId = jobId ? pendingByJobRef.current.get(jobId) : undefined;
+      if (pendingUserId !== undefined) {
+        removePendingUserMessage(pendingUserId);
+        return;
+      }
+      if (jobId) failedJobsRef.current.add(jobId);
     });
 
     return () => {
@@ -163,7 +209,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       unsubscribeDone();
       unsubscribeError();
     };
-  }, [open]);
+  }, [open, removePendingUserMessage]);
 
   const trimmedSelection = selection.trim();
   const sendDisabled = !ollamaReady || !input.trim();
@@ -172,12 +218,27 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   async function handleSend() {
     const text = input.trim();
     if (!text || !ollamaReady) return;
+    const sentFor = noteId;
     setInput('');
     setErrorText('');
-    setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
+    loadEpochRef.current += 1;
+    const pendingUserId = -(++pendingSeqRef.current);
+    setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
-      await StartChat(noteId, modelID, mode, text, trimmedSelection);
+      const jobId = String(await StartChat(sentFor, modelID, mode, text, trimmedSelection) ?? '');
+      if (jobId && failedJobsRef.current.has(jobId)) {
+        failedJobsRef.current.delete(jobId);
+        if (noteIdRef.current === sentFor) {
+          removePendingUserMessage(pendingUserId);
+        }
+        return;
+      }
+      if (jobId && noteIdRef.current === sentFor) {
+        pendingByJobRef.current.set(jobId, pendingUserId);
+      }
     } catch (err) {
+      if (noteIdRef.current !== sentFor) return;
+      removePendingUserMessage(pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
   }
@@ -193,7 +254,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setErrorText('');
     setActionBusy(true);
     try {
-      const raw = await ProposeChatAction(noteId, 'draft_flashcards', trimmedSelection);
+      const raw = await ProposeChatAction(noteId, 'draft_flashcards', draftSource);
       setProposal(normalizeProposal(raw));
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Could not draft flashcards.');
@@ -244,11 +305,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     if (actionDisabled) return;
     setSelectionMessage('');
     setErrorText('');
-    setQuizNote('');
     setActionBusy(true);
     try {
       await ProposeChatAction(noteId, 'start_quiz', trimmedSelection);
-      setQuizNote('Quiz started.');
+      onQuizStarted?.();
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Could not start quiz.');
     } finally {
@@ -322,9 +382,6 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       <section aria-label="Chat study actions">
         {selectionMessage ? (
           <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{selectionMessage}</p>
-        ) : null}
-        {quizNote ? (
-          <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{quizNote}</p>
         ) : null}
         <div className={aiPanelActions}>
           <button className={secondaryButton} type="button" disabled={actionDisabled} onClick={() => { void handleSummarizeSelection(); }}>

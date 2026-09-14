@@ -44,18 +44,27 @@ func (s *Service) SetEmit(emit func(event string, payload any)) {
 }
 
 func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Message, error) {
+	return s.send(ctx, "", modelID, mode, message)
+}
+
+func (s *Service) failSend(jobID, message string, err error) (Message, error) {
+	s.emitEvent(EventError, ErrorPayload{JobID: jobID, Message: message})
+	return Message{}, err
+}
+
+func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string) (Message, error) {
 	if _, ok := stylePrefix(mode); !ok {
 		if s.logger != nil {
 			s.logger.Warn("general chat send rejected", "reason", "unknown mode")
 		}
-		return Message{}, ErrUnknownMode
+		return s.failSend(jobID, "general chat send failed", ErrUnknownMode)
 	}
 
 	if err := ai.ValidateModelID(modelID); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("general chat send rejected", "reason", "unknown model")
 		}
-		return Message{}, err
+		return s.failSend(jobID, "general chat send failed", err)
 	}
 
 	trimmed := strings.TrimSpace(message)
@@ -63,22 +72,22 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 		if s.logger != nil {
 			s.logger.Warn("general chat send rejected", "reason", "empty message")
 		}
-		return Message{}, ErrEmptyMessage
+		return s.failSend(jobID, "general chat send failed", ErrEmptyMessage)
 	}
 
 	current, err := s.currentWorkspace()
 	if err != nil {
-		return Message{}, err
+		return s.failSend(jobID, "general chat send failed", err)
 	}
 	repo := newRepository(current.DB())
 
 	preprompt, err := repo.getPreprompt()
 	if err != nil {
-		return Message{}, err
+		return s.failSend(jobID, "general chat send failed", err)
 	}
 	instructions, ok := buildInstructions(mode, trimmed, strings.TrimSpace(preprompt))
 	if !ok {
-		return Message{}, ErrUnknownMode
+		return s.failSend(jobID, "general chat send failed", ErrUnknownMode)
 	}
 
 	if s.logger != nil {
@@ -90,39 +99,29 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 		if s.logger != nil {
 			s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
 		}
-		s.emitEvent(EventError, ErrorPayload{Message: "general chat retrieve failed"})
-		return Message{}, err
+		return s.failSend(jobID, "general chat retrieve failed", err)
 	}
 
 	document := buildDocument(hits)
 	if s.completer == nil {
-		return Message{}, fmt.Errorf("completer not configured")
+		return s.failSend(jobID, "general chat send failed", fmt.Errorf("completer not configured"))
 	}
 	reply, err := s.completer.Complete(ctx, modelID, instructions, document)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("general chat send failed", "model", modelID, "err", err)
 		}
-		s.emitEvent(EventError, ErrorPayload{Message: "general chat send failed"})
-		return Message{}, fmt.Errorf("general chat send: %w", err)
+		return s.failSend(jobID, "general chat send failed", fmt.Errorf("general chat send: %w", err))
 	}
 
-	threadID, err := repo.getOrCreateThread()
-	if err != nil {
-		return Message{}, err
-	}
-	if _, err := repo.insertMessage(threadID, "user", mode, trimmed); err != nil {
-		return Message{}, err
-	}
-	assistant, err := repo.insertMessage(threadID, "assistant", mode, reply)
-	if err != nil {
-		return Message{}, err
-	}
 	citations := citationsFromHits(hits)
-	if err := repo.insertCitations(assistant.ID, citations); err != nil {
-		return Message{}, err
+	assistant, err := repo.persistTurn(mode, trimmed, reply, citations)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Error("general chat persist failed", "model", modelID)
+		}
+		return s.failSend(jobID, "general chat persist failed", err)
 	}
-	assistant.Citations = citations
 
 	if s.logger != nil {
 		s.logger.Info("general chat send finished", "model", modelID)
@@ -130,13 +129,13 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 
 	for _, token := range chunkReply(reply) {
 		s.emitEvent(EventToken, TokenPayload{
-			ThreadID:  threadID,
+			ThreadID:  assistant.ThreadID,
 			MessageID: assistant.ID,
 			Token:     token,
 		})
 	}
 	s.emitEvent(EventDone, DonePayload{
-		ThreadID:  threadID,
+		ThreadID:  assistant.ThreadID,
 		MessageID: assistant.ID,
 	})
 	return assistant, nil
@@ -148,7 +147,7 @@ func (s *Service) StartSend(ctx context.Context, modelID, mode, message string) 
 	}
 	jobID := uuid.NewString()
 	go func() {
-		_, _ = s.Send(ctx, modelID, mode, message)
+		_, _ = s.send(ctx, jobID, modelID, mode, message)
 	}()
 	return jobID, nil
 }

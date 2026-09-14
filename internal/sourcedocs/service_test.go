@@ -229,3 +229,40 @@ func TestSourceDocs_logsOmitExtractedText(t *testing.T) {
 		t.Fatalf("log should include rel_path for observability: %s", out)
 	}
 }
+
+func TestRemoveDeletesRowAndManagedFiles(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	source := filepath.Join(t.TempDir(), "reference.pdf")
+	writeTestPDF(t, source, []byte("%PDF-1.4 reference document bytes"))
+
+	doc, err := service.Import(source)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	managedPDF := filepath.Join(fixture.FilesDir, filepath.FromSlash(doc.RelPath))
+	sidecar := managedPDF + ".txt"
+
+	if err := service.Remove(doc.ID); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+
+	var docsCount int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&docsCount); err != nil {
+		t.Fatalf("ai_source_documents count error = %v", err)
+	}
+	if docsCount != 0 {
+		t.Fatalf("ai_source_documents count = %d, want 0", docsCount)
+	}
+	if _, err := os.Stat(managedPDF); !os.IsNotExist(err) {
+		t.Fatalf("managed PDF still exists at %q: %v", managedPDF, err)
+	}
+	if _, err := os.Stat(sidecar); !os.IsNotExist(err) {
+		t.Fatalf("sidecar still exists at %q: %v", sidecar, err)
+	}
+
+	if _, err := service.Import(source); err != nil {
+		t.Fatalf("Import() after Remove error = %v", err)
+	}
+}
