@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -40,12 +41,6 @@ func (m *ModelManager) StartPull(runtime *Runtime, id string) (string, error) {
 		return "", err
 	}
 	modelID := strings.TrimSpace(id)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-	defer cancel()
-	if err := runtime.Start(ctx); err != nil {
-		m.logger.Warn("ollama runtime start failed")
-		return "", fmt.Errorf("local AI is not ready: could not start Ollama")
-	}
 
 	jobID := newJobID()
 	jobCtx, jobCancel := context.WithCancel(context.Background())
@@ -76,6 +71,10 @@ func (m *ModelManager) Remove(runtime *Runtime, id string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if err := runtime.Start(ctx); err != nil {
+		m.logger.Warn("ollama runtime start failed")
+		return fmt.Errorf("local AI is not ready: could not start Ollama")
+	}
 	return runtime.NewPuller().RemoveModel(ctx, strings.TrimSpace(id))
 }
 
@@ -96,6 +95,34 @@ func (m *ModelManager) CancelAllAndWait() {
 
 func (m *ModelManager) runPull(ctx context.Context, runtime *Runtime, jobID, modelID string) {
 	defer m.forget(jobID)
+	m.emitEvent("model:pull", map[string]any{
+		"model":  modelID,
+		"status": "Starting local AI…",
+	})
+	if err := runtime.StartForPull(ctx, func(p InstallProgress) {
+		m.emitEvent("model:pull", map[string]any{
+			"model":     modelID,
+			"status":    p.Status,
+			"completed": p.Completed,
+			"total":     p.Total,
+		})
+	}); err != nil {
+		status := "error"
+		message := "Could not start the local AI engine."
+		if ctx.Err() != nil {
+			status = "canceled"
+			message = ""
+		} else if errors.Is(err, ErrInstallFailed) || errors.Is(err, ErrInstallUnsupported) {
+			message = "Could not install the local AI engine. Check the network and try again."
+		}
+		payload := map[string]any{"model": modelID, "status": status}
+		if message != "" {
+			payload["message"] = message
+		}
+		m.emitEvent("model:pull", payload)
+		return
+	}
+
 	err := runtime.NewPuller().PullOne(ctx, modelID, func(pp PullProgress) {
 		m.emitEvent("model:pull", map[string]any{
 			"model":     pp.Model,
