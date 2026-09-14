@@ -2,7 +2,7 @@
 topic: Logbook — Technical Specifications
 project: Logbook
 created: 2026-06-10
-updated: 2026-07-06
+updated: 2026-09-14
 version: v0.2 — MVP
 ---
 
@@ -18,7 +18,7 @@ version: v0.2 — MVP
 
 | Layer               | Technology                                                     | Rationale                                                                                                                                                                                           |
 | ------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop framework   | **Wails v2**                                                   | Go backend + React/TypeScript frontend. Single native binary for Windows                                                                                                                            |
+| Desktop framework   | **Wails v2**                                                   | Go backend + React/TypeScript frontend. Windows native binary; Linux ships as `Logbook-x86_64.AppImage` (WebKit2GTK 4.1, KDE Plasma as the primary desktop)                                                                                                                            |
 | Backend / logic     | **Go**                                                         | File sync, Ollama calls, PDF/Markdown parsing, CAG/RAG pipeline                                                                                                                                     |
 | Frontend / UI       | **React + TypeScript + Tailwind CSS**                          | Paperlike design — warm cream backgrounds, soft shadows, serif typography (IBM Plex Serif + JetBrains Mono), subtle paper textures, card-based layouts mimicking index cards                        |
 | Local database      | **SQLite** (go-sqlite3)                                        | Metadata, chunk cache, vector store references, flashcard history, generic review-item scheduling state, supplemental knowledge base manifest, prompt scoping settings                                                                    |
@@ -80,6 +80,9 @@ logbook/
 │
 ├─ assets/
 ├─ build/
+│  └─ linux/           ← AppImage desktop, AppStream, AppRun hooks
+├─ scripts/            ← AppImage package/smoke/distro checks
+├─ Dockerfile.appimage ← Ubuntu 22.04 packaging image (not an end-user runtime)
 ├─ docs/
 ├─ specs/
 └─ tests/
@@ -120,6 +123,15 @@ logbook/
 - Rename `backend_workspace/` to `internal/workspace/`.
 - Keep root Wails files where they are; do not move bootstrap files into deep internal folders.
 - Grow new backend capabilities by adding focused packages under `internal/` instead of adding more root-level Go files.
+
+### 1.0.6 Linux AppImage
+
+- The Linux deliverable is `Logbook-x86_64.AppImage`, produced by `scripts/package-linux-appimage.sh` from `build/linux/` metadata and the Wails binary (`-tags webkit2_41`).
+- Package on Ubuntu 22.04 so the ELF's glibc ceiling stays at 2.35. That image is the one that should run on Ubuntu 22.04/24.04, Debian 12+, Fedora, Arch, openSUSE Tumbleweed, Kubuntu, and KDE neon.
+- KDE Plasma is the primary desktop: `StartupWMClass=logbook`, `GTK_USE_PORTAL=1` (xdg-desktop-portal-kde), and no forced `GDK_BACKEND=x11`. NVIDIA hosts also set `WEBKIT_DISABLE_DMABUF_RENDERER=1` to avoid WebKitGTK crashes under Plasma Wayland.
+- Bundle WebKit2GTK 4.1 helper processes and set `WEBKIT_EXEC_PATH`. Do not bundle NVIDIA/Mesa driver libraries; the session compositor owns GPU.
+- `Dockerfile.appimage` is packaging/CI infrastructure only. Docker is not an end-user runtime.
+- CI mirrors the Windows path/SQLite lane with a Linux CGO job, then builds the AppImage and smokes it on Ubuntu 24.04 plus Debian, Fedora, Arch, Tumbleweed, and an Ubuntu image with `xdg-desktop-portal-kde`.
 
 ---
 
