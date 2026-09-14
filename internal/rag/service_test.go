@@ -239,3 +239,50 @@ func TestIndexNote_logsOmitNoteBodies(t *testing.T) {
 		t.Fatalf("log should include note_id: %s", out)
 	}
 }
+
+func TestIndexNote_failedReindexKeepsPreviousChunks(t *testing.T) {
+	service, noteService, fixture := newTestService(t)
+
+	const originalToken = "ORIGINAL_KEEP_TOKEN"
+	note, err := noteService.Create("Atomic", originalToken+"\n\nKeep this chunk.")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := service.IndexNote(note); err != nil {
+		t.Fatalf("IndexNote(original) error = %v", err)
+	}
+	originalTexts := listChunkTexts(t, fixture, note.ID)
+	if len(originalTexts) == 0 {
+		t.Fatal("expected chunks before failed reindex")
+	}
+
+	if _, err := fixture.DB().Exec(`
+CREATE TEMP TRIGGER rag_chunks_fail_insert
+BEFORE INSERT ON rag_chunks
+BEGIN
+  SELECT RAISE(ABORT, 'forced insert failure');
+END;`); err != nil {
+		t.Fatalf("create failing insert trigger: %v", err)
+	}
+
+	revised := notes.Note{
+		ID:           note.ID,
+		BodyMarkdown: "REVISED_DROP_TOKEN\n\nShould not persist.",
+		ContentHash:  "revised-hash-fail",
+	}
+	if err := service.IndexNote(revised); err == nil {
+		t.Fatal("IndexNote(revised) error = nil, want insert failure")
+	}
+
+	kept := listChunkTexts(t, fixture, note.ID)
+	if strings.Join(kept, "|") != strings.Join(originalTexts, "|") {
+		t.Fatalf("chunks after failed reindex = %v, want original %v", kept, originalTexts)
+	}
+	combined := strings.Join(kept, "\n")
+	if !strings.Contains(combined, originalToken) {
+		t.Fatalf("failed reindex dropped original token %q: %v", originalToken, kept)
+	}
+	if strings.Contains(combined, "REVISED_DROP_TOKEN") {
+		t.Fatalf("failed reindex persisted revised token: %v", kept)
+	}
+}

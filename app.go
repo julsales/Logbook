@@ -28,25 +28,24 @@ import (
 )
 
 type App struct {
-	ctx          context.Context
-	chat         *chat.Service
-	export       *export.Service
-	flashcards   *flashcards.Service
-	ingest       *ingest.Service
-	logger       *slog.Logger
-	notes        *notes.Service
-	ops          *appinfra.Operations
-	pickedMu     sync.Mutex
-	pickedPaths  map[string]struct{}
-	quizzes      *quizzes.Service
-	review       *review.Service
-	runtime      *ai.Runtime
-	sourcedocs   *sourcedocs.Service
-	studyactions *studyactions.Service
-	summaries    *summaries.Service
-	tags         *tags.Service
-	watcher      *notes.Watcher
-	workspaces   *workspace.Service
+	ctx           context.Context
+	chat          *chat.Service
+	export        *export.Service
+	flashcards    *flashcards.Service
+	ingest        *ingest.Service
+	logger        *slog.Logger
+	notes         *notes.Service
+	ops           *appinfra.Operations
+	pickedMu      sync.Mutex
+	pickedPaths   map[string]struct{}
+	quizzes       *quizzes.Service
+	review        *review.Service
+	runtime       *ai.Runtime
+	sourceImports *appinfra.SourceImports
+	aiStudy       *appinfra.AIStudy
+	tags          *tags.Service
+	watcher       *notes.Watcher
+	workspaces    *workspace.Service
 }
 
 // NewApp creates a new App application struct
@@ -68,21 +67,18 @@ func newApp(logger *slog.Logger) *App {
 	quizService := quizzes.NewService(workspaces)
 	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
 	app := &App{
-		chat:         chatService,
-		export:       export.NewService(noteService, workspaces, flashcardService),
-		flashcards:   flashcardService,
-		ingest:       ingest.NewService(noteService, workspaces),
-		logger:       logger,
-		notes:        noteService,
-		pickedPaths:  make(map[string]struct{}),
-		quizzes:      quizService,
-		review:       reviewService,
-		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
-		sourcedocs:   sourcedocs.NewService(workspaces, logger),
-		studyactions: studyactionsService,
-		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
-		tags:         tags.NewService(workspaces),
-		workspaces:   workspaces,
+		chat:        chatService,
+		export:      export.NewService(noteService, workspaces, flashcardService),
+		flashcards:  flashcardService,
+		ingest:      ingest.NewService(noteService, workspaces),
+		logger:      logger,
+		notes:       noteService,
+		pickedPaths: make(map[string]struct{}),
+		quizzes:     quizService,
+		review:      reviewService,
+		runtime:     ai.NewRuntime(ai.RuntimeConfig{}, logger),
+		tags:        tags.NewService(workspaces),
+		workspaces:  workspaces,
 	}
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetEmit(func(event string, payload any) {
@@ -91,6 +87,11 @@ func newApp(logger *slog.Logger) *App {
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
+	chatService.SetJobStarter(app.ops)
+	app.aiStudy = appinfra.NewAIStudy(app.ops,
+		summaries.NewService(workspaces, noteService, completer, logger),
+		studyactionsService, app.emitEvent)
+	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocs.NewService(workspaces, logger), app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -117,6 +118,12 @@ func (a *App) emitEvent(event string, payload any) {
 		return
 	}
 	runtime.EventsEmit(a.ctx, event, payload)
+}
+
+func (a *App) cancelOperations() {
+	if a.ops != nil {
+		a.ops.CancelAllAndWait()
+	}
 }
 
 func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
@@ -148,6 +155,7 @@ func (a *App) DefaultWorkspacePath() (string, error) {
 }
 
 func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, error) {
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateDefaultWorkspace(name)
 	if err != nil {
 		return metadata, err
@@ -160,6 +168,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 	if err := a.requirePickedPath(filesDir); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
 	if err != nil {
 		return metadata, err
@@ -169,6 +178,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 }
 
 func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
+	a.cancelOperations()
 	metadata, err := a.workspaces.OpenDefaultWorkspace()
 	if err != nil {
 		return metadata, err
@@ -181,6 +191,7 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 	if err := a.requirePickedPath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
 	if err != nil {
 		return metadata, err
@@ -193,6 +204,7 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 	if err := a.requirePickedPath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.cancelOperations()
 	metadata, err := a.workspaces.OpenWorkspace(path)
 	if err != nil {
 		return metadata, err
@@ -381,20 +393,11 @@ func (a *App) ImportFile(path string) (notes.Note, error) {
 }
 
 func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
-	if a.sourcedocs == nil {
-		return sourcedocs.Document{}, fmt.Errorf("source document service is not ready")
-	}
-	if err := a.requirePickedPath(path); err != nil {
-		return sourcedocs.Document{}, err
-	}
-	return a.sourcedocs.Import(path)
+	return a.sourceImports.Import(path)
 }
 
 func (a *App) GetSourceDocumentText(id int64) (string, error) {
-	if a.sourcedocs == nil {
-		return "", fmt.Errorf("source document service is not ready")
-	}
-	return a.sourcedocs.Text(context.Background(), id)
+	return a.sourceImports.Text(id)
 }
 
 func (a *App) ensureWorkspaceForImport() error {
@@ -510,28 +513,7 @@ func (a *App) StartObsidianImport(path string) error {
 }
 
 func (a *App) StartSourceDocumentImport() (string, error) {
-	if a.ctx == nil {
-		return "", fmt.Errorf("app is not ready")
-	}
-	if err := a.ensureWorkspaceForImport(); err != nil {
-		return "", err
-	}
-	path, err := platform.PickPDFImportFile(a.ctx)
-	if err != nil {
-		return "", err
-	}
-	if path == "" {
-		return "", nil
-	}
-	a.rememberPickedPath(path)
-	return a.ops.Start("import", "kb-pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		doc, err := a.ImportSourceDocument(path)
-		if err != nil {
-			return "", err
-		}
-		emit(1, 1, filepath.Base(path))
-		return fmt.Sprintf("imported %s", doc.Title), nil
-	})
+	return a.sourceImports.Start(a.ctx)
 }
 
 func (a *App) PickObsidianImportFolder() (string, error) {
@@ -642,11 +624,11 @@ func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
 	return a.chat.ListMessages(noteID)
 }
 
-func (a *App) ProposeChatAction(noteID int64, kind, selection string) (chat.Proposal, error) {
+func (a *App) ProposeChatAction(noteID int64, kind, selection string) (string, error) {
 	if a.chat == nil {
-		return chat.Proposal{}, fmt.Errorf("chat service is not ready")
+		return "", fmt.Errorf("chat service is not ready")
 	}
-	return a.chat.ProposeAction(context.Background(), noteID, kind, selection)
+	return a.chat.StartProposeAction(context.Background(), noteID, kind, selection)
 }
 
 func (a *App) ConfirmChatFlashcards(noteID, proposalID int64) error {
@@ -657,75 +639,25 @@ func (a *App) ConfirmChatFlashcards(noteID, proposalID int64) error {
 }
 
 func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
-	if a.summaries == nil {
-		return summaries.Summary{}, fmt.Errorf("summary service is not ready")
-	}
-	return a.summaries.Get(noteID)
+	return a.aiStudy.GetNoteSummary(noteID)
 }
 
 func (a *App) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
-	if a.summaries == nil {
-		return summaries.Summary{}, fmt.Errorf("summary service is not ready")
-	}
-	a.emitAIProgress("generate_summary", "started")
-	summary, err := a.summaries.Generate(context.Background(), noteID, modelID)
-	if err != nil {
-		a.emitAIProgress("generate_summary", "error")
-		return summaries.Summary{}, err
-	}
-	a.emitAIProgress("generate_summary", "done")
-	return summary, nil
+	return a.aiStudy.GenerateNoteSummary(noteID, modelID)
 }
 
 func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
-	if a.summaries == nil {
-		return summaries.Summary{}, fmt.Errorf("summary service is not ready")
-	}
-	return a.summaries.Update(noteID, markdown)
+	return a.aiStudy.UpdateNoteSummary(noteID, markdown)
 }
 
 func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
-	if a.studyactions == nil {
-		return studyactions.Artifact{}, fmt.Errorf("study actions service is not ready")
-	}
-	a.emitAIProgress("summarize_selection", "started")
-	artifact, err := a.studyactions.SummarizeSelection(context.Background(), noteID, modelID, selection)
-	if err != nil {
-		a.emitAIProgress("summarize_selection", "error")
-		return studyactions.Artifact{}, err
-	}
-	a.emitAIProgress("summarize_selection", "done")
-	return artifact, nil
+	return a.aiStudy.SummarizeSelection(noteID, modelID, selection)
 }
 
 func (a *App) ExplainSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
-	if a.studyactions == nil {
-		return studyactions.Artifact{}, fmt.Errorf("study actions service is not ready")
-	}
-	a.emitAIProgress("explain_selection", "started")
-	artifact, err := a.studyactions.ExplainSelection(context.Background(), noteID, modelID, selection)
-	if err != nil {
-		a.emitAIProgress("explain_selection", "error")
-		return studyactions.Artifact{}, err
-	}
-	a.emitAIProgress("explain_selection", "done")
-	return artifact, nil
+	return a.aiStudy.ExplainSelection(noteID, modelID, selection)
 }
 
 func (a *App) DraftFlashcards(noteID int64, modelID, selectionOrBody string) (studyactions.Artifact, error) {
-	if a.studyactions == nil {
-		return studyactions.Artifact{}, fmt.Errorf("study actions service is not ready")
-	}
-	a.emitAIProgress("draft_flashcards", "started")
-	artifact, err := a.studyactions.DraftFlashcards(context.Background(), noteID, modelID, selectionOrBody)
-	if err != nil {
-		a.emitAIProgress("draft_flashcards", "error")
-		return studyactions.Artifact{}, err
-	}
-	a.emitAIProgress("draft_flashcards", "done")
-	return artifact, nil
-}
-
-func (a *App) emitAIProgress(phase, status string) {
-	a.emitEvent("ai:progress", map[string]string{"phase": phase, "status": status})
+	return a.aiStudy.DraftFlashcards(noteID, modelID, selectionOrBody)
 }

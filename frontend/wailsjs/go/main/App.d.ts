@@ -8,7 +8,6 @@ import {tags} from '../models';
 import {studyactions} from '../models';
 import {summaries} from '../models';
 import {sourcedocs} from '../models';
-import {chat} from '../models';
 import {review} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
@@ -111,7 +110,7 @@ export function PickWorkspaceFilesFolder():Promise<string>;
 
 export function PreviewCardRatings(arg1:number):Promise<Array<review.RatingPreview>>;
 
-export function ProposeChatAction(arg1:number,arg2:string,arg3:string):Promise<chat.Proposal>;
+export function ProposeChatAction(arg1:number,arg2:string,arg3:string):Promise<string>;
 
 export function RateCard(arg1:number,arg2:string):Promise<review.DueCard>;
 

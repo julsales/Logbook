@@ -31,15 +31,15 @@ func (r *repository) getOrCreateThread(noteID int64) (int64, error) {
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result, err := r.db.Exec(
-		`INSERT INTO chat_threads (note_id, created_at, updated_at) VALUES (?, ?, ?)`,
+	if _, err := r.db.Exec(
+		`INSERT OR IGNORE INTO chat_threads (note_id, created_at, updated_at) VALUES (?, ?, ?)`,
 		noteID, now, now,
-	)
-	if err != nil {
+	); err != nil {
 		return 0, fmt.Errorf("insert chat thread: %w", err)
 	}
-	threadID, err = result.LastInsertId()
-	if err != nil {
+
+	// Re-select so concurrent creators (UNIQUE note_id) still resolve the winning row.
+	if err := r.db.QueryRow(`SELECT id FROM chat_threads WHERE note_id = ?`, noteID).Scan(&threadID); err != nil {
 		return 0, fmt.Errorf("resolve chat thread id: %w", err)
 	}
 	return threadID, nil
@@ -58,6 +58,9 @@ func (r *repository) insertMessage(threadID int64, role, mode, body string) (Mes
 	if err != nil {
 		return Message{}, fmt.Errorf("resolve chat message id: %w", err)
 	}
+	if _, err := r.db.Exec(`UPDATE chat_threads SET updated_at = ? WHERE id = ?`, now, threadID); err != nil {
+		return Message{}, fmt.Errorf("touch chat thread: %w", err)
+	}
 	return Message{
 		ID:        id,
 		ThreadID:  threadID,
@@ -66,6 +69,32 @@ func (r *repository) insertMessage(threadID int64, role, mode, body string) (Mes
 		Body:      body,
 		CreatedAt: now,
 	}, nil
+}
+
+// persistExchange writes the user and assistant messages atomically for one note thread.
+func (r *repository) persistExchange(db *sql.DB, noteID int64, mode, userBody, assistantBody string) (Message, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return Message{}, fmt.Errorf("begin chat persist: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	txRepo := newRepository(tx)
+	threadID, err := txRepo.getOrCreateThread(noteID)
+	if err != nil {
+		return Message{}, err
+	}
+	if _, err := txRepo.insertMessage(threadID, "user", mode, userBody); err != nil {
+		return Message{}, err
+	}
+	assistant, err := txRepo.insertMessage(threadID, "assistant", mode, assistantBody)
+	if err != nil {
+		return Message{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Message{}, fmt.Errorf("commit chat persist: %w", err)
+	}
+	return assistant, nil
 }
 
 func (r *repository) listMessages(noteID int64) ([]Message, error) {
