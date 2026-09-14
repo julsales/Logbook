@@ -173,7 +173,7 @@ describe('GeneralChat failed sends', () => {
       expect(screen.getByText('What is ATP?')).toBeInTheDocument();
     });
 
-    emitWailsEvent('generalchat:error', {message: 'general chat retrieve failed'});
+    emitWailsEvent('generalchat:error', {message: 'general chat retrieve failed', jobId: 'job-g1'});
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('general chat retrieve failed');
@@ -230,7 +230,49 @@ describe('GeneralChat reload failures', () => {
 
     expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
     expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not refresh chat history.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load chat history.');
+  });
+
+  it('keeps a newer optimistic message when an earlier reload finishes late', async () => {
+    let resolveFirstReload: ((value: unknown[]) => void) | undefined;
+    mocks.listGeneralChatMessages
+      .mockResolvedValueOnce([])
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveFirstReload = resolve;
+      }))
+      .mockResolvedValue([]);
+    mocks.startGeneralChat
+      .mockResolvedValueOnce('job-1')
+      .mockResolvedValueOnce('job-2');
+
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const input = await screen.findByPlaceholderText('Search across your library…');
+
+    await user.type(input, 'First question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await waitFor(() => expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1));
+    emitWailsEvent('generalchat:done', {messageId: 2});
+    await waitFor(() => expect(resolveFirstReload).toBeDefined());
+
+    await user.type(input, 'Second question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    expect(await screen.findByText('Second question')).toBeInTheDocument();
+
+    resolveFirstReload?.([{id: 1, role: 'user', body: 'First question'}]);
+    await waitFor(() => {
+      expect(screen.getByText('Second question')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('GeneralChat initial list failure', () => {
+  it('shows an error instead of the empty state when history fails to load', async () => {
+    mocks.listGeneralChatMessages.mockRejectedValue(new Error('database unavailable'));
+    render(<GeneralChat ollamaReady />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load chat history.');
+    expect(screen.queryByText('Ask anything about your study material. Citations show which notes and references informed each answer.')).not.toBeInTheDocument();
   });
 });
 

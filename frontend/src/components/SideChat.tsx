@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ConfirmChatFlashcards,
   ListChatMessages,
@@ -84,6 +84,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const [selectionMessage, setSelectionMessage] = useState('');
   const [quizNote, setQuizNote] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+  const pendingUserIdRef = useRef<number | null>(null);
 
   const loadMessages = useCallback(async () => {
     if (!open || noteId <= 0) return;
@@ -146,6 +147,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('chat:error', (payload) => {
       setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
+      const pendingUserId = pendingUserIdRef.current;
+      if (pendingUserId === null) return;
+      pendingUserIdRef.current = null;
+      setMessages((current) => current.filter((message) => message.id !== pendingUserId));
     });
 
     return () => {
@@ -164,10 +169,14 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     if (!text || !ollamaReady) return;
     setInput('');
     setErrorText('');
-    setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
+    const pendingUserId = -Date.now();
+    pendingUserIdRef.current = pendingUserId;
+    setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
       await StartChat(noteId, modelID, mode, text, trimmedSelection);
     } catch (err) {
+      pendingUserIdRef.current = null;
+      setMessages((current) => current.filter((message) => message.id !== pendingUserId));
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
   }
