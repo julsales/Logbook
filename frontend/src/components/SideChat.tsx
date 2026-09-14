@@ -78,6 +78,7 @@ type SideChatProps = {
   ollamaReady: boolean;
   selection?: string;
   noteBody?: string;
+  onQuizStarted?: () => void;
 };
 
 const modeLabels: Record<ChatMode, string> = {
@@ -86,7 +87,7 @@ const modeLabels: Record<ChatMode, string> = {
   socratic: 'Socratic',
 };
 
-export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = ''}: SideChatProps) {
+export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = '', onQuizStarted}: SideChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
@@ -94,7 +95,6 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const [errorText, setErrorText] = useState('');
   const [proposal, setProposal] = useState<ProposalState | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
-  const [quizNote, setQuizNote] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const pendingByJobRef = useRef(new Map<string, number>());
   const pendingSeqRef = useRef(0);
@@ -143,7 +143,6 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       setErrorText('');
       setProposal(null);
       setSelectionMessage('');
-      setQuizNote('');
       setActionBusy(false);
     }
   }, [open]);
@@ -295,11 +294,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     if (actionDisabled) return;
     setSelectionMessage('');
     setErrorText('');
-    setQuizNote('');
     setActionBusy(true);
     try {
       await ProposeChatAction(noteId, 'start_quiz', trimmedSelection);
-      setQuizNote('Quiz started.');
+      onQuizStarted?.();
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Could not start quiz.');
     } finally {
@@ -373,9 +371,6 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       <section aria-label="Chat study actions">
         {selectionMessage ? (
           <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{selectionMessage}</p>
-        ) : null}
-        {quizNote ? (
-          <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{quizNote}</p>
         ) : null}
         <div className={aiPanelActions}>
           <button className={secondaryButton} type="button" disabled={actionDisabled} onClick={() => { void handleSummarizeSelection(); }}>

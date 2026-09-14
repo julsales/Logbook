@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
@@ -71,6 +72,7 @@ func newApp(logger *slog.Logger) *App {
 	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
 	quizService := quizzes.NewService(workspaces)
 	ragService := rag.NewService(workspaces, logger)
+	ragService.SetEmbedder(completer)
 	generalChatService := generalchat.NewService(workspaces, ragService, chat.ChatClientAdapter{Client: completer}, logger)
 	sourcedocsService := sourcedocs.NewService(workspaces, logger)
 	sourcedocsService.SetKBIndexer(ragService)
@@ -111,6 +113,16 @@ func newApp(logger *slog.Logger) *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.logger.Info("app started")
+	if a.runtime == nil {
+		return
+	}
+	go func() {
+		startCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := a.runtime.Start(startCtx); err != nil {
+			a.logger.Warn("ollama runtime start deferred")
+		}
+	}()
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -547,6 +559,9 @@ func (a *App) StartSourceDocumentImport() (string, error) {
 	return a.ops.Start("import", "kb-pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
 		doc, err := a.ImportSourceDocument(path)
 		if err != nil {
+			return "", err
+		}
+		if err := a.IndexSourceDocument(doc.ID); err != nil {
 			return "", err
 		}
 		emit(1, 1, filepath.Base(path))

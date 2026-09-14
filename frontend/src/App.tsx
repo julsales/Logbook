@@ -581,6 +581,11 @@ function App() {
                 noteBody={selectedNote.bodyMarkdown}
                 initialTab={aiPanelTab}
                 onClose={() => setAiPanelOpen(false)}
+                onQuizStarted={() => {
+                  setAiPanelOpen(false);
+                  setQuizNoteId(selectedNote.id);
+                  setAppView('quiz');
+                }}
               />
             ) : null}
           </main>

@@ -291,6 +291,23 @@ describe('SideChat flashcard confirm', () => {
   });
 });
 
+describe('SideChat start quiz', () => {
+  it('proposes start_quiz then hands off to onQuizStarted', async () => {
+    const onQuizStarted = vi.fn();
+    mocks.proposeChatAction.mockResolvedValue({kind: 'start_quiz', quiz: {attempt: {id: 3}}});
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" onQuizStarted={onQuizStarted} />);
+
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+
+    await waitFor(() => {
+      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'start_quiz', '');
+    });
+    expect(onQuizStarted).toHaveBeenCalled();
+    expect(screen.queryByText('Quiz started.')).not.toBeInTheDocument();
+  });
+});
+
 describe('SideChat untrusted markdown', () => {
   it('does not produce a navigable javascript or protocol-relative href from assistant markdown', async () => {
     mocks.listChatMessages.mockResolvedValue([
