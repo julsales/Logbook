@@ -26,6 +26,7 @@ type PullPayload = {
   status?: string;
   completed?: number;
   total?: number;
+  message?: string;
 };
 
 export type PullProgress = {
@@ -160,7 +161,8 @@ export function useModelLibrary(active: boolean) {
         setPullJob('');
         setProgress(null);
         setFailedId(model);
-        setErrorText(`Could not finish downloading ${model}.`);
+        const message = String(payload?.message ?? '').trim();
+        setErrorText(message || `Could not finish downloading ${model}.`);
         return;
       }
       const completed = Number(payload?.completed ?? 0);
