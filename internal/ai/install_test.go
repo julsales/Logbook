@@ -71,6 +71,9 @@ func TestEnsureOllamaBinary_installsPinnedArchive(t *testing.T) {
 	if !sawDownload {
 		t.Fatal("expected download progress with a known total")
 	}
+	if !regularFileExists(ollamaInstallMarker(filepath.Dir(got))) {
+		t.Fatal("completed install must write the install marker")
+	}
 }
 
 func TestEnsureOllamaBinary_skipsDownloadWhenPresent(t *testing.T) {
@@ -80,6 +83,9 @@ func TestEnsureOllamaBinary_skipsDownloadWhenPresent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(dest, []byte("already"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ollamaInstallMarker(filepath.Dir(dest)), []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,6 +172,81 @@ func TestEnsureOllamaBinary_keepsCUDAWhenRequested(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "cuda_v12", "libcudart.so")); err != nil {
 		t.Fatalf("cuda lib missing: %v", err)
+	}
+}
+
+func TestEnsureOllamaBinary_repairsIncompleteInstall(t *testing.T) {
+	appData := t.TempDir()
+	dest := DefaultOllamaBinPath(appData)
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("partial"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	body, sum := testOllamaArchive(t, map[string][]byte{
+		archiveBinName():        []byte("repaired"),
+		"lib/ollama/libggml.so": []byte("cpu-lib"),
+	})
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	got, err := EnsureOllamaBinary(context.Background(), appData, InstallOptions{
+		URL:        srv.URL,
+		SHA256:     sum,
+		HTTPClient: srv.Client(),
+	}, nil)
+	if err != nil {
+		t.Fatalf("EnsureOllamaBinary() error = %v", err)
+	}
+	if hits == 0 {
+		t.Fatal("incomplete install must retry the download")
+	}
+	data, err := os.ReadFile(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "repaired" {
+		t.Fatalf("installed binary = %q, want repaired", data)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "libggml.so")); err != nil {
+		t.Fatalf("cpu lib missing after repair: %v", err)
+	}
+}
+
+func TestEnsureOllamaBinary_rejectsOllamaDirSymlink(t *testing.T) {
+	appData := t.TempDir()
+	outside := t.TempDir()
+	link := filepath.Join(appData, "ollama")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	body, sum := testOllamaArchive(t, map[string][]byte{archiveBinName(): []byte("ollama-stub")})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := EnsureOllamaBinary(context.Background(), appData, InstallOptions{
+		URL:        srv.URL,
+		SHA256:     sum,
+		HTTPClient: srv.Client(),
+	}, nil)
+	if !errors.Is(err, ErrBinaryRejected) {
+		t.Fatalf("EnsureOllamaBinary() error = %v, want ErrBinaryRejected", err)
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("symlink dest received %d entries, want none", len(entries))
 	}
 }
 

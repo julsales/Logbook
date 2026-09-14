@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -95,9 +96,8 @@ func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions
 		return "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
 	}
 
-	dest := DefaultOllamaBinPath(absApp)
-	if regularFileExists(dest) {
-		return dest, nil
+	if bundledOllamaReady(absApp) {
+		return DefaultOllamaBinPath(absApp), nil
 	}
 
 	asset, err := pinnedOllamaAsset()
@@ -114,13 +114,12 @@ func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions
 		return "", fmt.Errorf("%w: download must use https", ErrInstallFailed)
 	}
 
-	ollamaDir := filepath.Join(absApp, "ollama")
-	if err := os.MkdirAll(ollamaDir, 0o700); err != nil {
-		return "", fmt.Errorf("%w: create ollama dir: %w", ErrInstallFailed, err)
+	ollamaDir, err := prepareManagedOllamaDir(absApp)
+	if err != nil {
+		return "", err
 	}
-	_ = platform.RestrictToCurrentUser(ollamaDir)
 
-	stage, err := os.MkdirTemp(ollamaDir, ".stage-*")
+	stage, err := os.MkdirTemp(absApp, ".ollama-stage-*")
 	if err != nil {
 		return "", fmt.Errorf("%w: stage dir: %w", ErrInstallFailed, err)
 	}
@@ -143,33 +142,111 @@ func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions
 		return "", fmt.Errorf("%w: archive did not contain %s", ErrInstallFailed, ollamaBinaryName())
 	}
 
-	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
-		return "", fmt.Errorf("%w: create ollama dir: %w", ErrInstallFailed, err)
+	dest, err := commitStagedOllama(stage, ollamaDir)
+	if err != nil {
+		return "", err
 	}
+	if !bundledOllamaReady(absApp) {
+		return "", fmt.Errorf("%w: not a regular file", ErrBinaryRejected)
+	}
+	return dest, nil
+}
+
+func prepareManagedOllamaDir(appData string) (string, error) {
+	ollamaDir := filepath.Join(appData, "ollama")
+	absDir, err := filepath.Abs(filepath.Clean(ollamaDir))
+	if err != nil || !pathWithinRoot(appData, absDir) {
+		return "", fmt.Errorf("%w: outside app-data", ErrBinaryRejected)
+	}
+
+	info, err := os.Lstat(absDir)
+	switch {
+	case err == nil:
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%w: symlink", ErrBinaryRejected)
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("%w: not a directory", ErrBinaryRejected)
+		}
+		resolved, resErr := filepath.EvalSymlinks(absDir)
+		if resErr != nil {
+			return "", fmt.Errorf("%w: outside app-data", ErrBinaryRejected)
+		}
+		resolved, resErr = filepath.Abs(resolved)
+		if resErr != nil || !pathWithinRoot(appData, resolved) {
+			return "", fmt.Errorf("%w: outside app-data", ErrBinaryRejected)
+		}
+	case errors.Is(err, os.ErrNotExist):
+		if mkErr := os.Mkdir(absDir, 0o700); mkErr != nil {
+			return "", fmt.Errorf("%w: create ollama dir: %w", ErrInstallFailed, mkErr)
+		}
+	default:
+		return "", fmt.Errorf("%w: inspect ollama dir: %w", ErrInstallFailed, err)
+	}
+
+	_ = platform.RestrictToCurrentUser(absDir)
+	return absDir, nil
+}
+
+func commitStagedOllama(stage, ollamaDir string) (string, error) {
+	dest := filepath.Join(ollamaDir, ollamaBinaryName())
+	marker := ollamaInstallMarker(ollamaDir)
+	_ = os.Remove(marker)
+
+	stagedLib := filepath.Join(stage, "lib")
+	if info, err := os.Lstat(stagedLib); err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
+		libDest := filepath.Join(ollamaDir, "lib")
+		if err := replaceManagedDir(libDest, stagedLib, ollamaDir); err != nil {
+			return "", err
+		}
+		_ = platform.RestrictToCurrentUser(libDest)
+	}
+
+	stagedBin := filepath.Join(stage, ollamaBinaryName())
 	if err := replaceFile(stagedBin, dest); err != nil {
+		_ = os.Remove(dest)
 		return "", err
 	}
 	if runtime.GOOS != "windows" {
 		if err := os.Chmod(dest, 0o700); err != nil {
+			_ = os.Remove(dest)
 			return "", fmt.Errorf("%w: permissions", ErrBinaryRejected)
 		}
 	}
 	_ = platform.RestrictToCurrentUser(dest)
 
-	stagedLib := filepath.Join(stage, "lib")
-	if info, err := os.Lstat(stagedLib); err == nil && info.IsDir() {
-		libDest := filepath.Join(filepath.Dir(dest), "lib")
-		_ = os.RemoveAll(libDest)
-		if err := renameOrCopyDir(stagedLib, libDest); err != nil {
-			return "", fmt.Errorf("%w: install libs: %w", ErrInstallFailed, err)
-		}
-		_ = platform.RestrictToCurrentUser(libDest)
+	if err := os.WriteFile(marker, []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
+		_ = os.Remove(dest)
+		return "", fmt.Errorf("%w: install marker: %w", ErrInstallFailed, err)
 	}
-
-	if !regularFileExists(dest) {
-		return "", fmt.Errorf("%w: not a regular file", ErrBinaryRejected)
-	}
+	_ = platform.RestrictToCurrentUser(marker)
 	return dest, nil
+}
+
+func replaceManagedDir(dest, src, root string) error {
+	absDest, err := filepath.Abs(filepath.Clean(dest))
+	if err != nil || !pathWithinRoot(root, absDest) {
+		return fmt.Errorf("%w: extract path escape", ErrInstallFailed)
+	}
+	info, err := os.Lstat(absDest)
+	switch {
+	case err == nil:
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: symlink", ErrBinaryRejected)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%w: not a directory", ErrBinaryRejected)
+		}
+		if rmErr := os.RemoveAll(absDest); rmErr != nil {
+			return fmt.Errorf("%w: install libs: %w", ErrInstallFailed, rmErr)
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%w: install libs: %w", ErrInstallFailed, err)
+	}
+	if err := renameOrCopyDir(src, absDest); err != nil {
+		return fmt.Errorf("%w: install libs: %w", ErrInstallFailed, err)
+	}
+	return nil
 }
 
 func emit(onProgress func(InstallProgress), p InstallProgress) {
