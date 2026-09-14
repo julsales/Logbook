@@ -12,7 +12,8 @@ The structure is:
 ## Linux
 
 The `linux` directory holds the files used to wrap `build/bin/logbook` as
-`Logbook-x86_64.AppImage` (see `scripts/package-linux-appimage.sh`).
+an AppImage (see `scripts/package-linux-appimage.sh`). Pull-request CI smokes
+`Logbook-x86_64.AppImage`; GitHub Releases attach `Logbook-<version>-x86_64.AppImage`.
 
 - `logbook.desktop` — freedesktop entry. `StartupWMClass=logbook` matches GTK's
   program name so KDE Plasma groups the window and shows the right icon.
