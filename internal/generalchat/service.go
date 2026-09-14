@@ -110,6 +110,10 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 	citations := citationsFromHits(hits)
 	assistant, err := repo.persistTurn(mode, trimmed, reply, citations)
 	if err != nil {
+		if s.logger != nil {
+			s.logger.Error("general chat persist failed", "model", modelID)
+		}
+		s.emitEvent(EventError, ErrorPayload{Message: "general chat persist failed"})
 		return Message{}, err
 	}
 

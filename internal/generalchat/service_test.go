@@ -270,6 +270,10 @@ func TestSend_failedCitationInsertRollsBackTurn(t *testing.T) {
 	}}}
 	completer := &fakeCompleter{reply: "ATP is produced in mitochondria."}
 	service, _, fixture := newTestService(t, retriever, completer, nil)
+	var events []string
+	service.SetEmit(func(event string, _ any) {
+		events = append(events, event)
+	})
 
 	if _, err := fixture.DB().Exec(`
 CREATE TEMP TRIGGER general_chat_citations_fail
@@ -296,5 +300,20 @@ END;`); err != nil {
 	}
 	if users != 0 || assistants != 0 || citations != 0 {
 		t.Fatalf("rows after failed persist user=%d assistant=%d citations=%d, want 0/0/0", users, assistants, citations)
+	}
+	var sawError, sawDone bool
+	for _, event := range events {
+		if event == EventError {
+			sawError = true
+		}
+		if event == EventDone || event == EventToken {
+			sawDone = true
+		}
+	}
+	if !sawError {
+		t.Fatal("failed persist did not emit generalchat:error")
+	}
+	if sawDone {
+		t.Fatalf("failed persist emitted success events: %v", events)
 	}
 }
