@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import App from '../App';
 import {WORKSPACE_ERROR} from '../lib/workspaceErrors';
+import {resetChatSession} from '../components/sideChatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const paths = {
@@ -53,12 +54,16 @@ const mocks = vi.hoisted(() => ({
   submitQuizAnswer: vi.fn(),
   completeQuiz: vi.fn(),
   startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
+  confirmChatFlashcards: vi.fn(),
   draftFlashcards: vi.fn(),
   explainSelection: vi.fn(),
   generateNoteSummary: vi.fn(),
   getNoteSummary: vi.fn(async () => ({NoteID: 0, Markdown: '', Stale: false})),
+  listChatMessages: vi.fn(async () => []),
   ollamaReady: vi.fn(async () => false),
+  proposeChatAction: vi.fn(),
   recommendedChatModel: vi.fn(async () => 'gemma3:4b'),
+  startChat: vi.fn(async () => 'job-1'),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
 }));
@@ -115,13 +120,17 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ReorderFlashcards: mocks.reorderFlashcards,
   SubmitQuizAnswer: mocks.submitQuizAnswer,
   CompleteQuiz: mocks.completeQuiz,
+  ConfirmChatFlashcards: mocks.confirmChatFlashcards,
   StartQuiz: mocks.startQuiz,
   DraftFlashcards: mocks.draftFlashcards,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
+  ListChatMessages: mocks.listChatMessages,
   OllamaReady: mocks.ollamaReady,
+  ProposeChatAction: mocks.proposeChatAction,
   RecommendedChatModel: mocks.recommendedChatModel,
+  StartChat: mocks.startChat,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
   RestoreCachedCopy: mocks.restoreCachedCopy,
@@ -136,6 +145,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
+  resetChatSession();
   mocks.logFilePath.mockResolvedValue(paths.logFile);
   mocks.listNotes.mockResolvedValue([]);
   mocks.listTagsForNote.mockResolvedValue([]);
@@ -147,6 +157,9 @@ afterEach(() => {
   mocks.ollamaReady.mockResolvedValue(false);
   mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatMessages.mockResolvedValue([]);
+  mocks.startChat.mockResolvedValue('job-1');
+  mocks.proposeChatAction.mockResolvedValue('job-1');
 });
 
 mocks.logFilePath.mockResolvedValue(paths.logFile);
@@ -1211,10 +1224,75 @@ describe('Logbook app shell', () => {
 
     await user.click(screen.getByRole('button', {name: 'Study with AI'}));
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    expect(screen.getByText(/local ai is not ready/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/local ai is not ready/i).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
     expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+  });
+
+  it('opens the chat tab from Ask AI with the chat title', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('button', {name: 'Ask AI'}));
+
+    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Ask AI about this note'})).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
+  });
+
+  it('opens a chat-started quiz without calling StartQuiz again', async () => {
+    mocks.ollamaReady.mockResolvedValue(true);
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('button', {name: 'Ask AI'}));
+    await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
+
+    await waitFor(() => {
+      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'start_quiz', '');
+    });
+    emitWailsEvent('chat:action:done', {
+      jobId: 'job-1',
+      id: 0,
+      noteId: 41,
+      kind: 'start_quiz',
+      markdown: '',
+      quiz: {
+        attempt: {id: 77, noteId: 41, score: 0, total: 1},
+        questions: [{id: 201, attemptId: 77, prompt: 'Chat quiz question', answer: 'ATP', sortOrder: 0}],
+      },
+    });
+
+    expect(await screen.findByText('Chat quiz question')).toBeInTheDocument();
+    expect(mocks.startQuiz).not.toHaveBeenCalled();
+    expect(screen.queryByText('Quiz started.')).not.toBeInTheDocument();
   });
 
   it('wraps the note editor chrome so Study with AI does not overflow', async () => {

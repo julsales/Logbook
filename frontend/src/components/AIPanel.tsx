@@ -9,8 +9,12 @@ import {
   UpdateNoteSummary,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
-import {aiMarkdownBox, aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton} from './classes';
+import {aiMarkdownBox, aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton, studyTabActive, studyTabBase} from './classes';
 import {MarkdownView} from './MarkdownView';
+import type {QuizStart} from './types';
+import {SideChat} from './SideChat';
+
+type AIPanelTab = 'study' | 'chat';
 
 type SummaryState = {
   markdown: string;
@@ -23,7 +27,9 @@ type AIPanelProps = {
   ollamaReady: boolean;
   selection?: string;
   noteBody?: string;
+  initialTab?: AIPanelTab;
   onClose: () => void;
+  onQuizStarted?: (quiz: QuizStart) => void;
 };
 
 type ProgressPayload = {
@@ -38,7 +44,8 @@ const phaseLabels: Record<string, string> = {
   draft_flashcards: 'Drafting flashcards…',
 };
 
-export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', onClose}: AIPanelProps) {
+export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose, onQuizStarted}: AIPanelProps) {
+  const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
   const [summary, setSummary] = useState<SummaryState>({markdown: '', stale: false});
   const [modelID, setModelID] = useState('gemma3:4b');
   const [busy, setBusy] = useState(false);
@@ -58,6 +65,11 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
       setSummary({markdown: '', stale: false});
     }
   }, [noteId, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setActiveTab(initialTab);
+  }, [initialTab, open, noteId]);
 
   useEffect(() => {
     if (!open) return;
@@ -92,8 +104,6 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
       setBusy(false);
     }
   }, [open]);
-
-  if (!open) return null;
 
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
@@ -159,9 +169,18 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
   }
 
   return (
-    <aside className={aiPanel} role="complementary" aria-label="AI study panel">
+    <aside
+      className={`${aiPanel}${open ? '' : ' hidden'}`}
+      hidden={!open}
+      aria-hidden={!open}
+      style={open ? undefined : {display: 'none'}}
+      role="complementary"
+      aria-label="AI study panel"
+    >
       <div className={aiPanelHeader}>
-        <h2 className="m-0 text-[0.9375rem] font-semibold text-[var(--text)]">Study with AI</h2>
+        <h2 className="m-0 text-[0.9375rem] font-semibold text-[var(--text)]">
+          {activeTab === 'chat' ? 'Ask AI about this note' : 'Study with AI'}
+        </h2>
         <button
           className={secondaryButton}
           type="button"
@@ -172,25 +191,65 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
         </button>
       </div>
 
+      <div className="flex shrink-0 flex-wrap gap-4 border-b border-[var(--border)] px-4 pt-2" role="tablist" aria-label="AI panel views">
+        <button
+          className={`${studyTabBase} ${activeTab === 'study' ? studyTabActive : ''}`}
+          role="tab"
+          type="button"
+          aria-selected={activeTab === 'study'}
+          onClick={() => setActiveTab('study')}
+        >
+          Study
+        </button>
+        <button
+          className={`${studyTabBase} ${activeTab === 'chat' ? studyTabActive : ''}`}
+          role="tab"
+          type="button"
+          aria-selected={activeTab === 'chat'}
+          onClick={() => setActiveTab('chat')}
+        >
+          Chat
+        </button>
+      </div>
+
       <div className={aiPanelBody}>
-        {!ollamaReady ? (
-          <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
-            Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
-          </p>
-        ) : null}
+        <div
+          className={activeTab === 'chat' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          hidden={activeTab !== 'chat'}
+          aria-hidden={activeTab !== 'chat'}
+        >
+          <SideChat
+            noteId={noteId}
+            open={open}
+            ollamaReady={ollamaReady}
+            selection={selection}
+            noteBody={noteBody}
+            onQuizStarted={onQuizStarted}
+          />
+        </div>
+        <div
+          className={activeTab === 'study' ? 'flex min-h-0 flex-1 flex-col gap-3' : 'hidden'}
+          hidden={activeTab !== 'study'}
+          aria-hidden={activeTab !== 'study'}
+        >
+          {!ollamaReady ? (
+              <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
+                Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
+              </p>
+            ) : null}
 
-        {progressText || busy ? (
-          <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--text-secondary)]" aria-live="polite">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--warning)]" />
-            <span>{progressText || 'Working…'}</span>
-          </div>
-        ) : null}
+            {progressText || busy ? (
+              <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--text-secondary)]" aria-live="polite">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--warning)]" />
+                <span>{progressText || 'Working…'}</span>
+              </div>
+            ) : null}
 
-        {errorText ? (
-          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
-        ) : null}
+            {errorText ? (
+              <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
+            ) : null}
 
-        <section aria-label="Note summary">
+            <section aria-label="Note summary">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <h3 className="m-0 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Summary</h3>
             {summary.stale ? (
@@ -292,6 +351,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
             </div>
           ) : null}
         </section>
+        </div>
       </div>
     </aside>
   );

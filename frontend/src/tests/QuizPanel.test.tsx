@@ -94,4 +94,19 @@ describe('QuizPanel', () => {
     });
     expect(screen.getByRole('button', {name: 'Start quiz'})).toBeInTheDocument();
   });
+
+  it('uses an already started quiz without calling StartQuiz', async () => {
+    render(
+      <QuizPanel
+        noteId={1}
+        initialStart={{
+          attempt: {id: 77, noteId: 1, score: 0, total: 1, completedAt: ''},
+          questions: [{id: 201, attemptId: 77, prompt: 'Seeded chat quiz question', answer: 'A', userAnswer: '', correct: false, sortOrder: 0}],
+        }}
+      />,
+    );
+
+    expect(await screen.findByText('Seeded chat quiz question')).toBeInTheDocument();
+    expect(mocks.startQuiz).not.toHaveBeenCalled();
+  });
 });

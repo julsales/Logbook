@@ -617,6 +617,13 @@ func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) 
 	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
 }
 
+func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
+	if a.chat == nil {
+		return nil, fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ListMessages(noteID)
+}
+
 func (a *App) ProposeChatAction(noteID int64, kind, selection string) (string, error) {
 	if a.chat == nil {
 		return "", fmt.Errorf("chat service is not ready")

@@ -8,7 +8,7 @@ import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
-import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
+import type {AppView, Note, NoteSummary, QuizStart, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
@@ -54,8 +54,10 @@ function App() {
   const [loadingNote, setLoadingNote] = useState(false);
   const [appView, setAppView] = useState<AppView>('notes');
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
+  const [quizStart, setQuizStart] = useState<QuizStart | null>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
   const [editorSelection, setEditorSelection] = useState('');
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
@@ -511,12 +513,14 @@ function App() {
               />
             ) : appView === 'quiz' && quizNoteId ? (
               <QuizPanel
-                key={quizNoteId}
+                key={`${quizNoteId}-${quizStart?.attempt.id ?? 'new'}`}
                 noteId={quizNoteId}
+                initialStart={quizStart}
                 onError={(message) => setBannerError(message)}
                 onExit={() => {
                   setAppView('notes');
                   setQuizNoteId(null);
+                  setQuizStart(null);
                 }}
               />
             ) : loadingNote ? (
@@ -535,10 +539,18 @@ function App() {
                 onError={(message) => setBannerError(message)}
                 onStartReview={() => setAppView('review')}
                 onStartQuiz={() => {
+                  setQuizStart(null);
                   setQuizNoteId(selectedNote.id);
                   setAppView('quiz');
                 }}
-                onOpenAI={() => setAiPanelOpen(true)}
+                onOpenAI={() => {
+                  setAiPanelTab('study');
+                  setAiPanelOpen(true);
+                }}
+                onOpenChat={() => {
+                  setAiPanelTab('chat');
+                  setAiPanelOpen(true);
+                }}
                 onSelectionChange={setEditorSelection}
               />
             ) : (
@@ -564,7 +576,14 @@ function App() {
                 ollamaReady={ollamaReady}
                 selection={editorSelection}
                 noteBody={selectedNote.bodyMarkdown}
+                initialTab={aiPanelTab}
                 onClose={() => setAiPanelOpen(false)}
+                onQuizStarted={(started) => {
+                  setQuizStart(started);
+                  setQuizNoteId(started.attempt.noteId || selectedNote.id);
+                  setAiPanelOpen(false);
+                  setAppView('quiz');
+                }}
               />
             ) : null}
           </main>
