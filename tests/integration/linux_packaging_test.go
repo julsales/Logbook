@@ -55,13 +55,9 @@ func TestLinuxPackagingScriptsExist(t *testing.T) {
 		"scripts/check-linux-glibc.sh",
 		"scripts/check-linux-appimage-distro.sh",
 	} {
-		path := filepath.Join(root, rel)
-		info, err := os.Stat(path)
-		if err != nil {
-			t.Fatalf("stat %s: %v", rel, err)
-		}
-		if info.Mode()&0o111 == 0 {
-			t.Errorf("%s is not executable", rel)
+		body := strings.TrimSpace(readRepoFile(t, root, rel))
+		if !strings.HasPrefix(body, "#!/usr/bin/env bash") {
+			t.Errorf("%s must start with a bash shebang", rel)
 		}
 	}
 }

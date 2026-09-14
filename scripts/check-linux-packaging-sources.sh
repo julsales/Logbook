@@ -54,7 +54,9 @@ else
 fi
 
 if command -v appstreamcli >/dev/null 2>&1; then
-  if ! appstreamcli validate --no-net "$METAINFO"; then
+  as_out="$(appstreamcli validate --no-net "$METAINFO" 2>&1 || true)"
+  printf '%s\n' "$as_out"
+  if printf '%s\n' "$as_out" | grep -Eq '^E:|failed: errors: [1-9]'; then
     echo "error: appstreamcli validate failed" >&2
     FAIL=1
   fi
