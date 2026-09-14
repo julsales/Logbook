@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.julsales.logbook</id>
+  <launchable type="desktop-id">logbook.desktop</launchable>
+  <name>Logbook</name>
+  <summary>Paperlike local-first study log</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <developer_name>Júlia Sales</developer_name>
+  <url type="homepage">https://github.com/julsales/Logbook</url>
+  <url type="bugtracker">https://github.com/julsales/Logbook/issues</url>
+  <description>
+    <p>
+      Logbook is a local-first desktop study log. Notes stay as Markdown files,
+      SQLite holds app-managed state, and study tools run on this machine.
+    </p>
+    <p>
+      The Linux build ships as an AppImage. The primary desktop target is
+      KDE Plasma (Kubuntu, KDE neon, Fedora KDE, openSUSE KDE). File dialogs
+      go through xdg-desktop-portal so Plasma's portal is used instead of a
+      raw GTK picker. GNOME, Cinnamon, XFCE, and other XDG desktops work
+      through the same portal path when a portal backend is installed.
+    </p>
+  </description>
+  <categories>
+    <category>Office</category>
+    <category>Education</category>
+  </categories>
+  <recommends>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <display_length compare="ge">768</display_length>
+  </recommends>
+  <requires>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </requires>
+  <supports>
+    <internet>offline-only</internet>
+  </supports>
+  <provides>
+    <binary>logbook</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

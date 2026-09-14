@@ -33,7 +33,7 @@ Implement:
 - Slides export is out of Phase 1; keep the data model export-friendly for later.
 - Import/export progress via async Wails events.
 
-Do not implement: Ollama, model downloads, AI summaries, flashcards, user-facing FSRS behavior, quiz/review history, Notion, BYOK, licensing/payments, OCR, cloud TTS, bidirectional sync, macOS/Linux packaging.
+Do not implement: Ollama, model downloads, AI summaries, flashcards, user-facing FSRS behavior, quiz/review history, Notion, BYOK, licensing/payments, OCR, cloud TTS, bidirectional sync, or macOS packaging. Linux AppImage packaging lives in `build/linux/` and `scripts/`; keep it WebKit2GTK 4.1 and KDE-portal-friendly.
 
 ## Architecture Rules
 

@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# package-linux-appimage.sh — build Logbook as a portable x86_64 AppImage.
+#
+# Default builder: Ubuntu 22.04 (glibc 2.35) + WebKit2GTK 4.1 so the image
+# runs on Ubuntu 22.04/24.04, Debian 12+, Fedora, Arch, openSUSE Tumbleweed,
+# Kubuntu, and KDE neon. Building on newer glibc silently drops older distros.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+ARCH="$(uname -m)"
+if [[ "$ARCH" != "x86_64" && "$ARCH" != "amd64" ]]; then
+  echo "error: AppImage packaging is defined for x86_64 (got ${ARCH})" >&2
+  exit 1
+fi
+
+OUT_DIR="${OUT_DIR:-$ROOT/build/bin}"
+APPDIR="${APPDIR:-$ROOT/build/linux/AppDir}"
+CACHE="${LINUXDEPLOY_CACHE:-$ROOT/build/linux/.tool-cache}"
+APPIMAGE_NAME="${APPIMAGE_NAME:-Logbook-x86_64.AppImage}"
+APPIMAGE_PATH="${APPIMAGE_PATH:-$OUT_DIR/$APPIMAGE_NAME}"
+BINARY="${BINARY:-$OUT_DIR/logbook}"
+SKIP_BUILD="${SKIP_BUILD:-0}"
+
+LINUXDEPLOY_URL="${LINUXDEPLOY_URL:-https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage}"
+LINUXDEPLOY_GTK_URL="${LINUXDEPLOY_GTK_URL:-https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh}"
+APPIMAGETOOL_URL="${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage}"
+
+mkdir -p "$OUT_DIR" "$CACHE"
+export APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-1}"
+
+run_appimage_tool() {
+  local tool="$1"
+  shift
+  if [[ ! -x "$tool" ]]; then
+    echo "error: missing executable $tool" >&2
+    exit 1
+  fi
+  if APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$@" ; then
+    return 0
+  fi
+  # Some CI images reject nested AppImages even with EXTRACT_AND_RUN.
+  local extract_dir="${tool}.extracted"
+  if [[ ! -x "$extract_dir/AppRun" ]]; then
+    rm -rf "$extract_dir"
+    (
+      cd "$(dirname "$tool")"
+      APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --appimage-extract >/dev/null
+      rm -rf "$extract_dir"
+      mv squashfs-root "$extract_dir"
+    )
+  fi
+  "$extract_dir/AppRun" "$@"
+}
+
+ensure_tool() {
+  local dest="$1"
+  local url="$2"
+  if [[ -x "$dest" ]]; then
+    return 0
+  fi
+  echo "downloading $(basename "$dest")"
+  curl -fsSL --retry 4 --retry-delay 2 -o "$dest" "$url"
+  chmod +x "$dest"
+}
+
+if [[ "$SKIP_BUILD" != "1" ]]; then
+  if [[ ! -x "$BINARY" || "${FORCE_BUILD:-0}" == "1" ]]; then
+    echo "building logbook (webkit2_41)"
+    go tool wails build -tags webkit2_41 -platform linux/amd64
+  fi
+fi
+
+if [[ ! -x "$BINARY" ]]; then
+  echo "error: missing binary $BINARY (build it or set SKIP_BUILD=0)" >&2
+  exit 1
+fi
+
+rm -rf "$APPDIR"
+mkdir -p \
+  "$APPDIR/usr/bin" \
+  "$APPDIR/usr/share/applications" \
+  "$APPDIR/usr/share/icons/hicolor/256x256/apps" \
+  "$APPDIR/usr/share/metainfo" \
+  "$APPDIR/apprun-hooks"
+
+install -m 0755 "$BINARY" "$APPDIR/usr/bin/logbook"
+install -m 0644 "$ROOT/build/linux/logbook.desktop" "$APPDIR/logbook.desktop"
+install -m 0644 "$ROOT/build/linux/logbook.desktop" "$APPDIR/usr/share/applications/logbook.desktop"
+install -m 0644 "$ROOT/build/appicon.png" "$APPDIR/logbook.png"
+install -m 0644 "$ROOT/build/appicon.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/logbook.png"
+install -m 0644 "$ROOT/build/linux/io.github.julsales.logbook.metainfo.xml" \
+  "$APPDIR/usr/share/metainfo/io.github.julsales.logbook.metainfo.xml"
+install -m 0644 "$ROOT/build/linux/apprun-hooks/logbook-desktop.sh" \
+  "$APPDIR/apprun-hooks/logbook-desktop.sh"
+
+copy_webkit_helpers() {
+  local candidates=(
+    /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
+    /usr/lib/webkit2gtk-4.1
+    /usr/lib64/webkit2gtk-4.1
+  )
+  local src
+  for src in "${candidates[@]}"; do
+    if [[ -d "$src" ]]; then
+      mkdir -p "$APPDIR/usr/lib/webkit2gtk-4.1"
+      cp -a "$src/." "$APPDIR/usr/lib/webkit2gtk-4.1/"
+      echo "bundled WebKit helpers from $src"
+      return 0
+    fi
+  done
+  echo "error: WebKit2GTK 4.1 helper processes not found (install libwebkit2gtk-4.1-0)" >&2
+  return 1
+}
+copy_webkit_helpers
+
+ensure_tool "$CACHE/linuxdeploy-x86_64.AppImage" "$LINUXDEPLOY_URL"
+ensure_tool "$CACHE/linuxdeploy-plugin-gtk.sh" "$LINUXDEPLOY_GTK_URL"
+ensure_tool "$CACHE/appimagetool-x86_64.AppImage" "$APPIMAGETOOL_URL"
+ln -sfn "$CACHE/linuxdeploy-plugin-gtk.sh" "$CACHE/linuxdeploy-plugin-gtk"
+chmod +x "$CACHE/linuxdeploy-plugin-gtk.sh"
+
+export DEPLOY_GTK_VERSION=3
+export LINUXDEPLOY="${CACHE}/linuxdeploy-x86_64.AppImage"
+# Host GPU/display stacks must win (NVIDIA proprietary, Mesa, KWin).
+EXCLUDE_LIBS=(
+  --exclude-library 'libnvidia*'
+  --exclude-library 'libcuda.so*'
+  --exclude-library 'libGLX_nvidia.so*'
+  --exclude-library 'libGLESv2_nvidia.so*'
+  --exclude-library 'libEGL_nvidia.so*'
+)
+
+# linuxdeploy looks for plugins next to itself and on PATH.
+PATH="$CACHE:$PATH"
+export PATH
+
+run_appimage_tool "$CACHE/linuxdeploy-x86_64.AppImage" \
+  --appdir "$APPDIR" \
+  --executable "$APPDIR/usr/bin/logbook" \
+  --desktop-file "$APPDIR/logbook.desktop" \
+  --icon-file "$APPDIR/logbook.png" \
+  --plugin gtk \
+  "${EXCLUDE_LIBS[@]}"
+
+if ! grep -q 'apprun-hooks' "$APPDIR/AppRun" 2>/dev/null; then
+  echo "warning: linuxdeploy AppRun does not source apprun-hooks; wrapping" >&2
+  mv "$APPDIR/AppRun" "$APPDIR/AppRun.wrapped"
+  cat > "$APPDIR/AppRun" <<'EOF'
+#!/bin/sh
+SELF="$(readlink -f "$0")"
+HERE="${SELF%/*}"
+export APPDIR="${APPDIR:-$HERE}"
+if [ -d "$APPDIR/apprun-hooks" ]; then
+  for hook in "$APPDIR/apprun-hooks"/*; do
+    [ -f "$hook" ] && . "$hook"
+  done
+fi
+exec "$HERE/AppRun.wrapped" "$@"
+EOF
+  chmod 0755 "$APPDIR/AppRun"
+fi
+
+# Re-copy helpers after linuxdeploy in case the plugin pruned them.
+copy_webkit_helpers
+
+VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo 0.0.0)}"
+export VERSION
+export ARCH=x86_64
+
+run_appimage_tool "$CACHE/appimagetool-x86_64.AppImage" \
+  --no-appstream \
+  "$APPDIR" \
+  "$APPIMAGE_PATH"
+
+chmod 0755 "$APPIMAGE_PATH"
+echo "wrote $APPIMAGE_PATH"
