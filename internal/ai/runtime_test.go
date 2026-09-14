@@ -488,3 +488,46 @@ func TestStartForPull_installsOfficialBinaryThenServes(t *testing.T) {
 		t.Fatal("Ready() = false after StartForPull")
 	}
 }
+
+func TestStartForPull_doesNotSpawnWhenCanceledAfterInstall(t *testing.T) {
+	appData := t.TempDir()
+	installed := filepath.Join(appData, "ollama", ollamaBinaryName())
+	var served atomic.Bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		http.Error(w, "not yet", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	r := NewRuntime(RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		AppDataRoot:    appData,
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		EnsureBinary: func(context.Context, string, func(InstallProgress)) (string, error) {
+			if err := os.MkdirAll(filepath.Dir(installed), 0o700); err != nil {
+				return "", err
+			}
+			if err := os.WriteFile(installed, []byte("stub"), 0o700); err != nil {
+				return "", err
+			}
+			cancel()
+			return installed, nil
+		},
+		Serve: func(context.Context, *Runtime) (ProcessHandle, error) {
+			served.Store(true)
+			return &noopProcessHandle{}, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	err := r.StartForPull(ctx, nil)
+	if !errors.Is(err, context.Canceled) && !errors.Is(err, ErrNotReady) {
+		t.Fatalf("StartForPull() error = %v, want canceled or not ready", err)
+	}
+	if served.Load() {
+		t.Fatal("StartForPull() must not spawn Ollama after Stop")
+	}
+}

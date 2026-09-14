@@ -150,6 +150,9 @@ func (r *Runtime) startOnce(ctx context.Context, install bool, onProgress func(I
 	if err := r.ensureBinaryForServe(ctx, install, onProgress); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotReady, err)
+	}
 
 	serve := r.cfg.Serve
 	if serve == nil {

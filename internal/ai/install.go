@@ -133,7 +133,10 @@ func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions
 	}
 
 	emit(onProgress, InstallProgress{Status: installStatusExtract})
-	if err := extractOllamaArchive(archivePath, stage, asset.Format, opts.IncludeGPU); err != nil {
+	if err := extractOllamaArchive(ctx, archivePath, stage, asset.Format, opts.IncludeGPU); err != nil {
+		return "", err
+	}
+	if err := canceledInstall(ctx); err != nil {
 		return "", err
 	}
 
@@ -142,7 +145,7 @@ func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions
 		return "", fmt.Errorf("%w: archive did not contain %s", ErrInstallFailed, ollamaBinaryName())
 	}
 
-	dest, err := commitStagedOllama(stage, ollamaDir)
+	dest, err := commitStagedOllama(ctx, stage, ollamaDir)
 	if err != nil {
 		return "", err
 	}
@@ -188,7 +191,10 @@ func prepareManagedOllamaDir(appData string) (string, error) {
 	return absDir, nil
 }
 
-func commitStagedOllama(stage, ollamaDir string) (string, error) {
+func commitStagedOllama(ctx context.Context, stage, ollamaDir string) (string, error) {
+	if err := canceledInstall(ctx); err != nil {
+		return "", err
+	}
 	dest := filepath.Join(ollamaDir, ollamaBinaryName())
 	marker := ollamaInstallMarker(ollamaDir)
 	_ = os.Remove(marker)
@@ -200,6 +206,10 @@ func commitStagedOllama(stage, ollamaDir string) (string, error) {
 			return "", err
 		}
 		_ = platform.RestrictToCurrentUser(libDest)
+	}
+
+	if err := canceledInstall(ctx); err != nil {
+		return "", err
 	}
 
 	stagedBin := filepath.Join(stage, ollamaBinaryName())
@@ -214,6 +224,11 @@ func commitStagedOllama(stage, ollamaDir string) (string, error) {
 		}
 	}
 	_ = platform.RestrictToCurrentUser(dest)
+
+	if err := canceledInstall(ctx); err != nil {
+		_ = os.Remove(dest)
+		return "", err
+	}
 
 	if err := os.WriteFile(marker, []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
 		_ = os.Remove(dest)
@@ -253,6 +268,25 @@ func emit(onProgress func(InstallProgress), p InstallProgress) {
 	if onProgress != nil {
 		onProgress(p)
 	}
+}
+
+func canceledInstall(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w: %w", ErrInstallFailed, err)
+	}
+	return nil
+}
+
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 func downloadPinnedFile(ctx context.Context, client *http.Client, rawURL, wantSHA, dest string, onProgress func(InstallProgress)) error {
@@ -322,18 +356,21 @@ func downloadPinnedFile(ctx context.Context, client *http.Client, rawURL, wantSH
 	return nil
 }
 
-func extractOllamaArchive(archivePath, destDir, format string, includeGPU bool) error {
+func extractOllamaArchive(ctx context.Context, archivePath, destDir, format string, includeGPU bool) error {
+	if err := canceledInstall(ctx); err != nil {
+		return err
+	}
 	switch format {
 	case "tar.zst":
-		return extractTarZst(archivePath, destDir, includeGPU)
+		return extractTarZst(ctx, archivePath, destDir, includeGPU)
 	case "zip":
-		return extractZip(archivePath, destDir, includeGPU)
+		return extractZip(ctx, archivePath, destDir, includeGPU)
 	default:
 		return fmt.Errorf("%w: unknown archive format", ErrInstallFailed)
 	}
 }
 
-func extractTarZst(archivePath, destDir string, includeGPU bool) error {
+func extractTarZst(ctx context.Context, archivePath, destDir string, includeGPU bool) error {
 	f, err := os.Open(archivePath)
 	if err != nil {
 		return fmt.Errorf("%w: open archive: %w", ErrInstallFailed, err)
@@ -349,6 +386,9 @@ func extractTarZst(archivePath, destDir string, includeGPU bool) error {
 	var extracted int64
 	tr := tar.NewReader(dec)
 	for {
+		if err := canceledInstall(ctx); err != nil {
+			return err
+		}
 		hdr, err := tr.Next()
 		if err == io.EOF {
 			return nil
@@ -370,13 +410,13 @@ func extractTarZst(archivePath, destDir string, includeGPU bool) error {
 		if extracted > maxExtractedBytes {
 			return fmt.Errorf("%w: extracted archive too large", ErrInstallFailed)
 		}
-		if err := writeExtractedFile(destDir, rel, io.LimitReader(tr, hdr.Size+1), hdr.Size); err != nil {
+		if err := writeExtractedFile(ctx, destDir, rel, io.LimitReader(tr, hdr.Size+1), hdr.Size); err != nil {
 			return err
 		}
 	}
 }
 
-func extractZip(archivePath, destDir string, includeGPU bool) error {
+func extractZip(ctx context.Context, archivePath, destDir string, includeGPU bool) error {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return fmt.Errorf("%w: zip: %w", ErrInstallFailed, err)
@@ -385,6 +425,9 @@ func extractZip(archivePath, destDir string, includeGPU bool) error {
 
 	var extracted int64
 	for _, file := range r.File {
+		if err := canceledInstall(ctx); err != nil {
+			return err
+		}
 		rel, ok := mappedArchivePath(file.Name, includeGPU)
 		if !ok {
 			continue
@@ -403,7 +446,7 @@ func extractZip(archivePath, destDir string, includeGPU bool) error {
 		if err != nil {
 			return fmt.Errorf("%w: zip entry: %w", ErrInstallFailed, err)
 		}
-		writeErr := writeExtractedFile(destDir, rel, io.LimitReader(rc, int64(file.UncompressedSize64)+1), int64(file.UncompressedSize64))
+		writeErr := writeExtractedFile(ctx, destDir, rel, io.LimitReader(rc, int64(file.UncompressedSize64)+1), int64(file.UncompressedSize64))
 		_ = rc.Close()
 		if writeErr != nil {
 			return writeErr
@@ -460,7 +503,7 @@ func skipVendorLib(name string, includeCUDA bool) bool {
 	return false
 }
 
-func writeExtractedFile(destDir, rel string, r io.Reader, size int64) error {
+func writeExtractedFile(ctx context.Context, destDir, rel string, r io.Reader, size int64) error {
 	target := filepath.Join(destDir, filepath.FromSlash(rel))
 	cleanDest, err := filepath.Abs(filepath.Clean(destDir))
 	if err != nil {
@@ -478,8 +521,11 @@ func writeExtractedFile(destDir, rel string, r io.Reader, size int64) error {
 		return fmt.Errorf("%w: extract write: %w", ErrInstallFailed, err)
 	}
 	defer out.Close()
-	written, err := io.Copy(out, r)
+	written, err := io.Copy(out, ctxReader{ctx: ctx, r: r})
 	if err != nil {
+		if ctx.Err() != nil {
+			return canceledInstall(ctx)
+		}
 		return fmt.Errorf("%w: extract write: %w", ErrInstallFailed, err)
 	}
 	if size >= 0 && written > size {
