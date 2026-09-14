@@ -214,6 +214,33 @@ require_bundled() {
   done
 }
 
+verify_loader_finds_bundled_libs() {
+  local line so missing=0
+  echo "ldd (LD_LIBRARY_PATH=$APPDIR/usr/lib):"
+  while IFS= read -r line; do
+    echo "  $line"
+    case "$line" in
+      *"not found"*)
+        so="${line%% *}"
+        so="${so##*$'\t'}"
+        if skip_host_lib "$so"; then
+          continue
+        fi
+        echo "error: $so is not found even with AppDir/usr/lib on LD_LIBRARY_PATH" >&2
+        missing=1
+        ;;
+    esac
+  done < <(LD_LIBRARY_PATH="$APPDIR/usr/lib" ldd "$APPDIR/usr/bin/logbook" 2>/dev/null || true)
+  if [[ -f "$APPDIR/usr/lib/libharfbuzz.so.0" ]]; then
+    if ! LD_LIBRARY_PATH="$APPDIR/usr/lib" ldd "$APPDIR/usr/lib/libharfbuzz.so.0" 2>/dev/null | grep -q 'libgraphite2.so.3 => /'; then
+      echo "error: libharfbuzz cannot resolve libgraphite2.so.3 from AppDir" >&2
+      LD_LIBRARY_PATH="$APPDIR/usr/lib" ldd "$APPDIR/usr/lib/libharfbuzz.so.0" || true
+      missing=1
+    fi
+  fi
+  [[ "$missing" -eq 0 ]]
+}
+
 # linuxdeploy treats several font/text libs as "system" and leaves them to the
 # host. Slim distro images (and some spin ISOs) do not ship them; copy them
 # next to the binary so RUNPATH $ORIGIN/../lib can load them.
@@ -295,6 +322,7 @@ require_bundled \
   libharfbuzz.so.0 \
   libgraphite2.so.3 \
   libfontconfig.so.1
+verify_loader_finds_bundled_libs
 
 VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo 0.0.0)}"
 export VERSION

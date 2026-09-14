@@ -1,5 +1,16 @@
-# AppImage hook sourced by linuxdeploy's AppRun.
-# Keep this POSIX sh: linuxdeploy runs it with `.`.
+# linuxdeploy-plugin-gtk.sh should already have set APPDIR. EXTRACT_AND_RUN
+# and a raw AppDir launch sometimes leave it empty; fall back to AppRun's dir.
+if [ -z "${APPDIR:-}" ]; then
+  APPDIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+  export APPDIR
+fi
+
+# Nested GTK/HarfBuzz deps (graphite2, freetype, fribidi) live in usr/lib.
+# Their own RUNPATH does not inherit the main ELF's $ORIGIN/../lib, so the
+# dynamic loader only sees them when this directory is on LD_LIBRARY_PATH.
+if [ -d "$APPDIR/usr/lib" ]; then
+  export LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 
 # Native file pickers on KDE Plasma, GNOME, and other XDG desktops.
 # GTK 3.24+ talks to xdg-desktop-portal; Plasma provides
