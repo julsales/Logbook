@@ -23,10 +23,10 @@ APPIMAGE_PATH="${APPIMAGE_PATH:-$OUT_DIR/$APPIMAGE_NAME}"
 BINARY="${BINARY:-$OUT_DIR/logbook}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 
-LINUXDEPLOY_URL="${LINUXDEPLOY_URL:-https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage}"
+LINUXDEPLOY_URL="${LINUXDEPLOY_URL:-https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage}"
 LINUXDEPLOY_GTK_URL="${LINUXDEPLOY_GTK_URL:-https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh}"
-APPIMAGETOOL_URL="${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage}"
-TYPE2_RUNTIME_URL="${TYPE2_RUNTIME_URL:-https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64}"
+APPIMAGETOOL_URL="${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage}"
+TYPE2_RUNTIME_URL="${TYPE2_RUNTIME_URL:-https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64}"
 
 mkdir -p "$OUT_DIR" "$CACHE"
 export APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-1}"
@@ -55,15 +55,26 @@ run_appimage_tool() {
   "$extract_dir/AppRun" "$@"
 }
 
+github_curl() {
+  local dest="$1"
+  local url="$2"
+  local headers=()
+  local token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+  if [[ -n "$token" ]]; then
+    headers=(-H "Authorization: Bearer ${token}" -H "Accept: application/octet-stream")
+  fi
+  echo "downloading $(basename "$dest")"
+  curl -fL --retry 8 --retry-delay 4 --retry-all-errors "${headers[@]}" -o "${dest}.tmp" "$url"
+  mv "${dest}.tmp" "$dest"
+}
+
 ensure_tool() {
   local dest="$1"
   local url="$2"
   if [[ -s "$dest" && -x "$dest" ]]; then
     return 0
   fi
-  echo "downloading $(basename "$dest")"
-  curl -fL --retry 8 --retry-delay 3 --retry-all-errors -o "${dest}.tmp" "$url"
-  mv "${dest}.tmp" "$dest"
+  github_curl "$dest" "$url"
   chmod +x "$dest"
 }
 
@@ -73,9 +84,7 @@ ensure_file() {
   if [[ -s "$dest" ]]; then
     return 0
   fi
-  echo "downloading $(basename "$dest")"
-  curl -fL --retry 8 --retry-delay 3 --retry-all-errors -o "${dest}.tmp" "$url"
-  mv "${dest}.tmp" "$dest"
+  github_curl "$dest" "$url"
 }
 
 if [[ "$SKIP_BUILD" != "1" ]]; then
