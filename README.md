@@ -18,11 +18,30 @@ Agent and product rules: [`AGENTS.md`](./AGENTS.md). Specs live under [`specs/`]
 
 ## Prerequisites
 
-- Go 1.25
+- Go 1.26 (see `go.mod`)
 - Node.js 20+ (frontend)
 - On Windows: WebView2 runtime (usually present on modern Windows)
 
 SQLite: with CGO available Logbook uses `go-sqlite3`; with `CGO_ENABLED=0` it falls back to pure Go `modernc.org/sqlite`.
+
+## One-command setup + run
+
+Bootstrap the toolchain, build, and launch the app:
+
+```bash
+# Linux (apt/dnf/pacman; installs Go, GTK3/WebKit2GTK dev packages, Node via nvm)
+./install.sh
+```
+
+```powershell
+# Windows (winget; installs Go, Node.js LTS, and the WebView2 runtime)
+.\install.ps1
+```
+
+Both scripts are idempotent. Pass `--no-run` / `-NoRun` to build without
+launching, and `--clean` / `-Clean` to wipe build artifacts first. The Windows
+script builds the pure-Go SQLite fallback (`CGO_ENABLED=0`) so no MinGW
+toolchain is needed.
 
 ## Develop
 
@@ -69,11 +88,15 @@ scripts/test-model-pull.sh
 ## Build
 
 ```bash
-# Native binary (Linux needs WebKit2GTK 4.1)
+# Linux (Ubuntu 24.04+ ships WebKit2GTK 4.1)
 go tool wails build -tags webkit2_41
+
+# Windows
+go tool wails build
 ```
 
-Artifacts land under `build/bin/`.
+For setup + build + run in one step, use `./install.sh` (Linux) or
+`.\install.ps1` (Windows). Artifacts land under `build/bin/`.
 
 ### Linux AppImage
 

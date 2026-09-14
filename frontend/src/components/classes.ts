@@ -159,7 +159,7 @@ export const modelFitBadge = 'shrink-0 rounded-[4px] border border-[var(--accent
 
 export const modelDownloadSummary = 'truncate text-[0.6875rem] text-[var(--text-secondary)]';
 
-export const modelDownloadMeta = 'w-16 shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
+export const modelDownloadMeta = 'w-[6.75rem] shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
 
 export const modelDownloadFlag = 'w-24 shrink-0 text-right text-[0.6875rem] text-[var(--text-secondary)]';
 
