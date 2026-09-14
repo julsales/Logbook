@@ -106,6 +106,21 @@ describe('SideChat send', () => {
     expect(screen.getByText('What is ATP?')).toBeInTheDocument();
   });
 
+  it('removes the optimistic user message when StartChat rejects', async () => {
+    mocks.startChat.mockRejectedValue(new Error('workspace not open'));
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('workspace not open');
+    });
+    expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+  });
+
   it('sends with explain mode after switching modes', async () => {
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);

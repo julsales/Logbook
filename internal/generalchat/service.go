@@ -44,6 +44,10 @@ func (s *Service) SetEmit(emit func(event string, payload any)) {
 }
 
 func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Message, error) {
+	return s.send(ctx, "", modelID, mode, message)
+}
+
+func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string) (Message, error) {
 	if _, ok := stylePrefix(mode); !ok {
 		if s.logger != nil {
 			s.logger.Warn("general chat send rejected", "reason", "unknown mode")
@@ -90,7 +94,7 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 		if s.logger != nil {
 			s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
 		}
-		s.emitEvent(EventError, ErrorPayload{Message: "general chat retrieve failed"})
+		s.emitEvent(EventError, ErrorPayload{JobID: jobID, Message: "general chat retrieve failed"})
 		return Message{}, err
 	}
 
@@ -103,7 +107,7 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 		if s.logger != nil {
 			s.logger.Error("general chat send failed", "model", modelID, "err", err)
 		}
-		s.emitEvent(EventError, ErrorPayload{Message: "general chat send failed"})
+		s.emitEvent(EventError, ErrorPayload{JobID: jobID, Message: "general chat send failed"})
 		return Message{}, fmt.Errorf("general chat send: %w", err)
 	}
 
@@ -113,7 +117,7 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 		if s.logger != nil {
 			s.logger.Error("general chat persist failed", "model", modelID)
 		}
-		s.emitEvent(EventError, ErrorPayload{Message: "general chat persist failed"})
+		s.emitEvent(EventError, ErrorPayload{JobID: jobID, Message: "general chat persist failed"})
 		return Message{}, err
 	}
 
@@ -141,7 +145,7 @@ func (s *Service) StartSend(ctx context.Context, modelID, mode, message string) 
 	}
 	jobID := uuid.NewString()
 	go func() {
-		_, _ = s.Send(ctx, modelID, mode, message)
+		_, _ = s.send(ctx, jobID, modelID, mode, message)
 	}()
 	return jobID, nil
 }

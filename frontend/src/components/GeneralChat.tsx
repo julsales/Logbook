@@ -54,6 +54,8 @@ type DonePayload = {
 type ErrorPayload = {
   message?: string;
   Message?: string;
+  jobId?: string;
+  JobID?: string;
 };
 
 type GeneralChatProps = {
@@ -76,29 +78,29 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [errorText, setErrorText] = useState('');
   const inFlightJobsRef = useRef(0);
   const pendingUserIdsRef = useRef<number[]>([]);
+  const pendingByJobRef = useRef(new Map<string, number>());
+  const loadEpochRef = useRef(0);
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
-    if (pendingUserId !== undefined) {
-      pendingUserIdsRef.current = pendingUserIdsRef.current.filter((id) => id !== pendingUserId);
-      setMessages((current) => current.filter((message) => message.id !== pendingUserId));
-      return;
+    if (pendingUserId === undefined) return;
+    pendingUserIdsRef.current = pendingUserIdsRef.current.filter((id) => id !== pendingUserId);
+    for (const [jobId, userId] of pendingByJobRef.current) {
+      if (userId === pendingUserId) pendingByJobRef.current.delete(jobId);
     }
-    const oldest = pendingUserIdsRef.current.shift();
-    if (oldest === undefined) return;
-    setMessages((current) => current.filter((message) => message.id !== oldest));
+    setMessages((current) => current.filter((message) => message.id !== pendingUserId));
   }, []);
 
-  const loadMessages = useCallback(async (options?: {preserveOnError?: boolean}) => {
+  const loadMessages = useCallback(async () => {
+    const epoch = loadEpochRef.current;
     try {
       const raw = await ListGeneralChatMessages();
+      if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
       pendingUserIdsRef.current = [];
+      pendingByJobRef.current.clear();
     } catch {
-      if (options?.preserveOnError) {
-        setErrorText('Could not refresh chat history.');
-      } else {
-        setMessages([]);
-      }
+      if (loadEpochRef.current !== epoch) return;
+      setErrorText('Could not load chat history.');
     }
   }, []);
 
@@ -137,14 +139,16 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       )));
       inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
       if (inFlightJobsRef.current === 0) {
-        void loadMessages({preserveOnError: true});
+        void loadMessages();
       }
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
       setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
       inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
-      removePendingUserMessage();
+      const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      const pendingUserId = jobId ? pendingByJobRef.current.get(jobId) : undefined;
+      removePendingUserMessage(pendingUserId);
     });
 
     return () => {
@@ -161,12 +165,14 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     if (!text || !ollamaReady) return;
     setInput('');
     setErrorText('');
+    loadEpochRef.current += 1;
     const pendingUserId = -Date.now();
     pendingUserIdsRef.current.push(pendingUserId);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
-      const jobId = await StartGeneralChat(modelID, mode, text);
+      const jobId = String(await StartGeneralChat(modelID, mode, text) ?? '');
       if (jobId) {
+        pendingByJobRef.current.set(jobId, pendingUserId);
         inFlightJobsRef.current += 1;
       }
     } catch (err) {
@@ -204,7 +210,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         </div>
 
         <div className={chatMessages} aria-label="General chat messages">
-          {messages.length === 0 ? (
+          {messages.length === 0 && !errorText ? (
             <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
           ) : (
             messages.map((message) => (
