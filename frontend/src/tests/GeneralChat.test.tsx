@@ -180,6 +180,56 @@ describe('GeneralChat failed sends', () => {
     });
     expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
   });
+
+  it('removes the optimistic user message when generalchat:error arrives before StartGeneralChat resolves', async () => {
+    let resolveStart: ((value: string) => void) | undefined;
+    mocks.startGeneralChat.mockImplementation(() => new Promise((resolve) => {
+      resolveStart = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
+    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-late'});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
+    });
+
+    resolveStart?.('job-late');
+    await waitFor(() => {
+      expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+    });
+  });
+
+  it('removes only the failed send when overlapping general chat jobs error', async () => {
+    mocks.startGeneralChat
+      .mockResolvedValueOnce('job-1')
+      .mockResolvedValueOnce('job-2');
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'First question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.type(input, 'Second question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+    });
+
+    emitWailsEvent('generalchat:error', {message: 'first send failed', jobId: 'job-1'});
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('first send failed');
+    });
+    expect(screen.queryByText('First question')).not.toBeInTheDocument();
+    expect(screen.getByText('Second question')).toBeInTheDocument();
+  });
 });
 
 describe('GeneralChat overlapping streams', () => {

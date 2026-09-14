@@ -79,6 +79,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const inFlightJobsRef = useRef(0);
   const pendingUserIdsRef = useRef<number[]>([]);
   const pendingByJobRef = useRef(new Map<string, number>());
+  const failedJobsRef = useRef(new Set<string>());
   const loadEpochRef = useRef(0);
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
@@ -98,6 +99,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       setMessages(normalizeMessages(raw));
       pendingUserIdsRef.current = [];
       pendingByJobRef.current.clear();
+      failedJobsRef.current.clear();
     } catch {
       if (loadEpochRef.current !== epoch) return;
       setErrorText('Could not load chat history.');
@@ -145,10 +147,14 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
       setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
-      inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
       const pendingUserId = jobId ? pendingByJobRef.current.get(jobId) : undefined;
-      removePendingUserMessage(pendingUserId);
+      if (pendingUserId !== undefined) {
+        inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
+        removePendingUserMessage(pendingUserId);
+        return;
+      }
+      if (jobId) failedJobsRef.current.add(jobId);
     });
 
     return () => {
@@ -171,6 +177,11 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
       const jobId = String(await StartGeneralChat(modelID, mode, text) ?? '');
+      if (jobId && failedJobsRef.current.has(jobId)) {
+        failedJobsRef.current.delete(jobId);
+        removePendingUserMessage(pendingUserId);
+        return;
+      }
       if (jobId) {
         pendingByJobRef.current.set(jobId, pendingUserId);
         inFlightJobsRef.current += 1;
