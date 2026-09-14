@@ -59,6 +59,7 @@ Do not add a second settings table. Reuse `ai_source_documents` for supplemental
 - Add `migrations/sqlite/006_phase_five.sql`
 - Embed and register it in `migrations/sqlite/migrations.go` as version 6
 - Extend workspace schema tests to assert the new tables and indexes exist after `OpenWorkspace`
+- Exercise `ON DELETE CASCADE` (embeddings, messages, citations) and `ON DELETE SET NULL` (`general_chat_citations.chunk_id`)
 - Update root `AGENTS.md` and `specs/agents/index.md` **Current phase** to Phase 5 — General RAG Chat
 - Add this `tasks.md` and the Phase 5 task spec files in the same change if they are not already committed
 

@@ -294,3 +294,58 @@ func TestEmbedNote_logsOmitTextsAndVectors(t *testing.T) {
 		t.Fatalf("log should include model id: %s", out)
 	}
 }
+
+func TestIndexNote_failedReindexKeepsEmbeddings(t *testing.T) {
+	service, noteService, fixture := newTestService(t)
+	embedder := &recordingEmbedder{dims: 4}
+	service.embedder = embedder
+
+	const originalToken = "ORIGINAL_EMBED_KEEP"
+	note, err := noteService.Create("AtomicEmbed", originalToken+"\n\nKeep this embedding.")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := service.IndexNote(note); err != nil {
+		t.Fatalf("IndexNote(original) error = %v", err)
+	}
+	if err := service.EmbedNote(context.Background(), note.ID); err != nil {
+		t.Fatalf("EmbedNote(original) error = %v", err)
+	}
+	original := listNoteEmbeddings(t, fixture, note.ID)
+	if len(original) == 0 {
+		t.Fatal("expected embeddings before failed reindex")
+	}
+
+	if _, err := fixture.DB().Exec(`
+CREATE TEMP TRIGGER rag_chunks_fail_insert
+BEFORE INSERT ON rag_chunks
+BEGIN
+  SELECT RAISE(ABORT, 'forced insert failure');
+END;`); err != nil {
+		t.Fatalf("create failing insert trigger: %v", err)
+	}
+
+	revised := notes.Note{
+		ID:           note.ID,
+		BodyMarkdown: "REVISED_EMBED_DROP\n\nShould not persist.",
+		ContentHash:  "revised-embed-fail",
+	}
+	if err := service.IndexNote(revised); err == nil {
+		t.Fatal("IndexNote(revised) error = nil, want insert failure")
+	}
+
+	kept := listNoteEmbeddings(t, fixture, note.ID)
+	if len(kept) != len(original) {
+		t.Fatalf("embeddings after failed reindex = %d, want %d", len(kept), len(original))
+	}
+	combined := ""
+	for _, row := range kept {
+		combined += row.text + "\n"
+	}
+	if !strings.Contains(combined, originalToken) {
+		t.Fatalf("failed reindex dropped original embedding text: %+v", kept)
+	}
+	if strings.Contains(combined, "REVISED_EMBED_DROP") {
+		t.Fatalf("failed reindex persisted revised embedding text: %+v", kept)
+	}
+}

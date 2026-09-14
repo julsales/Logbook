@@ -82,6 +82,11 @@ export type QuizAttempt = {
   questions?: QuizQuestion[];
 };
 
+export type QuizStart = {
+  attempt: QuizAttempt;
+  questions: QuizQuestion[];
+};
+
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
 
 export type AppView = 'notes' | 'review' | 'quiz';

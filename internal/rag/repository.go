@@ -6,14 +6,8 @@ import (
 	"time"
 )
 
-type ragDatabase interface {
-	Exec(query string, args ...any) (sql.Result, error)
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
-}
-
 type repository struct {
-	db ragDatabase
+	db *sql.DB
 }
 
 type storedChunk struct {
@@ -25,7 +19,7 @@ type storedChunk struct {
 	SourceHash string
 }
 
-func newRepository(db ragDatabase) *repository {
+func newRepository(db *sql.DB) *repository {
 	return &repository{db: db}
 }
 
@@ -34,7 +28,23 @@ func (r *repository) replaceNoteChunks(noteID int64, sourceHash string, chunks [
 }
 
 func (r *repository) replaceSourceChunks(sourceKind string, sourceID int64, sourceHash string, chunks []string) error {
-	if _, err := r.db.Exec(
+	tx, err := r.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin rag chunk replace: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if err := replaceSourceChunksTx(tx, sourceKind, sourceID, sourceHash, chunks); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit rag chunk replace: %w", err)
+	}
+	return nil
+}
+
+func replaceSourceChunksTx(tx *sql.Tx, sourceKind string, sourceID int64, sourceHash string, chunks []string) error {
+	if _, err := tx.Exec(
 		`DELETE FROM rag_chunks WHERE source_kind = ? AND source_id = ?`,
 		sourceKind, sourceID,
 	); err != nil {
@@ -43,7 +53,7 @@ func (r *repository) replaceSourceChunks(sourceKind string, sourceID int64, sour
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	for index, text := range chunks {
-		if _, err := r.db.Exec(
+		if _, err := tx.Exec(
 			`INSERT INTO rag_chunks (source_kind, source_id, chunk_index, text, source_hash, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			sourceKind, sourceID, index, text, sourceHash, now, now,

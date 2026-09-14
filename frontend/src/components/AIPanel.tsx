@@ -11,6 +11,7 @@ import {
 import {onWailsEvent} from '../lib/wailsEvents';
 import {aiMarkdownBox, aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton, studyTabActive, studyTabBase} from './classes';
 import {MarkdownView} from './MarkdownView';
+import type {QuizStart} from './types';
 import {SideChat} from './SideChat';
 
 type AIPanelTab = 'study' | 'chat';
@@ -28,6 +29,7 @@ type AIPanelProps = {
   noteBody?: string;
   initialTab?: AIPanelTab;
   onClose: () => void;
+  onQuizStarted?: (quiz: QuizStart) => void;
 };
 
 type ProgressPayload = {
@@ -42,7 +44,7 @@ const phaseLabels: Record<string, string> = {
   draft_flashcards: 'Drafting flashcards…',
 };
 
-export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose}: AIPanelProps) {
+export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose, onQuizStarted}: AIPanelProps) {
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
   const [summary, setSummary] = useState<SummaryState>({markdown: '', stale: false});
   const [modelID, setModelID] = useState('gemma3:4b');
@@ -102,8 +104,6 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
       setBusy(false);
     }
   }, [open]);
-
-  if (!open) return null;
 
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
@@ -169,7 +169,14 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
   }
 
   return (
-    <aside className={aiPanel} role="complementary" aria-label="AI study panel">
+    <aside
+      className={`${aiPanel}${open ? '' : ' hidden'}`}
+      hidden={!open}
+      aria-hidden={!open}
+      style={open ? undefined : {display: 'none'}}
+      role="complementary"
+      aria-label="AI study panel"
+    >
       <div className={aiPanelHeader}>
         <h2 className="m-0 text-[0.9375rem] font-semibold text-[var(--text)]">
           {activeTab === 'chat' ? 'Ask AI about this note' : 'Study with AI'}
@@ -206,17 +213,26 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
       </div>
 
       <div className={aiPanelBody}>
-        {activeTab === 'chat' ? (
+        <div
+          className={activeTab === 'chat' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          hidden={activeTab !== 'chat'}
+          aria-hidden={activeTab !== 'chat'}
+        >
           <SideChat
             noteId={noteId}
             open={open}
             ollamaReady={ollamaReady}
             selection={selection}
             noteBody={noteBody}
+            onQuizStarted={onQuizStarted}
           />
-        ) : (
-          <>
-            {!ollamaReady ? (
+        </div>
+        <div
+          className={activeTab === 'study' ? 'flex min-h-0 flex-1 flex-col gap-3' : 'hidden'}
+          hidden={activeTab !== 'study'}
+          aria-hidden={activeTab !== 'study'}
+        >
+          {!ollamaReady ? (
               <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
                 Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
               </p>
@@ -335,8 +351,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
             </div>
           ) : null}
         </section>
-          </>
-        )}
+        </div>
       </div>
     </aside>
   );

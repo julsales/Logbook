@@ -1,12 +1,13 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {CompleteQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
 import {escapeHtml} from './renderMarkdown';
-import type {QuizAttempt, QuizQuestion} from './types';
+import type {QuizAttempt, QuizQuestion, QuizStart} from './types';
 
 type QuizPanelProps = {
   noteId: number;
+  initialStart?: QuizStart | null;
   onError?: (message: string) => void;
   onExit?: () => void;
 };
@@ -33,7 +34,7 @@ function normalizeAttempt(raw: Record<string, unknown>): QuizAttempt {
   };
 }
 
-export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
+export function QuizPanel({noteId, initialStart = null, onError, onExit}: QuizPanelProps) {
   const [attemptId, setAttemptId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [index, setIndex] = useState(0);
@@ -42,24 +43,59 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
+  const noteIdRef = useRef(noteId);
+  noteIdRef.current = noteId;
+  const seedKey = initialStart?.attempt.id ?? 0;
+
+  function stillOnNote(startedFor: number): boolean {
+    return noteIdRef.current === startedFor;
+  }
+
+  function applyStart(started: QuizStart) {
+    setAttemptId(started.attempt.id);
+    setQuestions(started.questions);
+    setIndex(0);
+    setAnswer('');
+    setFeedback(null);
+    setResult(null);
+    setAwaitingFinish(false);
+  }
+
+  useEffect(() => {
+    setAttemptId(null);
+    setQuestions([]);
+    setIndex(0);
+    setAnswer('');
+    setFeedback(null);
+    setResult(null);
+    setLoading(false);
+    setAwaitingFinish(false);
+    if (
+      initialStart &&
+      initialStart.questions.length > 0 &&
+      (!initialStart.attempt.noteId || initialStart.attempt.noteId === noteId)
+    ) {
+      applyStart(initialStart);
+    }
+  }, [noteId, seedKey]);
 
   async function begin() {
+    const startedFor = noteId;
     setLoading(true);
     setResult(null);
     setFeedback(null);
     setAwaitingFinish(false);
     try {
-      const started = await StartQuiz(noteId) as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
+      const started = await StartQuiz(startedFor) as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
+      if (!stillOnNote(startedFor)) return;
       const attempt = normalizeAttempt((started.attempt ?? started.Attempt ?? {}) as Record<string, unknown>);
       const qs = (started.questions ?? started.Questions ?? []).map((item) => normalizeQuestion(item as Record<string, unknown>));
-      setAttemptId(attempt.id);
-      setQuestions(qs);
-      setIndex(0);
-      setAnswer('');
+      applyStart({attempt, questions: qs});
     } catch (err) {
+      if (!stillOnNote(startedFor)) return;
       onError?.(err instanceof Error ? err.message : 'Could not start quiz.');
     } finally {
-      setLoading(false);
+      if (stillOnNote(startedFor)) setLoading(false);
     }
   }
 
@@ -71,9 +107,12 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
     }
     const question = questions[index];
     if (!question) return;
+    const submittedFor = noteId;
+    const submittedAttempt = attemptId;
     setLoading(true);
     try {
-      const updated = await SubmitQuizAnswer(attemptId, question.id, answer);
+      const updated = await SubmitQuizAnswer(submittedAttempt, question.id, answer);
+      if (!stillOnNote(submittedFor)) return;
       const normalized = normalizeQuestion(updated as unknown as Record<string, unknown>);
       const nextQuestions = [...questions];
       nextQuestions[index] = normalized;
@@ -87,22 +126,27 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
         setFeedback(null);
       }
     } catch (err) {
+      if (!stillOnNote(submittedFor)) return;
       onError?.(err instanceof Error ? err.message : 'Could not submit answer.');
     } finally {
-      setLoading(false);
+      if (stillOnNote(submittedFor)) setLoading(false);
     }
   }
 
   async function finishQuiz() {
     if (attemptId == null) return;
+    const submittedFor = noteId;
+    const submittedAttempt = attemptId;
     setLoading(true);
     try {
-      const completed = await CompleteQuiz(attemptId);
+      const completed = await CompleteQuiz(submittedAttempt);
+      if (!stillOnNote(submittedFor)) return;
       setResult(normalizeAttempt(completed as unknown as Record<string, unknown>));
     } catch (err) {
+      if (!stillOnNote(submittedFor)) return;
       onError?.(err instanceof Error ? err.message : 'Could not complete quiz.');
     } finally {
-      setLoading(false);
+      if (stillOnNote(submittedFor)) setLoading(false);
     }
   }
 

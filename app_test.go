@@ -345,6 +345,32 @@ func TestAppImportSourceDocumentRejectsExistingUnpickedFile(t *testing.T) {
 	}
 }
 
+func TestAppSourceImportRejectsReplacedPickerFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Test"); err != nil {
+		t.Fatal(err)
+	}
+	defer app.CloseWorkspace()
+	source := filepath.Join(t.TempDir(), "chosen.pdf")
+	if err := os.WriteFile(source, []byte("%PDF-1.4 approved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app.rememberPickedPath(source)
+	replacement := filepath.Join(filepath.Dir(source), "replacement.pdf")
+	if err := os.WriteFile(replacement, []byte("%PDF-1.4 replaced"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.ImportSourceDocument(source); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("expected changed identity rejection before parsing; got %v", err)
+	}
+}
+
 func TestAppImportSourceDocumentRejectsMissingAfterRemember(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()

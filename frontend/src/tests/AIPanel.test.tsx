@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
 import {Titlebar} from '../components/Titlebar';
+import {resetChatSession} from '../components/sideChatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -26,13 +27,16 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  ConfirmChatFlashcards: vi.fn(),
   DraftFlashcards: mocks.draftFlashcards,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
   ListChatMessages: mocks.listChatMessages,
   OllamaReady: mocks.ollamaReady,
+  ProposeChatAction: vi.fn(async () => 'job-1'),
   RecommendedChatModel: mocks.recommendedChatModel,
+  StartChat: vi.fn(async () => 'job-1'),
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
 }));
@@ -49,6 +53,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
+  resetChatSession();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
   mocks.listChatMessages.mockResolvedValue([]);
@@ -66,13 +71,16 @@ describe('AIPanel disabled state', () => {
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} selection="selected text" />);
 
-    expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
+    const disabledCopy = await screen.findAllByText(/local ai is not ready/i);
+    expect(disabledCopy.length).toBeGreaterThan(0);
     expect(screen.getByRole('button', {name: /generate summary/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /summarize selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /explain selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /draft flashcards/i})).toBeDisabled();
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    expect(screen.getByText(/local ai is not ready/i).textContent).not.toMatch(/settings/i);
+    for (const node of disabledCopy) {
+      expect(node.textContent).not.toMatch(/settings/i);
+    }
   });
 
   it('still lets the user edit a cached summary when Ollama is not ready', async () => {
@@ -110,6 +118,27 @@ describe('AIPanel drawer', () => {
 });
 
 describe('AIPanel study actions when ready', () => {
+  it.each([
+    ['Generate summary', mocks.generateNoteSummary],
+    ['Summarize selection', mocks.summarizeSelection],
+    ['Explain selection', mocks.explainSelection],
+    ['Draft flashcards', mocks.draftFlashcards],
+  ] as const)('re-enables actions when %s rejects after timeout or cancellation', async (label, binding) => {
+    let rejectRequest!: (reason: string) => void;
+    binding.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRequest = reject; }));
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="private selection" onClose={() => {}} />);
+    const action = await screen.findByRole('button', {name: new RegExp(label, 'i')});
+    await waitFor(() => expect(action).toBeEnabled());
+    await user.click(action);
+    expect(action).toBeDisabled();
+    rejectRequest('context deadline exceeded');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    for (const name of ['Generate summary', 'Summarize selection', 'Explain selection', 'Draft flashcards']) {
+      expect(screen.getByRole('button', {name: new RegExp(name, 'i')})).toBeEnabled();
+    }
+  });
+
   it('calls GenerateNoteSummary when generating a note summary', async () => {
     const user = userEvent.setup();
     render(<AIPanel noteId={41} open ollamaReady selection="mitochondria" onClose={() => {}} />);

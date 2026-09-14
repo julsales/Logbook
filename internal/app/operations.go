@@ -108,6 +108,8 @@ func (o *Operations) Cancel(jobID string) {
 
 func (o *Operations) CancelAllAndWait() {
 	o.mu.Lock()
+	// Stop admission before taking the snapshot so closing cannot miss a new job.
+	o.wsID = ""
 	jobs := make([]*job, 0, len(o.jobs))
 	for _, j := range o.jobs {
 		jobs = append(jobs, j)
