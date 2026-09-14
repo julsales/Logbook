@@ -24,7 +24,7 @@ func (s *Service) RemoveNote(noteID int64) error
 - `ValidateModelID` for `ai.EmbedModel`.
 - Store little-endian float32 blobs in `rag_embeddings.vector` with `dims` and `model_id`.
 - If chunk `source_hash` and embedding row already exist for the same model, do not call Embedder for that chunk.
-- Edit (new hash) → re-chunk (Task 02) then re-embed changed chunks; delete stale embedding rows.
+- Edit (new hash) → re-chunk (Task 02, atomic) then re-embed changed chunks; delete stale embedding rows. A failed re-chunk rolls back so previous chunks and embeddings remain.
 - Delete note → `rag_chunks` / embeddings for `source_kind=note` + that id are gone (FK cascade from chunks is OK if you delete chunks).
 - Logs omit vectors, texts, and note bodies. Model id is OK.
 
@@ -35,5 +35,6 @@ func (s *Service) RemoveNote(noteID int64) error
 3. After body/hash change, Embedder is called again and old vectors are not left attached to stale chunk text.
 4. `RemoveNote` leaves zero chunks/embeddings for that note.
 5. Logs omit texts and vectors.
+6. If a re-index insert fails, previous chunks and embeddings remain.
 
 No UI. No chat Send.
