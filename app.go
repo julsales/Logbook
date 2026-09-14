@@ -133,6 +133,9 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
+	if a.runtime != nil {
+		_ = a.runtime.Shutdown(ctx)
+	}
 	_ = a.workspaces.Close()
 	a.logger.Info("app stopped")
 }

@@ -269,6 +269,14 @@ func TestNewApp_configuresRAGEmbedder(t *testing.T) {
 	}
 }
 
+func TestAppShutdownStopsRuntime(t *testing.T) {
+	app := NewApp()
+	app.shutdown(context.Background())
+	if app.OllamaReady() {
+		t.Fatal("OllamaReady() = true after shutdown")
+	}
+}
+
 func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	var logs bytes.Buffer
 	app := newApp(slog.New(slog.NewJSONHandler(&logs, nil)))
