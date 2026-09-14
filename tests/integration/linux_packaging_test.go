@@ -63,6 +63,31 @@ func TestLinuxPackagingScriptsExist(t *testing.T) {
 	}
 }
 
+func TestLinuxPackagingPinsGtkPlugin(t *testing.T) {
+	root := findModuleRoot(t)
+	body := readRepoFile(t, root, "scripts/package-linux-appimage.sh")
+	if strings.Contains(body, "linuxdeploy-plugin-gtk/master/") {
+		t.Fatal("gtk plugin URL must be a commit SHA, not master")
+	}
+	if !strings.Contains(body, "LINUXDEPLOY_GTK_SHA256=") {
+		t.Fatal("gtk plugin download must verify a pinned SHA-256")
+	}
+}
+	root := findModuleRoot(t)
+	for _, rel := range []string{
+		"scripts/package-linux-appimage.sh",
+		"scripts/smoke-linux-appimage.sh",
+		"scripts/check-linux-packaging-sources.sh",
+		"scripts/check-linux-glibc.sh",
+		"scripts/check-linux-appimage-distro.sh",
+	} {
+		body := strings.TrimSpace(readRepoFile(t, root, rel))
+		if !strings.HasPrefix(body, "#!/usr/bin/env bash") {
+			t.Errorf("%s must start with a bash shebang", rel)
+		}
+	}
+}
+
 func findModuleRoot(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()
