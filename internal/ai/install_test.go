@@ -1,0 +1,240 @@
+package ai
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/klauspost/compress/zstd"
+)
+
+func TestEnsureOllamaBinary_installsPinnedArchive(t *testing.T) {
+	appData := t.TempDir()
+	body, sum := testOllamaArchive(t, map[string][]byte{
+		archiveBinName():                   []byte("ollama-stub"),
+		"lib/ollama/libggml.so":            []byte("cpu-lib"),
+		"lib/ollama/cuda_v12/libcudart.so": []byte("gpu-lib"),
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	var sawDownload bool
+	got, err := EnsureOllamaBinary(context.Background(), appData, InstallOptions{
+		URL:        srv.URL + "/ollama-archive",
+		SHA256:     sum,
+		HTTPClient: srv.Client(),
+	}, func(p InstallProgress) {
+		if p.Status == installStatusDownload && p.Total > 0 {
+			sawDownload = true
+		}
+	})
+	if err != nil {
+		t.Fatalf("EnsureOllamaBinary() error = %v", err)
+	}
+	want := DefaultOllamaBinPath(appData)
+	if got != want {
+		t.Fatalf("EnsureOllamaBinary() = %q, want %q", got, want)
+	}
+	data, err := os.ReadFile(got)
+	if err != nil {
+		t.Fatalf("read installed binary: %v", err)
+	}
+	if string(data) != "ollama-stub" {
+		t.Fatalf("installed binary = %q, want stub", data)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "libggml.so")); err != nil {
+		t.Fatalf("cpu lib missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "cuda_v12", "libcudart.so")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("cuda lib should be skipped on CPU install, err=%v", err)
+	}
+	if !sawDownload {
+		t.Fatal("expected download progress with a known total")
+	}
+}
+
+func TestEnsureOllamaBinary_skipsDownloadWhenPresent(t *testing.T) {
+	appData := t.TempDir()
+	dest := DefaultOllamaBinPath(appData)
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("already"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := EnsureOllamaBinary(context.Background(), appData, InstallOptions{
+		URL: "http://127.0.0.1:1/should-not-hit",
+	}, func(InstallProgress) {
+		t.Fatal("progress should not run when the binary is already present")
+	})
+	if err != nil {
+		t.Fatalf("EnsureOllamaBinary() error = %v", err)
+	}
+	if got != dest {
+		t.Fatalf("EnsureOllamaBinary() = %q, want %q", got, dest)
+	}
+}
+
+func TestEnsureOllamaBinary_rejectsChecksumMismatch(t *testing.T) {
+	appData := t.TempDir()
+	body, _ := testOllamaArchive(t, map[string][]byte{archiveBinName(): []byte("ollama-stub")})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := EnsureOllamaBinary(context.Background(), appData, InstallOptions{
+		URL:        srv.URL,
+		SHA256:     strings.Repeat("ab", 32),
+		HTTPClient: srv.Client(),
+	}, nil)
+	if !errors.Is(err, ErrInstallFailed) {
+		t.Fatalf("EnsureOllamaBinary() error = %v, want ErrInstallFailed", err)
+	}
+	if _, err := os.Stat(DefaultOllamaBinPath(appData)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("checksum mismatch must not leave an installed binary")
+	}
+}
+
+func TestEnsureOllamaBinary_rejectsPathTraversal(t *testing.T) {
+	appData := t.TempDir()
+	body, sum := testOllamaArchive(t, map[string][]byte{
+		archiveBinName(): []byte("ollama-stub"),
+		"../../evil":     []byte("nope"),
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	got, err := EnsureOllamaBinary(context.Background(), appData, InstallOptions{
+		URL:        srv.URL,
+		SHA256:     sum,
+		HTTPClient: srv.Client(),
+	}, nil)
+	if err != nil {
+		t.Fatalf("EnsureOllamaBinary() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(appData, "evil")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("traversal entry escaped the stage directory")
+	}
+	if !regularFileExists(got) {
+		t.Fatal("wanted the real binary to still install")
+	}
+}
+
+func TestEnsureOllamaBinary_keepsCUDAWhenRequested(t *testing.T) {
+	appData := t.TempDir()
+	body, sum := testOllamaArchive(t, map[string][]byte{
+		archiveBinName():                   []byte("ollama-stub"),
+		"lib/ollama/cuda_v12/libcudart.so": []byte("gpu-lib"),
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	got, err := EnsureOllamaBinary(context.Background(), appData, InstallOptions{
+		URL:        srv.URL,
+		SHA256:     sum,
+		HTTPClient: srv.Client(),
+		IncludeGPU: true,
+	}, nil)
+	if err != nil {
+		t.Fatalf("EnsureOllamaBinary() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "cuda_v12", "libcudart.so")); err != nil {
+		t.Fatalf("cuda lib missing: %v", err)
+	}
+}
+
+func archiveBinName() string {
+	if runtime.GOOS == "windows" {
+		return "bin/ollama.exe"
+	}
+	return "bin/ollama"
+}
+
+func testOllamaArchive(t *testing.T, files map[string][]byte) ([]byte, string) {
+	t.Helper()
+	var body []byte
+	var err error
+	if runtime.GOOS == "windows" {
+		body, err = zipBytes(files)
+	} else {
+		body, err = tarZstdBytes(files)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(body)
+	return body, hex.EncodeToString(sum[:])
+}
+
+func tarZstdBytes(files map[string][]byte) ([]byte, error) {
+	var tarBuf bytes.Buffer
+	tw := tar.NewWriter(&tarBuf)
+	for name, content := range files {
+		hdr := &tar.Header{Name: name, Mode: 0o755, Size: int64(len(content))}
+		if err := tw.WriteHeader(hdr); err != nil {
+			return nil, err
+		}
+		if _, err := tw.Write(content); err != nil {
+			return nil, err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	enc, err := zstd.NewWriter(&out)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.Copy(enc, &tarBuf); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func zipBytes(files map[string][]byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, content := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := w.Write(content); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}

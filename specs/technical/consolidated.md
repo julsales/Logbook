@@ -148,13 +148,13 @@ Use existing Go libraries where they remove generic plumbing:
 
 ```
 First Launch:
-  1. Extract ollama binary from Wails embedded assets → %APPDATA%/Logbook/ollama/
+  1. On first model download, fetch the pinned official Ollama release into `%APPDATA%/Logbook/ollama/` (checksum-verified). App startup does not download the engine.
   2. Set OLLAMA_MODELS=%APPDATA%/Logbook/models/ (self-contained)
   3. Spawn: ollama serve (child process, stdout/stderr captured)
   4. Health check: poll GET localhost:11434/api/tags until 200
   5. Run hardware detection (OS RAM + NVIDIA VRAM via nvidia-smi) → memory budget
   6. Recommend models: filter official Ollama catalog by estimated load, sort by tool-calling rank
-  7. User confirms → ollama pull <model> (streams progress via Wails events)
+  7. User confirms → ollama pull <model> (streams progress via Wails events). Catalog rows show on-disk GB and an in-app Remove action.
   8. ollama pull nomic-embed-text (embeddings model, always required)
   9. Models cached permanently — subsequent launches skip download
 

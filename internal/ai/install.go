@@ -1,0 +1,457 @@
+package ai
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/klauspost/compress/zstd"
+
+	"logbook/internal/platform"
+)
+
+const bundledOllamaVersion = "v0.34.0"
+
+const (
+	installStatusDownload = "Downloading local AI engine…"
+	installStatusExtract  = "Installing local AI engine…"
+	maxArchiveBytes       = 4 << 30
+	maxExtractedBytes     = 8 << 30
+	maxFileBytes          = 2 << 30
+)
+
+// InstallProgress is one official-engine download/extract event. It never
+// includes note bodies, prompts, or model responses.
+type InstallProgress struct {
+	Status    string
+	Completed int64
+	Total     int64
+}
+
+// InstallOptions overrides the pinned GitHub asset in tests. Production
+// callers leave URL and SHA empty so the baked-in release is used.
+type InstallOptions struct {
+	URL        string
+	SHA256     string
+	HTTPClient *http.Client
+	IncludeGPU bool
+}
+
+type ollamaAsset struct {
+	Name   string
+	URL    string
+	SHA256 string
+	Format string
+}
+
+// EnsureBinaryFunc installs the official Ollama binary under app-data.
+type EnsureBinaryFunc func(ctx context.Context, appData string, onProgress func(InstallProgress)) (string, error)
+
+func pinnedOllamaAsset() (ollamaAsset, error) {
+	switch {
+	case runtime.GOOS == "linux" && runtime.GOARCH == "amd64":
+		return ollamaAsset{
+			Name:   "ollama-linux-amd64.tar.zst",
+			URL:    "https://github.com/ollama/ollama/releases/download/" + bundledOllamaVersion + "/ollama-linux-amd64.tar.zst",
+			SHA256: "cf95886728959aa09910bb34de5cca1cc5a8f68003b5597197d3f2c2d57c0804",
+			Format: "tar.zst",
+		}, nil
+	case runtime.GOOS == "linux" && runtime.GOARCH == "arm64":
+		return ollamaAsset{
+			Name:   "ollama-linux-arm64.tar.zst",
+			URL:    "https://github.com/ollama/ollama/releases/download/" + bundledOllamaVersion + "/ollama-linux-arm64.tar.zst",
+			SHA256: "6a9e5b3650c2024d8a78da86b23876f6eea238657a3262d7e5ec0f3688c5d28e",
+			Format: "tar.zst",
+		}, nil
+	case runtime.GOOS == "windows" && runtime.GOARCH == "amd64":
+		return ollamaAsset{
+			Name:   "ollama-windows-amd64.zip",
+			URL:    "https://github.com/ollama/ollama/releases/download/" + bundledOllamaVersion + "/ollama-windows-amd64.zip",
+			SHA256: "a7dd1b174f39d3d1b8a25d4cbc86045d0e190b17187bfdcbe2f2ee3b5a11470e",
+			Format: "zip",
+		}, nil
+	default:
+		return ollamaAsset{}, fmt.Errorf("%w: no official ollama build for %s/%s", ErrInstallUnsupported, runtime.GOOS, runtime.GOARCH)
+	}
+}
+
+// EnsureOllamaBinary returns the app-data Ollama executable, downloading the
+// pinned official release when it is missing. PATH copies are never used.
+func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions, onProgress func(InstallProgress)) (string, error) {
+	if strings.TrimSpace(appData) == "" {
+		return "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+	}
+	absApp, err := filepath.Abs(filepath.Clean(appData))
+	if err != nil {
+		return "", fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+	}
+
+	dest := DefaultOllamaBinPath(absApp)
+	if regularFileExists(dest) {
+		return dest, nil
+	}
+
+	asset, err := pinnedOllamaAsset()
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(opts.URL) != "" {
+		asset.URL = strings.TrimSpace(opts.URL)
+	}
+	if strings.TrimSpace(opts.SHA256) != "" {
+		asset.SHA256 = strings.ToLower(strings.TrimSpace(opts.SHA256))
+	}
+	if opts.HTTPClient == nil && !strings.HasPrefix(asset.URL, "https://") {
+		return "", fmt.Errorf("%w: download must use https", ErrInstallFailed)
+	}
+
+	ollamaDir := filepath.Join(absApp, "ollama")
+	if err := os.MkdirAll(ollamaDir, 0o700); err != nil {
+		return "", fmt.Errorf("%w: create ollama dir: %w", ErrInstallFailed, err)
+	}
+	_ = platform.RestrictToCurrentUser(ollamaDir)
+
+	stage, err := os.MkdirTemp(ollamaDir, ".stage-*")
+	if err != nil {
+		return "", fmt.Errorf("%w: stage dir: %w", ErrInstallFailed, err)
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+	_ = platform.RestrictToCurrentUser(stage)
+
+	archivePath := filepath.Join(stage, asset.Name)
+	emit(onProgress, InstallProgress{Status: installStatusDownload})
+	if err := downloadPinnedFile(ctx, opts.HTTPClient, asset.URL, asset.SHA256, archivePath, onProgress); err != nil {
+		return "", err
+	}
+
+	emit(onProgress, InstallProgress{Status: installStatusExtract})
+	if err := extractOllamaArchive(archivePath, stage, asset.Format, opts.IncludeGPU); err != nil {
+		return "", err
+	}
+
+	stagedBin := filepath.Join(stage, ollamaBinaryName())
+	if !regularFileExists(stagedBin) {
+		return "", fmt.Errorf("%w: archive did not contain %s", ErrInstallFailed, ollamaBinaryName())
+	}
+
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		return "", fmt.Errorf("%w: create ollama dir: %w", ErrInstallFailed, err)
+	}
+	if err := replaceFile(stagedBin, dest); err != nil {
+		return "", err
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(dest, 0o700); err != nil {
+			return "", fmt.Errorf("%w: permissions", ErrBinaryRejected)
+		}
+	}
+	_ = platform.RestrictToCurrentUser(dest)
+
+	stagedLib := filepath.Join(stage, "lib")
+	if info, err := os.Lstat(stagedLib); err == nil && info.IsDir() {
+		libDest := filepath.Join(filepath.Dir(dest), "lib")
+		_ = os.RemoveAll(libDest)
+		if err := renameOrCopyDir(stagedLib, libDest); err != nil {
+			return "", fmt.Errorf("%w: install libs: %w", ErrInstallFailed, err)
+		}
+		_ = platform.RestrictToCurrentUser(libDest)
+	}
+
+	if !regularFileExists(dest) {
+		return "", fmt.Errorf("%w: not a regular file", ErrBinaryRejected)
+	}
+	return dest, nil
+}
+
+func emit(onProgress func(InstallProgress), p InstallProgress) {
+	if onProgress != nil {
+		onProgress(p)
+	}
+}
+
+func downloadPinnedFile(ctx context.Context, client *http.Client, rawURL, wantSHA, dest string, onProgress func(InstallProgress)) error {
+	if client == nil {
+		client = &http.Client{}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return fmt.Errorf("%w: build download: %w", ErrInstallFailed, err)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("%w: download local AI engine", ErrInstallFailed)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		return fmt.Errorf("%w: download status %d", ErrInstallFailed, resp.StatusCode)
+	}
+
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("%w: write archive: %w", ErrInstallFailed, err)
+	}
+	defer out.Close()
+
+	hasher := sha256.New()
+	writer := io.MultiWriter(out, hasher)
+	total := resp.ContentLength
+	var copied int64
+	buf := make([]byte, 32*1024)
+	for {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w: %w", ErrInstallFailed, err)
+		}
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if copied+int64(n) > maxArchiveBytes {
+				return fmt.Errorf("%w: archive too large", ErrInstallFailed)
+			}
+			if _, err := writer.Write(buf[:n]); err != nil {
+				return fmt.Errorf("%w: write archive: %w", ErrInstallFailed, err)
+			}
+			copied += int64(n)
+			if total > 0 {
+				emit(onProgress, InstallProgress{Status: installStatusDownload, Completed: copied, Total: total})
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return fmt.Errorf("%w: download local AI engine", ErrInstallFailed)
+		}
+	}
+	if err := out.Close(); err != nil {
+		return fmt.Errorf("%w: write archive: %w", ErrInstallFailed, err)
+	}
+
+	got := hex.EncodeToString(hasher.Sum(nil))
+	if !strings.EqualFold(got, wantSHA) {
+		_ = os.Remove(dest)
+		return fmt.Errorf("%w: checksum mismatch", ErrInstallFailed)
+	}
+	_ = platform.RestrictToCurrentUser(dest)
+	return nil
+}
+
+func extractOllamaArchive(archivePath, destDir, format string, includeGPU bool) error {
+	switch format {
+	case "tar.zst":
+		return extractTarZst(archivePath, destDir, includeGPU)
+	case "zip":
+		return extractZip(archivePath, destDir, includeGPU)
+	default:
+		return fmt.Errorf("%w: unknown archive format", ErrInstallFailed)
+	}
+}
+
+func extractTarZst(archivePath, destDir string, includeGPU bool) error {
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return fmt.Errorf("%w: open archive: %w", ErrInstallFailed, err)
+	}
+	defer f.Close()
+
+	dec, err := zstd.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("%w: zstd: %w", ErrInstallFailed, err)
+	}
+	defer dec.Close()
+
+	var extracted int64
+	tr := tar.NewReader(dec)
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%w: tar: %w", ErrInstallFailed, err)
+		}
+		rel, ok := mappedArchivePath(hdr.Name, includeGPU)
+		if !ok {
+			continue
+		}
+		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
+			continue
+		}
+		if hdr.Size > maxFileBytes {
+			return fmt.Errorf("%w: file too large", ErrInstallFailed)
+		}
+		extracted += hdr.Size
+		if extracted > maxExtractedBytes {
+			return fmt.Errorf("%w: extracted archive too large", ErrInstallFailed)
+		}
+		if err := writeExtractedFile(destDir, rel, io.LimitReader(tr, hdr.Size+1), hdr.Size); err != nil {
+			return err
+		}
+	}
+}
+
+func extractZip(archivePath, destDir string, includeGPU bool) error {
+	r, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return fmt.Errorf("%w: zip: %w", ErrInstallFailed, err)
+	}
+	defer r.Close()
+
+	var extracted int64
+	for _, file := range r.File {
+		rel, ok := mappedArchivePath(file.Name, includeGPU)
+		if !ok {
+			continue
+		}
+		if file.FileInfo().IsDir() {
+			continue
+		}
+		if file.UncompressedSize64 > maxFileBytes {
+			return fmt.Errorf("%w: file too large", ErrInstallFailed)
+		}
+		extracted += int64(file.UncompressedSize64)
+		if extracted > maxExtractedBytes {
+			return fmt.Errorf("%w: extracted archive too large", ErrInstallFailed)
+		}
+		rc, err := file.Open()
+		if err != nil {
+			return fmt.Errorf("%w: zip entry: %w", ErrInstallFailed, err)
+		}
+		writeErr := writeExtractedFile(destDir, rel, io.LimitReader(rc, int64(file.UncompressedSize64)+1), int64(file.UncompressedSize64))
+		_ = rc.Close()
+		if writeErr != nil {
+			return writeErr
+		}
+	}
+	return nil
+}
+
+func mappedArchivePath(raw string, includeGPU bool) (string, bool) {
+	name, err := sanitizeArchiveName(raw)
+	if err != nil {
+		return "", false
+	}
+	switch name {
+	case "bin/ollama", "ollama":
+		if ollamaBinaryName() == "ollama" {
+			return "ollama", true
+		}
+	case "bin/ollama.exe", "ollama.exe":
+		if ollamaBinaryName() == "ollama.exe" {
+			return "ollama.exe", true
+		}
+	}
+	if strings.HasPrefix(name, "lib/ollama/") || name == "lib/ollama" {
+		if skipVendorLib(name, includeGPU) {
+			return "", false
+		}
+		return name, true
+	}
+	return "", false
+}
+
+func sanitizeArchiveName(raw string) (string, error) {
+	name := strings.ReplaceAll(raw, "\\", "/")
+	name = strings.TrimPrefix(name, "./")
+	name = strings.TrimPrefix(name, "/")
+	if name == "" || strings.Contains(name, "..") {
+		return "", fmt.Errorf("rejected archive path")
+	}
+	if filepath.IsAbs(name) {
+		return "", fmt.Errorf("rejected archive path")
+	}
+	return name, nil
+}
+
+func skipVendorLib(name string, includeCUDA bool) bool {
+	lower := strings.ToLower(name)
+	if strings.Contains(lower, "/rocm") || strings.Contains(lower, "/mlx") {
+		return true
+	}
+	if !includeCUDA && strings.Contains(lower, "/cuda") {
+		return true
+	}
+	return false
+}
+
+func writeExtractedFile(destDir, rel string, r io.Reader, size int64) error {
+	target := filepath.Join(destDir, filepath.FromSlash(rel))
+	cleanDest, err := filepath.Abs(filepath.Clean(destDir))
+	if err != nil {
+		return fmt.Errorf("%w: extract path", ErrInstallFailed)
+	}
+	absTarget, err := filepath.Abs(filepath.Clean(target))
+	if err != nil || !pathWithinRoot(cleanDest, absTarget) {
+		return fmt.Errorf("%w: extract path escape", ErrInstallFailed)
+	}
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0o700); err != nil {
+		return fmt.Errorf("%w: extract mkdir: %w", ErrInstallFailed, err)
+	}
+	out, err := os.OpenFile(absTarget, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("%w: extract write: %w", ErrInstallFailed, err)
+	}
+	defer out.Close()
+	written, err := io.Copy(out, r)
+	if err != nil {
+		return fmt.Errorf("%w: extract write: %w", ErrInstallFailed, err)
+	}
+	if size >= 0 && written > size {
+		return fmt.Errorf("%w: extract size mismatch", ErrInstallFailed)
+	}
+	_ = platform.RestrictToCurrentUser(absTarget)
+	return nil
+}
+
+func replaceFile(src, dest string) error {
+	_ = os.Remove(dest)
+	if err := os.Rename(src, dest); err == nil {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return fmt.Errorf("%w: install binary: %w", ErrInstallFailed, err)
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("%w: install binary: %w", ErrInstallFailed, err)
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, in); err != nil {
+		return fmt.Errorf("%w: install binary: %w", ErrInstallFailed, err)
+	}
+	return nil
+}
+
+func renameOrCopyDir(src, dest string) error {
+	if err := os.Rename(src, dest); err == nil {
+		return nil
+	}
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, relErr := filepath.Rel(src, path)
+		if relErr != nil {
+			return relErr
+		}
+		target := filepath.Join(dest, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o700)
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		return replaceFile(path, target)
+	})
+}
