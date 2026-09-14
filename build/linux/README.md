@@ -1,6 +1,6 @@
 # Linux packaging
 
-Linux ships as a single **AppImage** (`Logbook-x86_64.AppImage`).
+Linux ships as a single **AppImage**. CI pull requests produce `Logbook-x86_64.AppImage` as a disposable smoke artifact. Users should install a versioned file from GitHub Releases (`Logbook-<version>-x86_64.AppImage`), created by tagging `vMAJOR.MINOR.PATCH`.
 
 Tracked files in this directory:
 

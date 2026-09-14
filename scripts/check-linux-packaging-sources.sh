@@ -70,6 +70,33 @@ else
   echo "skip AppStream validate (appstreamcli not installed)"
 fi
 
+VERSION_SCRIPT="$ROOT/scripts/check-release-version.sh"
+if [[ ! -x "$VERSION_SCRIPT" ]]; then
+  echo "error: $VERSION_SCRIPT must be executable" >&2
+  exit 1
+fi
+PRODUCT="$(python3 - "$ROOT/wails.json" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1], encoding="utf-8"))["info"]["productVersion"])
+PY
+)"
+got="$("$VERSION_SCRIPT" "v${PRODUCT}")"
+if [[ "$got" != "$PRODUCT" ]]; then
+  echo "error: check-release-version.sh v${PRODUCT} printed ${got}" >&2
+  FAIL=1
+fi
+pre="$("$VERSION_SCRIPT" "v${PRODUCT}-rc.1")"
+if [[ "$pre" != "${PRODUCT}-rc.1" ]]; then
+  echo "error: check-release-version.sh v${PRODUCT}-rc.1 printed ${pre}" >&2
+  FAIL=1
+fi
+for bad in "v9.9.9" "v1" "0.1.0" "v1.2.3.4" "nightly"; do
+  if "$VERSION_SCRIPT" "$bad" >/dev/null 2>&1; then
+    echo "error: check-release-version.sh accepted ${bad}" >&2
+    FAIL=1
+  fi
+done
+
 if [[ "$FAIL" -ne 0 ]]; then
   exit 1
 fi

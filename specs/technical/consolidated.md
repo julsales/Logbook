@@ -131,7 +131,8 @@ logbook/
 - KDE Plasma is the primary desktop: `StartupWMClass=logbook`, `GTK_USE_PORTAL=1` (xdg-desktop-portal-kde), and no forced `GDK_BACKEND=x11`. NVIDIA hosts also set `WEBKIT_DISABLE_DMABUF_RENDERER=1` to avoid WebKitGTK crashes under Plasma Wayland.
 - Bundle WebKit2GTK 4.1 helper processes and set `WEBKIT_EXEC_PATH`. Do not bundle NVIDIA/Mesa driver libraries; the session compositor owns GPU.
 - `Dockerfile.appimage` is packaging/CI infrastructure only. Docker is not an end-user runtime.
-- CI mirrors the Windows path/SQLite lane with a Linux CGO job, then builds the AppImage and smokes it on Ubuntu 24.04 plus Debian, Fedora, Arch, Tumbleweed, and an Ubuntu image with `xdg-desktop-portal-kde`.
+- CI mirrors the Windows path/SQLite lane with a Linux CGO job. Pull requests also build the AppImage and smoke it on Ubuntu 24.04 plus Debian, Fedora, Arch, Tumbleweed, and an Ubuntu image with `xdg-desktop-portal-kde`. Pushes to `main` do not publish an AppImage.
+- Stable Linux builds are GitHub Releases created from `vMAJOR.MINOR.PATCH` tags. The tag's version must match `info.productVersion` in `wails.json`. The Release workflow attaches `Logbook-<version>-x86_64.AppImage` and a SHA-256 checksum.
 
 ---
 
