@@ -46,4 +46,23 @@ describe('QuizPanel note switches', () => {
       expect(mocks.startQuiz).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('uses a chat-started quiz without calling StartQuiz again', async () => {
+    render(
+      <QuizPanel
+        noteId={41}
+        initialQuiz={{
+          kind: 'start_quiz',
+          quiz: {
+            attempt: {id: 11, noteId: 41, score: 0, total: 1},
+            questions: [{id: 21, attemptId: 11, prompt: 'What is ATP?', answer: 'Energy', sortOrder: 0}],
+          },
+        }}
+      />,
+    );
+
+    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
+    expect(mocks.startQuiz).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', {name: 'Start quiz'})).not.toBeInTheDocument();
+  });
 });
