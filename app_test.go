@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -610,6 +611,16 @@ func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
 	healthURL := closed.URL + "/api/tags"
 	closed.Close()
 
+	var events []map[string]any
+	var eventsMu sync.Mutex
+	app.models = ai.NewModelManager(slog.New(slog.NewTextHandler(io.Discard, nil)), func(event string, payload map[string]any) {
+		if event != "model:pull" {
+			return
+		}
+		eventsMu.Lock()
+		events = append(events, payload)
+		eventsMu.Unlock()
+	})
 	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
 		Host:           "127.0.0.1:11434",
 		HealthCheckURL: healthURL,
@@ -619,13 +630,27 @@ func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
 		},
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	_, err := app.StartModelPull("qwen3:4b")
-	if err == nil {
-		t.Fatal("StartModelPull() error = nil, want not-ready rejection")
+	job, err := app.StartModelPull("qwen3:4b")
+	if err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
 	}
-	if !strings.Contains(err.Error(), "local AI is not ready") {
-		t.Fatalf("StartModelPull() error = %v, want local AI is not ready", err)
+	if job == "" {
+		t.Fatal("StartModelPull() job id is empty")
 	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		eventsMu.Lock()
+		for _, payload := range events {
+			if payload["status"] == "error" {
+				eventsMu.Unlock()
+				return
+			}
+		}
+		eventsMu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("StartModelPull() never reported a runtime start failure")
 }
 
 func TestStartModelPull_survivesWorkspaceClose(t *testing.T) {

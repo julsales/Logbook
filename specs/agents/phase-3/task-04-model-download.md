@@ -12,7 +12,8 @@ Pull the selected allowlisted chat model plus `nomic-embed-text` asynchronously 
 - Do not re-download if `/api/tags` already lists the model.
 - Reject unknown IDs / GGUF URLs before spawning pull.
 - Prefer HTTP pull so an already-running `ollama serve` works without a bundled binary; fall back to `BinPath pull` when a binary exists.
-- `StartModelPull` starts or reuses the runtime if it is not ready yet, then pulls one allowlisted ID.
+- `StartModelPull` starts or reuses the runtime if it is not ready yet, installing the pinned official Ollama engine into app-data when the binary is missing, then pulls one allowlisted ID. Engine install progress is streamed on `model:pull`.
+- Settings catalog rows show the catalog size estimate (about N GB on disk) and offer in-app Remove.
 - Never bind 0.0.0.0.
 
 ## Tests first
