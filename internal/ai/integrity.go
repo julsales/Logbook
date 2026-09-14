@@ -96,6 +96,9 @@ func validateOllamaBinary(appData, binPath string) (string, error) {
 	if !pathWithinRoot(resolvedExpectedDir, resolvedBin) {
 		return "", fmt.Errorf("%w: outside app-data", ErrBinaryRejected)
 	}
+	if err := verifyOrPinBinaryDigest(resolvedBin); err != nil {
+		return "", err
+	}
 	return resolvedBin, nil
 }
 

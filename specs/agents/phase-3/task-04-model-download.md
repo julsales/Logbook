@@ -2,16 +2,17 @@
 
 ## Goal
 
-Pull the selected allowlisted chat model plus `nomic-embed-text` asynchronously and emit progress events. No UI panel yet (events only). Skip pull when the model already exists unless a version policy requires it (MVP: skip if tags list already contains the name).
+Pull the selected allowlisted chat model plus `nomic-embed-text` asynchronously and emit progress events. Settings is the download list UI (`ListDownloadableModels` / `StartModelPull` / `model:pull`); the titlebar chip selects the active chat model. Skip pull when the model already exists unless a version policy requires it (MVP: skip if tags list already contains the name).
 
 ## Behavior
 
 - `PullModels(ctx, chatID string) error` validates IDs via allowlist then pulls `chatID` then `nomic-embed-text`.
-- Progress parsed from `ollama pull` output/API becomes callbacks or a `func(event PullProgress)`.
+- Progress parsed from Ollama `POST /api/pull` (preferred) or `ollama pull` CLI output becomes callbacks or a `func(event PullProgress)`.
 - Event payload: `{model, status, completed, total}` — no prompt/note body fields.
 - Do not re-download if `/api/tags` already lists the model.
 - Reject unknown IDs / GGUF URLs before spawning pull.
-- Pull command args allowlisted: `pull`, modelID. BinPath injected.
+- Prefer HTTP pull so an already-running `ollama serve` works without a bundled binary; fall back to `BinPath pull` when a binary exists.
+- `StartModelPull` starts or reuses the runtime if it is not ready yet, then pulls one allowlisted ID.
 - Never bind 0.0.0.0.
 
 ## Tests first

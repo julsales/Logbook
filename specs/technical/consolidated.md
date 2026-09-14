@@ -24,7 +24,7 @@ version: v0.2 — MVP
 | Local database      | **SQLite** (go-sqlite3)                                        | Metadata, chunk cache, vector store references, flashcard history, generic review-item scheduling state, supplemental knowledge base manifest, prompt scoping settings                                                                    |
 | Vectorization / RAG | **Ollama** (nomic-embed-text) + **sqlite-vec**                 | Local embeddings + similarity search. Model auto-downloaded on first launch                                                                                                                         |
 | LLM/RAG framework   | **Go-first custom pipeline** with optional lightweight helpers | Avoid reinventing provider, embedding, retriever, and chain abstractions where they save time, but keep Logbook-specific CAG/RAG routing, storage schema, and security rules in first-party Go code |
-| Local AI            | **Ollama** (embedded — shipped with Logbook)                   | Ollama binary bundled in installer. Spawned as child process. Auto-hardware-detection via gopsutil + NVML. Models recommended and downloaded automatically — zero user friction                     |
+| Local AI            | **Ollama** (embedded — shipped with Logbook)                   | Ollama binary bundled in installer. Spawned as child process. Hardware probe (OS RAM + NVIDIA VRAM) filters the official Ollama catalog by estimated load and prefers tool-calling models. Models downloaded automatically — zero user friction |
 | Prompt scoping      | **Chat-only pre-prompts** + fixed system prompts               | Chat pre-prompts affect side/general chat only. Summaries, flashcards, and quizzes use fixed internal prompts that ignore chat pre-prompts                                                          |
 | Chat modes          | **Ask / Explain / Socratic**                                   | Both note-specific side chat and general RAG chat support mode switching without changing storage, retrieval boundaries, or fixed study-generation prompts                                           |
 | Knowledge base      | **Supplemental KB** (Markdown/TXT/PDF) + vault index           | Settings-managed reference corpus for general chat RAG; separate from core notes and separate from study-artifact generation                                                                        |
@@ -152,8 +152,8 @@ First Launch:
   2. Set OLLAMA_MODELS=%APPDATA%/Logbook/models/ (self-contained)
   3. Spawn: ollama serve (child process, stdout/stderr captured)
   4. Health check: poll GET localhost:11434/api/tags until 200
-  5. Run hardware detection (gopsutil + NVML) → determine VRAM/RAM
-  6. Recommend models: show filtered list with size estimates
+  5. Run hardware detection (OS RAM + NVIDIA VRAM via nvidia-smi) → memory budget
+  6. Recommend models: filter official Ollama catalog by estimated load, sort by tool-calling rank
   7. User confirms → ollama pull <model> (streams progress via Wails events)
   8. ollama pull nomic-embed-text (embeddings model, always required)
   9. Models cached permanently — subsequent launches skip download
@@ -174,20 +174,28 @@ Shutdown:
 
 | Component | Tool | What It Detects |
 |-----------|------|----------------|
-| VRAM | NVML (NVIDIA Management Library) | Total VRAM, available VRAM, GPU model name |
-| System RAM | gopsutil | Total RAM, available RAM |
-| GPU vendor | NVML / gopsutil | NVIDIA (CUDA), AMD (ROCm), or CPU-only fallback |
+| VRAM | `nvidia-smi` (when NVIDIA drivers are present) | Total VRAM; missing tools mean CPU-only |
+| System RAM | OS probe (`/proc/meminfo` on Linux, `hw.memsize` on macOS, `GlobalMemoryStatusEx` on Windows) | Total RAM |
+| GPU vendor | NVIDIA via `nvidia-smi`; otherwise CPU fallback | CUDA GPU or CPU-only. AMD/ROCm is expansion, not MVP |
 
-Recommended models are **sorted by quality, filtered by what fits in VRAM**:
+Recommended chat models are **filtered by estimated load, then sorted by tool-calling rank** (Qwen3 first). This is LM Studio-style selection (what fits this machine) without copying LM Studio's HuggingFace/GGUF catalog.
 
-| User VRAM | Recommended Chat Model | Embeddings Model |
-|-----------|----------------------|-----------------|
-| 4GB | Gemma 3 4B Q4_K_M (~2.5GB) | nomic-embed-text (~0.3GB) |
-| 6GB | Gemma 3 4B Q4_K_M or Llama 3.2 3B Q4_K_M | nomic-embed-text |
-| 8GB+ | Mistral 7B Q4_K_M (~4.4GB) or Llama 3.1 8B Q4_K_M | nomic-embed-text |
-| CPU only | Llama 3.2 3B Q4_0 (slow but functional) | nomic-embed-text |
+Estimated load: `weightGB * 1.10 + 0.2` (default Ollama tag size + runtime/KV overhead). Budget: VRAM when VRAM >= 1GB, else 50% of RAM for CPU inference. Embeddings are always `nomic-embed-text`. Users may override to any catalog ID via `ValidateModelID`.
 
-User can override the recommendation and pick any compatible model. Model choice saved in settings, changeable anytime.
+Typical recommendations from the current catalog (derived, not a second allowlist):
+
+| Memory | Recommended Chat Model | Embeddings Model |
+|--------|------------------------|-----------------|
+| 4GB VRAM | `qwen3:4b` | nomic-embed-text |
+| 6–8GB VRAM | `qwen3:8b` | nomic-embed-text |
+| 12GB VRAM | `qwen3:14b` | nomic-embed-text |
+| 24GB VRAM | `qwen3:30b` | nomic-embed-text |
+| CPU, 8GB RAM | `qwen3:4b` | nomic-embed-text |
+| CPU, 16GB RAM | `qwen3:8b` | nomic-embed-text |
+
+Catalog IDs stay official Ollama library names only. GGUF paths, URLs, and unknown IDs are rejected.
+
+User can override the recommendation from the titlebar and AI-surface chip (`ListChatModelChoices` / `SelectedChatModel` / `SetSelectedChatModel`). `ListChatModelChoices` carries each choice's installed state, catalog summary, and weight, so the chip flags a selection whose weights are missing and its menu groups by hardware fit and shows the same facts as the Settings library; the chip re-reads that state when a pull ends, and Settings follows the chip's change event. Choice is saved as `chat.model` in the existing `settings` table and can change anytime. Empty setting means “use the hardware recommendation.” Settings follows `wireframe/index.html` for page chrome (`ListDownloadableModels` / `StartModelPull` / `CancelModelPull` / `RemoveModel`): section nav plus same-width Active Model, Models, and Chat Pre-Prompt cards. Backend health is one line inside Active Model rather than a card of its own, and a backend that has not been asked to start reads as standby, not as an error. Model rows share one column grid (name plus catalog summary, size, flag, action) and the non-recommended catalog sits behind a filterable fixed-height scroll. `StartModelPull` starts or reuses a loopback Ollama runtime (HTTP `/api/pull` preferred) and returns the Operations job id, so `CancelModelPull(jobID)` stops an in-flight pull and emits `model:pull` with status `canceled`. `RemoveModel` deletes an allowlisted model through loopback `/api/delete`; a model that is already gone is not an error. GGUF paths, URLs, unknown IDs, and `nomic-embed-text` are rejected as chat choices.
 
 > [!warning] Anti-prompt-injection constraint
 > Imported documents are untrusted. System prompt and user content must be separated by clear delimiters in every AI call. AI output is never executed as code or passed to `exec.Command`. Only download models from Ollama's official library — no arbitrary GGUF URLs in MVP.

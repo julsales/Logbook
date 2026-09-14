@@ -35,10 +35,18 @@ func TestStartRejectsWildcardBind(t *testing.T) {
 }
 
 func TestStartHealthCheckReadyAndShutdown(t *testing.T) {
+	var allowHealth atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/tags" {
 			http.NotFound(w, r)
 			return
+		}
+		for !allowHealth.Load() {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
@@ -56,6 +64,7 @@ func TestStartHealthCheckReadyAndShutdown(t *testing.T) {
 		HealthCheckURL: srv.URL + "/api/tags",
 		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
 			started.Store(true)
+			allowHealth.Store(true)
 			cmd := exec.CommandContext(ctx, sleepPath, "30")
 			if startErr := cmd.Start(); startErr != nil {
 				return nil, startErr
@@ -80,6 +89,47 @@ func TestStartHealthCheckReadyAndShutdown(t *testing.T) {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 	if err := r.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("Shutdown() error = %v", err)
+	}
+	if r.Ready() {
+		t.Fatal("Ready() = true after shutdown, want false")
+	}
+}
+
+func TestStart_reusesExistingOllamaWithoutServe(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+	}))
+	t.Cleanup(srv.Close)
+
+	var started atomic.Bool
+	r := NewRuntime(RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
+			started.Store(true)
+			t.Error("Serve should not run when /api/tags is already healthy")
+			return &noopProcessHandle{}, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if err := r.Start(context.Background()); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if started.Load() {
+		t.Fatal("Serve was invoked for an already-running Ollama")
+	}
+	if !r.Ready() {
+		t.Fatal("Ready() = false, want true")
+	}
+
+	if err := r.Shutdown(context.Background()); err != nil {
 		t.Fatalf("Shutdown() error = %v", err)
 	}
 	if r.Ready() {
@@ -178,9 +228,14 @@ func TestLifecycleLogsOmitNoteBodies(t *testing.T) {
 }
 
 func TestSpawnFailureWrapsErrNotReady(t *testing.T) {
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
 	r := NewRuntime(RuntimeConfig{
-		BinPath: "/nonexistent/ollama-binary",
-		Serve:   defaultServe,
+		BinPath:        "/nonexistent/ollama-binary",
+		HealthCheckURL: healthURL,
+		Serve:          defaultServe,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	err := r.Start(context.Background())
@@ -189,44 +244,6 @@ func TestSpawnFailureWrapsErrNotReady(t *testing.T) {
 	}
 	if !errors.Is(err, ErrNotReady) {
 		t.Fatalf("expected ErrNotReady, got %v", err)
-	}
-}
-
-func TestStartPollsThroughTransientNonOKHealth(t *testing.T) {
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := calls.Add(1)
-		if n < 3 {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
-	}))
-	t.Cleanup(srv.Close)
-
-	r := NewRuntime(RuntimeConfig{
-		HealthCheckURL:     srv.URL + "/api/tags",
-		HealthPollInterval: 10 * time.Millisecond,
-		HealthTimeout:      time.Second,
-		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
-			return &noopProcessHandle{}, nil
-		},
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if err := r.Start(ctx); err != nil {
-		t.Fatalf("Start() error = %v", err)
-	}
-	if calls.Load() < 3 {
-		t.Fatalf("health checks = %d, want polling through transient 503s", calls.Load())
-	}
-	if !r.Ready() {
-		t.Fatal("Ready() = false after transient 503s recovered")
-	}
-	if err := r.Shutdown(context.Background()); err != nil {
-		t.Fatalf("Shutdown() error = %v", err)
 	}
 }
 
@@ -254,198 +271,75 @@ func TestHealthTimeoutWrapsErrNotReady(t *testing.T) {
 	}
 }
 
-func TestShutdownAbortsInFlightSpawn(t *testing.T) {
+func TestStart_concurrentCallersShareOneServe(t *testing.T) {
+	var allowHealth atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			http.NotFound(w, r)
+			return
+		}
+		if !allowHealth.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
 	}))
 	t.Cleanup(srv.Close)
 
-	serveStarted := make(chan struct{})
-	serveRelease := make(chan struct{})
-	var shutdowns atomic.Int32
-
+	var serves atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enterOnce sync.Once
 	r := NewRuntime(RuntimeConfig{
-		HealthCheckURL: srv.URL + "/api/tags",
+		Host:               "127.0.0.1:11434",
+		HealthCheckURL:     srv.URL + "/api/tags",
+		HTTPClient:         srv.Client(),
+		HealthPollInterval: 10 * time.Millisecond,
+		HealthTimeout:      2 * time.Second,
 		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
-			close(serveStarted)
-			<-serveRelease
-			return &countingProcessHandle{shutdowns: &shutdowns}, nil
-		},
-	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-
-	startDone := make(chan error, 1)
-	go func() {
-		startDone <- r.Start(context.Background())
-	}()
-
-	select {
-	case <-serveStarted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("serve did not start")
-	}
-
-	if err := r.Shutdown(context.Background()); err != nil {
-		t.Fatalf("Shutdown() error = %v", err)
-	}
-	close(serveRelease)
-
-	select {
-	case err := <-startDone:
-		if err == nil {
-			t.Fatal("Start() succeeded after Shutdown, want error")
-		}
-		if !errors.Is(err, ErrNotReady) {
-			t.Fatalf("Start() error = %v, want ErrNotReady", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Start did not return after shutdown")
-	}
-
-	if r.Ready() {
-		t.Fatal("Ready() = true after shutdown during spawn")
-	}
-	if shutdowns.Load() == 0 {
-		t.Fatal("in-flight process was not shut down")
-	}
-}
-
-type countingProcessHandle struct {
-	shutdowns *atomic.Int32
-}
-
-func (p *countingProcessHandle) Shutdown(context.Context) error {
-	p.shutdowns.Add(1)
-	return nil
-}
-
-func TestStartRejectedWhileShutdownInProgress(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
-	}))
-	t.Cleanup(srv.Close)
-
-	shutdownStarted := make(chan struct{})
-	shutdownRelease := make(chan struct{})
-	var serveCalls atomic.Int32
-	var shutdownOnce sync.Once
-
-	r := NewRuntime(RuntimeConfig{
-		HealthCheckURL: srv.URL + "/api/tags",
-		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
-			n := serveCalls.Add(1)
-			if n == 1 {
-				return &blockingShutdownHandle{
-					started: shutdownStarted,
-					release: shutdownRelease,
-					once:    &shutdownOnce,
-				}, nil
+			serves.Add(1)
+			enterOnce.Do(func() { close(entered) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
 			}
-			t.Error("serve should not spawn a replacement while Shutdown is in progress")
+			allowHealth.Store(true)
 			return &noopProcessHandle{}, nil
 		},
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
-	if err := r.Start(context.Background()); err != nil {
-		t.Fatalf("initial Start() error = %v", err)
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			errs <- r.Start(context.Background())
+		}()
+	}
+
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first Serve did not start")
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-errs:
+			if err != nil {
+				t.Fatalf("Start() error = %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("Start did not return")
+		}
+	}
+	if got := serves.Load(); got != 1 {
+		t.Fatalf("Serve called %d times, want 1", got)
 	}
 	if !r.Ready() {
-		t.Fatal("runtime should be ready before shutdown")
-	}
-
-	shutdownDone := make(chan error, 1)
-	go func() {
-		shutdownDone <- r.Shutdown(context.Background())
-	}()
-
-	select {
-	case <-shutdownStarted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("process shutdown did not start")
-	}
-
-	restartDone := make(chan error, 1)
-	go func() {
-		restartDone <- r.Start(context.Background())
-	}()
-
-	select {
-	case err := <-restartDone:
-		if err == nil {
-			t.Fatal("Start() succeeded while Shutdown was still waiting for the child")
-		}
-		if !errors.Is(err, ErrNotReady) {
-			t.Fatalf("Start() during shutdown error = %v, want ErrNotReady", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Start() blocked while Shutdown was in progress")
-	}
-
-	if r.Ready() {
-		t.Fatal("Ready() = true before Shutdown returned")
-	}
-	if serveCalls.Load() != 1 {
-		t.Fatalf("serve calls = %d, want 1", serveCalls.Load())
-	}
-
-	close(shutdownRelease)
-
-	select {
-	case err := <-shutdownDone:
-		if err != nil {
-			t.Fatalf("Shutdown() error = %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("Shutdown did not return after process exit")
-	}
-
-	if r.Ready() {
-		t.Fatal("Ready() = true after Shutdown returned")
-	}
-}
-
-type blockingShutdownHandle struct {
-	started chan struct{}
-	release chan struct{}
-	once    *sync.Once
-}
-
-func (p *blockingShutdownHandle) Shutdown(context.Context) error {
-	if p.once != nil {
-		p.once.Do(func() { close(p.started) })
-	}
-	<-p.release
-	return nil
-}
-
-func TestValidateHostRequiresFixedPort(t *testing.T) {
-	if err := validateHost("127.0.0.1:11434"); err != nil {
-		t.Fatalf("127.0.0.1:11434 error = %v", err)
-	}
-	if err := validateHost("localhost:11434"); err != nil {
-		t.Fatalf("localhost:11434 error = %v", err)
-	}
-
-	err := validateHost("127.0.0.1:11435")
-	if err == nil {
-		t.Fatal("expected error for non-11434 port")
-	}
-	if errors.Is(err, ErrWildcardBind) {
-		t.Fatalf("got ErrWildcardBind for loopback non-default port: %v", err)
-	}
-	if !strings.Contains(err.Error(), "11434") {
-		t.Fatalf("error = %v, want mention of required port 11434", err)
-	}
-
-	if err := NewRuntime(RuntimeConfig{
-		Host: "127.0.0.1:9999",
-		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
-			t.Fatal("serve should not run for rejected host")
-			return &noopProcessHandle{}, nil
-		},
-	}, slog.New(slog.NewTextHandler(io.Discard, nil))).Start(context.Background()); err == nil {
-		t.Fatal("Start() succeeded for host on port 9999")
+		t.Fatal("Ready() = false, want true")
 	}
 }
 

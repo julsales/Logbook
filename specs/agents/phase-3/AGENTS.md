@@ -12,7 +12,7 @@ Add the first local AI study layer: embedded Ollama, hardware detection, model d
 - Runtime: bundled Ollama binary spawned by Go as a child process.
 - AI client: unified OpenAI-compatible interface for embedded Ollama.
 - Models: official Ollama library only; recommended chat model + `nomic-embed-text`.
-- Hardware detection: gopsutil + NVML; use VRAM/RAM to filter model choices.
+- Hardware detection: OS RAM + NVIDIA VRAM; filter the official Ollama catalog by estimated load and prefer tool-calling models.
 - API docs: Swaggo (`swag` + `http-swagger`) for backend contract inspection when AI/runtime HTTP surfaces are exposed.
 - Dev/test infra: Docker / Docker Compose for reproducible dev, CI parity, AI-runtime mocks, and lifecycle integration tests; do not require Docker for normal desktop use.
 
@@ -91,7 +91,7 @@ No production code without a failing test first. If code was written first, dele
 
 Required tests:
 
-- Hardware recommendation: VRAM/RAM maps to compatible model choices.
+- Hardware recommendation: catalog models that fit VRAM/RAM, sorted by tool-calling rank.
 - Model allowlist: rejects unknown IDs and arbitrary GGUF URLs.
 - Ollama lifecycle: spawn, health-check, ready, graceful shutdown.
 - Endpoint validation: rejects non-Ollama process on 11434.

@@ -2,12 +2,20 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"logbook/internal/ai"
 	"logbook/internal/notes"
 )
 
@@ -257,6 +265,25 @@ func TestOllamaReadyFalseOnFreshApp(t *testing.T) {
 	}
 }
 
+func TestNewApp_configuresRAGEmbedder(t *testing.T) {
+	app := NewApp()
+	err := app.rag.EmbedNote(context.Background(), 1)
+	if err == nil {
+		t.Fatal("EmbedNote() error = nil, want workspace error")
+	}
+	if strings.Contains(err.Error(), "embedder not configured") {
+		t.Fatalf("EmbedNote() = %v, embedder should be configured", err)
+	}
+}
+
+func TestAppShutdownStopsRuntime(t *testing.T) {
+	app := NewApp()
+	app.shutdown(context.Background())
+	if app.OllamaReady() {
+		t.Fatal("OllamaReady() = true after shutdown")
+	}
+}
+
 func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	var logs bytes.Buffer
 	app := newApp(slog.New(slog.NewJSONHandler(&logs, nil)))
@@ -429,6 +456,231 @@ func TestAppImportSourceDocumentRejectsPickedSymlink(t *testing.T) {
 	if strings.Contains(err.Error(), "not picker-approved") {
 		t.Fatalf("ImportSourceDocument() error = %v, want validateSourcePath symlink rejection", err)
 	}
+}
+
+func TestAppSelectedChatModelRoundTrip(t *testing.T) {
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	got, err := app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() error = %v", err)
+	}
+	if want := app.RecommendedChatModel(); got != want {
+		t.Fatalf("SelectedChatModel() = %q, want recommended %q", got, want)
+	}
+
+	if err := app.SetSelectedChatModel("qwen3:4b"); err != nil {
+		t.Fatalf("SetSelectedChatModel(qwen3:4b) error = %v", err)
+	}
+	got, err = app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() after set error = %v", err)
+	}
+	if got != "qwen3:4b" {
+		t.Fatalf("SelectedChatModel() = %q, want qwen3:4b", got)
+	}
+
+	if err := app.SetSelectedChatModel("model.gguf"); err == nil {
+		t.Fatal("SetSelectedChatModel(model.gguf) error = nil, want rejection")
+	}
+	got, err = app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() after reject error = %v", err)
+	}
+	if got != "qwen3:4b" {
+		t.Fatalf("rejected set must keep previous model, got %q", got)
+	}
+
+	choices := app.ListChatModelChoices()
+	if len(choices) == 0 {
+		t.Fatal("ListChatModelChoices() is empty")
+	}
+	found := false
+	for _, choice := range choices {
+		if choice.ID == "qwen3:4b" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ListChatModelChoices() missing qwen3:4b: %+v", choices)
+	}
+
+	downloads := app.ListDownloadableModels()
+	if len(downloads) == 0 {
+		t.Fatal("ListDownloadableModels() is empty")
+	}
+	foundEmbed := false
+	for _, model := range downloads {
+		if model.ID == ai.EmbedModel {
+			foundEmbed = true
+		}
+	}
+	if !foundEmbed {
+		t.Fatalf("ListDownloadableModels() missing embed: %+v", downloads)
+	}
+
+	if _, err := app.StartModelPull("model.gguf"); err == nil {
+		t.Fatal("StartModelPull(model.gguf) error = nil, want rejection")
+	}
+}
+
+func TestStartModelPull_startsRuntimeAndPullsOverHTTP(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	var pulled atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/pull":
+			pulled.Store(true)
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			t.Error("should reuse existing Ollama HTTP server")
+			return nil, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	job, err := app.StartModelPull("qwen3:4b")
+	if err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
+	}
+	if job == "" {
+		t.Fatal("StartModelPull() job id is empty")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if pulled.Load() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("HTTP POST /api/pull was not called")
+}
+
+func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: healthURL,
+		HTTPClient:     &http.Client{Timeout: 200 * time.Millisecond},
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			return nil, io.ErrUnexpectedEOF
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	_, err := app.StartModelPull("qwen3:4b")
+	if err == nil {
+		t.Fatal("StartModelPull() error = nil, want not-ready rejection")
+	}
+	if !strings.Contains(err.Error(), "local AI is not ready") {
+		t.Fatalf("StartModelPull() error = %v, want local AI is not ready", err)
+	}
+}
+
+func TestStartModelPull_survivesWorkspaceClose(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+
+	release := make(chan struct{})
+	var pulled atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/pull":
+			<-release
+			pulled.Store(true)
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			t.Error("should reuse existing Ollama HTTP server")
+			return nil, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if _, err := app.StartModelPull("qwen3:4b"); err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
+	}
+	if err := app.CloseWorkspace(); err != nil {
+		t.Fatalf("CloseWorkspace() error = %v", err)
+	}
+	close(release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if pulled.Load() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("model pull was canceled by CloseWorkspace")
 }
 
 func TestAppExportAnkiApkgRejectsUnpickedPath(t *testing.T) {

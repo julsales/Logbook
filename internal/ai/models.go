@@ -11,28 +11,21 @@ var (
 	ErrUnknownModel = errors.New("unknown model id")
 )
 
-var allowedChatModels = []string{
-	"gemma3:4b",
-	"llama3.2:3b",
-	"mistral:7b",
-	"llama3.1:8b",
-}
-
 var allowedModelIDs map[string]struct{}
 
 func init() {
-	allowedModelIDs = make(map[string]struct{}, len(allowedChatModels)+1)
-	for _, id := range allowedChatModels {
-		allowedModelIDs[id] = struct{}{}
+	allowedModelIDs = make(map[string]struct{}, len(chatCatalog)+1)
+	for _, entry := range chatCatalog {
+		allowedModelIDs[entry.ID] = struct{}{}
 	}
 	allowedModelIDs[EmbedModel] = struct{}{}
 }
 
-// AllowedChatModels returns the official Ollama chat model allowlist.
+// AllowedChatModels returns official Ollama chat IDs from the hardware catalog.
 func AllowedChatModels() []string {
-	out := make([]string, len(allowedChatModels))
-	copy(out, allowedChatModels)
-	return out
+	entries := ChatCatalog()
+	sortCatalog(entries)
+	return idsOf(entries)
 }
 
 // ValidateModelID reports whether id is an allowlisted chat or embed model.

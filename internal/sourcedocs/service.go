@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,6 +17,8 @@ import (
 	"logbook/internal/workspace"
 )
 
+const maxSidecarBytes = 16 << 20
+
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
 }
@@ -24,6 +27,7 @@ type Service struct {
 	workspaces  workspaceProvider
 	extractText func([]byte) (string, error)
 	writeFile   func(string, []byte, os.FileMode) error
+	kbIndexer   KBIndexer
 	logger      *slog.Logger
 }
 
@@ -138,6 +142,14 @@ func (s *Service) ImportApproved(ctx context.Context, source ApprovedPDF) (doc D
 	return doc, nil
 }
 
+func (s *Service) Get(id int64) (Document, error) {
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return Document{}, err
+	}
+	return newRepository(current.DB()).getRequired(id)
+}
+
 func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -158,10 +170,21 @@ func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 	}
 
 	sidecarRel := doc.RelPath + ".txt"
-	sidecarAbs := filepath.Join(metadata.FilesPath, filepath.FromSlash(sidecarRel))
-	content, err := os.ReadFile(sidecarAbs)
+	sidecarAbs, err := resolveManagedRel(metadata.FilesPath, sidecarRel)
+	if err != nil {
+		return "", fmt.Errorf("resolve extracted text sidecar: %w", err)
+	}
+	f, err := platform.OpenRegularNoFollow(sidecarAbs)
 	if err != nil {
 		return "", fmt.Errorf("read extracted text sidecar: %w", err)
+	}
+	defer f.Close()
+	content, err := io.ReadAll(io.LimitReader(f, maxSidecarBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read extracted text sidecar: %w", err)
+	}
+	if int64(len(content)) > maxSidecarBytes {
+		return "", fmt.Errorf("extracted text sidecar exceeds %d byte limit", maxSidecarBytes)
 	}
 
 	if s.logger != nil {
@@ -172,6 +195,72 @@ func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 	}
 
 	return string(content), nil
+}
+
+func (s *Service) Remove(id int64) error {
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return err
+	}
+	metadata, err := current.Metadata()
+	if err != nil {
+		return err
+	}
+	repo := newRepository(current.DB())
+	doc, err := repo.getRequired(id)
+	if err != nil {
+		return err
+	}
+
+	managedAbs, err := resolveManagedRel(metadata.FilesPath, doc.RelPath)
+	if err != nil {
+		return err
+	}
+	sidecarAbs, err := resolveManagedRel(metadata.FilesPath, doc.RelPath+".txt")
+	if err != nil {
+		return err
+	}
+	_ = os.Remove(sidecarAbs)
+	_ = os.Remove(managedAbs)
+	_ = os.Remove(filepath.Dir(managedAbs))
+
+	if err := repo.delete(id); err != nil {
+		return err
+	}
+	if s.kbIndexer != nil {
+		_ = s.kbIndexer.RemoveKB(id)
+	}
+	if s.logger != nil {
+		s.logger.Info("source document removed", "id", doc.ID)
+	}
+	return nil
+}
+
+func hashFile(path string) (string, error) {
+	f, err := platform.OpenRegularNoFollow(path)
+	if err != nil {
+		return "", fmt.Errorf("read source file: %w", err)
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(f, ingest.MaxPDFFileBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("hash source file: %w", err)
+	}
+	if n > ingest.MaxPDFFileBytes {
+		return "", fmt.Errorf("PDF exceeds %d byte limit", ingest.MaxPDFFileBytes)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func copyManagedFile(sourcePath, managedPath string) error {
+	source, err := platform.OpenRegularNoFollow(sourcePath)
+	if err != nil {
+		return fmt.Errorf("read source: %w", err)
+	}
+	defer source.Close()
+	return platform.AtomicCreateFromReader(managedPath, io.LimitReader(source, ingest.MaxPDFFileBytes), 0o600)
 }
 
 func deriveTitle(path string) string {

@@ -100,7 +100,24 @@ describe('renderMarkdown', () => {
     expect(renderMarkdown('[mail](mailto:user@example.com)')).toContain(
       '<a href="mailto:user@example.com"',
     );
+    expect(renderMarkdown('[mail](mailto:user@example.com?subject=Hi)')).toContain(
+      '<a href="mailto:user@example.com?subject=Hi"',
+    );
     expect(renderMarkdown('[here](#section-1)')).toContain('<a href="#section-1"');
+  });
+
+  it('rejects mailto addresses and headers that are not a simple inbox link', () => {
+    const cases = [
+      '[pwn](mailto:not-an-email)',
+      '[pwn](mailto:user@example.com?attach=/etc/passwd)',
+      '[pwn](mailto:user@example.com?body=javascript:alert(1))',
+      '[pwn](mailto:user@example.com,other@example.com)',
+    ];
+    for (const md of cases) {
+      const html = renderMarkdown(md);
+      expect(html).not.toContain('<a href');
+      expect(html).toContain('pwn');
+    }
   });
 
   it('rejects javascript, data, file, vbscript, protocol-relative, and relative hrefs', () => {

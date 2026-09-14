@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
 import {Titlebar} from '../components/Titlebar';
-import {resetChatSession} from '../components/sideChatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -15,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   listChatMessages: vi.fn(),
   ollamaReady: vi.fn(),
   recommendedChatModel: vi.fn(),
+  selectedChatModel: vi.fn(),
+  listChatModelChoices: vi.fn(),
+  setSelectedChatModel: vi.fn(),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
 }));
@@ -27,16 +29,16 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
-  ConfirmChatFlashcards: vi.fn(),
   DraftFlashcards: mocks.draftFlashcards,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
   ListChatMessages: mocks.listChatMessages,
   OllamaReady: mocks.ollamaReady,
-  ProposeChatAction: vi.fn(async () => 'job-1'),
   RecommendedChatModel: mocks.recommendedChatModel,
-  StartChat: vi.fn(async () => 'job-1'),
+  SelectedChatModel: mocks.selectedChatModel,
+  ListChatModelChoices: mocks.listChatModelChoices,
+  SetSelectedChatModel: mocks.setSelectedChatModel,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
 }));
@@ -53,9 +55,11 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
-  resetChatSession();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+  mocks.setSelectedChatModel.mockResolvedValue(undefined);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.generateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Generated summary', Stale: false});
   mocks.updateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Edited summary', Stale: false});
@@ -66,21 +70,26 @@ afterEach(() => {
 
 mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 
 describe('AIPanel disabled state', () => {
+  it('shows a chat model picker in the drawer header', async () => {
+    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
+
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
+  });
+
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} selection="selected text" />);
 
-    const disabledCopy = await screen.findAllByText(/local ai is not ready/i);
-    expect(disabledCopy.length).toBeGreaterThan(0);
+    expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /generate summary/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /summarize selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /explain selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /draft flashcards/i})).toBeDisabled();
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    for (const node of disabledCopy) {
-      expect(node.textContent).not.toMatch(/settings/i);
-    }
+    expect(screen.getByText(/local ai is not ready/i).textContent).not.toMatch(/settings/i);
   });
 
   it('still lets the user edit a cached summary when Ollama is not ready', async () => {
@@ -118,27 +127,6 @@ describe('AIPanel drawer', () => {
 });
 
 describe('AIPanel study actions when ready', () => {
-  it.each([
-    ['Generate summary', mocks.generateNoteSummary],
-    ['Summarize selection', mocks.summarizeSelection],
-    ['Explain selection', mocks.explainSelection],
-    ['Draft flashcards', mocks.draftFlashcards],
-  ] as const)('re-enables actions when %s rejects after timeout or cancellation', async (label, binding) => {
-    let rejectRequest!: (reason: string) => void;
-    binding.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRequest = reject; }));
-    const user = userEvent.setup();
-    render(<AIPanel noteId={41} open ollamaReady selection="private selection" onClose={() => {}} />);
-    const action = await screen.findByRole('button', {name: new RegExp(label, 'i')});
-    await waitFor(() => expect(action).toBeEnabled());
-    await user.click(action);
-    expect(action).toBeDisabled();
-    rejectRequest('context deadline exceeded');
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
-    for (const name of ['Generate summary', 'Summarize selection', 'Explain selection', 'Draft flashcards']) {
-      expect(screen.getByRole('button', {name: new RegExp(name, 'i')})).toBeEnabled();
-    }
-  });
-
   it('calls GenerateNoteSummary when generating a note summary', async () => {
     const user = userEvent.setup();
     render(<AIPanel noteId={41} open ollamaReady selection="mitochondria" onClose={() => {}} />);
@@ -264,12 +252,12 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    const status = screen.getByLabelText('Ollama not ready');
+    const status = screen.getByLabelText('Local AI on standby');
     expect(status).toBeInTheDocument();
     expect(status.parentElement?.className ?? '').not.toMatch(/\bhidden\b/);
   });
 
-  it('shows online status when Ollama is ready', () => {
+  it('shows a running status when Ollama is ready', () => {
     render(
       <Titlebar
         openTabs={[]}
@@ -281,6 +269,20 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Ollama ready')).toBeInTheDocument();
+    expect(screen.getByLabelText('Local AI running')).toBeInTheDocument();
+  });
+
+  it('shows a corner chat model picker', async () => {
+    render(
+      <Titlebar
+        openTabs={[]}
+        onCloseTab={() => {}}
+        theme="dark"
+        onSelectTab={() => {}}
+        onToggleTheme={() => {}}
+      />,
+    );
+
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
   });
 });

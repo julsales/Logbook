@@ -2,6 +2,7 @@ package notes
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,6 +41,32 @@ func validateVaultPath(filesDir string, relativePath string) (string, error) {
 		return "", fmt.Errorf("source path escapes vault folder")
 	}
 	return resolved, nil
+}
+
+func readVaultFileLimited(path string, limit int64) ([]byte, os.FileInfo, error) {
+	f, err := platform.OpenRegularNoFollow(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	body, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, nil, fmt.Errorf("file exceeds %d byte limit", limit)
+	}
+	return body, info, nil
+}
+
+func readVaultMarkdown(path string) ([]byte, error) {
+	body, _, err := readVaultFileLimited(path, MaxMarkdownFileBytes)
+	return body, err
 }
 
 func resolveDeepestExistingAncestor(path string) (string, error) {

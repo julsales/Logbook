@@ -6,6 +6,10 @@ export function AttachTag(arg1, arg2) {
   return window['go']['main']['App']['AttachTag'](arg1, arg2);
 }
 
+export function CancelModelPull(arg1) {
+  return window['go']['main']['App']['CancelModelPull'](arg1);
+}
+
 export function CancelOperation(arg1) {
   return window['go']['main']['App']['CancelOperation'](arg1);
 }
@@ -126,8 +130,20 @@ export function ImportSourceDocument(arg1) {
   return window['go']['main']['App']['ImportSourceDocument'](arg1);
 }
 
+export function IndexSourceDocument(arg1) {
+  return window['go']['main']['App']['IndexSourceDocument'](arg1);
+}
+
 export function ListChatMessages(arg1) {
   return window['go']['main']['App']['ListChatMessages'](arg1);
+}
+
+export function ListChatModelChoices() {
+  return window['go']['main']['App']['ListChatModelChoices']();
+}
+
+export function ListDownloadableModels() {
+  return window['go']['main']['App']['ListDownloadableModels']();
 }
 
 export function ListDueCards(arg1) {
@@ -136,6 +152,10 @@ export function ListDueCards(arg1) {
 
 export function ListFlashcards(arg1) {
   return window['go']['main']['App']['ListFlashcards'](arg1);
+}
+
+export function ListGeneralChatMessages() {
+  return window['go']['main']['App']['ListGeneralChatMessages']();
 }
 
 export function ListNotes() {
@@ -226,6 +246,10 @@ export function RelinkNoteFromPath(arg1, arg2) {
   return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
 }
 
+export function RemoveModel(arg1) {
+  return window['go']['main']['App']['RemoveModel'](arg1);
+}
+
 export function RemoveNoteFromWorkspace(arg1) {
   return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
 }
@@ -238,8 +262,16 @@ export function RestoreCachedCopy(arg1) {
   return window['go']['main']['App']['RestoreCachedCopy'](arg1);
 }
 
+export function SelectedChatModel() {
+  return window['go']['main']['App']['SelectedChatModel']();
+}
+
 export function SetChatPreprompt(arg1) {
   return window['go']['main']['App']['SetChatPreprompt'](arg1);
+}
+
+export function SetSelectedChatModel(arg1) {
+  return window['go']['main']['App']['SetSelectedChatModel'](arg1);
 }
 
 export function StartChat(arg1, arg2, arg3, arg4, arg5) {
@@ -250,8 +282,16 @@ export function StartExport(arg1, arg2) {
   return window['go']['main']['App']['StartExport'](arg1, arg2);
 }
 
+export function StartGeneralChat(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StartGeneralChat'](arg1, arg2, arg3);
+}
+
 export function StartImport(arg1) {
   return window['go']['main']['App']['StartImport'](arg1);
+}
+
+export function StartModelPull(arg1) {
+  return window['go']['main']['App']['StartModelPull'](arg1);
 }
 
 export function StartObsidianImport(arg1) {
