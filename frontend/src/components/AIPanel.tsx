@@ -30,6 +30,7 @@ type AIPanelProps = {
   noteBody?: string;
   initialTab?: AIPanelTab;
   onClose: () => void;
+  onQuizStarted?: () => void;
 };
 
 type ProgressPayload = {
@@ -44,7 +45,7 @@ const phaseLabels: Record<string, string> = {
   draft_flashcards: 'Drafting flashcards…',
 };
 
-export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose}: AIPanelProps) {
+export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose, onQuizStarted}: AIPanelProps) {
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
   const [summary, setSummary] = useState<SummaryState>({markdown: '', stale: false});
   const [modelID, setModelID] = useState('gemma3:4b');
@@ -227,6 +228,7 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
             ollamaReady={ollamaReady}
             selection={selection}
             noteBody={noteBody}
+            onQuizStarted={onQuizStarted}
           />
         ) : (
           <>

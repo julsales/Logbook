@@ -103,6 +103,9 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 			if payload.MessageID != got.ID {
 				t.Fatalf("token messageId = %d, want %d", payload.MessageID, got.ID)
 			}
+			if payload.NoteID != note.ID {
+				t.Fatalf("token noteId = %d, want %d", payload.NoteID, note.ID)
+			}
 			if payload.Token == "" {
 				t.Fatal("token payload must not be empty")
 			}
@@ -125,6 +128,9 @@ func TestSend_emitsTokenThenDoneBeforeReturn(t *testing.T) {
 	}
 	if donePayload.ThreadID != got.ThreadID || donePayload.MessageID != got.ID {
 		t.Fatalf("done payload = %+v, want threadId=%d messageId=%d", donePayload, got.ThreadID, got.ID)
+	}
+	if donePayload.NoteID != note.ID {
+		t.Fatalf("done noteId = %d, want %d", donePayload.NoteID, note.ID)
 	}
 	if got.Role != "assistant" || got.Body != completer.reply {
 		t.Fatalf("Send() returned %+v, want assistant body %q", got, completer.reply)
@@ -266,12 +272,103 @@ func TestStartSend_returnsBeforeCompleterFinishes(t *testing.T) {
 		events := rec.snapshot()
 		for _, ev := range events {
 			if ev.name == EventDone {
+				payload, ok := ev.payload.(DonePayload)
+				if !ok {
+					t.Fatalf("done payload type = %T, want DonePayload", ev.payload)
+				}
+				if payload.JobID != result.jobID {
+					t.Fatalf("done jobId = %q, want %q", payload.JobID, result.jobID)
+				}
+				if payload.NoteID != note.ID {
+					t.Fatalf("done noteId = %d, want %d", payload.NoteID, note.ID)
+				}
 				return
 			}
 		}
 		select {
 		case <-deadline:
 			t.Fatalf("timed out waiting for %s, events=%+v", EventDone, events)
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+func TestStartSend_errorIncludesJobID(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	completer := &errorCompleter{err: errors.New("model exploded with secret output")}
+	service := NewService(provider, noteService, completer, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	jobID, err := service.StartSend(context.Background(), note.ID, "gemma3:4b", ModeAsk, "Hello?", "")
+	if err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+	if jobID == "" {
+		t.Fatal("StartSend() job id is empty")
+	}
+
+	payload := waitForChatError(t, rec)
+	if payload.JobID != jobID {
+		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+	}
+	if payload.NoteID != note.ID {
+		t.Fatalf("error noteId = %d, want %d", payload.NoteID, note.ID)
+	}
+	if strings.Contains(payload.Message, "secret") {
+		t.Fatalf("error payload leaked completer text: %q", payload.Message)
+	}
+}
+
+func TestStartSend_unknownModeIncludesJobID(t *testing.T) {
+	noteService, service, _, _ := newTestServices(t)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	note, err := noteService.Create("Cells", "Body text.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	jobID, err := service.StartSend(context.Background(), note.ID, "gemma3:4b", "poet", "Hello?", "")
+	if err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+
+	payload := waitForChatError(t, rec)
+	if payload.JobID != jobID {
+		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+	}
+	if payload.NoteID != note.ID {
+		t.Fatalf("error noteId = %d, want %d", payload.NoteID, note.ID)
+	}
+}
+
+func waitForChatError(t *testing.T, rec *recordingEmit) ErrorPayload {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		for _, ev := range rec.snapshot() {
+			if ev.name != EventError {
+				continue
+			}
+			payload, ok := ev.payload.(ErrorPayload)
+			if !ok {
+				t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+			}
+			return payload
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s, events=%+v", EventError, rec.snapshot())
 		default:
 			time.Sleep(10 * time.Millisecond)
 		}

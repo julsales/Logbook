@@ -265,6 +265,25 @@ func TestOllamaReadyFalseOnFreshApp(t *testing.T) {
 	}
 }
 
+func TestNewApp_configuresRAGEmbedder(t *testing.T) {
+	app := NewApp()
+	err := app.rag.EmbedNote(context.Background(), 1)
+	if err == nil {
+		t.Fatal("EmbedNote() error = nil, want workspace error")
+	}
+	if strings.Contains(err.Error(), "embedder not configured") {
+		t.Fatalf("EmbedNote() = %v, embedder should be configured", err)
+	}
+}
+
+func TestAppShutdownStopsRuntime(t *testing.T) {
+	app := NewApp()
+	app.shutdown(context.Background())
+	if app.OllamaReady() {
+		t.Fatal("OllamaReady() = true after shutdown")
+	}
+}
+
 func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	var logs bytes.Buffer
 	app := newApp(slog.New(slog.NewJSONHandler(&logs, nil)))

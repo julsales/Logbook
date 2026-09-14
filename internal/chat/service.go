@@ -45,18 +45,27 @@ func (s *Service) SetEmit(emit func(event string, payload any)) {
 }
 
 func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message, selection string) (Message, error) {
+	return s.send(ctx, noteID, modelID, mode, message, selection, "")
+}
+
+func (s *Service) failSend(modelID string, noteID int64, jobID, message string, err error) (Message, error) {
+	s.emitChatEvent(EventError, ErrorPayload{NoteID: noteID, JobID: jobID, Message: message}, modelID, noteID)
+	return Message{}, err
+}
+
+func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message, selection, jobID string) (Message, error) {
 	if _, ok := stylePrefix(mode); !ok {
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "unknown mode", "note_id", noteID)
 		}
-		return Message{}, ErrUnknownMode
+		return s.failSend(modelID, noteID, jobID, "chat send failed", ErrUnknownMode)
 	}
 
 	if err := ai.ValidateModelID(modelID); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "unknown model", "note_id", noteID)
 		}
-		return Message{}, err
+		return s.failSend(modelID, noteID, jobID, "chat send failed", err)
 	}
 
 	trimmed := strings.TrimSpace(message)
@@ -64,22 +73,22 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "empty message", "note_id", noteID)
 		}
-		return Message{}, ErrEmptyMessage
+		return s.failSend(modelID, noteID, jobID, "chat send failed", ErrEmptyMessage)
 	}
 
 	note, err := s.notes.Get(noteID)
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, jobID, "chat send failed", err)
 	}
 
 	preprompt, err := s.GetPreprompt()
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, jobID, "chat send failed", err)
 	}
 
 	instructions, ok := buildInstructionsWithPreprompt(mode, trimmed, preprompt)
 	if !ok {
-		return Message{}, ErrUnknownMode
+		return s.failSend(modelID, noteID, jobID, "chat send failed", ErrUnknownMode)
 	}
 
 	chatCtx := Build(note, selection)
@@ -93,28 +102,27 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		if s.logger != nil {
 			s.logger.Error("chat send failed", "model", modelID, "note_id", noteID, "err", err)
 		}
-		s.emitChatEvent(EventError, ErrorPayload{Message: "chat send failed"}, modelID, noteID)
-		return Message{}, fmt.Errorf("chat send: %w", err)
+		return s.failSend(modelID, noteID, jobID, "chat send failed", fmt.Errorf("chat send: %w", err))
 	}
 
 	current, err := s.currentWorkspace()
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, jobID, "chat send failed", err)
 	}
 
 	repo := newRepository(current.DB())
 	threadID, err := repo.getOrCreateThread(noteID)
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, jobID, "chat send failed", err)
 	}
 
 	if _, err := repo.insertMessage(threadID, "user", mode, trimmed); err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, jobID, "chat send failed", err)
 	}
 
 	assistant, err := repo.insertMessage(threadID, "assistant", mode, reply)
 	if err != nil {
-		return Message{}, err
+		return s.failSend(modelID, noteID, jobID, "chat send failed", err)
 	}
 
 	if s.logger != nil {
@@ -125,6 +133,8 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 		s.emitChatEvent(EventToken, TokenPayload{
 			ThreadID:  threadID,
 			MessageID: assistant.ID,
+			NoteID:    noteID,
+			JobID:     jobID,
 			Token:     token,
 		}, modelID, noteID)
 	}
@@ -132,6 +142,8 @@ func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message
 	s.emitChatEvent(EventDone, DonePayload{
 		ThreadID:  threadID,
 		MessageID: assistant.ID,
+		NoteID:    noteID,
+		JobID:     jobID,
 	}, modelID, noteID)
 
 	return assistant, nil
@@ -143,7 +155,7 @@ func (s *Service) StartSend(ctx context.Context, noteID int64, modelID, mode, me
 	}
 	jobID := uuid.NewString()
 	go func() {
-		_, _ = s.Send(ctx, noteID, modelID, mode, message, selection)
+		_, _ = s.send(ctx, noteID, modelID, mode, message, selection, jobID)
 	}()
 	return jobID, nil
 }
