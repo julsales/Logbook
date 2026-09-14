@@ -156,6 +156,45 @@ func (s *Service) Text(ctx context.Context, id int64) (string, error) {
 	return string(content), nil
 }
 
+func (s *Service) Remove(id int64) error {
+	current, err := s.workspaces.Current()
+	if err != nil {
+		return err
+	}
+	metadata, err := current.Metadata()
+	if err != nil {
+		return err
+	}
+	repo := newRepository(current.DB())
+	doc, err := repo.getRequired(id)
+	if err != nil {
+		return err
+	}
+
+	managedAbs, err := managedFile(metadata.FilesPath, doc.RelPath)
+	if err != nil {
+		return err
+	}
+	sidecarAbs, err := managedFile(metadata.FilesPath, doc.RelPath+".txt")
+	if err != nil {
+		return err
+	}
+	_ = os.Remove(sidecarAbs)
+	_ = os.Remove(managedAbs)
+	_ = os.Remove(filepath.Dir(managedAbs))
+
+	if err := repo.delete(id); err != nil {
+		return err
+	}
+	if s.kbIndexer != nil {
+		_ = s.kbIndexer.RemoveKB(id)
+	}
+	if s.logger != nil {
+		s.logger.Info("source document removed", "id", doc.ID)
+	}
+	return nil
+}
+
 func hashFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
