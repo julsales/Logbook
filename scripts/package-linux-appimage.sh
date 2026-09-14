@@ -26,6 +26,7 @@ SKIP_BUILD="${SKIP_BUILD:-0}"
 LINUXDEPLOY_URL="${LINUXDEPLOY_URL:-https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage}"
 LINUXDEPLOY_GTK_URL="${LINUXDEPLOY_GTK_URL:-https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh}"
 APPIMAGETOOL_URL="${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage}"
+TYPE2_RUNTIME_URL="${TYPE2_RUNTIME_URL:-https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64}"
 
 mkdir -p "$OUT_DIR" "$CACHE"
 export APPIMAGE_EXTRACT_AND_RUN="${APPIMAGE_EXTRACT_AND_RUN:-1}"
@@ -57,12 +58,24 @@ run_appimage_tool() {
 ensure_tool() {
   local dest="$1"
   local url="$2"
-  if [[ -x "$dest" ]]; then
+  if [[ -s "$dest" && -x "$dest" ]]; then
     return 0
   fi
   echo "downloading $(basename "$dest")"
-  curl -fsSL --retry 4 --retry-delay 2 -o "$dest" "$url"
+  curl -fL --retry 8 --retry-delay 3 --retry-all-errors -o "${dest}.tmp" "$url"
+  mv "${dest}.tmp" "$dest"
   chmod +x "$dest"
+}
+
+ensure_file() {
+  local dest="$1"
+  local url="$2"
+  if [[ -s "$dest" ]]; then
+    return 0
+  fi
+  echo "downloading $(basename "$dest")"
+  curl -fL --retry 8 --retry-delay 3 --retry-all-errors -o "${dest}.tmp" "$url"
+  mv "${dest}.tmp" "$dest"
 }
 
 if [[ "$SKIP_BUILD" != "1" ]]; then
@@ -227,6 +240,7 @@ copy_font_stack() {
 ensure_tool "$CACHE/linuxdeploy-x86_64.AppImage" "$LINUXDEPLOY_URL"
 ensure_tool "$CACHE/linuxdeploy-plugin-gtk.sh" "$LINUXDEPLOY_GTK_URL"
 ensure_tool "$CACHE/appimagetool-x86_64.AppImage" "$APPIMAGETOOL_URL"
+ensure_file "$CACHE/runtime-x86_64" "$TYPE2_RUNTIME_URL"
 ln -sfn "$CACHE/linuxdeploy-plugin-gtk.sh" "$CACHE/linuxdeploy-plugin-gtk"
 chmod +x "$CACHE/linuxdeploy-plugin-gtk.sh"
 
@@ -286,10 +300,26 @@ VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/nul
 export VERSION
 export ARCH=x86_64
 
-run_appimage_tool "$CACHE/appimagetool-x86_64.AppImage" \
-  --no-appstream \
-  "$APPDIR" \
-  "$APPIMAGE_PATH"
+appimage_ok=0
+attempt=1
+while [[ "$attempt" -le 3 ]]; do
+  if run_appimage_tool "$CACHE/appimagetool-x86_64.AppImage" \
+    --no-appstream \
+    --runtime-file "$CACHE/runtime-x86_64" \
+    "$APPDIR" \
+    "$APPIMAGE_PATH"
+  then
+    appimage_ok=1
+    break
+  fi
+  echo "appimagetool failed (attempt ${attempt}/3)" >&2
+  attempt=$((attempt + 1))
+  sleep $((attempt * 2))
+done
+if [[ "$appimage_ok" -ne 1 ]]; then
+  echo "error: appimagetool failed after retries" >&2
+  exit 1
+fi
 
 chmod 0755 "$APPIMAGE_PATH"
 echo "wrote $APPIMAGE_PATH"
