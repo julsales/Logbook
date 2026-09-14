@@ -24,7 +24,9 @@ BINARY="${BINARY:-$OUT_DIR/logbook}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 
 LINUXDEPLOY_URL="${LINUXDEPLOY_URL:-https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage}"
-LINUXDEPLOY_GTK_URL="${LINUXDEPLOY_GTK_URL:-https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh}"
+LINUXDEPLOY_GTK_COMMIT="${LINUXDEPLOY_GTK_COMMIT:-7a3fbc31a9e5075073ff8790f26effbac5f84453}"
+LINUXDEPLOY_GTK_URL="${LINUXDEPLOY_GTK_URL:-https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/${LINUXDEPLOY_GTK_COMMIT}/linuxdeploy-plugin-gtk.sh}"
+LINUXDEPLOY_GTK_SHA256="${LINUXDEPLOY_GTK_SHA256:-b0f4cbc684a0103a9651f0955b635eaea0096b3a66c0f5a2c2aa337960375171}"
 APPIMAGETOOL_URL="${APPIMAGETOOL_URL:-https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage}"
 TYPE2_RUNTIME_URL="${TYPE2_RUNTIME_URL:-https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64}"
 
@@ -75,6 +77,29 @@ ensure_tool() {
     return 0
   fi
   github_curl "$dest" "$url"
+  chmod +x "$dest"
+}
+
+ensure_pinned_script() {
+  local dest="$1"
+  local url="$2"
+  local want="$3"
+  local got=""
+  if [[ -s "$dest" ]]; then
+    got="$(sha256sum "$dest" | awk '{print $1}')"
+    if [[ "$got" == "$want" ]]; then
+      chmod +x "$dest"
+      return 0
+    fi
+    rm -f "$dest"
+  fi
+  github_curl "$dest" "$url"
+  got="$(sha256sum "$dest" | awk '{print $1}')"
+  if [[ "$got" != "$want" ]]; then
+    rm -f "$dest"
+    echo "error: checksum mismatch for $(basename "$dest")" >&2
+    exit 1
+  fi
   chmod +x "$dest"
 }
 
@@ -274,7 +299,7 @@ copy_font_stack() {
 }
 
 ensure_tool "$CACHE/linuxdeploy-x86_64.AppImage" "$LINUXDEPLOY_URL"
-ensure_tool "$CACHE/linuxdeploy-plugin-gtk.sh" "$LINUXDEPLOY_GTK_URL"
+ensure_pinned_script "$CACHE/linuxdeploy-plugin-gtk.sh" "$LINUXDEPLOY_GTK_URL" "$LINUXDEPLOY_GTK_SHA256"
 ensure_tool "$CACHE/appimagetool-x86_64.AppImage" "$APPIMAGETOOL_URL"
 ensure_file "$CACHE/runtime-x86_64" "$TYPE2_RUNTIME_URL"
 ln -sfn "$CACHE/linuxdeploy-plugin-gtk.sh" "$CACHE/linuxdeploy-plugin-gtk"
