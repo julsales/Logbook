@@ -259,3 +259,42 @@ func TestChatSend_stillExcludesOtherNotes(t *testing.T) {
 		t.Fatalf("side chat document leaked other note: %q", completer.lastDocument)
 	}
 }
+
+func TestSend_failedCitationInsertRollsBackTurn(t *testing.T) {
+	retriever := &fakeRetriever{hits: []rag.Hit{{
+		SourceKind: rag.SourceKindNote,
+		SourceID:   3,
+		Title:      "Cells",
+		Text:       "TOKEN_A_RETRIEVED mitochondria produce ATP.",
+		Score:      0.9,
+	}}}
+	completer := &fakeCompleter{reply: "ATP is produced in mitochondria."}
+	service, _, fixture := newTestService(t, retriever, completer, nil)
+
+	if _, err := fixture.DB().Exec(`
+CREATE TEMP TRIGGER general_chat_citations_fail
+BEFORE INSERT ON general_chat_citations
+BEGIN
+  SELECT RAISE(ABORT, 'forced citation failure');
+END;`); err != nil {
+		t.Fatalf("create failing citation trigger: %v", err)
+	}
+
+	if _, err := service.Send(context.Background(), "gemma3:4b", ModeAsk, "Where is ATP made?"); err == nil {
+		t.Fatal("Send() error = nil, want citation insert failure")
+	}
+
+	var users, assistants, citations int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_messages WHERE role = 'user'`).Scan(&users); err != nil {
+		t.Fatalf("count user messages: %v", err)
+	}
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_messages WHERE role = 'assistant'`).Scan(&assistants); err != nil {
+		t.Fatalf("count assistant messages: %v", err)
+	}
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_citations`).Scan(&citations); err != nil {
+		t.Fatalf("count citations: %v", err)
+	}
+	if users != 0 || assistants != 0 || citations != 0 {
+		t.Fatalf("rows after failed persist user=%d assistant=%d citations=%d, want 0/0/0", users, assistants, citations)
+	}
+}

@@ -107,22 +107,11 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 		return Message{}, fmt.Errorf("general chat send: %w", err)
 	}
 
-	threadID, err := repo.getOrCreateThread()
-	if err != nil {
-		return Message{}, err
-	}
-	if _, err := repo.insertMessage(threadID, "user", mode, trimmed); err != nil {
-		return Message{}, err
-	}
-	assistant, err := repo.insertMessage(threadID, "assistant", mode, reply)
-	if err != nil {
-		return Message{}, err
-	}
 	citations := citationsFromHits(hits)
-	if err := repo.insertCitations(assistant.ID, citations); err != nil {
+	assistant, err := repo.persistTurn(mode, trimmed, reply, citations)
+	if err != nil {
 		return Message{}, err
 	}
-	assistant.Citations = citations
 
 	if s.logger != nil {
 		s.logger.Info("general chat send finished", "model", modelID)
@@ -130,13 +119,13 @@ func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Mess
 
 	for _, token := range chunkReply(reply) {
 		s.emitEvent(EventToken, TokenPayload{
-			ThreadID:  threadID,
+			ThreadID:  assistant.ThreadID,
 			MessageID: assistant.ID,
 			Token:     token,
 		})
 	}
 	s.emitEvent(EventDone, DonePayload{
-		ThreadID:  threadID,
+		ThreadID:  assistant.ThreadID,
 		MessageID: assistant.ID,
 	})
 	return assistant, nil
