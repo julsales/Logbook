@@ -338,7 +338,7 @@ describe('SideChat start quiz', () => {
     await waitFor(() => {
       expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'start_quiz', '');
     });
-    expect(onQuizStarted).toHaveBeenCalled();
+    expect(onQuizStarted).toHaveBeenCalledWith({kind: 'start_quiz', quiz: {attempt: {id: 3}}});
     expect(screen.queryByText('Quiz started.')).not.toBeInTheDocument();
   });
 });

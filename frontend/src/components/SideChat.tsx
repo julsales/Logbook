@@ -79,7 +79,7 @@ type SideChatProps = {
   ollamaReady: boolean;
   selection?: string;
   noteBody?: string;
-  onQuizStarted?: () => void;
+  onQuizStarted?: (quiz?: unknown) => void;
 };
 
 const modeLabels: Record<ChatMode, string> = {
@@ -307,8 +307,8 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setErrorText('');
     setActionBusy(true);
     try {
-      await ProposeChatAction(noteId, 'start_quiz', trimmedSelection);
-      onQuizStarted?.();
+      const raw = await ProposeChatAction(noteId, 'start_quiz', trimmedSelection);
+      onQuizStarted?.(raw);
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Could not start quiz.');
     } finally {

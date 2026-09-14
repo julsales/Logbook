@@ -58,6 +58,7 @@ function App() {
   const [loadingNote, setLoadingNote] = useState(false);
   const [appView, setAppView] = useState<AppView>('notes');
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
+  const [quizStart, setQuizStart] = useState<unknown>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
@@ -547,10 +548,12 @@ function App() {
             ) : appView === 'quiz' && quizNoteId ? (
               <QuizPanel
                 noteId={quizNoteId}
+                initialQuiz={quizStart}
                 onError={(message) => setBannerError(message)}
                 onExit={() => {
                   setAppView('notes');
                   setQuizNoteId(null);
+                  setQuizStart(null);
                 }}
               />
             ) : loadingNote ? (
@@ -607,8 +610,9 @@ function App() {
                 noteBody={selectedNote.bodyMarkdown}
                 initialTab={aiPanelTab}
                 onClose={() => setAiPanelOpen(false)}
-                onQuizStarted={() => {
+                onQuizStarted={(quiz) => {
                   setAiPanelOpen(false);
+                  setQuizStart(quiz ?? null);
                   setQuizNoteId(selectedNote.id);
                   setAppView('quiz');
                 }}

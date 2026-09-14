@@ -30,7 +30,7 @@ type AIPanelProps = {
   noteBody?: string;
   initialTab?: AIPanelTab;
   onClose: () => void;
-  onQuizStarted?: () => void;
+  onQuizStarted?: (quiz?: unknown) => void;
 };
 
 type ProgressPayload = {
