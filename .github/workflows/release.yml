@@ -1,5 +1,6 @@
 # Stable product builds. Pushing a vMAJOR.MINOR.PATCH tag publishes a
-# GitHub Release with the Linux AppImage. Main commits never do that.
+# GitHub Release with the Linux AppImage and Windows NSIS installer.
+# Main commits never do that.
 name: Release
 
 on:
@@ -19,9 +20,13 @@ jobs:
     uses: ./.github/workflows/appimage.yml
     secrets: inherit
 
+  windows:
+    uses: ./.github/workflows/windows-nsis.yml
+    secrets: inherit
+
   github-release:
     name: GitHub Release
-    needs: appimage
+    needs: [appimage, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -36,16 +41,20 @@ jobs:
         with:
           name: Logbook-x86_64.AppImage
           path: dist
-      - name: Name the stable AppImage
+      - uses: actions/download-artifact@v4
+        with:
+          name: logbook-amd64-installer.exe
+          path: dist
+      - name: Name the stable artifacts
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          src="dist/Logbook-x86_64.AppImage"
-          dest="dist/Logbook-${VERSION}-x86_64.AppImage"
-          mv "$src" "$dest"
-          chmod +x "$dest"
-          sha256sum "$dest" | tee "${dest}.sha256"
+          mv dist/Logbook-x86_64.AppImage "dist/Logbook-${VERSION}-x86_64.AppImage"
+          chmod +x "dist/Logbook-${VERSION}-x86_64.AppImage"
+          mv dist/logbook-amd64-installer.exe "dist/Logbook-${VERSION}-amd64-installer.exe"
+          sha256sum "dist/Logbook-${VERSION}-x86_64.AppImage" | tee "dist/Logbook-${VERSION}-x86_64.AppImage.sha256"
+          sha256sum "dist/Logbook-${VERSION}-amd64-installer.exe" | tee "dist/Logbook-${VERSION}-amd64-installer.exe.sha256"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -55,7 +64,8 @@ jobs:
           files: |
             dist/Logbook-${{ steps.version.outputs.version }}-x86_64.AppImage
             dist/Logbook-${{ steps.version.outputs.version }}-x86_64.AppImage.sha256
+            dist/Logbook-${{ steps.version.outputs.version }}-amd64-installer.exe
+            dist/Logbook-${{ steps.version.outputs.version }}-amd64-installer.exe.sha256
           body: |
-            Linux users: download `Logbook-${{ steps.version.outputs.version }}-x86_64.AppImage`.
-            Mark it executable and run it (`chmod +x` then double-click, or `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable).
-            KDE Plasma is the primary desktop; file dialogs use xdg-desktop-portal.
+            Linux: `Logbook-${{ steps.version.outputs.version }}-x86_64.AppImage` (`chmod +x`, or `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable). KDE Plasma is the primary desktop.
+            Windows: `Logbook-${{ steps.version.outputs.version }}-amd64-installer.exe` (NSIS, includes the WebView2 bootstrap).

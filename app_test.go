@@ -18,6 +18,7 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/notes"
+	"logbook/internal/testing/loopback"
 )
 
 func TestAppCreatesAndOpensWorkspace(t *testing.T) {
@@ -550,7 +551,7 @@ func TestStartModelPull_startsRuntimeAndPullsOverHTTP(t *testing.T) {
 	})
 
 	var pulled atomic.Bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
 			w.Header().Set("Content-Type", "application/json")
@@ -563,7 +564,6 @@ func TestStartModelPull_startsRuntimeAndPullsOverHTTP(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	t.Cleanup(srv.Close)
 
 	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
 		Host:           "127.0.0.1:11434",
@@ -664,7 +664,7 @@ func TestStartModelPull_survivesWorkspaceClose(t *testing.T) {
 
 	release := make(chan struct{})
 	var pulled atomic.Bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
 			w.Header().Set("Content-Type", "application/json")
@@ -678,7 +678,6 @@ func TestStartModelPull_survivesWorkspaceClose(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	t.Cleanup(srv.Close)
 
 	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
 		Host:           "127.0.0.1:11434",

@@ -69,12 +69,17 @@ jobs:
         run: |
           go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
           go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+      - name: Model pull tests
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: bash scripts/test-model-pull.sh
       - name: Compile all path and SQLite packages on Windows
         shell: bash
         env:
           CGO_ENABLED: "1"
         run: |
-          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
+          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./internal/ai ./tests/integration
       - name: Vet
         shell: bash
         env:
@@ -98,11 +103,15 @@ jobs:
         run: |
           go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
           go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+      - name: Model pull tests
+        env:
+          CGO_ENABLED: "1"
+        run: bash scripts/test-model-pull.sh
       - name: Compile all path and SQLite packages on Linux
         env:
           CGO_ENABLED: "1"
         run: |
-          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
+          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./internal/ai ./tests/integration
       - name: Vet
         env:
           CGO_ENABLED: "1"
@@ -112,6 +121,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y desktop-file-utils appstream
           scripts/check-linux-packaging-sources.sh
+          scripts/check-windows-packaging-sources.sh
 
   # Packaging smoke belongs on pull requests (merge gate) and on version
   # tags (Release workflow). A push to main is not a product version.
@@ -119,5 +129,11 @@ jobs:
     name: Linux AppImage
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/appimage.yml
+    secrets: inherit
+
+  windows-nsis:
+    name: Windows NSIS
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/windows-nsis.yml
     secrets: inherit
 
