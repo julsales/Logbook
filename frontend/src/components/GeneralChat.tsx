@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ListGeneralChatMessages,
   SelectedChatModel,
@@ -56,6 +56,8 @@ type DonePayload = {
 type ErrorPayload = {
   message?: string;
   Message?: string;
+  jobId?: string;
+  JobID?: string;
 };
 
 type GeneralChatProps = {
@@ -76,13 +78,33 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
+  const inFlightJobsRef = useRef(0);
+  const pendingUserIdsRef = useRef<number[]>([]);
+  const pendingByJobRef = useRef(new Map<string, number>());
+  const failedJobsRef = useRef(new Set<string>());
+  const loadEpochRef = useRef(0);
+
+  const removePendingUserMessage = useCallback((pendingUserId?: number) => {
+    if (pendingUserId === undefined) return;
+    pendingUserIdsRef.current = pendingUserIdsRef.current.filter((id) => id !== pendingUserId);
+    for (const [jobId, userId] of pendingByJobRef.current) {
+      if (userId === pendingUserId) pendingByJobRef.current.delete(jobId);
+    }
+    setMessages((current) => current.filter((message) => message.id !== pendingUserId));
+  }, []);
 
   const loadMessages = useCallback(async () => {
+    const epoch = loadEpochRef.current;
     try {
       const raw = await ListGeneralChatMessages();
+      if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
+      pendingUserIdsRef.current = [];
+      pendingByJobRef.current.clear();
+      failedJobsRef.current.clear();
     } catch {
-      setMessages([]);
+      if (loadEpochRef.current !== epoch) return;
+      setErrorText('Could not load chat history.');
     }
   }, []);
 
@@ -128,11 +150,22 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
-      void loadMessages();
+      inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
+      if (inFlightJobsRef.current === 0) {
+        void loadMessages();
+      }
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
       setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
+      const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      const pendingUserId = jobId ? pendingByJobRef.current.get(jobId) : undefined;
+      if (pendingUserId !== undefined) {
+        inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
+        removePendingUserMessage(pendingUserId);
+        return;
+      }
+      if (jobId) failedJobsRef.current.add(jobId);
     });
 
     return () => {
@@ -140,7 +173,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       unsubscribeDone();
       unsubscribeError();
     };
-  }, [loadMessages]);
+  }, [loadMessages, removePendingUserMessage]);
 
   const sendDisabled = !ollamaReady || !input.trim();
 
@@ -149,10 +182,23 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     if (!text || !ollamaReady) return;
     setInput('');
     setErrorText('');
-    setMessages((current) => [...current, {id: -Date.now(), role: 'user', body: text}]);
+    loadEpochRef.current += 1;
+    const pendingUserId = -Date.now();
+    pendingUserIdsRef.current.push(pendingUserId);
+    setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
-      await StartGeneralChat(modelID, mode, text);
+      const jobId = String(await StartGeneralChat(modelID, mode, text) ?? '');
+      if (jobId && failedJobsRef.current.has(jobId)) {
+        failedJobsRef.current.delete(jobId);
+        removePendingUserMessage(pendingUserId);
+        return;
+      }
+      if (jobId) {
+        pendingByJobRef.current.set(jobId, pendingUserId);
+        inFlightJobsRef.current += 1;
+      }
     } catch (err) {
+      removePendingUserMessage(pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
   }
@@ -189,7 +235,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         </div>
 
         <div className={chatMessages} aria-label="General chat messages">
-          {messages.length === 0 ? (
+          {messages.length === 0 && !errorText ? (
             <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
           ) : (
             messages.map((message) => (

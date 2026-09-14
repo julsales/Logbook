@@ -11,9 +11,23 @@ const ChatModelSettingKey = "chat.model"
 
 // ChatModelChoice is one catalog chat model for the UI picker.
 type ChatModelChoice struct {
-	ID          string `json:"id"`
-	Compatible  bool   `json:"compatible"`
-	Recommended bool   `json:"recommended"`
+	ID          string  `json:"id"`
+	Compatible  bool    `json:"compatible"`
+	Recommended bool    `json:"recommended"`
+	Installed   bool    `json:"installed"`
+	Summary     string  `json:"summary"`
+	WeightGB    float64 `json:"weightGB"`
+}
+
+// MarkInstalledChoices flags the choices that are already on this machine, so a
+// picker can say which selections still need a download.
+func MarkInstalledChoices(choices []ChatModelChoice, installed []string) []ChatModelChoice {
+	out := make([]ChatModelChoice, len(choices))
+	copy(out, choices)
+	for i := range out {
+		out[i].Installed = modelInstalled(installed, out[i].ID)
+	}
+	return out
 }
 
 // ListChatModelChoices returns catalog chat models for this host.
@@ -43,6 +57,8 @@ func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
 			ID:          entry.ID,
 			Compatible:  ok,
 			Recommended: entry.ID == rec.ChatModel,
+			Summary:     entry.Summary,
+			WeightGB:    entry.WeightGB,
 		}
 		if ok {
 			fitting = append(fitting, choice)
@@ -61,6 +77,7 @@ type DownloadableModel struct {
 	Recommended bool    `json:"recommended"`
 	Embed       bool    `json:"embed"`
 	WeightGB    float64 `json:"weightGB"`
+	Summary     string  `json:"summary"`
 }
 
 // ListDownloadableModels returns catalog chat models plus embeddings for this host.
@@ -74,8 +91,10 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 	out := make([]DownloadableModel, 0, len(choices)+1)
 	for _, choice := range choices {
 		weight := 0.0
+		summary := ""
 		if entry, ok := catalogEntry(choice.ID); ok {
 			weight = entry.WeightGB
+			summary = entry.Summary
 		}
 		out = append(out, DownloadableModel{
 			ID:          choice.ID,
@@ -83,6 +102,7 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 			Compatible:  choice.Compatible,
 			Recommended: choice.Recommended,
 			WeightGB:    weight,
+			Summary:     summary,
 		})
 	}
 	out = append(out, DownloadableModel{
@@ -91,6 +111,7 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 		Compatible: true,
 		Embed:      true,
 		WeightGB:   0.274,
+		Summary:    "Indexes notes so chat can search them",
 	})
 	return out
 }

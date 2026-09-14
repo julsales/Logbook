@@ -14,6 +14,8 @@ import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
+import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
+import {emitWorkspaceOpened} from './lib/workspaceEvents';
 
 type ImportProgressState = {
   current: number;
@@ -56,6 +58,7 @@ function App() {
   const [loadingNote, setLoadingNote] = useState(false);
   const [appView, setAppView] = useState<AppView>('notes');
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
+  const [quizStart, setQuizStart] = useState<unknown>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
@@ -70,8 +73,10 @@ function App() {
   selectedNoteID.current = selectedNote?.id ?? null;
 
   function transitionWorkspace(state: 'checking' | 'none' | 'open' | 'error') {
+    const previous = workspaceStateRef.current;
     workspaceStateRef.current = state;
     setWorkspaceState(state);
+    if (state === 'open' && previous !== 'open') emitWorkspaceOpened();
   }
 
   useEffect(() => {
@@ -80,6 +85,15 @@ function App() {
 
   useEffect(() => {
     void bootstrapWorkspace();
+  }, []);
+
+  useEffect(() => {
+    // The chip cannot download; it asks the page that can.
+    function onInstallRequest() {
+      setAppView('settings');
+    }
+    window.addEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+    return () => window.removeEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
   }, []);
 
   useEffect(() => {
@@ -534,10 +548,12 @@ function App() {
             ) : appView === 'quiz' && quizNoteId ? (
               <QuizPanel
                 noteId={quizNoteId}
+                initialQuiz={quizStart}
                 onError={(message) => setBannerError(message)}
                 onExit={() => {
                   setAppView('notes');
                   setQuizNoteId(null);
+                  setQuizStart(null);
                 }}
               />
             ) : loadingNote ? (
@@ -594,6 +610,12 @@ function App() {
                 noteBody={selectedNote.bodyMarkdown}
                 initialTab={aiPanelTab}
                 onClose={() => setAiPanelOpen(false)}
+                onQuizStarted={(quiz) => {
+                  setAiPanelOpen(false);
+                  setQuizStart(quiz ?? null);
+                  setQuizNoteId(selectedNote.id);
+                  setAppView('quiz');
+                }}
               />
             ) : null}
           </main>
