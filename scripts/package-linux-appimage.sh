@@ -123,9 +123,10 @@ copy_webkit_helpers
 copy_soname() {
   local so="$1"
   local dest="$APPDIR/usr/lib/$so"
-  if [[ -e "$dest" ]]; then
+  if [[ -f "$dest" && ! -L "$dest" ]]; then
     return 0
   fi
+  rm -f "$dest"
   local path=""
   path="$(ldconfig -p 2>/dev/null | awk -v so="$so" '$1 == so { print $NF; exit }')"
   if [[ -z "$path" ]]; then
@@ -144,6 +145,60 @@ copy_soname() {
   cp -L "$path" "$dest"
   chmod 0755 "$dest" 2>/dev/null || true
   echo "bundled $path"
+}
+
+skip_host_lib() {
+  case "$1" in
+    linux-vdso.so*|ld-linux-x86-64.so*|libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libresolv.so*|libcrypt.so*)
+      return 0 ;;
+    libnvidia*|libcuda.so*|libGL.so*|libEGL.so*|libGLdispatch.so*|libGLX.so*|libOpenGL.so*|libdrm.so*|libgbm.so*)
+      return 0 ;;
+  esac
+  return 1
+}
+
+# Walk ldd of the binary and bundled libs. linuxdeploy leaves "system" SONAMEs
+# to the host; slim distro images do not have a desktop font stack.
+bundle_ldd_deps() {
+  local round path so dest copied
+  mkdir -p "$APPDIR/usr/lib"
+  for round in 1 2 3 4 5 6 7 8; do
+    copied=0
+    while read -r path; do
+      [[ -n "$path" && -e "$path" ]] || continue
+      so="$(basename "$path")"
+      skip_host_lib "$so" && continue
+      dest="$APPDIR/usr/lib/$so"
+      if [[ -f "$dest" && ! -L "$dest" ]]; then
+        continue
+      fi
+      rm -f "$dest"
+      cp -L "$path" "$dest"
+      chmod 0755 "$dest" 2>/dev/null || true
+      echo "bundled dep $path"
+      copied=1
+    done < <(
+      {
+        ldd "$APPDIR/usr/bin/logbook" 2>/dev/null || true
+        find "$APPDIR/usr/lib" -maxdepth 2 \( -type f -o -type l \) \( -name '*.so*' -o -name 'WebKit*' \) -print 2>/dev/null |
+          while read -r elf; do
+            ldd "$elf" 2>/dev/null || true
+          done
+      } | awk '/=> \// { print $3 }' | sort -u
+    )
+    [[ "$copied" -eq 0 ]] && break
+  done
+}
+
+require_bundled() {
+  local so
+  for so in "$@"; do
+    if [[ ! -f "$APPDIR/usr/lib/$so" || -L "$APPDIR/usr/lib/$so" ]]; then
+      echo "error: $so must be a regular file in AppDir/usr/lib" >&2
+      ls -l "$APPDIR/usr/lib/$so" 2>/dev/null || true
+      return 1
+    fi
+  done
 }
 
 # linuxdeploy treats several font/text libs as "system" and leaves them to the
@@ -219,6 +274,13 @@ fi
 # Re-copy helpers after linuxdeploy in case the plugin pruned them.
 copy_webkit_helpers
 copy_font_stack
+bundle_ldd_deps
+require_bundled \
+  libfreetype.so.6 \
+  libfribidi.so.0 \
+  libharfbuzz.so.0 \
+  libgraphite2.so.3 \
+  libfontconfig.so.1
 
 VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo 0.0.0)}"
 export VERSION
