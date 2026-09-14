@@ -88,8 +88,13 @@ mkdir -p \
 install -m 0755 "$BINARY" "$APPDIR/usr/bin/logbook"
 install -m 0644 "$ROOT/build/linux/logbook.desktop" "$APPDIR/logbook.desktop"
 install -m 0644 "$ROOT/build/linux/logbook.desktop" "$APPDIR/usr/share/applications/logbook.desktop"
-install -m 0644 "$ROOT/build/appicon.png" "$APPDIR/logbook.png"
-install -m 0644 "$ROOT/build/appicon.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/logbook.png"
+ICON_SRC="$ROOT/build/linux/logbook.png"
+if [[ ! -f "$ICON_SRC" ]]; then
+  echo "error: missing $ICON_SRC (256x256 PNG required by linuxdeploy)" >&2
+  exit 1
+fi
+install -m 0644 "$ICON_SRC" "$APPDIR/logbook.png"
+install -m 0644 "$ICON_SRC" "$APPDIR/usr/share/icons/hicolor/256x256/apps/logbook.png"
 install -m 0644 "$ROOT/build/linux/io.github.julsales.logbook.metainfo.xml" \
   "$APPDIR/usr/share/metainfo/io.github.julsales.logbook.metainfo.xml"
 install -m 0644 "$ROOT/build/linux/apprun-hooks/logbook-desktop.sh" \

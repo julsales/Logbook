@@ -28,6 +28,17 @@ need "$HOOK" 'WEBKIT_EXEC_PATH' "WebKit helpers"
 need "$HOOK" 'WEBKIT_DISABLE_DMABUF_RENDERER' "NVIDIA/KDE dma-buf workaround"
 need "$HOOK" 'Do not force GDK_BACKEND=x11' "Wayland-safe KDE note"
 
+ICON="$ROOT/build/linux/logbook.png"
+if [[ ! -f "$ICON" ]]; then
+  echo "error: missing 256x256 $ICON" >&2
+  FAIL=1
+elif command -v file >/dev/null 2>&1; then
+  if ! file "$ICON" | grep -q '256 x 256'; then
+    echo "error: $ICON must be 256x256 for linuxdeploy" >&2
+    FAIL=1
+  fi
+fi
+
 need "$METAINFO" 'KDE Plasma' "AppStream KDE target"
 need "$METAINFO" 'xdg-desktop-portal' "AppStream portal"
 need "$METAINFO" '<id>io.github.julsales.logbook</id>' "AppStream id"
