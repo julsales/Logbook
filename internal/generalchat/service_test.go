@@ -5,7 +5,9 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"logbook/internal/chat"
 	"logbook/internal/notes"
@@ -315,5 +317,90 @@ END;`); err != nil {
 	}
 	if sawDone {
 		t.Fatalf("failed persist emitted success events: %v", events)
+	}
+}
+
+type recordingEmit struct {
+	mu     sync.Mutex
+	events []recordedEvent
+}
+
+type recordedEvent struct {
+	name    string
+	payload any
+}
+
+func (r *recordingEmit) record(event string, payload any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, recordedEvent{name: event, payload: payload})
+}
+
+func (r *recordingEmit) snapshot() []recordedEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]recordedEvent, len(r.events))
+	copy(out, r.events)
+	return out
+}
+
+func waitForGeneralChatError(t *testing.T, rec *recordingEmit) ErrorPayload {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		for _, ev := range rec.snapshot() {
+			if ev.name != EventError {
+				continue
+			}
+			payload, ok := ev.payload.(ErrorPayload)
+			if !ok {
+				t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+			}
+			return payload
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s, events=%+v", EventError, rec.snapshot())
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+func TestStartSend_unknownModeIncludesJobID(t *testing.T) {
+	service, _, _ := newTestService(t, &fakeRetriever{}, &fakeCompleter{reply: "nope"}, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	jobID, err := service.StartSend(context.Background(), "gemma3:4b", "poet", "Hello")
+	if err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+	if jobID == "" {
+		t.Fatal("StartSend() job id is empty")
+	}
+
+	payload := waitForGeneralChatError(t, rec)
+	if payload.JobID != jobID {
+		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+	}
+	if payload.Message == "" {
+		t.Fatal("error payload message must not be empty")
+	}
+}
+
+func TestStartSend_emptyMessageIncludesJobID(t *testing.T) {
+	service, _, _ := newTestService(t, &fakeRetriever{}, &fakeCompleter{reply: "nope"}, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	jobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "   ")
+	if err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+
+	payload := waitForGeneralChatError(t, rec)
+	if payload.JobID != jobID {
+		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
 	}
 }

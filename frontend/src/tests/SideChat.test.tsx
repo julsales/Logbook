@@ -145,13 +145,103 @@ describe('SideChat streaming', () => {
     await user.type(input, 'Hello?');
     await user.click(screen.getByRole('button', {name: 'Send'}));
 
-    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, token: 'Hello '});
-    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, token: 'world'});
-    emitWailsEvent('chat:done', {threadId: 1, messageId: 2});
+    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, noteId: 41, jobId: 'job-1', token: 'Hello '});
+    emitWailsEvent('chat:token', {threadId: 1, messageId: 2, noteId: 41, jobId: 'job-1', token: 'world'});
+    emitWailsEvent('chat:done', {threadId: 1, messageId: 2, noteId: 41, jobId: 'job-1'});
 
     await waitFor(() => {
       expect(screen.getByText('Hello world')).toBeInTheDocument();
     });
+  });
+
+  it('ignores tokens and errors that belong to another note', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Hello?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startChat).toHaveBeenCalled();
+    });
+
+    emitWailsEvent('chat:token', {messageId: 9, noteId: 99, token: 'Other note'});
+    emitWailsEvent('chat:error', {noteId: 99, jobId: 'job-other', message: 'other note failed'});
+
+    expect(screen.queryByText('Other note')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Hello?')).toBeInTheDocument();
+  });
+
+  it('removes only the failed send when overlapping jobs error', async () => {
+    mocks.startChat
+      .mockResolvedValueOnce('job-1')
+      .mockResolvedValueOnce('job-2');
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'First question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.type(input, 'Second question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startChat).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.getByText('First question')).toBeInTheDocument();
+    expect(screen.getByText('Second question')).toBeInTheDocument();
+
+    emitWailsEvent('chat:error', {noteId: 41, jobId: 'job-1', message: 'first send failed'});
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('first send failed');
+    });
+    expect(screen.queryByText('First question')).not.toBeInTheDocument();
+    expect(screen.getByText('Second question')).toBeInTheDocument();
+  });
+
+  it('removes the optimistic user message when chat:error arrives before StartChat resolves', async () => {
+    let resolveStart: ((value: string) => void) | undefined;
+    mocks.startChat.mockImplementation(() => new Promise((resolve) => {
+      resolveStart = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Hello?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    expect(await screen.findByText('Hello?')).toBeInTheDocument();
+    emitWailsEvent('chat:error', {noteId: 41, jobId: 'job-late', message: 'chat send failed'});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('chat send failed');
+    });
+    expect(screen.getByText('Hello?')).toBeInTheDocument();
+
+    resolveStart?.('job-late');
+    await waitFor(() => {
+      expect(screen.queryByText('Hello?')).not.toBeInTheDocument();
+    });
+  });
+
+  it('drops the previous note transcript when switching notes', async () => {
+    mocks.listChatMessages
+      .mockResolvedValueOnce([{id: 1, role: 'user', body: 'Note 41 question'}])
+      .mockResolvedValueOnce([]);
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    expect(await screen.findByText('Note 41 question')).toBeInTheDocument();
+
+    rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="" />);
+
+    await waitFor(() => {
+      expect(mocks.listChatMessages).toHaveBeenCalledWith(42);
+    });
+    expect(screen.queryByText('Note 41 question')).not.toBeInTheDocument();
+    expect(await screen.findByText("Ask a question about the note you're reading.")).toBeInTheDocument();
   });
 });
 
