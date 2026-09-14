@@ -42,10 +42,11 @@ cd frontend && npm run dev
 
 ## Test
 
-CI runs Linux pure-Go tests, a **Linux CGO path/SQLite lane** (mirrors Windows), a
-Windows path/SQLite lane, and a Linux AppImage pipeline (build on Ubuntu 22.04,
-smoke on Ubuntu 24.04, plus Debian / Fedora / Arch / openSUSE / KDE portal
-containers).
+CI runs Linux pure-Go tests, a **Linux CGO path/SQLite lane** (mirrors Windows),
+and a Windows path/SQLite lane on every push and pull request. Pull requests
+also build `Logbook-x86_64.AppImage` and smoke it on Ubuntu 24.04 plus Debian /
+Fedora / Arch / openSUSE / KDE portal containers. Pushes to `main` do **not**
+publish an AppImage.
 
 ```bash
 # Go
@@ -96,6 +97,24 @@ corporate kernels, or `extract` from a file manager), run with
 Host WebKit2GTK 4.1 is bundled into the AppImage. Distros still on WebKit 4.0
 only (stock Ubuntu 20.04) are not supported. openSUSE Leap 15.x may fail the
 glibc 2.35 ceiling; Tumbleweed is the openSUSE target.
+
+### Stable releases
+
+Users download versioned AppImages from GitHub Releases, not from CI artifacts.
+CI artifacts expire and are tied to a commit; a release is a `vMAJOR.MINOR.PATCH`
+tag whose `MAJOR.MINOR.PATCH` matches `info.productVersion` in `wails.json`.
+
+```bash
+# 1. Bump info.productVersion in wails.json (and commit that change)
+# 2. Tag the commit you want to ship
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The **Release** workflow rebuilds the AppImage, re-runs the distro smokes, and
+publishes `Logbook-0.1.0-x86_64.AppImage` plus a SHA-256 checksum. A tag with a
+suffix (`v0.1.0-rc.1`) is marked as a prerelease. Do not expect a new downloadable
+version on every merge to `main`.
 
 ## Wails bindings
 

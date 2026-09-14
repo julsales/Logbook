@@ -113,7 +113,7 @@ If files disagree, prefer the consolidated spec for that domain. For new UI, pre
 - SQLite: migration tests verify schema and indexes.
 - CI target: `go vet`, `golangci-lint`, and `tsc --noEmit` on every commit.
 - Linux CGO path/SQLite job mirrors the Windows lane (`internal/platform`, workspace, integration).
-- Linux AppImage job builds `Logbook-x86_64.AppImage` on Ubuntu 22.04 and smokes it on Ubuntu 24.04 plus Debian, Fedora, Arch, openSUSE, and a KDE portal image.
+- Pull requests build `Logbook-x86_64.AppImage` on Ubuntu 22.04 and smoke it on Ubuntu 24.04 plus Debian, Fedora, Arch, openSUSE, and a KDE portal image. Pushes to `main` skip that package job. Version tags `v*.*.*` run the Release workflow and publish a GitHub Release.
 - Per-phase required tests and smoke tests live in the active phase file.
 
 ## Roadmap Summary

@@ -105,7 +105,7 @@ version: v0.2 — MVP
 - Mobile version
 - macOS
 
-Linux ships now as `Logbook-x86_64.AppImage` (Ubuntu 22.04+/24.04, Debian 12+, Fedora, Arch, openSUSE Tumbleweed, Kubuntu, KDE neon). Plasma is the primary desktop; file dialogs use xdg-desktop-portal.
+Linux ships now as a versioned `Logbook-<version>-x86_64.AppImage` on GitHub Releases (Ubuntu 22.04+/24.04, Debian 12+, Fedora, Arch, openSUSE Tumbleweed, Kubuntu, KDE neon). Plasma is the primary desktop; file dialogs use xdg-desktop-portal. Merges to `main` are not releases.
 
 ---
 
