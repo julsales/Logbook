@@ -33,6 +33,13 @@ func (r *repository) insert(title, relPath, contentHash string) (Document, error
 	return r.getRequired(id)
 }
 
+func (r *repository) delete(id int64) error {
+	if _, err := r.db.Exec(`DELETE FROM ai_source_documents WHERE id = ?`, id); err != nil {
+		return fmt.Errorf("delete source document: %w", err)
+	}
+	return nil
+}
+
 func (r *repository) get(id int64) (Document, bool, error) {
 	var doc Document
 	err := r.db.QueryRow(

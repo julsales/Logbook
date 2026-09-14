@@ -40,3 +40,16 @@ func validateSourcePath(raw string) (string, error) {
 
 	return abs, nil
 }
+
+func managedFile(filesPath, relPath string) (string, error) {
+	if relPath == "" || strings.Contains(relPath, "..") {
+		return "", fmt.Errorf("invalid managed path")
+	}
+	root := filepath.Clean(filesPath)
+	clean := filepath.Clean(filepath.Join(root, filepath.FromSlash(relPath)))
+	sep := string(os.PathSeparator)
+	if clean != root && !strings.HasPrefix(clean, root+sep) {
+		return "", fmt.Errorf("managed path escapes files root")
+	}
+	return clean, nil
+}

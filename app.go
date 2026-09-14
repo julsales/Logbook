@@ -565,6 +565,9 @@ func (a *App) StartSourceDocumentImport() (string, error) {
 			return "", err
 		}
 		if err := a.IndexSourceDocument(doc.ID); err != nil {
+			if a.sourcedocs != nil {
+				_ = a.sourcedocs.Remove(doc.ID)
+			}
 			return "", err
 		}
 		emit(1, 1, filepath.Base(path))
