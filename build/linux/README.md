@@ -5,6 +5,7 @@ Linux ships as a single **AppImage** (`Logbook-x86_64.AppImage`).
 Tracked files in this directory:
 
 - `logbook.desktop` — freedesktop entry (`StartupWMClass=logbook` for KDE task grouping)
+- `logbook.png` — 256x256 icon (linuxdeploy rejects the 1024 Wails `appicon.png`)
 - `io.github.julsales.logbook.metainfo.xml` — AppStream metadata
 - `apprun-hooks/logbook-desktop.sh` — portal/WebKit/NVIDIA defaults sourced by AppRun
 
