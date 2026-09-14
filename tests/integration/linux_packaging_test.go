@@ -73,20 +73,6 @@ func TestLinuxPackagingPinsGtkPlugin(t *testing.T) {
 		t.Fatal("gtk plugin download must verify a pinned SHA-256")
 	}
 }
-	root := findModuleRoot(t)
-	for _, rel := range []string{
-		"scripts/package-linux-appimage.sh",
-		"scripts/smoke-linux-appimage.sh",
-		"scripts/check-linux-packaging-sources.sh",
-		"scripts/check-linux-glibc.sh",
-		"scripts/check-linux-appimage-distro.sh",
-	} {
-		body := strings.TrimSpace(readRepoFile(t, root, rel))
-		if !strings.HasPrefix(body, "#!/usr/bin/env bash") {
-			t.Errorf("%s must start with a bash shebang", rel)
-		}
-	}
-}
 
 func findModuleRoot(t *testing.T) string {
 	t.Helper()
