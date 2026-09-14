@@ -47,7 +47,13 @@ const saveShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(
 
 function formatSize(gb: number): string {
   if (!Number.isFinite(gb) || gb <= 0) return '';
+  if (gb < 1) return `${Math.round(gb * 1024)} MB`;
   return `${gb.toFixed(1)} GB`;
+}
+
+function formatDisk(gb: number): string {
+  const size = formatSize(gb);
+  return size ? `${size} on disk` : '';
 }
 
 function groupForDownload(models: DownloadableModel[]) {
@@ -102,7 +108,9 @@ function CatalogDownloadRow({
           <span className={modelDownloadID}>{model.id}</span>
           <span className={modelDownloadSummary}>{model.summary}</span>
         </span>
-        <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+        <span className={modelDownloadMeta} aria-label={`${model.id} occupies ${formatDisk(model.weightGB)}`}>
+          {formatDisk(model.weightGB)}
+        </span>
         <span className={modelRowAction}>
           {busy ? (
             <>
@@ -307,7 +315,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                 <span className="truncate">
                   {[
                     activeEntry?.summary,
-                    formatSize(activeEntry?.weightGB ?? 0),
+                    formatDisk(activeEntry?.weightGB ?? 0),
                     installed.some((model) => model.id === activeModel)
                       ? 'On this machine'
                       : activeUnfit
@@ -395,7 +403,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
           <span className={settingDesc}>
             {ollamaReady
               ? 'Local AI is running on this machine. Nothing leaves it.'
-              : 'Local AI is on standby and starts on its own with the first download.'}
+              : 'Local AI is on standby. The first download installs the engine, then the model.'}
           </span>
         </div>
       </div>
@@ -430,7 +438,9 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                           <span className={modelDownloadID}>{model.id}</span>
                           <span className={modelDownloadSummary}>{model.summary}</span>
                         </span>
-                        <span className={modelDownloadMeta}>{formatSize(model.weightGB)}</span>
+                        <span className={modelDownloadMeta} aria-label={`${model.id} occupies ${formatDisk(model.weightGB)}`}>
+                          {formatDisk(model.weightGB)}
+                        </span>
                         <span className={modelDownloadFlag}>
                           {!model.embed && model.id === activeModel ? 'Active' : ''}
                         </span>

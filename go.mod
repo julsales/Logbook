@@ -7,6 +7,7 @@ tool github.com/wailsapp/wails/v2/cmd/wails
 require (
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/google/uuid v1.6.0
+	github.com/klauspost/compress v1.18.0
 	github.com/mattn/go-sqlite3 v1.14.47
 	github.com/open-spaced-repetition/go-fsrs/v4 v4.0.0
 	github.com/pdfcpu/pdfcpu v0.9.1

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -25,6 +26,19 @@ type RuntimeConfig struct {
 
 	// Serve overrides process spawn (tests).
 	Serve ServeFunc
+
+	// AppDataRoot is the user-scoped directory that owns the bundled Ollama
+	// binary. First model pull downloads the official engine here when missing.
+	AppDataRoot string
+
+	// EnsureBinary downloads the official Ollama engine (tests inject a stub).
+	EnsureBinary EnsureBinaryFunc
+
+	// InstallURL / InstallSHA256 / InstallHTTPClient override the pinned GitHub
+	// release in tests that exercise the real extractor without the network.
+	InstallURL        string
+	InstallSHA256     string
+	InstallHTTPClient *http.Client
 
 	HealthPollInterval time.Duration
 	HealthTimeout      time.Duration
@@ -62,13 +76,24 @@ func NewDefaultRuntime(appDataRoot string, logger *slog.Logger) *Runtime {
 		modelsDir = DefaultModelsDir(appDataRoot)
 	}
 	return NewRuntime(RuntimeConfig{
-		BinPath:   DiscoverOllamaBin(appDataRoot),
-		Host:      DefaultHost,
-		ModelsDir: modelsDir,
+		BinPath:     DiscoverOllamaBin(appDataRoot),
+		Host:        DefaultHost,
+		ModelsDir:   modelsDir,
+		AppDataRoot: appDataRoot,
 	}, logger)
 }
 
 func (r *Runtime) Start(ctx context.Context) error {
+	return r.start(ctx, false, nil)
+}
+
+// StartForPull starts Ollama for a model download, installing the official
+// engine into app-data when the bundled binary is missing.
+func (r *Runtime) StartForPull(ctx context.Context, onProgress func(InstallProgress)) error {
+	return r.start(ctx, true, onProgress)
+}
+
+func (r *Runtime) start(ctx context.Context, install bool, onProgress func(InstallProgress)) error {
 	for {
 		r.mu.Lock()
 		if r.ready {
@@ -88,7 +113,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 		r.startWait = wait
 		r.mu.Unlock()
 
-		err := r.startOnce(ctx)
+		err := r.startOnce(ctx, install, onProgress)
 
 		r.mu.Lock()
 		r.startWait = nil
@@ -98,7 +123,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 }
 
-func (r *Runtime) startOnce(ctx context.Context) error {
+func (r *Runtime) startOnce(ctx context.Context, install bool, onProgress func(InstallProgress)) error {
 	host := r.cfg.Host
 	if host == "" {
 		host = DefaultHost
@@ -120,6 +145,10 @@ func (r *Runtime) startOnce(ctx context.Context) error {
 		r.mu.Unlock()
 		r.logger.Info("ollama runtime ready", "host", host)
 		return nil
+	}
+
+	if err := r.ensureBinaryForServe(ctx, install, onProgress); err != nil {
+		return err
 	}
 
 	serve := r.cfg.Serve
@@ -208,6 +237,50 @@ func (r *Runtime) Shutdown(ctx context.Context) error {
 	r.ready = false
 	r.logger.Info("ollama runtime stopped")
 	return err
+}
+
+func (r *Runtime) ensureBinaryForServe(ctx context.Context, install bool, onProgress func(InstallProgress)) error {
+	if strings.TrimSpace(r.cfg.BinPath) != "" && regularFileExists(r.cfg.BinPath) {
+		return nil
+	}
+	if !install {
+		return nil
+	}
+
+	ensure := r.cfg.EnsureBinary
+	if ensure == nil {
+		if r.cfg.Serve != nil {
+			return nil
+		}
+		ensure = r.defaultEnsureBinary
+	}
+
+	appData := strings.TrimSpace(r.cfg.AppDataRoot)
+	if appData == "" {
+		root, err := managedAppData()
+		if err != nil {
+			r.logger.Warn("ollama engine install skipped", "reason", "app-data unavailable")
+			return fmt.Errorf("%w: %w", ErrNotReady, err)
+		}
+		appData = root
+	}
+
+	bin, err := ensure(ctx, appData, onProgress)
+	if err != nil {
+		r.logger.Error("ollama engine install failed")
+		return fmt.Errorf("%w: %w", ErrNotReady, err)
+	}
+	r.cfg.BinPath = bin
+	return nil
+}
+
+func (r *Runtime) defaultEnsureBinary(ctx context.Context, appData string, onProgress func(InstallProgress)) (string, error) {
+	return EnsureOllamaBinary(ctx, appData, InstallOptions{
+		URL:        r.cfg.InstallURL,
+		SHA256:     r.cfg.InstallSHA256,
+		HTTPClient: r.cfg.InstallHTTPClient,
+		IncludeGPU: ProbeHardware().VRAMGB >= 1,
+	}, onProgress)
 }
 
 func netSplitHostPort(host string) (string, string, error) {
