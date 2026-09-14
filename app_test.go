@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -254,6 +255,17 @@ func TestOllamaReadyFalseOnFreshApp(t *testing.T) {
 	app := NewApp()
 	if app.OllamaReady() {
 		t.Fatal("OllamaReady() = true on fresh app, want false before runtime start")
+	}
+}
+
+func TestNewApp_configuresRAGEmbedder(t *testing.T) {
+	app := NewApp()
+	err := app.rag.EmbedNote(context.Background(), 1)
+	if err == nil {
+		t.Fatal("EmbedNote() error = nil, want workspace error")
+	}
+	if strings.Contains(err.Error(), "embedder not configured") {
+		t.Fatalf("EmbedNote() = %v, embedder should be configured", err)
 	}
 }
 
