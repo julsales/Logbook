@@ -163,7 +163,7 @@ func TestAIStudyResultsProgressAndPrivacy(t *testing.T) {
 func TestAIStudyDeadlineStopsStalledHTTP(t *testing.T) {
 	for _, stage := range []string{"connect", "preflight", "headers", "body"} {
 		t.Run(stage, func(t *testing.T) {
-			reached := make(chan struct{}, 1)
+			reached := make(chan struct{}, 2)
 			release := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body)
@@ -202,13 +202,15 @@ func TestAIStudyDeadlineStopsStalledHTTP(t *testing.T) {
 			defer ops.CancelAllAndWait()
 			completer := &ai.ChatClient{CompletionsURL: server.URL + "/v1/chat/completions", HTTPClient: client}
 			coordinator := NewAIStudy(ops, summaries.NewService(provider, noteService, completer, nil), nil, nil)
-			coordinator.timeout = 100 * time.Millisecond
+			// Timeout covers SQLite note load plus stalled HTTP. 100ms expired on loaded
+			// CI before Dial, so http.Client returned DeadlineExceeded without connecting.
+			coordinator.timeout = 500 * time.Millisecond
 			start := time.Now()
 			_, err = coordinator.GenerateNoteSummary(note.ID, "gemma3:4b")
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("error = %v", err)
 			}
-			if time.Since(start) > time.Second {
+			if time.Since(start) > 2*time.Second {
 				t.Fatal("HTTP did not settle promptly")
 			}
 			select {
