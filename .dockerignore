@@ -1,0 +1,10 @@
+.git
+.gitignore
+frontend/node_modules
+frontend/dist
+build/bin
+build/linux/AppDir
+build/linux/.tool-cache
+*.AppImage
+**/*.test
+coverage

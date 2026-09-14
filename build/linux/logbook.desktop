@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Logbook
+GenericName=Study log
+Comment=Paperlike local-first study log
+Exec=logbook
+Icon=logbook
+Terminal=false
+StartupNotify=true
+StartupWMClass=logbook
+Categories=Office;Education;
+Keywords=notes;markdown;obsidian;flashcards;study;srs;
+# KDE Plasma uses StartupWMClass for task-manager grouping and GTK_USE_PORTAL
+# (set in the AppImage hook and in the Linux process) for native file dialogs.
+X-KDE-FormFactor=desktop
+X-KDE-StartupNotify=true
+DBusActivatable=false

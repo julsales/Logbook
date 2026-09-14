@@ -61,8 +61,10 @@ cd frontend && npm run dev
 
 ## Test
 
-CI runs Linux pure-Go tests plus a Windows package lane for path/SQLite-sensitive packages.
-
+CI runs Linux pure-Go tests, a **Linux CGO path/SQLite lane** (mirrors Windows), a
+Windows path/SQLite lane, and a Linux AppImage pipeline (build on Ubuntu 22.04,
+smoke on Ubuntu 24.04, plus Debian / Fedora / Arch / openSUSE / KDE portal
+containers).
 
 ```bash
 # Go
@@ -73,6 +75,9 @@ go vet ./...
 cd frontend
 npm run typecheck
 npm run test
+
+# Linux packaging sources (desktop file, AppStream, KDE portal hook)
+scripts/check-linux-packaging-sources.sh
 ```
 
 ## Build
@@ -87,6 +92,33 @@ go tool wails build
 
 For setup + build + run in one step, use `./install.sh` (Linux) or
 `.\install.ps1` (Windows). Artifacts land under `build/bin/`.
+
+### Linux AppImage
+
+The Linux deliverable is `Logbook-x86_64.AppImage`. Package it on Ubuntu 22.04
+(glibc 2.35) so the same file runs on current Ubuntu, Debian, Fedora, Arch,
+openSUSE Tumbleweed, Kubuntu, and KDE neon:
+
+```bash
+scripts/package-linux-appimage.sh
+scripts/smoke-linux-appimage.sh
+```
+
+Or via Docker (not required for end users):
+
+```bash
+docker build -f Dockerfile.appimage -t logbook-appimage .
+docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/build/bin:/src/build/bin" logbook-appimage
+```
+
+KDE Plasma is the primary desktop: the AppImage sets `GTK_USE_PORTAL=1` so file
+dialogs go through `xdg-desktop-portal-kde`. If FUSE is unavailable (some
+corporate kernels, or `extract` from a file manager), run with
+`APPIMAGE_EXTRACT_AND_RUN=1`.
+
+Host WebKit2GTK 4.1 is bundled into the AppImage. Distros still on WebKit 4.0
+only (stock Ubuntu 20.04) are not supported. openSUSE Leap 15.x may fail the
+glibc 2.35 ceiling; Tumbleweed is the openSUSE target.
 
 ## Wails bindings
 

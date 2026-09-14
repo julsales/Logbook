@@ -44,6 +44,9 @@ coverage/
 
 # Wails build artifacts.
 build/bin/
+build/linux/AppDir/
+build/linux/.tool-cache/
+*.AppImage
 frontend/dist/
 frontend/build/
 frontend/package.json.md5
