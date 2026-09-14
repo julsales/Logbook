@@ -80,3 +80,160 @@ jobs:
         env:
           CGO_ENABLED: "1"
         run: go vet ./...
+
+  linux:
+    name: Linux Go path and SQLite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare embedded frontend assets
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
+      - name: Test Linux-safe packages with production SQLite
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
+          go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+      - name: Compile all path and SQLite packages on Linux
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
+      - name: Vet
+        env:
+          CGO_ENABLED: "1"
+        run: go vet ./...
+      - name: Validate Linux packaging sources
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils appstream
+          scripts/check-linux-packaging-sources.sh
+
+  linux-appimage:
+    name: Linux AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Cache AppImage packager tools
+        uses: actions/cache@v4
+        with:
+          path: build/linux/.tool-cache
+          key: appimage-tools-ld-20251107-at-1.9.1-rt-20251108
+      - name: Install GTK, WebKit2GTK 4.1, and AppImage tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libgraphite2-3 \
+            libfreetype6 libfribidi0 libharfbuzz0b \
+            libfuse2 desktop-file-utils appstream \
+            binutils python3 file curl ca-certificates xvfb
+      - name: Install frontend
+        working-directory: frontend
+        run: npm ci
+      - name: Package AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/package-linux-appimage.sh
+      - name: Check glibc ceiling (Ubuntu 22.04 / 2.35)
+        run: scripts/check-linux-glibc.sh
+      - name: Smoke AppImage without a display
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: scripts/smoke-linux-appimage.sh
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        id: upload_appimage
+        continue-on-error: true
+        with:
+          name: Logbook-x86_64.AppImage
+          path: build/bin/Logbook-x86_64.AppImage
+          if-no-files-found: error
+          overwrite: true
+      - name: Retry AppImage upload
+        if: steps.upload_appimage.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Logbook-x86_64.AppImage
+          path: build/bin/Logbook-x86_64.AppImage
+          if-no-files-found: error
+          overwrite: true
+
+  linux-appimage-noble:
+    name: Linux AppImage on Ubuntu 24.04
+    needs: linux-appimage
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Logbook-x86_64.AppImage
+          path: build/bin
+      - name: Install host EGL/GL for WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libgles2
+      - name: Smoke AppImage on Noble
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: scripts/smoke-linux-appimage.sh
+
+  linux-appimage-distros:
+    name: Linux AppImage distro (${{ matrix.distro }})
+    needs: linux-appimage
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian-12
+            image: debian:12-slim
+            bootstrap: apt-get update && apt-get install -y --no-install-recommends bash ca-certificates libfuse2 libegl1 libgl1
+          - distro: fedora
+            image: fedora:41
+            bootstrap: dnf install -y bash ca-certificates fuse mesa-libEGL mesa-libGL
+          - distro: arch
+            image: archlinux:latest
+            bootstrap: pacman -Sy --noconfirm bash ca-certificates fuse2 mesa libglvnd
+          - distro: opensuse-tumbleweed
+            image: opensuse/tumbleweed
+            bootstrap: zypper --non-interactive install -y bash ca-certificates fuse Mesa-libEGL1 Mesa-libGL1
+          - distro: kde-plasma-portal
+            image: ubuntu:24.04
+            bootstrap: apt-get update && apt-get install -y --no-install-recommends bash ca-certificates libfuse2t64 libegl1 libgl1 xdg-desktop-portal-kde
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Logbook-x86_64.AppImage
+          path: build/bin
+      - name: Smoke AppImage in ${{ matrix.distro }}
+        env:
+          DISTRO_IMAGE: ${{ matrix.image }}
+          DISTRO_BOOTSTRAP: ${{ matrix.bootstrap }}
+        run: |
+          set -euo pipefail
+          chmod +x build/bin/Logbook-x86_64.AppImage scripts/check-linux-appimage-distro.sh
+          docker run --rm --security-opt seccomp=unconfined \
+            -e APPIMAGE_EXTRACT_AND_RUN=1 \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -e TZ=UTC \
+            -v "$PWD/build/bin/Logbook-x86_64.AppImage:/opt/Logbook-x86_64.AppImage:ro" \
+            -v "$PWD/scripts/check-linux-appimage-distro.sh:/opt/check-linux-appimage-distro.sh:ro" \
+            "$DISTRO_IMAGE" \
+            sh -c "$DISTRO_BOOTSTRAP && bash /opt/check-linux-appimage-distro.sh /opt/Logbook-x86_64.AppImage"
+

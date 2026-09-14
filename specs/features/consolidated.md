@@ -2,7 +2,7 @@
 topic: Logbook — Features & Roadmap
 project: Logbook
 created: 2026-06-10
-updated: 2026-06-26
+updated: 2026-09-14
 version: v0.2 — MVP
 ---
 
@@ -103,7 +103,9 @@ version: v0.2 — MVP
 ### Later Platform Expansion
 
 - Mobile version
-- macOS and Linux
+- macOS
+
+Linux ships now as `Logbook-x86_64.AppImage` (Ubuntu 22.04+/24.04, Debian 12+, Fedora, Arch, openSUSE Tumbleweed, Kubuntu, KDE neon). Plasma is the primary desktop; file dialogs use xdg-desktop-portal.
 
 ---
 

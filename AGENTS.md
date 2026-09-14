@@ -112,6 +112,8 @@ If files disagree, prefer the consolidated spec for that domain. For new UI, pre
 - Frontend: `npm run typecheck` and `npm run test`.
 - SQLite: migration tests verify schema and indexes.
 - CI target: `go vet`, `golangci-lint`, and `tsc --noEmit` on every commit.
+- Linux CGO path/SQLite job mirrors the Windows lane (`internal/platform`, workspace, integration).
+- Linux AppImage job builds `Logbook-x86_64.AppImage` on Ubuntu 22.04 and smokes it on Ubuntu 24.04 plus Debian, Fedora, Arch, openSUSE, and a KDE portal image.
 - Per-phase required tests and smoke tests live in the active phase file.
 
 ## Roadmap Summary
