@@ -1,3 +1,54 @@
+export namespace ai {
+	
+	export class ChatModelChoice {
+	    id: string;
+	    compatible: boolean;
+	    recommended: boolean;
+	    installed: boolean;
+	    summary: string;
+	    weightGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ChatModelChoice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.compatible = source["compatible"];
+	        this.recommended = source["recommended"];
+	        this.installed = source["installed"];
+	        this.summary = source["summary"];
+	        this.weightGB = source["weightGB"];
+	    }
+	}
+	export class DownloadableModel {
+	    id: string;
+	    installed: boolean;
+	    compatible: boolean;
+	    recommended: boolean;
+	    embed: boolean;
+	    weightGB: number;
+	    summary: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DownloadableModel(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.installed = source["installed"];
+	        this.compatible = source["compatible"];
+	        this.recommended = source["recommended"];
+	        this.embed = source["embed"];
+	        this.weightGB = source["weightGB"];
+	        this.summary = source["summary"];
+	    }
+	}
+
+}
+
 export namespace chat {
 	
 	export class Message {
@@ -90,6 +141,71 @@ export namespace flashcards {
 	        this.updated_at = source["updated_at"];
 	        this.review_item_id = source["review_item_id"];
 	    }
+	}
+
+}
+
+export namespace generalchat {
+	
+	export class Citation {
+	    sourceKind: string;
+	    sourceId: number;
+	    chunkId: number;
+	    title: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Citation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sourceKind = source["sourceKind"];
+	        this.sourceId = source["sourceId"];
+	        this.chunkId = source["chunkId"];
+	        this.title = source["title"];
+	    }
+	}
+	export class Message {
+	    id: number;
+	    threadId: number;
+	    role: string;
+	    mode: string;
+	    body: string;
+	    createdAt: string;
+	    citations?: Citation[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Message(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.threadId = source["threadId"];
+	        this.role = source["role"];
+	        this.mode = source["mode"];
+	        this.body = source["body"];
+	        this.createdAt = source["createdAt"];
+	        this.citations = this.convertValues(source["citations"], Citation);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

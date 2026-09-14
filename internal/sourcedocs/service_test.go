@@ -452,3 +452,123 @@ func TestSourceDocs_logsOmitExtractedText(t *testing.T) {
 		t.Fatalf("log should include rel_path for observability: %s", out)
 	}
 }
+
+func TestTextRejectsTraversalRelPath(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	result, err := fixture.DB().Exec(
+		`INSERT INTO ai_source_documents (title, rel_path, content_hash) VALUES (?, ?, ?)`,
+		"Evil", "../../secret.txt", "deadbeef",
+	)
+	if err != nil {
+		t.Fatalf("insert error = %v", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId() error = %v", err)
+	}
+
+	if _, err := service.Text(context.Background(), id); err == nil {
+		t.Fatal("Text() error = nil, want traversal rejection")
+	}
+}
+
+func TestTextRejectsSidecarSymlink(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	result, err := fixture.DB().Exec(
+		`INSERT INTO ai_source_documents (title, rel_path, content_hash) VALUES (?, ?, ?)`,
+		"Linked", "kb/pdf/abcd/doc.pdf", "deadbeef",
+	)
+	if err != nil {
+		t.Fatalf("insert error = %v", err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatalf("LastInsertId() error = %v", err)
+	}
+
+	sidecar := filepath.Join(fixture.FilesDir, "kb", "pdf", "abcd", "doc.pdf.txt")
+	if err := os.MkdirAll(filepath.Dir(sidecar), 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.Symlink(outside, sidecar); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if _, err := service.Text(context.Background(), id); err == nil {
+		t.Fatal("Text() error = nil, want sidecar symlink rejection")
+	}
+}
+
+func TestHashFileRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.pdf")
+	writeTestPDF(t, real, []byte("%PDF-1.4 real"))
+	link := filepath.Join(dir, "escaped.pdf")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if _, err := hashFile(link); err == nil {
+		t.Fatal("hashFile() error = nil, want symlink rejection")
+	}
+}
+
+func TestCopyManagedFileRejectsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.pdf")
+	writeTestPDF(t, real, []byte("%PDF-1.4 real"))
+	link := filepath.Join(dir, "escaped.pdf")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	if err := copyManagedFile(link, filepath.Join(dir, "managed.pdf")); err == nil {
+		t.Fatal("copyManagedFile() error = nil, want symlink rejection")
+	}
+}
+
+func TestRemoveDeletesRowAndManagedFiles(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	service := newTestService(t, fixture)
+
+	source := filepath.Join(t.TempDir(), "reference.pdf")
+	writeTestPDF(t, source, []byte("%PDF-1.4 reference document bytes"))
+
+	doc, err := service.Import(source)
+	if err != nil {
+		t.Fatalf("Import() error = %v", err)
+	}
+	managedPDF := filepath.Join(fixture.FilesDir, filepath.FromSlash(doc.RelPath))
+	sidecar := managedPDF + ".txt"
+
+	if err := service.Remove(doc.ID); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+
+	var docsCount int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_source_documents`).Scan(&docsCount); err != nil {
+		t.Fatalf("ai_source_documents count error = %v", err)
+	}
+	if docsCount != 0 {
+		t.Fatalf("ai_source_documents count = %d, want 0", docsCount)
+	}
+	if _, err := os.Stat(managedPDF); !os.IsNotExist(err) {
+		t.Fatalf("managed PDF still exists at %q: %v", managedPDF, err)
+	}
+	if _, err := os.Stat(sidecar); !os.IsNotExist(err) {
+		t.Fatalf("sidecar still exists at %q: %v", sidecar, err)
+	}
+
+	if _, err := service.Import(source); err != nil {
+		t.Fatalf("Import() after Remove error = %v", err)
+	}
+}

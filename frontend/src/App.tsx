@@ -1,17 +1,21 @@
 import {useEffect, useRef, useState} from 'react';
 import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OllamaReady, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
 import {AIPanel} from './components/AIPanel';
+import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
 import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
+import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
-import type {AppView, Note, NoteSummary, QuizStart, Tag, Theme} from './components/types';
+import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
+import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
+import {emitWorkspaceOpened} from './lib/workspaceEvents';
 
 type ImportProgressState = {
   current: number;
@@ -54,7 +58,7 @@ function App() {
   const [loadingNote, setLoadingNote] = useState(false);
   const [appView, setAppView] = useState<AppView>('notes');
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
-  const [quizStart, setQuizStart] = useState<QuizStart | null>(null);
+  const [quizStart, setQuizStart] = useState<unknown>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
@@ -69,8 +73,10 @@ function App() {
   selectedNoteID.current = selectedNote?.id ?? null;
 
   function transitionWorkspace(state: 'checking' | 'none' | 'open' | 'error') {
+    const previous = workspaceStateRef.current;
     workspaceStateRef.current = state;
     setWorkspaceState(state);
+    if (state === 'open' && previous !== 'open') emitWorkspaceOpened();
   }
 
   useEffect(() => {
@@ -79,6 +85,15 @@ function App() {
 
   useEffect(() => {
     void bootstrapWorkspace();
+  }, []);
+
+  useEffect(() => {
+    // The chip cannot download; it asks the page that can.
+    function onInstallRequest() {
+      setAppView('settings');
+    }
+    window.addEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+    return () => window.removeEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
   }, []);
 
   useEffect(() => {
@@ -497,25 +512,43 @@ function App() {
               setAppView('notes');
               setNoteListOpen((open) => !open);
             }}
+            onChat={() => {
+              setAppView('chat');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
             onStudy={() => {
               setAppView('review');
               setNoteListOpen(false);
             }}
             onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
+            onSettings={() => {
+              setAppView('settings');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
           />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
-            {appView === 'review' ? (
+            {appView === 'settings' ? (
+              <Settings
+                ollamaReady={ollamaReady}
+                theme={theme}
+                workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
+                onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              />
+            ) : appView === 'chat' ? (
+              <GeneralChat ollamaReady={ollamaReady} />
+            ) : appView === 'review' ? (
               <ReviewSession
                 onError={(message) => setBannerError(message)}
                 onExit={() => setAppView('notes')}
               />
             ) : appView === 'quiz' && quizNoteId ? (
               <QuizPanel
-                key={`${quizNoteId}-${quizStart?.attempt.id ?? 'new'}`}
                 noteId={quizNoteId}
-                initialStart={quizStart}
+                initialQuiz={quizStart}
                 onError={(message) => setBannerError(message)}
                 onExit={() => {
                   setAppView('notes');
@@ -539,7 +572,6 @@ function App() {
                 onError={(message) => setBannerError(message)}
                 onStartReview={() => setAppView('review')}
                 onStartQuiz={() => {
-                  setQuizStart(null);
                   setQuizNoteId(selectedNote.id);
                   setAppView('quiz');
                 }}
@@ -578,10 +610,10 @@ function App() {
                 noteBody={selectedNote.bodyMarkdown}
                 initialTab={aiPanelTab}
                 onClose={() => setAiPanelOpen(false)}
-                onQuizStarted={(started) => {
-                  setQuizStart(started);
-                  setQuizNoteId(started.attempt.noteId || selectedNote.id);
+                onQuizStarted={(quiz) => {
                   setAiPanelOpen(false);
+                  setQuizStart(quiz ?? null);
+                  setQuizNoteId(selectedNote.id);
                   setAppView('quiz');
                 }}
               />

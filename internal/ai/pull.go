@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,7 +11,8 @@ import (
 	"net/http"
 	"os/exec"
 	"strings"
-	"sync"
+
+	"logbook/internal/platform"
 )
 
 // PullProgress describes one ollama pull progress event.
@@ -96,6 +98,89 @@ func (p *Puller) PullModels(ctx context.Context, chatID string, onProgress func(
 	return nil
 }
 
+// PullOne pulls a single allowlisted model. Existing tags are skipped.
+func (p *Puller) PullOne(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
+	if err := ValidateModelID(modelID); err != nil {
+		if p.logger() != nil {
+			p.logger().Warn("model pull rejected", "reason", "unknown model")
+		}
+		return err
+	}
+
+	host := p.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	if err := validateHost(host); err != nil {
+		if p.logger() != nil {
+			p.logger().Warn("model pull rejected", "reason", "invalid host")
+		}
+		return err
+	}
+
+	tagsURL, err := p.resolveTagsURL(host)
+	if err != nil {
+		return err
+	}
+
+	existing, err := p.fetchExistingModels(ctx, tagsURL)
+	if err != nil {
+		if p.logger() != nil {
+			p.logger().Error("model pull tags fetch failed", "err", err)
+		}
+		return err
+	}
+
+	if existing.contains(modelID) {
+		if p.logger() != nil {
+			p.logger().Info("model pull skipped", "model", modelID, "reason", "already present")
+		}
+		return nil
+	}
+
+	pull := p.Pull
+	if pull == nil {
+		pull = p.defaultPull
+	}
+	if p.logger() != nil {
+		p.logger().Info("model pull started", "model", modelID)
+	}
+	if err := pull(ctx, modelID, onProgress); err != nil {
+		if p.logger() != nil {
+			p.logger().Error("model pull failed", "model", modelID, "err", err)
+		}
+		return fmt.Errorf("pull %s: %w", modelID, err)
+	}
+	if p.logger() != nil {
+		p.logger().Info("model pull completed", "model", modelID)
+	}
+	return nil
+}
+
+// ListInstalled returns names from Ollama /api/tags.
+func (p *Puller) ListInstalled(ctx context.Context) ([]string, error) {
+	host := p.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	if err := validateHost(host); err != nil {
+		return nil, err
+	}
+	tagsURL, err := p.resolveTagsURL(host)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := p.fetchExistingModels(ctx, tagsURL)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(existing))
+	for name := range existing {
+		out = append(out, name)
+	}
+	return out, nil
+}
+
 func (p *Puller) logger() *slog.Logger {
 	if p.Logger != nil {
 		return p.Logger
@@ -113,8 +198,15 @@ func (p *Puller) resolveTagsURL(host string) (string, error) {
 type modelSet map[string]struct{}
 
 func (s modelSet) contains(name string) bool {
-	_, ok := s[name]
-	return ok
+	if _, ok := s[name]; ok {
+		return true
+	}
+	for installed := range s {
+		if installed == name || strings.HasPrefix(installed, name+":") {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Puller) fetchExistingModels(ctx context.Context, tagsURL string) (modelSet, error) {
@@ -165,14 +257,114 @@ func (p *Puller) fetchExistingModels(ctx context.Context, tagsURL string) (model
 	return set, nil
 }
 
+func (p *Puller) resolvePullURL(host string) (string, error) {
+	tagsURL, err := p.resolveTagsURL(host)
+	if err != nil {
+		return "", err
+	}
+	pullURL := strings.Replace(tagsURL, "/api/tags", "/api/pull", 1)
+	if pullURL == tagsURL {
+		return "", fmt.Errorf("could not derive pull URL from tags URL")
+	}
+	return validatePullURL(pullURL)
+}
+
 func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
 	if err := ValidateModelID(modelID); err != nil {
 		return err
 	}
+	httpErr := p.httpPull(ctx, modelID, onProgress)
+	if httpErr == nil {
+		return nil
+	}
+	if p.BinPath == "" {
+		return httpErr
+	}
+	if err := p.cliPull(ctx, modelID, onProgress); err != nil {
+		return fmt.Errorf("%v; cli pull: %w", httpErr, err)
+	}
+	return nil
+}
 
-	resolvedBin, err := prepareOllamaBinary(p.BinPath)
+func (p *Puller) httpPull(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
+	host := p.Host
+	if host == "" {
+		host = DefaultHost
+	}
+	pullURL, err := p.resolvePullURL(host)
 	if err != nil {
-		p.logger().Warn("ollama binary rejected", "reason", rejectionReason(err))
+		return err
+	}
+
+	payload, err := json.Marshal(map[string]any{
+		"model":  modelID,
+		"name":   modelID,
+		"stream": true,
+	})
+	if err != nil {
+		return fmt.Errorf("encode pull request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, pullURL, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("build pull request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	client := p.HTTPClient
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("post pull: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		return fmt.Errorf("pull status %d", resp.StatusCode)
+	}
+
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var event struct {
+			Status    string `json:"status"`
+			Error     string `json:"error"`
+			Completed int64  `json:"completed"`
+			Total     int64  `json:"total"`
+		}
+		if err := dec.Decode(&event); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return fmt.Errorf("decode pull stream: %w", err)
+		}
+		if event.Error != "" {
+			return fmt.Errorf("pull: %s", event.Error)
+		}
+		if onProgress != nil && (event.Status != "" || event.Total > 0) {
+			onProgress(PullProgress{
+				Model:     modelID,
+				Status:    event.Status,
+				Completed: event.Completed,
+				Total:     event.Total,
+			})
+		}
+	}
+}
+
+func (p *Puller) cliPull(ctx context.Context, modelID string, onProgress func(PullProgress)) error {
+	if p.BinPath == "" {
+		return fmt.Errorf("ollama binary path is required")
+	}
+
+	appData, err := platform.AppDataPath()
+	if err != nil {
+		return fmt.Errorf("%w: app-data unavailable", ErrBinaryRejected)
+	}
+	resolvedBin, err := validateOllamaBinary(appData, p.BinPath)
+	if err != nil {
 		return err
 	}
 
@@ -190,8 +382,6 @@ func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress fun
 		return fmt.Errorf("start pull: %w", err)
 	}
 
-	var progressMu sync.Mutex
-	report := onProgress
 	scanProgress := func(r io.Reader) {
 		scanner := bufio.NewScanner(r)
 		for scanner.Scan() {
@@ -207,31 +397,20 @@ func (p *Puller) defaultPull(ctx context.Context, modelID string, onProgress fun
 			if err := json.Unmarshal([]byte(line), &event); err != nil {
 				continue
 			}
-			if report == nil {
+			if onProgress == nil {
 				continue
 			}
-			progressMu.Lock()
-			report(PullProgress{
+			onProgress(PullProgress{
 				Model:     modelID,
 				Status:    event.Status,
 				Completed: event.Completed,
 				Total:     event.Total,
 			})
-			progressMu.Unlock()
 		}
 	}
 
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		scanProgress(stdout)
-	}()
-	go func() {
-		defer wg.Done()
-		scanProgress(stderr)
-	}()
-	wg.Wait()
+	scanProgress(stdout)
+	scanProgress(stderr)
 
 	if err := cmd.Wait(); err != nil {
 		return fmt.Errorf("pull wait: %w", err)

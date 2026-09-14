@@ -7,32 +7,7 @@ import (
 	"strings"
 )
 
-const (
-	DefaultHost        = "127.0.0.1:11434"
-	requiredOllamaPort = "11434"
-)
-
-func validateHost(host string) error {
-	if strings.Contains(host, "0.0.0.0") {
-		return fmt.Errorf("%w: %s", ErrWildcardBind, host)
-	}
-
-	hostOnly, port, err := net.SplitHostPort(host)
-	if err != nil {
-		return fmt.Errorf("invalid ollama host %q: %w", host, err)
-	}
-	if port == "" {
-		return fmt.Errorf("invalid ollama host %q: missing port", host)
-	}
-	if port != requiredOllamaPort {
-		return fmt.Errorf("ollama host must use port %s, got %q", requiredOllamaPort, port)
-	}
-	if hostOnly != "127.0.0.1" && hostOnly != "localhost" {
-		return fmt.Errorf("ollama host must be 127.0.0.1, got %q", hostOnly)
-	}
-
-	return nil
-}
+const DefaultHost = "127.0.0.1:11434"
 
 func validateCompletionsURL(raw string) (string, error) {
 	parsed, err := url.Parse(raw)
@@ -72,6 +47,25 @@ func completionsHealthURL(completionsURL string) (string, error) {
 	return validateHealthURL(parsed.String())
 }
 
+func validateHost(host string) error {
+	if strings.Contains(host, "0.0.0.0") {
+		return fmt.Errorf("%w: %s", ErrWildcardBind, host)
+	}
+
+	hostOnly, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return fmt.Errorf("invalid ollama host %q: %w", host, err)
+	}
+	if port == "" {
+		return fmt.Errorf("invalid ollama host %q: missing port", host)
+	}
+	if hostOnly != "127.0.0.1" {
+		return fmt.Errorf("ollama host must be 127.0.0.1, got %q", hostOnly)
+	}
+
+	return nil
+}
+
 func healthCheckURL(host string, override string) (string, error) {
 	if override != "" {
 		return validateHealthURL(override)
@@ -87,22 +81,34 @@ func healthCheckURL(host string, override string) (string, error) {
 }
 
 func validateHealthURL(raw string) (string, error) {
+	return validateLocalHTTPPath(raw, "/api/tags")
+}
+
+func validatePullURL(raw string) (string, error) {
+	return validateLocalHTTPPath(raw, "/api/pull")
+}
+
+func validateDeleteURL(raw string) (string, error) {
+	return validateLocalHTTPPath(raw, "/api/delete")
+}
+
+func validateLocalHTTPPath(raw, wantSuffix string) (string, error) {
 	parsed, err := url.Parse(raw)
 	if err != nil {
-		return "", fmt.Errorf("invalid health check URL: %w", err)
+		return "", fmt.Errorf("invalid ollama URL: %w", err)
 	}
 	if parsed.Scheme != "http" {
-		return "", fmt.Errorf("health check URL must use http scheme")
+		return "", fmt.Errorf("ollama URL must use http scheme")
 	}
 	host := parsed.Hostname()
 	if host == "0.0.0.0" {
-		return "", fmt.Errorf("%w: health check URL %s", ErrWildcardBind, raw)
+		return "", fmt.Errorf("%w: ollama URL %s", ErrWildcardBind, raw)
 	}
-	if host != "127.0.0.1" && host != "localhost" {
-		return "", fmt.Errorf("health check URL must use 127.0.0.1, got %q", host)
+	if host != "127.0.0.1" {
+		return "", fmt.Errorf("ollama URL must use 127.0.0.1, got %q", host)
 	}
-	if !strings.HasSuffix(parsed.Path, "/api/tags") {
-		return "", fmt.Errorf("health check URL must target /api/tags")
+	if !strings.HasSuffix(parsed.Path, wantSuffix) {
+		return "", fmt.Errorf("ollama URL must target %s", wantSuffix)
 	}
 	return parsed.String(), nil
 }

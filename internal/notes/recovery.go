@@ -137,7 +137,7 @@ func recoveryPreviousBody(filesDir string, relativePath string) ([]byte, bool, e
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve managed Markdown: %w", err)
 	}
-	body, err := os.ReadFile(fullPath)
+	body, err := readVaultMarkdown(fullPath)
 	if err == nil {
 		return body, false, nil
 	}

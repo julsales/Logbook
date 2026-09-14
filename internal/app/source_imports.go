@@ -15,6 +15,12 @@ type sourceDocumentImporter interface {
 	Text(context.Context, int64) (string, error)
 }
 
+// sourceDocumentIndexer is implemented by sourcedocs.Service for RAG indexing.
+type sourceDocumentIndexer interface {
+	IndexForRAG(context.Context, int64) error
+	Remove(int64) error
+}
+
 type pdfApproval struct {
 	source sourcedocs.ApprovedPDF
 	err    error
@@ -112,11 +118,23 @@ func (s *SourceImports) Import(path string) (sourcedocs.Document, error) {
 func (s *SourceImports) start(source sourcedocs.ApprovedPDF, done chan<- sourceImportResult) (string, error) {
 	return s.ops.Start("import", "kb-pdf", func(ctx context.Context, emit func(int, int, string)) (string, error) {
 		doc, err := s.service.ImportApproved(ctx, source)
-		if done != nil {
-			done <- sourceImportResult{doc: doc, err: err}
-		}
 		if err != nil {
+			if done != nil {
+				done <- sourceImportResult{doc: doc, err: err}
+			}
 			return "", errors.New("source document import failed")
+		}
+		if indexer, ok := s.service.(sourceDocumentIndexer); ok {
+			if indexErr := indexer.IndexForRAG(ctx, doc.ID); indexErr != nil {
+				_ = indexer.Remove(doc.ID)
+				if done != nil {
+					done <- sourceImportResult{doc: doc, err: indexErr}
+				}
+				return "", errors.New("source document import failed")
+			}
+		}
+		if done != nil {
+			done <- sourceImportResult{doc: doc, err: nil}
 		}
 		emit(1, 1, "PDF reference")
 		return "imported source document", nil

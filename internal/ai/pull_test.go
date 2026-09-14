@@ -5,17 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 func newTagsServer(models []string) *httptest.Server {
@@ -249,143 +246,159 @@ func TestPullModels_logsOmitPlantedSecrets(t *testing.T) {
 	}
 }
 
-func TestDefaultPullRejectsBinPathSymlink(t *testing.T) {
-	appData := setupIsolatedAppData(t)
-	binPath := DefaultOllamaBinPath(appData)
-	if err := os.MkdirAll(filepath.Dir(binPath), 0o755); err != nil {
-		t.Fatalf("mkdir ollama bin dir: %v", err)
+func TestPullOne_skipsExistingAndDoesNotPullEmbed(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer([]string{"qwen3:4b"})
+	t.Cleanup(srv.Close)
+
+	var pullCalls []string
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
 	}
-	truePath, err := exec.LookPath("true")
+
+	if err := p.PullOne(context.Background(), "qwen3:4b", nil); err != nil {
+		t.Fatalf("PullOne() existing error = %v", err)
+	}
+	if len(pullCalls) != 0 {
+		t.Fatalf("PullOne existing invoked %v, want skip", pullCalls)
+	}
+
+	if err := p.PullOne(context.Background(), "qwen3:8b", nil); err != nil {
+		t.Fatalf("PullOne() missing error = %v", err)
+	}
+	if len(pullCalls) != 1 || pullCalls[0] != "qwen3:8b" {
+		t.Fatalf("PullOne missing invoked %v, want [qwen3:8b]", pullCalls)
+	}
+}
+
+func TestPullOne_rejectsUnofficialIDs(t *testing.T) {
+	t.Parallel()
+
+	var pullCalls []string
+	p := &Puller{
+		Host: "127.0.0.1:11434",
+		Pull: func(_ context.Context, modelID string, _ func(PullProgress)) error {
+			pullCalls = append(pullCalls, modelID)
+			return nil
+		},
+	}
+	for _, id := range []string{"model.gguf", "https://evil.example/qwen", "phi3:mini"} {
+		if err := p.PullOne(context.Background(), id, nil); err == nil {
+			t.Fatalf("PullOne(%q) error = nil, want rejection", id)
+		}
+	}
+	if len(pullCalls) != 0 {
+		t.Fatalf("Pull invoked for %v, want no calls", pullCalls)
+	}
+}
+
+func TestListInstalled_returnsTagNames(t *testing.T) {
+	t.Parallel()
+
+	srv := newTagsServer([]string{"qwen3:8b", "nomic-embed-text:latest"})
+	t.Cleanup(srv.Close)
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
+	}
+	got, err := p.ListInstalled(context.Background())
 	if err != nil {
-		t.Fatalf("look path true: %v", err)
+		t.Fatalf("ListInstalled() error = %v", err)
 	}
-	if err := os.Symlink(truePath, binPath); err != nil {
-		t.Fatalf("symlink BinPath: %v", err)
-	}
-
-	p := &Puller{
-		BinPath: binPath,
-		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
-	err = p.defaultPull(context.Background(), "gemma3:4b", nil)
-	if err == nil {
-		t.Fatal("expected error for symlink BinPath")
-	}
-	if !errors.Is(err, ErrBinaryRejected) {
-		t.Fatalf("expected ErrBinaryRejected, got %v", err)
+	if len(got) != 2 {
+		t.Fatalf("ListInstalled() = %v, want 2 names", got)
 	}
 }
 
-func TestDefaultPullRejectsBinPathOutsideAppData(t *testing.T) {
-	setupIsolatedAppData(t)
-	outside, err := exec.LookPath("true")
-	if err != nil {
-		t.Fatalf("look path true: %v", err)
-	}
+func TestDefaultPull_usesHTTPWhenServerPresent(t *testing.T) {
+	t.Parallel()
 
-	p := &Puller{
-		BinPath: outside,
-		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
-	err = p.defaultPull(context.Background(), "gemma3:4b", nil)
-	if err == nil {
-		t.Fatal("expected error for BinPath outside app-data")
-	}
-	if !errors.Is(err, ErrBinaryRejected) {
-		t.Fatalf("expected ErrBinaryRejected, got %v", err)
-	}
-}
-
-func TestDefaultPullRejectsBinPathNotDesignatedOllama(t *testing.T) {
-	appData := setupIsolatedAppData(t)
-	ollamaDir := filepath.Dir(DefaultOllamaBinPath(appData))
-	if err := os.MkdirAll(ollamaDir, 0o755); err != nil {
-		t.Fatalf("mkdir ollama dir: %v", err)
-	}
-	imposter := filepath.Join(ollamaDir, "not-ollama")
-	if err := os.WriteFile(imposter, []byte("#!/bin/sh\necho hijacked\n"), 0o755); err != nil {
-		t.Fatalf("write imposter binary: %v", err)
-	}
-
-	p := &Puller{
-		BinPath: imposter,
-		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
-	err := p.defaultPull(context.Background(), "gemma3:4b", nil)
-	if err == nil {
-		t.Fatal("expected error for BinPath that is not the bundled ollama binary")
-	}
-	if !errors.Is(err, ErrBinaryRejected) {
-		t.Fatalf("expected ErrBinaryRejected, got %v", err)
-	}
-}
-
-func TestDefaultPullRejectsNonRegularBinPath(t *testing.T) {
-	appData := setupIsolatedAppData(t)
-	binPath := DefaultOllamaBinPath(appData)
-	if err := os.MkdirAll(binPath, 0o755); err != nil {
-		t.Fatalf("mkdir BinPath as directory: %v", err)
-	}
-
-	p := &Puller{
-		BinPath: binPath,
-		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
-	err := p.defaultPull(context.Background(), "gemma3:4b", nil)
-	if err == nil {
-		t.Fatal("expected error for non-regular BinPath")
-	}
-	if !errors.Is(err, ErrBinaryRejected) {
-		t.Fatalf("expected ErrBinaryRejected, got %v", err)
-	}
-}
-
-func writePullStub(t *testing.T, script string) string {
-	t.Helper()
-	appData := setupIsolatedAppData(t)
-	binPath := DefaultOllamaBinPath(appData)
-	if err := os.MkdirAll(filepath.Dir(binPath), 0o755); err != nil {
-		t.Fatalf("mkdir ollama bin dir: %v", err)
-	}
-	if err := os.WriteFile(binPath, []byte(script), 0o755); err != nil {
-		t.Fatalf("write pull stub: %v", err)
-	}
-	return binPath
-}
-
-func TestDefaultPullDrainsStdoutAndStderrConcurrently(t *testing.T) {
-	chunk := strings.Repeat("x", 1024)
-	script := "#!/bin/sh\n" +
-		"i=0\n" +
-		"while [ \"$i\" -lt 256 ]; do\n" +
-		"printf '%s\\n' '" + chunk + "' >&2\n" +
-		"i=$((i+1))\n" +
-		"done\n" +
-		"printf '%s\\n' '{\"status\":\"downloading\",\"completed\":1,\"total\":2}' >&2\n" +
-		"printf '%s\\n' '{\"status\":\"success\",\"completed\":2,\"total\":2}'\n"
-	binPath := writePullStub(t, script)
-
-	var mu sync.Mutex
+	var pullBody string
 	var progress []PullProgress
-	p := &Puller{
-		BinPath: binPath,
-		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case "/api/pull":
+			if r.Method != http.MethodPost {
+				http.Error(w, "method", http.StatusMethodNotAllowed)
+				return
+			}
+			buf := new(bytes.Buffer)
+			_, _ = buf.ReadFrom(r.Body)
+			pullBody = buf.String()
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"downloading\",\"completed\":1,\"total\":2}\n{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	started := time.Now()
-	if err := p.defaultPull(ctx, "gemma3:4b", func(pp PullProgress) {
-		mu.Lock()
-		progress = append(progress, pp)
-		mu.Unlock()
-	}); err != nil {
-		t.Fatalf("defaultPull() error = %v", err)
+	p := &Puller{
+		Host:       "127.0.0.1:11434",
+		TagsURL:    srv.URL + "/api/tags",
+		HTTPClient: srv.Client(),
 	}
-	if elapsed := time.Since(started); elapsed > time.Second {
-		t.Fatalf("pull stalled for %s, want concurrent drain", elapsed)
+	if err := p.PullOne(context.Background(), "qwen3:4b", func(pp PullProgress) {
+		progress = append(progress, pp)
+	}); err != nil {
+		t.Fatalf("PullOne() error = %v", err)
+	}
+	if !strings.Contains(pullBody, "qwen3:4b") {
+		t.Fatalf("pull body = %q, want model id", pullBody)
 	}
 	if len(progress) == 0 {
-		t.Fatal("expected progress from stderr before stdout closed")
+		t.Fatal("HTTP pull did not report progress")
+	}
+}
+
+func TestCliPullRejectsBinPathOutsideAppData(t *testing.T) {
+	setupIsolatedAppData(t)
+	outside := filepath.Join(t.TempDir(), "ollama")
+	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho pwned\n"), 0o755); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	p := &Puller{BinPath: outside}
+	err := p.cliPull(context.Background(), "qwen3:4b", nil)
+	if err == nil {
+		t.Fatal("cliPull() error = nil, want outside app-data rejection")
+	}
+	if !errors.Is(err, ErrBinaryRejected) {
+		t.Fatalf("cliPull() error = %v, want ErrBinaryRejected", err)
+	}
+}
+
+func TestCliPullRejectsSymlinkBinPath(t *testing.T) {
+	appData := setupIsolatedAppData(t)
+	outside := filepath.Join(t.TempDir(), "ollama")
+	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho pwned\n"), 0o755); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	link := DefaultOllamaBinPath(appData)
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatalf("mkdir ollama bin dir: %v", err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+
+	p := &Puller{BinPath: link}
+	err := p.cliPull(context.Background(), "qwen3:4b", nil)
+	if err == nil {
+		t.Fatal("cliPull() error = nil, want symlink rejection")
+	}
+	if !errors.Is(err, ErrBinaryRejected) {
+		t.Fatalf("cliPull() error = %v, want ErrBinaryRejected", err)
 	}
 }

@@ -26,6 +26,7 @@ type ChatClient struct {
 	Host           string
 	HTTPClient     *http.Client
 	CompletionsURL string // test override; validated as a literal loopback URL
+	EmbedURL       string // test override
 	Logger         *slog.Logger
 }
 

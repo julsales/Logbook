@@ -8,9 +8,14 @@ import {tags} from '../models';
 import {studyactions} from '../models';
 import {summaries} from '../models';
 import {sourcedocs} from '../models';
+import {chat} from '../models';
+import {ai} from '../models';
 import {review} from '../models';
+import {generalchat} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
+
+export function CancelModelPull(arg1:string):Promise<void>;
 
 export function CancelOperation(arg1:string):Promise<void>;
 
@@ -72,11 +77,19 @@ export function ImportFile(arg1:string):Promise<notes.Note>;
 
 export function ImportSourceDocument(arg1:string):Promise<sourcedocs.Document>;
 
+export function IndexSourceDocument(arg1:number):Promise<void>;
+
 export function ListChatMessages(arg1:number):Promise<Array<chat.Message>>;
+
+export function ListChatModelChoices():Promise<Array<ai.ChatModelChoice>>;
+
+export function ListDownloadableModels():Promise<Array<ai.DownloadableModel>>;
 
 export function ListDueCards(arg1:number):Promise<Array<review.DueCard>>;
 
 export function ListFlashcards(arg1:number):Promise<Array<flashcards.Flashcard>>;
+
+export function ListGeneralChatMessages():Promise<Array<generalchat.Message>>;
 
 export function ListNotes():Promise<Array<notes.Summary>>;
 
@@ -110,7 +123,7 @@ export function PickWorkspaceFilesFolder():Promise<string>;
 
 export function PreviewCardRatings(arg1:number):Promise<Array<review.RatingPreview>>;
 
-export function ProposeChatAction(arg1:number,arg2:string,arg3:string):Promise<string>;
+export function ProposeChatAction(arg1:number,arg2:string,arg3:string):Promise<chat.Proposal>;
 
 export function RateCard(arg1:number,arg2:string):Promise<review.DueCard>;
 
@@ -122,19 +135,29 @@ export function ReconcileNote(arg1:number):Promise<notes.Note>;
 
 export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
 
+export function RemoveModel(arg1:string):Promise<void>;
+
 export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 
 export function ReorderFlashcards(arg1:number,arg2:Array<number>):Promise<void>;
 
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
+export function SelectedChatModel():Promise<string>;
+
 export function SetChatPreprompt(arg1:string):Promise<void>;
+
+export function SetSelectedChatModel(arg1:string):Promise<void>;
 
 export function StartChat(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
 
 export function StartExport(arg1:number,arg2:string):Promise<string>;
 
+export function StartGeneralChat(arg1:string,arg2:string,arg3:string):Promise<string>;
+
 export function StartImport(arg1:string):Promise<string>;
+
+export function StartModelPull(arg1:string):Promise<string>;
 
 export function StartObsidianImport(arg1:string):Promise<void>;
 

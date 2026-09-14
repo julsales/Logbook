@@ -1,0 +1,366 @@
+import '@testing-library/jest-dom/vitest';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
+import {GeneralChat} from '../components/GeneralChat';
+import {SideChat} from '../components/SideChat';
+import {chatInputRow, chatModeRow, generalChatPage} from '../components/classes';
+import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
+
+const mocks = vi.hoisted(() => ({
+  listChatMessages: vi.fn(),
+  listGeneralChatMessages: vi.fn(),
+  recommendedChatModel: vi.fn(),
+  selectedChatModel: vi.fn(),
+  listChatModelChoices: vi.fn(),
+  setSelectedChatModel: vi.fn(),
+  startChat: vi.fn(),
+  startGeneralChat: vi.fn(),
+  confirmChatFlashcards: vi.fn(),
+  proposeChatAction: vi.fn(),
+}));
+
+vi.mock('../lib/wailsEvents', async () => {
+  const mock = await import('./wailsEventMock');
+  return {
+    onWailsEvent: mock.onWailsEvent,
+  };
+});
+
+vi.mock('../../wailsjs/go/main/App', () => ({
+  ConfirmChatFlashcards: mocks.confirmChatFlashcards,
+  ListChatMessages: mocks.listChatMessages,
+  ListGeneralChatMessages: mocks.listGeneralChatMessages,
+  ListChatModelChoices: mocks.listChatModelChoices,
+  ProposeChatAction: mocks.proposeChatAction,
+  RecommendedChatModel: mocks.recommendedChatModel,
+  SelectedChatModel: mocks.selectedChatModel,
+  SetSelectedChatModel: mocks.setSelectedChatModel,
+  StartChat: mocks.startChat,
+  StartGeneralChat: mocks.startGeneralChat,
+}));
+
+beforeAll(() => {
+  (globalThis as {ResizeObserver?: typeof ResizeObserver}).ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  resetWailsEventMock();
+  mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+  mocks.setSelectedChatModel.mockResolvedValue(undefined);
+  mocks.listGeneralChatMessages.mockResolvedValue([]);
+  mocks.listChatMessages.mockResolvedValue([]);
+  mocks.startGeneralChat.mockResolvedValue('job-g1');
+  mocks.startChat.mockResolvedValue('job-1');
+});
+
+mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+mocks.setSelectedChatModel.mockResolvedValue(undefined);
+mocks.listGeneralChatMessages.mockResolvedValue([]);
+mocks.listChatMessages.mockResolvedValue([]);
+mocks.startGeneralChat.mockResolvedValue('job-g1');
+mocks.startChat.mockResolvedValue('job-1');
+
+describe('GeneralChat empty state', () => {
+  it('shows the library empty state when there are no messages', async () => {
+    render(<GeneralChat ollamaReady />);
+
+    expect(await screen.findByText('Ask anything about your study material. Citations show which notes and references informed each answer.')).toBeInTheDocument();
+    expect(mocks.listGeneralChatMessages).toHaveBeenCalled();
+  });
+});
+
+describe('GeneralChat send', () => {
+  it('calls StartGeneralChat with model, ask mode, and text then clears input', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledWith('gemma3:4b', 'ask', 'What is ATP?');
+    });
+    expect(mocks.startChat).not.toHaveBeenCalled();
+    expect(input).toHaveValue('');
+    expect(screen.getByText('What is ATP?')).toBeInTheDocument();
+  });
+
+  it('sends with explain mode after switching modes', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    await user.click(await screen.findByRole('button', {name: 'Explain'}));
+    const input = screen.getByPlaceholderText('Search across your library…');
+    await user.type(input, 'Explain respiration');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledWith('gemma3:4b', 'explain', 'Explain respiration');
+    });
+  });
+});
+
+describe('GeneralChat citations and streaming', () => {
+  it('renders citation titles under assistant messages', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue([
+      {id: 1, role: 'user', body: 'What is ATP?'},
+      {id: 2, role: 'assistant', body: 'ATP stores energy.', citations: [{title: 'Cells', sourceKind: 'note', sourceId: 41}]},
+    ]);
+
+    render(<GeneralChat ollamaReady />);
+
+    expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
+    expect(screen.getByText('Cells')).toBeInTheDocument();
+    expect(screen.getByRole('list', {name: 'Citations'})).toBeInTheDocument();
+  });
+
+  it('appends generalchat tokens and ignores chat tokens', async () => {
+    render(<GeneralChat ollamaReady />);
+    await screen.findByPlaceholderText('Search across your library…');
+
+    emitWailsEvent('generalchat:token', {messageId: 9, token: 'Hello '});
+    emitWailsEvent('chat:token', {messageId: 9, token: 'SIDE'});
+    emitWailsEvent('generalchat:token', {messageId: 9, token: 'world'});
+
+    expect(await screen.findByText('Hello world')).toBeInTheDocument();
+    expect(screen.queryByText(/SIDE/)).not.toBeInTheDocument();
+  });
+
+  it('reloads citation titles after generalchat:done', async () => {
+    mocks.listGeneralChatMessages
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {id: 1, role: 'user', body: 'What is ATP?'},
+        {id: 2, role: 'assistant', body: 'ATP stores energy.', citations: [{title: 'Cells', sourceKind: 'note', sourceId: 41}]},
+      ]);
+
+    render(<GeneralChat ollamaReady />);
+    await screen.findByPlaceholderText('Search across your library…');
+
+    emitWailsEvent('generalchat:token', {messageId: 2, token: 'ATP stores energy.'});
+    emitWailsEvent('generalchat:done', {messageId: 2});
+
+    expect(await screen.findByText('Cells')).toBeInTheDocument();
+    expect(screen.getByRole('list', {name: 'Citations'})).toBeInTheDocument();
+  });
+});
+
+describe('GeneralChat failed sends', () => {
+  it('removes the optimistic user message when StartGeneralChat rejects', async () => {
+    mocks.startGeneralChat.mockRejectedValue(new Error('workspace not open'));
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('workspace not open');
+    });
+    expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+  });
+
+  it('removes the optimistic user message when generalchat:error fires before persistence', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(screen.getByText('What is ATP?')).toBeInTheDocument();
+    });
+
+    emitWailsEvent('generalchat:error', {message: 'general chat retrieve failed', jobId: 'job-g1'});
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('general chat retrieve failed');
+    });
+    expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+  });
+
+  it('removes the optimistic user message when generalchat:error arrives before StartGeneralChat resolves', async () => {
+    let resolveStart: ((value: string) => void) | undefined;
+    mocks.startGeneralChat.mockImplementation(() => new Promise((resolve) => {
+      resolveStart = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
+    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-late'});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
+    });
+
+    resolveStart?.('job-late');
+    await waitFor(() => {
+      expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+    });
+  });
+
+  it('removes only the failed send when overlapping general chat jobs error', async () => {
+    mocks.startGeneralChat
+      .mockResolvedValueOnce('job-1')
+      .mockResolvedValueOnce('job-2');
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'First question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.type(input, 'Second question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+    });
+
+    emitWailsEvent('generalchat:error', {message: 'first send failed', jobId: 'job-1'});
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('first send failed');
+    });
+    expect(screen.queryByText('First question')).not.toBeInTheDocument();
+    expect(screen.getByText('Second question')).toBeInTheDocument();
+  });
+});
+
+describe('GeneralChat overlapping streams', () => {
+  it('does not reload history while a newer stream is still in flight', async () => {
+    mocks.startGeneralChat
+      .mockResolvedValueOnce('job-1')
+      .mockResolvedValueOnce('job-2');
+    mocks.listGeneralChatMessages.mockResolvedValue([]);
+
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const input = await screen.findByPlaceholderText('Search across your library…');
+
+    await user.type(input, 'First question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.type(input, 'Second question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+    });
+
+    emitWailsEvent('generalchat:token', {messageId: 2, token: 'First '});
+    emitWailsEvent('generalchat:done', {messageId: 2});
+
+    emitWailsEvent('generalchat:token', {messageId: 3, token: 'Second answer'});
+    expect(await screen.findByText('Second answer')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-role="assistant"]')).toHaveLength(2);
+    expect(mocks.listGeneralChatMessages).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GeneralChat reload failures', () => {
+  it('keeps visible history when ListGeneralChatMessages rejects after done', async () => {
+    mocks.listGeneralChatMessages
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('database unavailable'));
+
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const input = await screen.findByPlaceholderText('Search across your library…');
+
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    emitWailsEvent('generalchat:token', {messageId: 2, token: 'ATP stores energy.'});
+    emitWailsEvent('generalchat:done', {messageId: 2});
+
+    expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
+    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load chat history.');
+  });
+
+  it('keeps a newer optimistic message when an earlier reload finishes late', async () => {
+    let resolveFirstReload: ((value: unknown[]) => void) | undefined;
+    mocks.listGeneralChatMessages
+      .mockResolvedValueOnce([])
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveFirstReload = resolve;
+      }))
+      .mockResolvedValue([]);
+    mocks.startGeneralChat
+      .mockResolvedValueOnce('job-1')
+      .mockResolvedValueOnce('job-2');
+
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const input = await screen.findByPlaceholderText('Search across your library…');
+
+    await user.type(input, 'First question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await waitFor(() => expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1));
+    emitWailsEvent('generalchat:done', {messageId: 2});
+    await waitFor(() => expect(resolveFirstReload).toBeDefined());
+
+    await user.type(input, 'Second question');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    expect(await screen.findByText('Second question')).toBeInTheDocument();
+
+    resolveFirstReload?.([{id: 1, role: 'user', body: 'First question'}]);
+    await waitFor(() => {
+      expect(screen.getByText('Second question')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('GeneralChat initial list failure', () => {
+  it('shows an error instead of the empty state when history fails to load', async () => {
+    mocks.listGeneralChatMessages.mockRejectedValue(new Error('database unavailable'));
+    render(<GeneralChat ollamaReady />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load chat history.');
+    expect(screen.queryByText('Ask anything about your study material. Citations show which notes and references informed each answer.')).not.toBeInTheDocument();
+  });
+});
+
+describe('GeneralChat disabled state', () => {
+  it('shows disabled copy and disables Send when Ollama is not ready', async () => {
+    render(<GeneralChat ollamaReady={false} />);
+
+    expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Send'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Ask'})).toBeDisabled();
+  });
+});
+
+describe('GeneralChat layout', () => {
+  it('uses wrapping layout classes for desktop and narrow widths', () => {
+    expect(generalChatPage).toMatch(/max-sm:overflow-x-hidden/);
+    expect(chatModeRow).toMatch(/flex-wrap/);
+    expect(chatInputRow).toMatch(/flex-wrap/);
+  });
+});
+
+describe('side chat remains distinct', () => {
+  it('keeps Ask AI side chat on StartChat bindings', async () => {
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText("Ask a question about the note you're reading.")).toBeInTheDocument();
+    expect(mocks.listChatMessages).toHaveBeenCalledWith(41);
+    expect(mocks.listGeneralChatMessages).not.toHaveBeenCalled();
+  });
+});

@@ -1,15 +1,17 @@
 type SidebarProps = {
-  activeView?: 'notes' | 'review' | 'quiz';
+  activeView?: 'notes' | 'review' | 'quiz' | 'chat' | 'settings';
   onToggleNotes?: () => void;
+  onChat?: () => void;
   onStudy?: () => void;
   onImports?: () => void;
+  onSettings?: () => void;
 };
 
 const navItem = 'group relative flex h-10 w-10 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]';
 const navItemActive = `${navItem} bg-[var(--elevated)] text-[var(--text)]`;
 const tooltip = 'pointer-events-none absolute left-[calc(100%+8px)] top-1/2 z-50 -translate-y-1/2 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-medium text-[var(--text)] opacity-0 shadow-[var(--shadow-1)] transition group-hover:opacity-100';
 
-export function Sidebar({activeView = 'notes', onToggleNotes, onStudy, onImports}: SidebarProps) {
+export function Sidebar({activeView = 'notes', onToggleNotes, onChat, onStudy, onImports, onSettings}: SidebarProps) {
   const studyActive = activeView === 'review' || activeView === 'quiz';
   const secondaryItems = [
     {label: 'Imports', icon: '↧', onClick: onImports},
@@ -34,6 +36,19 @@ export function Sidebar({activeView = 'notes', onToggleNotes, onStudy, onImports
         <span className={tooltip}>Notes</span>
       </button>
       <button
+        className={activeView === 'chat' ? navItemActive : navItem}
+        type="button"
+        aria-label="Chat"
+        aria-current={activeView === 'chat' ? 'page' : undefined}
+        title="Chat"
+        onClick={onChat}
+      >
+        <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z" />
+        </svg>
+        <span className={tooltip}>Chat</span>
+      </button>
+      <button
         className={studyActive ? navItemActive : navItem}
         type="button"
         aria-label="Study"
@@ -56,7 +71,14 @@ export function Sidebar({activeView = 'notes', onToggleNotes, onStudy, onImports
         </button>
       ))}
       <div className="flex-1" />
-      <button className={navItem} type="button" aria-label="Settings" title="Settings">
+      <button
+        className={activeView === 'settings' ? navItemActive : navItem}
+        type="button"
+        aria-label="Settings"
+        aria-current={activeView === 'settings' ? 'page' : undefined}
+        title="Settings"
+        onClick={onSettings}
+      >
         <span aria-hidden="true" className="text-[1.15rem] leading-none">⚙</span>
         <span className={tooltip}>Settings</span>
       </button>

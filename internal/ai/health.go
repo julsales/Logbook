@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	defaultHealthPollInterval = 50 * time.Millisecond
-	defaultHealthTimeout      = 5 * time.Second
+	defaultHealthPollInterval  = 50 * time.Millisecond
+	defaultHealthTimeout       = 5 * time.Second
+	existingOllamaProbeTimeout = 400 * time.Millisecond
 )
 
 func validateOllamaTagsResponse(body []byte) error {
@@ -60,6 +61,14 @@ func checkOllamaHealth(ctx context.Context, client *http.Client, healthURL strin
 		return fmt.Errorf("read health check response: %w", err)
 	}
 	return validateOllamaTagsResponse(body)
+}
+
+// probeExistingOllama does a single short health check so Start can reuse a
+// user-installed ollama serve without waiting the full health timeout.
+func probeExistingOllama(ctx context.Context, client *http.Client, healthURL string) bool {
+	probeCtx, cancel := context.WithTimeout(ctx, existingOllamaProbeTimeout)
+	defer cancel()
+	return checkOllamaHealth(probeCtx, client, healthURL) == nil
 }
 
 func waitForOllamaHealth(ctx context.Context, client *http.Client, healthURL string, pollInterval, timeout time.Duration) error {
