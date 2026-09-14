@@ -13,10 +13,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"logbook/internal/testing/loopback"
 )
 
-func newTagsServer(models []string) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func newTagsServer(t *testing.T, models []string) *httptest.Server {
+	t.Helper()
+	return loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/tags" {
 			http.NotFound(w, r)
 			return
@@ -54,7 +57,7 @@ func TestPullModels_unknownIDPullNotInvoked(t *testing.T) {
 func TestPullModels_rejectsGGUFAndURL(t *testing.T) {
 	t.Parallel()
 
-	srv := newTagsServer(nil)
+	srv := newTagsServer(t, nil)
 	t.Cleanup(srv.Close)
 
 	var pullCalls []string
@@ -103,7 +106,7 @@ func TestPullModels_rejectsWildcardHost(t *testing.T) {
 func TestPullModels_skipsExistingModels(t *testing.T) {
 	t.Parallel()
 
-	srv := newTagsServer([]string{"gemma3:4b"})
+	srv := newTagsServer(t, []string{"gemma3:4b"})
 	t.Cleanup(srv.Close)
 
 	var pullCalls []string
@@ -131,7 +134,7 @@ func TestPullModels_skipsExistingModels(t *testing.T) {
 func TestPullModels_progressCallbackFired(t *testing.T) {
 	t.Parallel()
 
-	srv := newTagsServer(nil)
+	srv := newTagsServer(t, nil)
 	t.Cleanup(srv.Close)
 
 	var progress []PullProgress
@@ -165,7 +168,7 @@ func TestPullModels_progressCallbackFired(t *testing.T) {
 func TestPullModels_chatThenEmbedRequested(t *testing.T) {
 	t.Parallel()
 
-	srv := newTagsServer(nil)
+	srv := newTagsServer(t, nil)
 	t.Cleanup(srv.Close)
 
 	var pullCalls []string
@@ -199,7 +202,7 @@ func TestPullModels_logsOmitPlantedSecrets(t *testing.T) {
 	const plantedNote = "SECRET_NOTE_BODY_ATP_synthesis_xyz"
 	const plantedPrompt = "SECRET_PROMPT_summarize_this_note"
 
-	srv := newTagsServer(nil)
+	srv := newTagsServer(t, nil)
 	t.Cleanup(srv.Close)
 
 	var buf bytes.Buffer
@@ -249,7 +252,7 @@ func TestPullModels_logsOmitPlantedSecrets(t *testing.T) {
 func TestPullOne_skipsExistingAndDoesNotPullEmbed(t *testing.T) {
 	t.Parallel()
 
-	srv := newTagsServer([]string{"qwen3:4b"})
+	srv := newTagsServer(t, []string{"qwen3:4b"})
 	t.Cleanup(srv.Close)
 
 	var pullCalls []string
@@ -302,7 +305,7 @@ func TestPullOne_rejectsUnofficialIDs(t *testing.T) {
 func TestListInstalled_returnsTagNames(t *testing.T) {
 	t.Parallel()
 
-	srv := newTagsServer([]string{"qwen3:8b", "nomic-embed-text:latest"})
+	srv := newTagsServer(t, []string{"qwen3:8b", "nomic-embed-text:latest"})
 	t.Cleanup(srv.Close)
 	p := &Puller{
 		Host:       "127.0.0.1:11434",
@@ -323,7 +326,7 @@ func TestDefaultPull_usesHTTPWhenServerPresent(t *testing.T) {
 
 	var pullBody string
 	var progress []PullProgress
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/tags":
 			w.Header().Set("Content-Type", "application/json")
@@ -342,7 +345,9 @@ func TestDefaultPull_usesHTTPWhenServerPresent(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	t.Cleanup(srv.Close)
+	if !strings.HasPrefix(srv.URL, "http://127.0.0.1:") {
+		t.Fatalf("pull stub URL = %s, want http://127.0.0.1", srv.URL)
+	}
 
 	p := &Puller{
 		Host:       "127.0.0.1:11434",
