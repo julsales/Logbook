@@ -23,6 +23,7 @@ type workspaceProvider interface {
 type Service struct {
 	workspaces  workspaceProvider
 	extractText func(string) (string, error)
+	kbIndexer   KBIndexer
 	logger      *slog.Logger
 }
 

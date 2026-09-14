@@ -72,6 +72,8 @@ func newApp(logger *slog.Logger) *App {
 	quizService := quizzes.NewService(workspaces)
 	ragService := rag.NewService(workspaces, logger)
 	generalChatService := generalchat.NewService(workspaces, ragService, chat.ChatClientAdapter{Client: completer}, logger)
+	sourcedocsService := sourcedocs.NewService(workspaces, logger)
+	sourcedocsService.SetKBIndexer(ragService)
 	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
 	app := &App{
 		chat:         chatService,
@@ -86,7 +88,7 @@ func newApp(logger *slog.Logger) *App {
 		rag:          ragService,
 		review:       reviewService,
 		runtime:      ai.NewRuntime(ai.RuntimeConfig{}, logger),
-		sourcedocs:   sourcedocs.NewService(workspaces, logger),
+		sourcedocs:   sourcedocsService,
 		studyactions: studyactionsService,
 		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
 		tags:         tags.NewService(workspaces),
@@ -405,18 +407,7 @@ func (a *App) IndexSourceDocument(id int64) error {
 	if a.sourcedocs == nil {
 		return fmt.Errorf("source document service is not ready")
 	}
-	if a.rag == nil {
-		return fmt.Errorf("rag service is not ready")
-	}
-	doc, err := a.sourcedocs.Get(id)
-	if err != nil {
-		return err
-	}
-	text, err := a.sourcedocs.Text(context.Background(), id)
-	if err != nil {
-		return err
-	}
-	return a.rag.IndexKB(doc.ID, doc.Title, text, doc.ContentHash)
+	return a.sourcedocs.IndexForRAG(context.Background(), id)
 }
 
 func (a *App) GetSourceDocumentText(id int64) (string, error) {
