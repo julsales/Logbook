@@ -141,7 +141,8 @@ copy_soname() {
     echo "warning: $so not found to bundle" >&2
     return 1
   fi
-  cp -a "$path" "$dest"
+  cp -L "$path" "$dest"
+  chmod 0755 "$dest" 2>/dev/null || true
   echo "bundled $path"
 }
 
