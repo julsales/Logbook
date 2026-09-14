@@ -26,6 +26,7 @@ func TestLinuxPackagingManifestsTargetKDE(t *testing.T) {
 	}
 	for _, want := range []string{
 		"GTK_USE_PORTAL=1",
+		"LD_LIBRARY_PATH",
 		"WEBKIT_EXEC_PATH",
 		"WEBKIT_DISABLE_DMABUF_RENDERER",
 		"Do not force GDK_BACKEND=x11",
