@@ -120,6 +120,54 @@ copy_webkit_helpers() {
 }
 copy_webkit_helpers
 
+copy_soname() {
+  local so="$1"
+  local dest="$APPDIR/usr/lib/$so"
+  if [[ -e "$dest" ]]; then
+    return 0
+  fi
+  local path=""
+  path="$(ldconfig -p 2>/dev/null | awk -v so="$so" '$1 == so { print $NF; exit }')"
+  if [[ -z "$path" ]]; then
+    local cand
+    for cand in /lib/x86_64-linux-gnu/"$so" /usr/lib/x86_64-linux-gnu/"$so" /usr/lib64/"$so"; do
+      if [[ -e "$cand" ]]; then
+        path="$cand"
+        break
+      fi
+    done
+  fi
+  if [[ -z "$path" ]]; then
+    echo "warning: $so not found to bundle" >&2
+    return 1
+  fi
+  cp -a "$path" "$dest"
+  echo "bundled $path"
+}
+
+# linuxdeploy treats several font/text libs as "system" and leaves them to the
+# host. Slim distro images (and some spin ISOs) do not ship them; copy them
+# next to the binary so RUNPATH $ORIGIN/../lib can load them.
+copy_font_stack() {
+  local so
+  mkdir -p "$APPDIR/usr/lib"
+  for so in \
+    libfreetype.so.6 \
+    libfribidi.so.0 \
+    libfontconfig.so.1 \
+    libharfbuzz.so.0 \
+    libpng16.so.16 \
+    libbz2.so.1.0 \
+    libbz2.so.1 \
+    libbrotlidec.so.1 \
+    libbrotlicommon.so.1 \
+    libgraphite2.so.3 \
+    libexpat.so.1
+  do
+    copy_soname "$so" || true
+  done
+}
+
 ensure_tool "$CACHE/linuxdeploy-x86_64.AppImage" "$LINUXDEPLOY_URL"
 ensure_tool "$CACHE/linuxdeploy-plugin-gtk.sh" "$LINUXDEPLOY_GTK_URL"
 ensure_tool "$CACHE/appimagetool-x86_64.AppImage" "$APPIMAGETOOL_URL"
@@ -169,6 +217,7 @@ fi
 
 # Re-copy helpers after linuxdeploy in case the plugin pruned them.
 copy_webkit_helpers
+copy_font_stack
 
 VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo 0.0.0)}"
 export VERSION
