@@ -90,7 +90,7 @@ describe('Settings wireframe', () => {
 
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
     expect(screen.getByText(/model name at the top right of the window/)).toBeInTheDocument();
-    expect(await screen.findByText(/Balanced study companion · 5.2 GB on disk · On this machine/)).toBeInTheDocument();
+    expect(await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
@@ -124,7 +124,7 @@ describe('Settings wireframe', () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
     await openAI(user);
 
-    expect(await screen.findByText(/19.0 GB on disk · Not on this machine yet, and larger than it fits/)).toBeInTheDocument();
+    expect(await screen.findByText(/about 19.0 GB on disk · Not on this machine yet, and larger than it fits/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Download qwen3:30b for chat'}));
     expect(mocks.startModelPull).not.toHaveBeenCalled();
@@ -167,7 +167,7 @@ describe('Settings wireframe', () => {
     expect(within(list).getByText('qwen3:4b')).toBeInTheDocument();
     expect(within(list).getByText('qwen3:30b')).toBeInTheDocument();
     expect(within(list).getByText('llama3.1:8b')).toBeInTheDocument();
-    expect(within(list).getByLabelText('qwen3:4b occupies 2.5 GB on disk')).toBeInTheDocument();
+    expect(within(list).getByLabelText('qwen3:4b occupies about 2.5 GB on disk')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Install qwen3:4b'})).toBeEnabled();
   });
 
@@ -275,11 +275,11 @@ describe('Settings wireframe', () => {
   it('follows the titlebar when the chat model changes while settings are open', async () => {
     const user = userEvent.setup();
     await openAI(user);
-    expect(await screen.findByText(/Balanced study companion · 5.2 GB on disk · On this machine/)).toBeInTheDocument();
+    expect(await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/)).toBeInTheDocument();
 
     act(() => { emitChatModelChange('qwen3:4b'); });
 
-    expect(await screen.findByText(/Quick answers · 2.5 GB on disk · Not on this machine yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/Quick answers · about 2.5 GB on disk · Not on this machine yet/)).toBeInTheDocument();
   });
 
   it('shows progress and a stop on the chat model download', async () => {
@@ -378,7 +378,7 @@ describe('Settings wireframe', () => {
     await openAI(user);
 
     await user.click(await screen.findByRole('button', {name: 'Remove qwen3:8b'}));
-    expect(screen.getByText(/free 5.2 GB on this machine/)).toBeInTheDocument();
+    expect(screen.getByText(/free about 5.2 GB on this machine/)).toBeInTheDocument();
     expect(mocks.removeModel).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', {name: 'Keep qwen3:8b'}));

@@ -53,7 +53,7 @@ function formatSize(gb: number): string {
 
 function formatDisk(gb: number): string {
   const size = formatSize(gb);
-  return size ? `${size} on disk` : '';
+  return size ? `about ${size} on disk` : '';
 }
 
 function groupForDownload(models: DownloadableModel[]) {
@@ -458,7 +458,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                       {removeId === model.id ? (
                         <div className={modelConfirmStrip}>
                           <span>
-                            Remove {model.id} and free {formatSize(model.weightGB)} on this machine?
+                            Remove {model.id} and free about {formatSize(model.weightGB)} on this machine?
                             {model.id === activeModel ? ' Chat will stop answering until a model is downloaded again.' : ''}
                           </span>
                           <span className="flex gap-2">

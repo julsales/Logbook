@@ -219,6 +219,40 @@ func TestEnsureOllamaBinary_repairsIncompleteInstall(t *testing.T) {
 	}
 }
 
+func TestEnsureOllamaBinary_cancelsDuringExtract(t *testing.T) {
+	appData := t.TempDir()
+	body, sum := testOllamaArchive(t, map[string][]byte{
+		archiveBinName():        []byte("ollama-stub"),
+		"lib/ollama/libggml.so": []byte("cpu-lib"),
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, err := EnsureOllamaBinary(ctx, appData, InstallOptions{
+		URL:        srv.URL,
+		SHA256:     sum,
+		HTTPClient: srv.Client(),
+	}, func(p InstallProgress) {
+		if p.Status == installStatusExtract {
+			cancel()
+		}
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("EnsureOllamaBinary() error = %v, want context.Canceled", err)
+	}
+	dest := DefaultOllamaBinPath(appData)
+	if regularFileExists(ollamaInstallMarker(filepath.Dir(dest))) {
+		t.Fatal("canceled extract must not write the install marker")
+	}
+	if regularFileExists(dest) {
+		t.Fatal("canceled extract must not commit the engine binary")
+	}
+}
+
 func TestEnsureOllamaBinary_rejectsOllamaDirSymlink(t *testing.T) {
 	appData := t.TempDir()
 	outside := t.TempDir()
