@@ -165,6 +165,10 @@ jobs:
         with:
           name: Logbook-x86_64.AppImage
           path: build/bin
+      - name: Install host EGL/GL for WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libgles2
       - name: Smoke AppImage on Noble
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -180,26 +184,19 @@ jobs:
         include:
           - distro: debian-12
             image: debian:12-slim
-            bootstrap: |
-              apt-get update
-              apt-get install -y --no-install-recommends bash ca-certificates libfuse2
+            bootstrap: apt-get update && apt-get install -y --no-install-recommends bash ca-certificates libfuse2 libegl1 libgl1
           - distro: fedora
             image: fedora:41
-            bootstrap: |
-              dnf install -y bash ca-certificates fuse
+            bootstrap: dnf install -y bash ca-certificates fuse mesa-libEGL mesa-libGL
           - distro: arch
             image: archlinux:latest
-            bootstrap: |
-              pacman -Sy --noconfirm bash ca-certificates fuse2
+            bootstrap: pacman -Sy --noconfirm bash ca-certificates fuse2 mesa libglvnd
           - distro: opensuse-tumbleweed
             image: opensuse/tumbleweed
-            bootstrap: |
-              zypper --non-interactive install -y bash ca-certificates fuse
+            bootstrap: zypper --non-interactive install -y bash ca-certificates fuse Mesa-libEGL1 Mesa-libGL1
           - distro: kde-plasma-portal
             image: ubuntu:24.04
-            bootstrap: |
-              apt-get update
-              apt-get install -y --no-install-recommends bash ca-certificates libfuse2t64 xdg-desktop-portal-kde
+            bootstrap: apt-get update && apt-get install -y --no-install-recommends bash ca-certificates libfuse2t64 libegl1 libgl1 xdg-desktop-portal-kde
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -220,5 +217,5 @@ jobs:
             -v "$PWD/build/bin/Logbook-x86_64.AppImage:/opt/Logbook-x86_64.AppImage:ro" \
             -v "$PWD/scripts/check-linux-appimage-distro.sh:/opt/check-linux-appimage-distro.sh:ro" \
             "$DISTRO_IMAGE" \
-            bash -lc "$DISTRO_BOOTSTRAP && bash /opt/check-linux-appimage-distro.sh /opt/Logbook-x86_64.AppImage"
+            sh -c "$DISTRO_BOOTSTRAP && bash /opt/check-linux-appimage-distro.sh /opt/Logbook-x86_64.AppImage"
 
