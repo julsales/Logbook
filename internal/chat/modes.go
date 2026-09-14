@@ -7,8 +7,8 @@ const (
 )
 
 const (
-	stylePrefixAsk = "Answer the user's question directly using only the provided note document."
-	stylePrefixExplain = "Teach the material from the note document in a clear explanatory style."
+	stylePrefixAsk      = "Answer the user's question directly using only the provided note document."
+	stylePrefixExplain  = "Teach the material from the note document in a clear explanatory style."
 	stylePrefixSocratic = "Ask one Socratic question at a time based on the note document. Do not lecture."
 )
 

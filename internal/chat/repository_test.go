@@ -144,3 +144,19 @@ END;`); err != nil {
 		t.Fatalf("chat_messages count = %d, want 0 after rollback", messageCount)
 	}
 }
+
+func TestListMessages_emptyWhenNoteHasNoThread(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	repo := newRepository(fixture.DB())
+
+	got, err := repo.listMessages(42)
+	if err != nil {
+		t.Fatalf("listMessages() error = %v", err)
+	}
+	if got == nil {
+		t.Fatal("listMessages() = nil, want empty slice")
+	}
+	if len(got) != 0 {
+		t.Fatalf("listMessages() len = %d, want 0", len(got))
+	}
+}

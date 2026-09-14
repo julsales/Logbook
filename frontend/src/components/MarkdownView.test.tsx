@@ -51,4 +51,12 @@ describe('MarkdownView', () => {
 
     expect(window.location.href).toBe(locationBefore);
   });
+
+  it('does not open the browser for in-document fragments', async () => {
+    const user = userEvent.setup();
+    render(<MarkdownView markdown="[here](#section-1)" />);
+
+    await user.click(screen.getByRole('link', {name: 'here'}));
+    expect(browserOpenURL).not.toHaveBeenCalled();
+  });
 });

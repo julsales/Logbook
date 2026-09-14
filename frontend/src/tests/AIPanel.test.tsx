@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
 import {Titlebar} from '../components/Titlebar';
+import {resetChatSession} from '../components/sideChatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   explainSelection: vi.fn(),
   generateNoteSummary: vi.fn(),
   getNoteSummary: vi.fn(),
+  listChatMessages: vi.fn(),
   ollamaReady: vi.fn(),
   recommendedChatModel: vi.fn(),
   summarizeSelection: vi.fn(),
@@ -25,12 +27,16 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  ConfirmChatFlashcards: vi.fn(),
   DraftFlashcards: mocks.draftFlashcards,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
+  ListChatMessages: mocks.listChatMessages,
   OllamaReady: mocks.ollamaReady,
+  ProposeChatAction: vi.fn(async () => 'job-1'),
   RecommendedChatModel: mocks.recommendedChatModel,
+  StartChat: vi.fn(async () => 'job-1'),
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
 }));
@@ -47,8 +53,10 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
+  resetChatSession();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
+  mocks.listChatMessages.mockResolvedValue([]);
   mocks.generateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Generated summary', Stale: false});
   mocks.updateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Edited summary', Stale: false});
   mocks.summarizeSelection.mockResolvedValue({ID: 1, Markdown: 'Selection summary'});
@@ -63,13 +71,16 @@ describe('AIPanel disabled state', () => {
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} selection="selected text" />);
 
-    expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
+    const disabledCopy = await screen.findAllByText(/local ai is not ready/i);
+    expect(disabledCopy.length).toBeGreaterThan(0);
     expect(screen.getByRole('button', {name: /generate summary/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /summarize selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /explain selection/i})).toBeDisabled();
     expect(screen.getByRole('button', {name: /draft flashcards/i})).toBeDisabled();
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    expect(screen.getByText(/local ai is not ready/i).textContent).not.toMatch(/settings/i);
+    for (const node of disabledCopy) {
+      expect(node.textContent).not.toMatch(/settings/i);
+    }
   });
 
   it('still lets the user edit a cached summary when Ollama is not ready', async () => {
@@ -220,6 +231,23 @@ describe('AIPanel study actions when ready', () => {
       expect(screen.getByText('Done')).toBeInTheDocument();
     });
     expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+  });
+});
+
+describe('AIPanel untrusted markdown', () => {
+  it('does not produce a navigable javascript href from summary markdown', async () => {
+    mocks.getNoteSummary.mockResolvedValue({
+      NoteID: 41,
+      Markdown: '[pwn](javascript:alert(1))',
+      Stale: false,
+    });
+
+    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
+
+    expect(await screen.findByText(/pwn/)).toBeInTheDocument();
+    const panel = screen.getByRole('complementary', {name: 'AI study panel'});
+    expect(panel.querySelector('a[href^="javascript:"]')).toBeNull();
+    expect(panel.innerHTML).not.toMatch(/javascript:/i);
   });
 });
 
