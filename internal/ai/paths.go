@@ -23,11 +23,25 @@ func DiscoverOllamaBin(appDataRoot string) string {
 	if appDataRoot == "" {
 		return ""
 	}
-	candidate := DefaultOllamaBinPath(appDataRoot)
-	if regularFileExists(candidate) {
-		return candidate
+	if !bundledOllamaReady(appDataRoot) {
+		return ""
 	}
-	return ""
+	return DefaultOllamaBinPath(appDataRoot)
+}
+
+func bundledOllamaReady(appDataRoot string) bool {
+	dest := DefaultOllamaBinPath(appDataRoot)
+	ollamaDir := filepath.Dir(dest)
+	return regularFileExists(dest) && regularFileExists(ollamaInstallMarker(ollamaDir)) && regularDirNotSymlink(ollamaDir)
+}
+
+func ollamaInstallMarker(ollamaDir string) string {
+	return filepath.Join(ollamaDir, ".install-complete")
+}
+
+func regularDirNotSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0
 }
 
 func regularFileExists(path string) bool {
