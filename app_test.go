@@ -583,6 +583,61 @@ func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
 	}
 }
 
+func TestStartModelPull_survivesWorkspaceClose(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+
+	release := make(chan struct{})
+	var pulled atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/pull":
+			<-release
+			pulled.Store(true)
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			t.Error("should reuse existing Ollama HTTP server")
+			return nil, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if _, err := app.StartModelPull("qwen3:4b"); err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
+	}
+	if err := app.CloseWorkspace(); err != nil {
+		t.Fatalf("CloseWorkspace() error = %v", err)
+	}
+	close(release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if pulled.Load() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("model pull was canceled by CloseWorkspace")
+}
+
 func TestAppExportAnkiApkgRejectsUnpickedPath(t *testing.T) {
 	app := NewApp()
 	dest := filepath.Join(t.TempDir(), "deck.apkg")

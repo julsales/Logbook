@@ -35,9 +35,10 @@ type Runtime struct {
 	cfg    RuntimeConfig
 	logger *slog.Logger
 
-	mu      sync.Mutex
-	process ProcessHandle
-	ready   bool
+	mu        sync.Mutex
+	process   ProcessHandle
+	ready     bool
+	startWait chan struct{}
 }
 
 func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {
@@ -68,13 +69,36 @@ func NewDefaultRuntime(appDataRoot string, logger *slog.Logger) *Runtime {
 }
 
 func (r *Runtime) Start(ctx context.Context) error {
-	r.mu.Lock()
-	if r.ready {
+	for {
+		r.mu.Lock()
+		if r.ready {
+			r.mu.Unlock()
+			return nil
+		}
+		if wait := r.startWait; wait != nil {
+			r.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("%w: %w", ErrNotReady, ctx.Err())
+			case <-wait:
+			}
+			continue
+		}
+		wait := make(chan struct{})
+		r.startWait = wait
 		r.mu.Unlock()
-		return nil
-	}
-	r.mu.Unlock()
 
+		err := r.startOnce(ctx)
+
+		r.mu.Lock()
+		r.startWait = nil
+		close(wait)
+		r.mu.Unlock()
+		return err
+	}
+}
+
+func (r *Runtime) startOnce(ctx context.Context) error {
 	host := r.cfg.Host
 	if host == "" {
 		host = DefaultHost
