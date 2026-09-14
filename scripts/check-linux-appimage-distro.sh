@@ -9,7 +9,12 @@ if [[ -z "$APPIMAGE" || ! -f "$APPIMAGE" ]]; then
 fi
 
 echo "distro: $(. /etc/os-release 2>/dev/null && echo "${NAME:-unknown} ${VERSION_ID:-}")"
-chmod +x "$APPIMAGE"
+if [[ ! -x "$APPIMAGE" ]]; then
+  runnable="$(mktemp /tmp/Logbook-XXXXXX.AppImage)"
+  cp "$APPIMAGE" "$runnable"
+  chmod +x "$runnable"
+  APPIMAGE="$runnable"
+fi
 export APPIMAGE_EXTRACT_AND_RUN=1
 export LOGBOOK_PACKAGING_SMOKE=1
 output="$("$APPIMAGE")"
