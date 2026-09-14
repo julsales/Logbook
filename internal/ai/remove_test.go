@@ -5,15 +5,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"logbook/internal/testing/loopback"
 )
 
 func TestRemoveModel_rejectsUnknownID(t *testing.T) {
 	t.Parallel()
 
-	srv := newTagsServer(nil)
+	srv := newTagsServer(t, nil)
 	t.Cleanup(srv.Close)
 
 	p := &Puller{Host: "127.0.0.1:11434", HTTPClient: srv.Client(), TagsURL: srv.URL + "/api/tags"}
@@ -27,14 +28,13 @@ func TestRemoveModel_deletesAllowlistedModel(t *testing.T) {
 	t.Parallel()
 
 	var gotMethod, gotPath, gotBody string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMethod = r.Method
 		gotPath = r.URL.Path
 		body, _ := io.ReadAll(r.Body)
 		gotBody = string(body)
 		w.WriteHeader(http.StatusOK)
 	}))
-	t.Cleanup(srv.Close)
 
 	model := AllowedChatModels()[0]
 	p := &Puller{Host: "127.0.0.1:11434", HTTPClient: srv.Client(), TagsURL: srv.URL + "/api/tags"}
@@ -55,10 +55,9 @@ func TestRemoveModel_deletesAllowlistedModel(t *testing.T) {
 func TestRemoveModel_missingModelIsNotAnError(t *testing.T) {
 	t.Parallel()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "model not found", http.StatusNotFound)
 	}))
-	t.Cleanup(srv.Close)
 
 	p := &Puller{Host: "127.0.0.1:11434", HTTPClient: srv.Client(), TagsURL: srv.URL + "/api/tags"}
 	if err := p.RemoveModel(context.Background(), AllowedChatModels()[0]); err != nil {
@@ -69,10 +68,9 @@ func TestRemoveModel_missingModelIsNotAnError(t *testing.T) {
 func TestRemoveModel_reportsServerFailure(t *testing.T) {
 	t.Parallel()
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	}))
-	t.Cleanup(srv.Close)
 
 	p := &Puller{Host: "127.0.0.1:11434", HTTPClient: srv.Client(), TagsURL: srv.URL + "/api/tags"}
 	if err := p.RemoveModel(context.Background(), AllowedChatModels()[0]); err == nil {
