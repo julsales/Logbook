@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
-import {iconButton, statusDotOffline, statusDotOnline, tabButton, tabClose, tabItem, tabItemActive} from './classes';
+import {iconButton, statusDotOnline, statusDotStandby, tabButton, tabClose, tabItem, tabItemActive} from './classes';
 import {ModelPicker} from './ModelPicker';
 import type {Theme} from './types';
 
@@ -55,10 +55,10 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLa
         <span
           className="inline-flex items-center"
           role="status"
-          aria-label={ollamaReady ? 'Ollama ready' : 'Ollama not ready'}
-          title={ollamaReady ? 'Ollama ready' : 'Ollama not ready'}
+          aria-label={ollamaReady ? 'Local AI running' : 'Local AI on standby'}
+          title={ollamaReady ? 'Local AI running' : 'Local AI on standby, starts with the first download'}
         >
-          <span className={ollamaReady ? statusDotOnline : statusDotOffline} aria-hidden="true" />
+          <span className={ollamaReady ? statusDotOnline : statusDotStandby} aria-hidden="true" />
         </span>
       </div>
 
@@ -112,7 +112,6 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, workspaceLa
 
       <div className="flex shrink-0 items-center justify-end gap-2 px-2">
         <span className="hidden min-w-0 max-w-[9rem] items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap text-[0.8125rem] italic text-[var(--text-secondary)] sm:flex" title="Local workspace status">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--text-muted)]" />
           {workspaceLabel}
         </span>
         <ModelPicker />

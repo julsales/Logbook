@@ -47,7 +47,7 @@ version: v0.2 — MVP
 | Feature | Description | Priority |
 |---------|-------------|----------|
 | Hardware / GPU detection | Reads VRAM (`nvidia-smi` when present) and OS RAM, filters the official Ollama catalog by estimated load, and prefers models with strong tool calling. Default is automatic; the titlebar/AI chip lets the user override | High |
-| AI model auto-download | On first launch: recommends best model for user's hardware, downloads `ollama pull <model>` + `ollama pull nomic-embed-text` in background with progress bar. Settings uses a compact scrolling Active Model box (name + download icon, including nomic-embed-text). Models cached permanently | High |
+| AI model auto-download | On first launch: recommends best model for user's hardware, downloads `ollama pull <model>` + `ollama pull nomic-embed-text` in background with progress bar. Settings shows same-width Active Model, Models, and Chat Pre-Prompt cards; catalog rows carry a plain-language summary, and the non-recommended catalog (including nomic-embed-text) sits in a filterable fixed-height scroll. Downloads can be stopped and downloaded models removed to reclaim disk. Models cached permanently | High |
 | AI backend selector | Settings page to switch between Ollama embedded (default) and optional BYOK cloud providers once expansion scope allows them | Expansion |
 
 ### 1.3 High Priority — Pro

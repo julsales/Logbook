@@ -271,6 +271,78 @@ func TestHealthTimeoutWrapsErrNotReady(t *testing.T) {
 	}
 }
 
+func TestStart_concurrentCallersShareOneServe(t *testing.T) {
+	var allowHealth atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/tags" {
+			http.NotFound(w, r)
+			return
+		}
+		if !allowHealth.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+	}))
+	t.Cleanup(srv.Close)
+
+	var serves atomic.Int32
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enterOnce sync.Once
+	r := NewRuntime(RuntimeConfig{
+		Host:               "127.0.0.1:11434",
+		HealthCheckURL:     srv.URL + "/api/tags",
+		HTTPClient:         srv.Client(),
+		HealthPollInterval: 10 * time.Millisecond,
+		HealthTimeout:      2 * time.Second,
+		Serve: func(ctx context.Context, rt *Runtime) (ProcessHandle, error) {
+			serves.Add(1)
+			enterOnce.Do(func() { close(entered) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			allowHealth.Store(true)
+			return &noopProcessHandle{}, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			errs <- r.Start(context.Background())
+		}()
+	}
+
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first Serve did not start")
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	for i := 0; i < 2; i++ {
+		select {
+		case err := <-errs:
+			if err != nil {
+				t.Fatalf("Start() error = %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("Start did not return")
+		}
+	}
+	if got := serves.Load(); got != 1 {
+		t.Fatalf("Serve called %d times, want 1", got)
+	}
+	if !r.Ready() {
+		t.Fatal("Ready() = false, want true")
+	}
+}
+
 func TestShutdownDuringHealthPollDoesNotDeadlock(t *testing.T) {
 	serveStarted := make(chan struct{})
 	serveRelease := make(chan struct{})

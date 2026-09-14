@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {CompleteQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
@@ -7,6 +7,7 @@ import type {QuizAttempt, QuizQuestion} from './types';
 
 type QuizPanelProps = {
   noteId: number;
+  initialQuiz?: unknown;
   onError?: (message: string) => void;
   onExit?: () => void;
 };
@@ -33,7 +34,22 @@ function normalizeAttempt(raw: Record<string, unknown>): QuizAttempt {
   };
 }
 
-export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
+function normalizeQuizStart(raw: unknown): {attempt: QuizAttempt; questions: QuizQuestion[]} | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  const quiz = (rec.quiz ?? rec.Quiz ?? rec) as Record<string, unknown>;
+  const attemptRaw = quiz.attempt ?? quiz.Attempt;
+  const questionsRaw = quiz.questions ?? quiz.Questions;
+  if (!attemptRaw || typeof attemptRaw !== 'object' || !Array.isArray(questionsRaw) || questionsRaw.length === 0) {
+    return null;
+  }
+  return {
+    attempt: normalizeAttempt(attemptRaw as Record<string, unknown>),
+    questions: questionsRaw.map((item) => normalizeQuestion(item as Record<string, unknown>)),
+  };
+}
+
+export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps) {
   const [attemptId, setAttemptId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [index, setIndex] = useState(0);
@@ -42,6 +58,21 @@ export function QuizPanel({noteId, onError, onExit}: QuizPanelProps) {
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
+
+  useEffect(() => {
+    setAttemptId(null);
+    setQuestions([]);
+    setIndex(0);
+    setAnswer('');
+    setFeedback(null);
+    setResult(null);
+    setLoading(false);
+    setAwaitingFinish(false);
+    const started = normalizeQuizStart(initialQuiz);
+    if (!started) return;
+    setAttemptId(started.attempt.id);
+    setQuestions(started.questions);
+  }, [noteId, initialQuiz]);
 
   async function begin() {
     setLoading(true);

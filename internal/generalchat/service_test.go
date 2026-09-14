@@ -5,7 +5,9 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"logbook/internal/chat"
 	"logbook/internal/notes"
@@ -257,5 +259,148 @@ func TestChatSend_stillExcludesOtherNotes(t *testing.T) {
 	}
 	if strings.Contains(completer.lastDocument, other) {
 		t.Fatalf("side chat document leaked other note: %q", completer.lastDocument)
+	}
+}
+
+func TestSend_failedCitationInsertRollsBackTurn(t *testing.T) {
+	retriever := &fakeRetriever{hits: []rag.Hit{{
+		SourceKind: rag.SourceKindNote,
+		SourceID:   3,
+		Title:      "Cells",
+		Text:       "TOKEN_A_RETRIEVED mitochondria produce ATP.",
+		Score:      0.9,
+	}}}
+	completer := &fakeCompleter{reply: "ATP is produced in mitochondria."}
+	service, _, fixture := newTestService(t, retriever, completer, nil)
+	var events []string
+	service.SetEmit(func(event string, _ any) {
+		events = append(events, event)
+	})
+
+	if _, err := fixture.DB().Exec(`
+CREATE TEMP TRIGGER general_chat_citations_fail
+BEFORE INSERT ON general_chat_citations
+BEGIN
+  SELECT RAISE(ABORT, 'forced citation failure');
+END;`); err != nil {
+		t.Fatalf("create failing citation trigger: %v", err)
+	}
+
+	if _, err := service.Send(context.Background(), "gemma3:4b", ModeAsk, "Where is ATP made?"); err == nil {
+		t.Fatal("Send() error = nil, want citation insert failure")
+	}
+
+	var users, assistants, citations int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_messages WHERE role = 'user'`).Scan(&users); err != nil {
+		t.Fatalf("count user messages: %v", err)
+	}
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_messages WHERE role = 'assistant'`).Scan(&assistants); err != nil {
+		t.Fatalf("count assistant messages: %v", err)
+	}
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_citations`).Scan(&citations); err != nil {
+		t.Fatalf("count citations: %v", err)
+	}
+	if users != 0 || assistants != 0 || citations != 0 {
+		t.Fatalf("rows after failed persist user=%d assistant=%d citations=%d, want 0/0/0", users, assistants, citations)
+	}
+	var sawError, sawDone bool
+	for _, event := range events {
+		if event == EventError {
+			sawError = true
+		}
+		if event == EventDone || event == EventToken {
+			sawDone = true
+		}
+	}
+	if !sawError {
+		t.Fatal("failed persist did not emit generalchat:error")
+	}
+	if sawDone {
+		t.Fatalf("failed persist emitted success events: %v", events)
+	}
+}
+
+type recordingEmit struct {
+	mu     sync.Mutex
+	events []recordedEvent
+}
+
+type recordedEvent struct {
+	name    string
+	payload any
+}
+
+func (r *recordingEmit) record(event string, payload any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, recordedEvent{name: event, payload: payload})
+}
+
+func (r *recordingEmit) snapshot() []recordedEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]recordedEvent, len(r.events))
+	copy(out, r.events)
+	return out
+}
+
+func waitForGeneralChatError(t *testing.T, rec *recordingEmit) ErrorPayload {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		for _, ev := range rec.snapshot() {
+			if ev.name != EventError {
+				continue
+			}
+			payload, ok := ev.payload.(ErrorPayload)
+			if !ok {
+				t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+			}
+			return payload
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s, events=%+v", EventError, rec.snapshot())
+		default:
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+func TestStartSend_unknownModeIncludesJobID(t *testing.T) {
+	service, _, _ := newTestService(t, &fakeRetriever{}, &fakeCompleter{reply: "nope"}, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	jobID, err := service.StartSend(context.Background(), "gemma3:4b", "poet", "Hello")
+	if err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+	if jobID == "" {
+		t.Fatal("StartSend() job id is empty")
+	}
+
+	payload := waitForGeneralChatError(t, rec)
+	if payload.JobID != jobID {
+		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+	}
+	if payload.Message == "" {
+		t.Fatal("error payload message must not be empty")
+	}
+}
+
+func TestStartSend_emptyMessageIncludesJobID(t *testing.T) {
+	service, _, _ := newTestService(t, &fakeRetriever{}, &fakeCompleter{reply: "nope"}, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	jobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "   ")
+	if err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+
+	payload := waitForGeneralChatError(t, rec)
+	if payload.JobID != jobID {
+		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
 	}
 }

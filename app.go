@@ -38,6 +38,7 @@ type App struct {
 	generalchat  *generalchat.Service
 	ingest       *ingest.Service
 	logger       *slog.Logger
+	models       *ai.ModelManager
 	notes        *notes.Service
 	ops          *appinfra.Operations
 	pickedMu     sync.Mutex
@@ -72,7 +73,10 @@ func newApp(logger *slog.Logger) *App {
 	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
 	quizService := quizzes.NewService(workspaces)
 	ragService := rag.NewService(workspaces, logger)
+	ragService.SetEmbedder(completer)
 	generalChatService := generalchat.NewService(workspaces, ragService, chat.ChatClientAdapter{Client: completer}, logger)
+	sourcedocsService := sourcedocs.NewService(workspaces, logger)
+	sourcedocsService.SetKBIndexer(ragService)
 	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
 	appDataRoot, err := platform.AppDataPath()
 	if err != nil {
@@ -91,7 +95,7 @@ func newApp(logger *slog.Logger) *App {
 		rag:          ragService,
 		review:       reviewService,
 		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
-		sourcedocs:   sourcedocs.NewService(workspaces, logger),
+		sourcedocs:   sourcedocsService,
 		studyactions: studyactionsService,
 		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
 		tags:         tags.NewService(workspaces),
@@ -105,6 +109,9 @@ func newApp(logger *slog.Logger) *App {
 		app.emitEvent(event, payload)
 	})
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
+		app.emitEvent(event, payload)
+	})
+	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {
 		app.emitEvent(event, payload)
 	})
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
@@ -130,6 +137,9 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.ops != nil {
 		a.ops.CancelAllAndWait()
 		a.ops.SetWorkspace("")
+	}
+	if a.models != nil {
+		a.models.CancelAllAndWait()
 	}
 	if a.watcher != nil {
 		a.watcher.Stop()
@@ -422,18 +432,7 @@ func (a *App) IndexSourceDocument(id int64) error {
 	if a.sourcedocs == nil {
 		return fmt.Errorf("source document service is not ready")
 	}
-	if a.rag == nil {
-		return fmt.Errorf("rag service is not ready")
-	}
-	doc, err := a.sourcedocs.Get(id)
-	if err != nil {
-		return err
-	}
-	text, err := a.sourcedocs.Text(context.Background(), id)
-	if err != nil {
-		return err
-	}
-	return a.rag.IndexKB(doc.ID, doc.Title, text, doc.ContentHash)
+	return a.sourcedocs.IndexForRAG(context.Background(), id)
 }
 
 func (a *App) GetSourceDocumentText(id int64) (string, error) {
@@ -574,6 +573,10 @@ func (a *App) StartSourceDocumentImport() (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if err := a.sourcedocs.IndexForRAG(ctx, doc.ID); err != nil {
+			_ = a.sourcedocs.Remove(doc.ID)
+			return "", err
+		}
 		emit(1, 1, filepath.Base(path))
 		return fmt.Sprintf("imported %s", doc.Title), nil
 	})
@@ -656,7 +659,18 @@ func (a *App) RecommendedChatModel() string {
 }
 
 func (a *App) ListChatModelChoices() []ai.ChatModelChoice {
-	return ai.ListChatModelChoices()
+	return ai.MarkInstalledChoices(ai.ListChatModelChoices(), a.installedModels())
+}
+
+func (a *App) installedModels() []string {
+	if a.runtime == nil {
+		return nil
+	}
+	ids, err := a.runtime.NewPuller().ListInstalled(context.Background())
+	if err != nil {
+		return nil
+	}
+	return ids
 }
 
 func (a *App) SelectedChatModel() (string, error) {
@@ -687,54 +701,30 @@ func (a *App) SetSelectedChatModel(id string) error {
 }
 
 func (a *App) ListDownloadableModels() []ai.DownloadableModel {
-	installed := []string{}
-	if a.runtime != nil {
-		ids, err := a.runtime.NewPuller().ListInstalled(context.Background())
-		if err == nil {
-			installed = ids
-		}
-	}
-	return ai.ListDownloadableModelsFor(ai.ProbeHardware(), installed)
+	return ai.ListDownloadableModelsFor(ai.ProbeHardware(), a.installedModels())
 }
 
 func (a *App) StartModelPull(id string) (string, error) {
-	if err := ai.ValidateModelID(id); err != nil {
-		return "", err
-	}
-	if a.runtime == nil {
+	if a.models == nil {
 		return "", fmt.Errorf("local AI is not configured")
 	}
-	if !a.runtime.Ready() {
-		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		defer cancel()
-		if err := a.runtime.Start(ctx); err != nil {
-			a.logger.Warn("ollama runtime start failed")
-			return "", fmt.Errorf("local AI is not ready: could not start Ollama")
-		}
+	return a.models.StartPull(a.runtime, id)
+}
+
+// CancelModelPull stops an in-flight download started by StartModelPull.
+func (a *App) CancelModelPull(jobID string) error {
+	if a.models == nil {
+		return fmt.Errorf("local AI is not configured")
 	}
-	if a.ops == nil {
-		return "", fmt.Errorf("operations are not ready")
+	return a.models.CancelPull(jobID)
+}
+
+// RemoveModel deletes a downloaded model so the user can reclaim disk space.
+func (a *App) RemoveModel(id string) error {
+	if a.models == nil {
+		return fmt.Errorf("local AI is not configured")
 	}
-	modelID := strings.TrimSpace(id)
-	return a.ops.Start("model-pull", modelID, func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		err := a.runtime.NewPuller().PullOne(ctx, modelID, func(pp ai.PullProgress) {
-			a.emitEvent("model:pull", map[string]any{
-				"model":     pp.Model,
-				"status":    pp.Status,
-				"completed": pp.Completed,
-				"total":     pp.Total,
-			})
-			if pp.Total > 0 {
-				emit(int(pp.Completed), int(pp.Total), pp.Model)
-			}
-		})
-		if err != nil {
-			a.emitEvent("model:pull", map[string]any{"model": modelID, "status": "error"})
-			return "", err
-		}
-		a.emitEvent("model:pull", map[string]any{"model": modelID, "status": "done"})
-		return "pulled " + modelID, nil
-	})
+	return a.models.Remove(a.runtime, id)
 }
 
 func (a *App) GetChatPreprompt() (string, error) {

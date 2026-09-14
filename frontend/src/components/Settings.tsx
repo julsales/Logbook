@@ -1,30 +1,12 @@
 import {useEffect, useState} from 'react';
+import {LogFilePath} from '../../wailsjs/go/main/App';
+import {CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
 import {
-  GetChatPreprompt,
-  ListDownloadableModels,
-  LogFilePath,
-  SelectedChatModel,
-  SetChatPreprompt,
-  StartModelPull,
-} from '../../wailsjs/go/main/App';
-import {onWailsEvent} from '../lib/wailsEvents';
-import {
-  backendRow,
-  installedModelList,
-  installedModelRow,
-  modelDownloadBox,
-  modelDownloadGroup,
-  modelDownloadIconButton,
-  modelDownloadName,
-  modelDownloadRow,
-  modelDownloadScroll,
-  secondaryButton,
   settingDesc,
-  settingHint,
   settingLabel,
   settingRow,
-  settingRowVertical,
-  settingTextarea,
+  settingRowText,
+  settingsActionButton,
   settingsCard,
   settingsCardHeader,
   settingsHeader,
@@ -33,31 +15,15 @@ import {
   settingsNav,
   settingsNavItem,
   settingsNavItemActive,
+  settingsNavItemIdle,
   settingsPage,
   settingsPageContent,
   settingsSectionTitle,
-  statusDotOffline,
-  statusDotOnline,
 } from './classes';
+import {SettingsAI} from './SettingsAI';
 import type {Theme} from './types';
 
 type SettingsSection = 'personalization' | 'workspace' | 'sync' | 'integrations' | 'ai' | 'account';
-
-type DownloadableModel = {
-  id: string;
-  installed: boolean;
-  compatible: boolean;
-  recommended: boolean;
-  embed: boolean;
-  weightGB: number;
-};
-
-type PullPayload = {
-  model?: string;
-  status?: string;
-  completed?: number;
-  total?: number;
-};
 
 const NAV: {id: SettingsSection; label: string}[] = [
   {id: 'personalization', label: 'Personalization'},
@@ -68,39 +34,13 @@ const NAV: {id: SettingsSection; label: string}[] = [
   {id: 'account', label: 'Account'},
 ];
 
-function normalizeModel(raw: unknown): DownloadableModel | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const rec = raw as Record<string, unknown>;
-  const id = String(rec.id ?? rec.ID ?? '');
-  if (!id) return null;
-  return {
-    id,
-    installed: Boolean(rec.installed ?? rec.Installed ?? false),
-    compatible: Boolean(rec.compatible ?? rec.Compatible ?? false),
-    recommended: Boolean(rec.recommended ?? rec.Recommended ?? false),
-    embed: Boolean(rec.embed ?? rec.Embed ?? false),
-    weightGB: Number(rec.weightGB ?? rec.WeightGB ?? 0),
-  };
-}
-
-function groupForDownload(models: DownloadableModel[]) {
-  const groups = [
-    {label: 'Recommended', items: models.filter((model) => model.recommended && !model.embed)},
-    {label: 'Fits this machine', items: models.filter((model) => model.compatible && !model.recommended && !model.embed)},
-    {label: 'May not fit', items: models.filter((model) => !model.compatible && !model.embed)},
-    {label: 'Embeddings', items: models.filter((model) => model.embed)},
-  ];
-  return groups.filter((group) => group.items.length > 0);
-}
-
-function DownloadIcon() {
-  return (
-    <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3v12" />
-      <path d="m8 11 4 4 4-4" />
-      <path d="M5 21h14" />
-    </svg>
-  );
+function safeCall<T>(fn: unknown, fallback: T): Promise<T> {
+  if (typeof fn !== 'function') return Promise.resolve(fallback);
+  try {
+    return Promise.resolve((fn as () => T | Promise<T>)()).catch(() => fallback);
+  } catch {
+    return Promise.resolve(fallback);
+  }
 }
 
 type SettingsProps = {
@@ -117,93 +57,21 @@ export function Settings({
   onToggleTheme,
 }: SettingsProps) {
   const [section, setSection] = useState<SettingsSection>('personalization');
-  const [models, setModels] = useState<DownloadableModel[]>([]);
-  const [activeModel, setActiveModel] = useState('');
-  const [pulling, setPulling] = useState('');
-  const [progressText, setProgressText] = useState('');
-  const [errorText, setErrorText] = useState('');
-  const [preprompt, setPreprompt] = useState('');
-  const [prepromptSaved, setPrepromptSaved] = useState(false);
+  const [installFocusToken, setInstallFocusToken] = useState(0);
   const [logPath, setLogPath] = useState('');
 
-  async function loadModels() {
-    try {
-      const raw = await ListDownloadableModels();
-      const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
-      setModels(next);
-    } catch {
-      setModels([]);
-    }
-    try {
-      setActiveModel(String(await SelectedChatModel() ?? ''));
-    } catch {
-      setActiveModel('');
-    }
-  }
-
   useEffect(() => {
-    void LogFilePath().then(setLogPath).catch(() => setLogPath(''));
+    void safeCall(LogFilePath, '').then(setLogPath);
   }, []);
 
   useEffect(() => {
-    if (section !== 'ai') return;
-    void loadModels();
-    void GetChatPreprompt().then(setPreprompt).catch(() => setPreprompt(''));
-  }, [section]);
-
-  useEffect(() => {
-    const unsubscribe = onWailsEvent<PullPayload>('model:pull', (payload) => {
-      const model = String(payload?.model ?? '');
-      const status = String(payload?.status ?? '');
-      if (!model) return;
-      if (status === 'done') {
-        setPulling('');
-        setProgressText('');
-        void loadModels();
-        return;
-      }
-      if (status === 'error') {
-        setPulling('');
-        setProgressText('');
-        setErrorText(`Could not download ${model}.`);
-        return;
-      }
-      const completed = Number(payload?.completed ?? 0);
-      const total = Number(payload?.total ?? 0);
-      if (total > 0) {
-        setProgressText(`${model}: ${Math.round((completed / total) * 100)}%`);
-      } else if (status) {
-        setProgressText(`${model}: ${status}`);
-      }
-    });
-    return unsubscribe;
+    function onInstallRequest() {
+      setSection('ai');
+      setInstallFocusToken((token) => token + 1);
+    }
+    window.addEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+    return () => window.removeEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
   }, []);
-
-  const installed = models.filter((model) => model.installed);
-  const downloadable = models.filter((model) => !model.installed);
-
-  async function download(id: string) {
-    if (pulling) return;
-    setErrorText('');
-    setPulling(id);
-    setProgressText(`Starting ${id}…`);
-    try {
-      await StartModelPull(id);
-    } catch (err) {
-      setPulling('');
-      setProgressText('');
-      setErrorText(err instanceof Error ? err.message : 'Could not start download.');
-    }
-  }
-
-  async function savePreprompt() {
-    try {
-      await SetChatPreprompt(preprompt);
-      setPrepromptSaved(true);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not save pre-prompt.');
-    }
-  }
 
   return (
     <section className={settingsPage} aria-label="Settings" data-testid="settings-page">
@@ -217,9 +85,10 @@ export function Settings({
           <nav className={settingsNav} aria-label="Settings sections">
             {NAV.map((item) => (
               <button
-                className={`${settingsNavItem} ${section === item.id ? settingsNavItemActive : ''}`}
+                className={`${settingsNavItem} ${section === item.id ? settingsNavItemActive : settingsNavItemIdle}`}
                 type="button"
                 key={item.id}
+                aria-current={section === item.id ? 'page' : undefined}
                 onClick={() => setSection(item.id)}
               >
                 {item.label}
@@ -231,7 +100,7 @@ export function Settings({
             <section aria-labelledby="settings-personalization">
               <h3 className={settingsSectionTitle} id="settings-personalization">Personalization</h3>
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>Basics</div>
+                <h4 className={settingsCardHeader}>Basics</h4>
                 <div className={settingRow}>
                   <div className="flex flex-col gap-0.5">
                     <span className={settingLabel}>Theme</span>
@@ -239,7 +108,7 @@ export function Settings({
                       Switch between dark desk and light paper. Now {theme === 'dark' ? 'dark desk' : 'light paper'}.
                     </span>
                   </div>
-                  <button className={secondaryButton} type="button" onClick={onToggleTheme}>
+                  <button className={settingsActionButton} type="button" onClick={onToggleTheme}>
                     Toggle theme
                   </button>
                 </div>
@@ -251,15 +120,15 @@ export function Settings({
             <section aria-labelledby="settings-workspace">
               <h3 className={settingsSectionTitle} id="settings-workspace">Workspace</h3>
               <div className={settingsCard}>
-                <div className={settingsCardHeader}>Storage</div>
+                <h4 className={settingsCardHeader}>Storage</h4>
                 <div className={settingRow}>
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className={settingRowText}>
                     <span className={settingLabel}>Current workspace</span>
                     <span className={`${settingDesc} font-mono`}>{workspaceLabel}</span>
                   </div>
                 </div>
                 <div className={settingRow}>
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className={settingRowText}>
                     <span className={settingLabel}>Logs</span>
                     <span className={`${settingDesc} font-mono`}>{logPath || 'Not available'}</span>
                   </div>
@@ -277,90 +146,7 @@ export function Settings({
           ) : null}
 
           {section === 'ai' ? (
-            <section aria-labelledby="settings-ai">
-              <h3 className={settingsSectionTitle} id="settings-ai">AI and Chat</h3>
-
-              <div className={settingsCard}>
-                <div className={settingsCardHeader}>AI Backends</div>
-                <div className={backendRow}>
-                  <span className={ollamaReady ? statusDotOnline : statusDotOffline} />
-                  <span className="min-w-0 flex-1 font-semibold">Ollama (embedded)</span>
-                  <span className="text-[0.8125rem] text-[var(--text-secondary)]">
-                    {ollamaReady ? 'Running' : 'Stopped'}
-                    {activeModel && ollamaReady ? ` — ${activeModel}` : ''}
-                  </span>
-                </div>
-              </div>
-
-              {errorText ? <p className="mb-4 mt-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p> : null}
-              {progressText ? <p className="mb-4 mt-0 text-[0.8125rem] text-[var(--text-secondary)]">{progressText}</p> : null}
-
-              <div className={modelDownloadBox}>
-                <div className={settingsCardHeader}>Active Model</div>
-                {models.length === 0 ? (
-                  <p className={`${settingDesc} px-3 py-2`}>No catalog models.</p>
-                ) : (
-                  <div className={modelDownloadScroll} role="region" aria-label="Available to download">
-                    {installed.length > 0 ? (
-                      <ul className={installedModelList} aria-label="Installed models">
-                        {installed.map((model) => (
-                          <li className={installedModelRow} key={model.id}>
-                            <span className="min-w-0 flex-1 truncate px-1.5 font-semibold">{model.id}</span>
-                            <span className="shrink-0 px-1.5 text-[0.6875rem] text-[var(--text-muted)]">
-                              {!model.embed && model.id === activeModel ? 'Active' : 'Downloaded'}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {downloadable.length === 0 ? (
-                      <p className={`${settingDesc} px-2 py-1`}>All catalog models are downloaded.</p>
-                    ) : (
-                      groupForDownload(downloadable).map((group) => (
-                        <div key={group.label}>
-                          <p className={modelDownloadGroup}>{group.label}</p>
-                          {group.items.map((model) => (
-                            <div className={modelDownloadRow} key={model.id}>
-                              <span className={modelDownloadName}>{model.id}</span>
-                              <button
-                                className={modelDownloadIconButton}
-                                type="button"
-                                title={`Download ${model.id}`}
-                                aria-label={pulling === model.id ? `Downloading ${model.id}` : `Download ${model.id}`}
-                                aria-busy={pulling === model.id}
-                                disabled={pulling !== ''}
-                                onClick={() => { void download(model.id); }}
-                              >
-                                <DownloadIcon />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className={settingsCard}>
-                <div className={settingsCardHeader}>Chat Pre-Prompt</div>
-                <p className={settingHint}>Applies to chat only — does not affect summaries, flashcards, or quizzes.</p>
-                <div className={settingRowVertical}>
-                  <textarea
-                    className={settingTextarea}
-                    value={preprompt}
-                    placeholder="You are a helpful study assistant. Answer concisely and reference specific notes when possible."
-                    onChange={(event) => {
-                      setPreprompt(event.target.value);
-                      setPrepromptSaved(false);
-                    }}
-                  />
-                  <button className={`${secondaryButton} self-start`} type="button" onClick={() => { void savePreprompt(); }}>
-                    {prepromptSaved ? 'Saved' : 'Save'}
-                  </button>
-                </div>
-              </div>
-            </section>
+            <SettingsAI ollamaReady={ollamaReady} installFocusToken={installFocusToken} />
           ) : null}
 
           {section === 'account' ? (
@@ -378,7 +164,7 @@ function ComingSoon({title, copy}: {title: string; copy: string}) {
     <section aria-labelledby={id}>
       <h3 className={settingsSectionTitle} id={id}>{title}</h3>
       <div className={settingsCard}>
-        <div className={settingsCardHeader}>{title}</div>
+        <h4 className={settingsCardHeader}>{title}</h4>
         <div className={settingRow}>
           <span className={settingDesc}>{copy}</span>
         </div>

@@ -77,7 +77,7 @@ describe('AIPanel disabled state', () => {
   it('shows a chat model picker in the drawer header', async () => {
     render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
   });
 
   it('shows disabled message and disables study actions when Ollama is not ready', async () => {
@@ -252,12 +252,12 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    const status = screen.getByLabelText('Ollama not ready');
+    const status = screen.getByLabelText('Local AI on standby');
     expect(status).toBeInTheDocument();
     expect(status.parentElement?.className ?? '').not.toMatch(/\bhidden\b/);
   });
 
-  it('shows online status when Ollama is ready', () => {
+  it('shows a running status when Ollama is ready', () => {
     render(
       <Titlebar
         openTabs={[]}
@@ -269,7 +269,7 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Ollama ready')).toBeInTheDocument();
+    expect(screen.getByLabelText('Local AI running')).toBeInTheDocument();
   });
 
   it('shows a corner chat model picker', async () => {
@@ -283,6 +283,6 @@ describe('Titlebar Ollama status', () => {
       />,
     );
 
-    expect(await screen.findByRole('button', {name: 'Chat model'})).toHaveTextContent('gemma3:4b');
+    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
   });
 });
