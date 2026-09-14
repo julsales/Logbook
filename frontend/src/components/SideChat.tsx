@@ -211,6 +211,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     const sentFor = noteId;
     setInput('');
     setErrorText('');
+    loadEpochRef.current += 1;
     const pendingUserId = -(++pendingSeqRef.current);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
@@ -243,7 +244,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setErrorText('');
     setActionBusy(true);
     try {
-      const raw = await ProposeChatAction(noteId, 'draft_flashcards', trimmedSelection);
+      const raw = await ProposeChatAction(noteId, 'draft_flashcards', draftSource);
       setProposal(normalizeProposal(raw));
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Could not draft flashcards.');

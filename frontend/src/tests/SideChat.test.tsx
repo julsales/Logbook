@@ -202,6 +202,30 @@ describe('SideChat streaming', () => {
     expect(screen.getByText('Second question')).toBeInTheDocument();
   });
 
+  it('keeps the optimistic send when a late history load finishes', async () => {
+    let resolveList: ((value: unknown[]) => void) | undefined;
+    mocks.listChatMessages.mockImplementation(() => new Promise((resolve) => {
+      resolveList = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+
+    await waitFor(() => {
+      expect(mocks.listChatMessages).toHaveBeenCalled();
+    });
+
+    const input = screen.getByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Hello?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    expect(await screen.findByText('Hello?')).toBeInTheDocument();
+
+    resolveList?.([{id: 1, role: 'user', body: 'Old history'}]);
+    await waitFor(() => {
+      expect(screen.getByText('Hello?')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Old history')).not.toBeInTheDocument();
+  });
+
   it('removes the optimistic user message when chat:error arrives before StartChat resolves', async () => {
     let resolveStart: ((value: string) => void) | undefined;
     mocks.startChat.mockImplementation(() => new Promise((resolve) => {
@@ -253,7 +277,7 @@ describe('SideChat flashcard confirm', () => {
     await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
 
     await waitFor(() => {
-      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'draft_flashcards', '');
+      expect(mocks.proposeChatAction).toHaveBeenCalledWith(41, 'draft_flashcards', 'Note body');
     });
     expect(await screen.findByText(/Q: Term/)).toBeInTheDocument();
 
