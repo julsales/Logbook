@@ -50,7 +50,7 @@ toolchain is needed.
 cd frontend && npm ci && cd ..
 
 # Live reload (backend + Vite)
-go tool wails dev
+go tool wails dev -nosyncgomod
 ```
 
 Browser-only frontend iteration (no Go bindings at runtime unless the Wails dev server is up):
@@ -89,10 +89,10 @@ scripts/test-model-pull.sh
 
 ```bash
 # Linux (Ubuntu 24.04+ ships WebKit2GTK 4.1)
-go tool wails build -tags webkit2_41
+go tool wails build -skipbindings -nosyncgomod -tags webkit2_41
 
 # Windows
-go tool wails build
+go tool wails build -skipbindings -nosyncgomod
 ```
 
 For setup + build + run in one step, use `./install.sh` (Linux) or
@@ -130,7 +130,7 @@ glibc 2.35 ceiling; Tumbleweed is the openSUSE target.
 On Windows, Wails produces `logbook.exe` and `logbook-amd64-installer.exe`:
 
 ```bash
-go tool wails build -nsis
+go tool wails build -skipbindings -nosyncgomod -nsis
 scripts/smoke-windows-exe.sh
 ```
 
@@ -166,6 +166,8 @@ go tool wails generate module
 The Wails CLI version is pinned in `go.mod`; using `go tool wails` avoids
 depending on a globally installed version. Binding generation updates
 `frontend/wailsjs/` so TypeScript stays aligned with the backend API.
+Regular builds skip that generation and Go module syncing so they do not
+leave generated bindings or `go.mod` modified in the working tree.
 
 ## Repository layout
 
