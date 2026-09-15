@@ -16,19 +16,28 @@ func readSpec(t *testing.T, path string) string {
 }
 
 func TestCanonicalDocsPointToDurableSources(t *testing.T) {
-	for _, path := range []string{"../README.md", "../AGENTS.md", "../docs/README.md"} {
+	canonicalSpecs := []string{
+		"specs/business-rules/consolidated.md",
+		"specs/features/consolidated.md",
+		"specs/technical/consolidated.md",
+	}
+
+	for _, path := range []string{"../AGENTS.md", "../docs/README.md"} {
 		t.Run(path, func(t *testing.T) {
 			content := readSpec(t, path)
-			for _, required := range []string{
-				"specs/business-rules/consolidated.md",
-				"specs/features/consolidated.md",
-				"specs/technical/consolidated.md",
-			} {
+			for _, required := range canonicalSpecs {
 				if !strings.Contains(content, required) {
 					t.Fatalf("%s must point to canonical spec %q", path, required)
 				}
 			}
 		})
+	}
+
+	readme := readSpec(t, "../README.md")
+	for _, required := range []string{"AGENTS.md", "docs/README.md", "specs/", "DESIGN.md"} {
+		if !strings.Contains(readme, required) {
+			t.Fatalf("README.md must point to documentation entry %q", required)
+		}
 	}
 }
 
