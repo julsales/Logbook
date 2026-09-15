@@ -1,8 +1,13 @@
 package ai
 
 import (
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
 )
 
 // DefaultOllamaBinPath returns the expected bundled Ollama executable path under app data.
@@ -36,6 +41,8 @@ func ollamaInstallRoot(appDataRoot string) string {
 
 func bundledOllamaReady(appDataRoot string) bool {
 	migrateFlattenedLinuxBinary(appDataRoot)
+	repairOllamaLibExecutables(appDataRoot)
+	repairOllamaLibSymlinks(appDataRoot)
 	dest := DefaultOllamaBinPath(appDataRoot)
 	ollamaDir := ollamaInstallRoot(appDataRoot)
 	return regularFileExists(dest) && regularFileExists(ollamaInstallMarker(ollamaDir)) && regularDirNotSymlink(ollamaDir)
@@ -71,6 +78,100 @@ func migrateFlattenedLinuxBinary(appDataRoot string) {
 	if regularFileExists(oldPin) && !regularFileExists(newPin) {
 		_ = os.Rename(oldPin, newPin)
 	}
+}
+
+// repairOllamaLibExecutables restores the executable bit on the vendor helper
+// binaries (llama-server, llama-quantize) for installs extracted before the
+// installer preserved archive modes. Ollama pulls fine without it but fails
+// chat and summaries with HTTP 500 "permission denied" when it cannot exec
+// llama-server. Only owner-only permissions are applied; shared libraries and
+// license text are left untouched.
+func repairOllamaLibExecutables(appDataRoot string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	root := ollamaInstallRoot(appDataRoot)
+	if !regularDirNotSymlink(root) {
+		return
+	}
+	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !entry.Type().IsRegular() {
+			return nil
+		}
+		if strings.Contains(entry.Name(), ".so") {
+			return nil
+		}
+		info, infoErr := entry.Info()
+		if infoErr != nil || info.Mode().Perm()&0o111 != 0 {
+			return nil
+		}
+		if !hasELFMagic(path) {
+			return nil
+		}
+		_ = os.Chmod(path, 0o700)
+		return nil
+	})
+}
+
+func hasELFMagic(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var magic [4]byte
+	if _, err := io.ReadFull(f, magic[:]); err != nil {
+		return false
+	}
+	return magic == [4]byte{0x7f, 'E', 'L', 'F'}
+}
+
+// repairOllamaLibSymlinks recreates the SONAME symlinks (libllama.so.0 ->
+// libllama.so.0.3.0) for installs extracted before the installer preserved
+// archive symlinks. Without them the dynamic loader cannot resolve the vendor
+// libraries and llama-server exits with status 127.
+func repairOllamaLibSymlinks(appDataRoot string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	libDir := bundledOllamaLibDir(DefaultOllamaBinPath(appDataRoot))
+	if !regularDirNotSymlink(libDir) {
+		return
+	}
+	_ = filepath.WalkDir(libDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !entry.Type().IsRegular() {
+			return nil
+		}
+		linkName, ok := versionedLibLinkName(entry.Name())
+		if !ok {
+			return nil
+		}
+		linkPath := filepath.Join(filepath.Dir(path), linkName)
+		if _, statErr := os.Lstat(linkPath); statErr == nil {
+			return nil
+		}
+		_ = os.Symlink(entry.Name(), linkPath)
+		return nil
+	})
+}
+
+// versionedLibLinkName returns the SONAME-style link (name.so.MAJOR) implied by
+// a versioned shared-library filename such as libllama.so.0.3.0, or false when
+// the name carries no numeric major version.
+func versionedLibLinkName(name string) (string, bool) {
+	idx := strings.Index(name, ".so.")
+	if idx < 0 {
+		return "", false
+	}
+	prefix := name[:idx+len(".so.")]
+	major, _, _ := strings.Cut(name[len(prefix):], ".")
+	if major == "" {
+		return "", false
+	}
+	if _, err := strconv.Atoi(major); err != nil {
+		return "", false
+	}
+	return prefix + major, true
 }
 
 func regularDirNotSymlink(path string) bool {

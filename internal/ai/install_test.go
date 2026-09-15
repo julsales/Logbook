@@ -254,6 +254,108 @@ func TestEnsureOllamaBinary_cancelsDuringExtract(t *testing.T) {
 	}
 }
 
+func TestEnsureOllamaBinary_preservesExecutableVendorBinaries(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux uses the tar.zst engine archive")
+	}
+	archive, err := tarZstdBytesWithModes(map[string]archiveEntry{
+		"lib/ollama/llama-server": {Data: []byte("\x7fELFserver"), Mode: 0o755},
+		"lib/ollama/libggml.so":   {Data: []byte("\x7fELFshared"), Mode: 0o644},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(t.TempDir(), "ollama.tar.zst")
+	if err := os.WriteFile(archivePath, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	destDir := t.TempDir()
+	if err := extractOllamaArchive(context.Background(), archivePath, destDir, "tar.zst", false); err != nil {
+		t.Fatalf("extractOllamaArchive() error = %v", err)
+	}
+
+	server := filepath.Join(destDir, "lib", "ollama", "llama-server")
+	info, err := os.Stat(server)
+	if err != nil {
+		t.Fatalf("llama-server missing: %v", err)
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("llama-server mode = %v, want an executable bit", info.Mode().Perm())
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("llama-server mode = %v, want owner-only", info.Mode().Perm())
+	}
+
+	lib, err := os.Stat(filepath.Join(destDir, "lib", "ollama", "libggml.so"))
+	if err != nil {
+		t.Fatalf("libggml.so missing: %v", err)
+	}
+	if lib.Mode().Perm()&0o111 != 0 {
+		t.Fatalf("libggml.so mode = %v, want no executable bit", lib.Mode().Perm())
+	}
+}
+
+func TestEnsureOllamaBinary_preservesVendorSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux uses the tar.zst engine archive")
+	}
+	archive, err := tarZstdBytesWithModes(map[string]archiveEntry{
+		"lib/ollama/libllama.so.0.3.0": {Data: []byte("\x7fELFreal"), Mode: 0o644},
+		"lib/ollama/libllama.so.0":     {Link: "libllama.so.0.3.0"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(t.TempDir(), "ollama.tar.zst")
+	if err := os.WriteFile(archivePath, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	destDir := t.TempDir()
+	if err := extractOllamaArchive(context.Background(), archivePath, destDir, "tar.zst", false); err != nil {
+		t.Fatalf("extractOllamaArchive() error = %v", err)
+	}
+
+	link := filepath.Join(destDir, "lib", "ollama", "libllama.so.0")
+	info, err := os.Lstat(link)
+	if err != nil {
+		t.Fatalf("symlink missing: %v", err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("libllama.so.0 mode = %v, want a symlink", info.Mode())
+	}
+	target, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target != "libllama.so.0.3.0" {
+		t.Fatalf("symlink target = %q, want libllama.so.0.3.0", target)
+	}
+}
+
+func TestEnsureOllamaBinary_rejectsEscapingSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Linux uses the tar.zst engine archive")
+	}
+	archive, err := tarZstdBytesWithModes(map[string]archiveEntry{
+		"lib/ollama/evil.so.0": {Link: "../../../../etc/passwd"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(t.TempDir(), "ollama.tar.zst")
+	if err := os.WriteFile(archivePath, archive, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	destDir := t.TempDir()
+	err = extractOllamaArchive(context.Background(), archivePath, destDir, "tar.zst", false)
+	if !errors.Is(err, ErrInstallFailed) {
+		t.Fatalf("extractOllamaArchive() error = %v, want ErrInstallFailed", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(destDir, "lib", "ollama", "evil.so.0")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal("escaping symlink must not be created")
+	}
+}
+
 func TestEnsureOllamaBinary_rejectsOllamaDirSymlink(t *testing.T) {
 	appData := t.TempDir()
 	outside := t.TempDir()
@@ -308,16 +410,38 @@ func testOllamaArchive(t *testing.T, files map[string][]byte) ([]byte, string) {
 	return body, hex.EncodeToString(sum[:])
 }
 
+type archiveEntry struct {
+	Data []byte
+	Mode os.FileMode
+	// Link writes a symlink entry pointing at Link when set.
+	Link string
+}
+
 func tarZstdBytes(files map[string][]byte) ([]byte, error) {
+	entries := make(map[string]archiveEntry, len(files))
+	for name, content := range files {
+		entries[name] = archiveEntry{Data: content, Mode: 0o755}
+	}
+	return tarZstdBytesWithModes(entries)
+}
+
+func tarZstdBytesWithModes(files map[string]archiveEntry) ([]byte, error) {
 	var tarBuf bytes.Buffer
 	tw := tar.NewWriter(&tarBuf)
-	for name, content := range files {
-		hdr := &tar.Header{Name: name, Mode: 0o755, Size: int64(len(content))}
+	for name, entry := range files {
+		hdr := &tar.Header{Name: name, Mode: int64(entry.Mode.Perm()), Size: int64(len(entry.Data))}
+		if entry.Link != "" {
+			hdr.Typeflag = tar.TypeSymlink
+			hdr.Linkname = entry.Link
+			hdr.Size = 0
+		}
 		if err := tw.WriteHeader(hdr); err != nil {
 			return nil, err
 		}
-		if _, err := tw.Write(content); err != nil {
-			return nil, err
+		if entry.Link == "" {
+			if _, err := tw.Write(entry.Data); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := tw.Close(); err != nil {
