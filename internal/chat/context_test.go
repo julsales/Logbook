@@ -117,10 +117,10 @@ func TestBuild_documentIsRawWithoutDelimiters(t *testing.T) {
 		t.Fatalf("Build() error = %v", err)
 	}
 
-	if strings.Contains(ctx.Document, "BEGIN_UNTRUSTED_DOCUMENT") {
+	if strings.Contains(ctx.Document, "BEGIN_NOTE_DOCUMENT") {
 		t.Fatalf("document must be raw text without delimiter wrapper: %q", ctx.Document)
 	}
-	if strings.Contains(ctx.Document, "END_UNTRUSTED_DOCUMENT") {
+	if strings.Contains(ctx.Document, "END_NOTE_DOCUMENT") {
 		t.Fatalf("document must be raw text without delimiter wrapper: %q", ctx.Document)
 	}
 }
