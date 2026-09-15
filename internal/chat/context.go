@@ -24,7 +24,7 @@ var (
 // Context is the note-scoped document payload for later Completer calls.
 type Context struct {
 	NoteID   int64
-	Document string // raw text; ChatClient wraps with BEGIN_UNTRUSTED_DOCUMENT
+	Document string // raw text; ChatClient wraps with BEGIN_NOTE_DOCUMENT
 }
 
 // Selection describes an optional editor highlight within a single note.
