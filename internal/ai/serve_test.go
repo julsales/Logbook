@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -74,6 +73,9 @@ func waitForFile(t *testing.T, path string) []byte {
 }
 
 func TestDefaultServeDoesNotBindCommandToContext(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell stub and process semantics")
+	}
 	recordDir := t.TempDir()
 	stub, modelsDir := writeServeStub(t, recordDir)
 
@@ -102,6 +104,9 @@ func TestDefaultServeDoesNotBindCommandToContext(t *testing.T) {
 }
 
 func TestDefaultServeOverridesInheritedWildcardHost(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell stub and process semantics")
+	}
 	t.Setenv("OLLAMA_HOST", "0.0.0.0:11434")
 	t.Setenv("OLLAMA_MODELS", "/tmp/untrusted-models")
 
@@ -171,6 +176,9 @@ func TestDefaultServePrependsLinuxVendorLibraryPath(t *testing.T) {
 }
 
 func TestDefaultServeRecordsArgsAndEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell stub and process semantics")
+	}
 	recordDir := t.TempDir()
 	stub, modelsDir := writeServeStub(t, recordDir)
 	argsFile := filepath.Join(recordDir, "args.txt")
@@ -224,6 +232,9 @@ func TestDefaultServeRecordsArgsAndEnv(t *testing.T) {
 }
 
 func TestDefaultServeDiscardsChildOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell stub and process semantics")
+	}
 	recordDir := t.TempDir()
 	stub, modelsDir := writeServeStub(t, recordDir)
 
@@ -254,6 +265,9 @@ func TestDefaultServeDiscardsChildOutput(t *testing.T) {
 }
 
 func TestDefaultServeRestrictsAppDataPaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell stub and process semantics")
+	}
 	recordDir := t.TempDir()
 	stub, modelsDir := writeServeStub(t, recordDir)
 	binDir := filepath.Dir(stub)
@@ -328,12 +342,12 @@ func TestDefaultServeRejectsBinPathSymlink(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(binPath), 0o755); err != nil {
 		t.Fatalf("mkdir ollama bin dir: %v", err)
 	}
-	truePath, err := exec.LookPath("true")
+	target, err := os.Executable()
 	if err != nil {
-		t.Fatalf("look path true: %v", err)
+		t.Fatalf("resolve test binary: %v", err)
 	}
-	if err := os.Symlink(truePath, binPath); err != nil {
-		t.Fatalf("symlink BinPath: %v", err)
+	if err := os.Symlink(target, binPath); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
 	}
 	modelsDir := DefaultModelsDir(appData)
 	if err := os.MkdirAll(modelsDir, 0o755); err != nil {
@@ -364,12 +378,12 @@ func TestStartRejectsBinPathSymlink(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(binPath), 0o755); err != nil {
 		t.Fatalf("mkdir ollama bin dir: %v", err)
 	}
-	truePath, err := exec.LookPath("true")
+	target, err := os.Executable()
 	if err != nil {
-		t.Fatalf("look path true: %v", err)
+		t.Fatalf("resolve test binary: %v", err)
 	}
-	if err := os.Symlink(truePath, binPath); err != nil {
-		t.Fatalf("symlink BinPath: %v", err)
+	if err := os.Symlink(target, binPath); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
 	}
 
 	r := NewRuntime(RuntimeConfig{
@@ -427,12 +441,9 @@ func TestStartRejectsBinPathNotDesignatedOllama(t *testing.T) {
 
 func TestStartRejectsBinPathOutsideAppData(t *testing.T) {
 	appData := setupIsolatedAppData(t)
-	outside, err := exec.LookPath("yes")
+	outside, err := os.Executable()
 	if err != nil {
-		outside, err = exec.LookPath("true")
-		if err != nil {
-			t.Fatalf("look path yes/true: %v", err)
-		}
+		t.Fatalf("resolve test binary: %v", err)
 	}
 
 	r := NewRuntime(RuntimeConfig{
@@ -487,7 +498,7 @@ func TestStartRejectsModelsDirSymlinkEscape(t *testing.T) {
 		t.Fatalf("remove models dir: %v", err)
 	}
 	if err := os.Symlink(outside, modelsLink); err != nil {
-		t.Fatalf("symlink ModelsDir: %v", err)
+		t.Skipf("symlink unavailable: %v", err)
 	}
 
 	r := NewRuntime(RuntimeConfig{
@@ -511,12 +522,9 @@ func TestStartRejectsModelsDirSymlinkEscape(t *testing.T) {
 
 func TestRejectedBinaryLogsOmitHomePaths(t *testing.T) {
 	appData := setupIsolatedAppData(t)
-	outside, err := exec.LookPath("yes")
+	outside, err := os.Executable()
 	if err != nil {
-		outside, err = exec.LookPath("true")
-		if err != nil {
-			t.Fatalf("look path yes/true: %v", err)
-		}
+		t.Fatalf("resolve test binary: %v", err)
 	}
 
 	var buf bytes.Buffer

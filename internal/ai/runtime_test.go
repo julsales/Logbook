@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,6 +38,9 @@ func TestStartRejectsWildcardBind(t *testing.T) {
 }
 
 func TestStartHealthCheckReadyAndShutdown(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX sleep process")
+	}
 	var allowHealth atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/tags" {
