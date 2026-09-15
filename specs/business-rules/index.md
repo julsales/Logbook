@@ -1,13 +1,12 @@
----
-topic: Logbook — Business Rules Index
-project: Logbook
-created: 2026-06-19
-updated: 2026-06-26
-version: v0.2 — MVP
----
+# Business Rules
 
-# Logbook — Business Rules Index
+Load only the current rule file relevant to the task:
 
-- [[Projects/Logbook/specs/business-rules/consolidated|Business Rules]] — monetization, tiers, AI governance, and product boundaries.
-- [[Projects/Logbook/specs/business-rules/user-stories|User Stories]] — Free, Pro, licensing, and boundary stories derived from business rules and use cases.
-- [[Projects/Logbook/specs/business-rules/changelog/2026-06-26|Changelog 2026-06-26]] — roadmap rescale, chat split clarification, and expansion-scope cleanup.
+- `core.md` — ownership, recovery, imports/exports, editable artifacts.
+- `study.md` — flashcards, FSRS, quizzes and study scheduling.
+- `ai.md` — local AI, model selection, chat/RAG/KB boundaries.
+- `expansion.md` — deferred integrations, commercial/licensing assumptions and future scope.
+- `user-stories.md` — supporting user stories.
+- `changelog/` — dated rationale/history.
+
+Root `CONTEXT.md` records newer human-confirmed decisions that may supersede older rules; reconcile both when changing behavior.
