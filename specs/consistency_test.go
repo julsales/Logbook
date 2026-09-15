@@ -15,38 +15,29 @@ func readSpec(t *testing.T, path string) string {
 	return string(content)
 }
 
-func TestPhase1PDFScopeIsConsistent(t *testing.T) {
-	files := []string{
-		"../PLAN.md",
-		"../README.md",
-		"agents/index.md",
-		"agents/phase-1/AGENTS.md",
-	}
-	for _, path := range files {
+func TestCanonicalDocsPointToDurableSources(t *testing.T) {
+	for _, path := range []string{"../README.md", "../AGENTS.md", "../docs/README.md"} {
 		t.Run(path, func(t *testing.T) {
-			content := strings.ToLower(readSpec(t, path))
-			if !strings.Contains(content, "pdf import") || !strings.Contains(content, "pdf export") {
-				t.Fatalf("%s must include PDF import and PDF export in Phase 1 scope", path)
-			}
-			for _, contradiction := range []string{"pdf deferral", "pdf import and export are explicitly deferred", "pdf remains unavailable"} {
-				if strings.Contains(content, contradiction) {
-					t.Fatalf("%s still contains contradictory PDF wording %q", path, contradiction)
+			content := readSpec(t, path)
+			for _, required := range []string{
+				"specs/business-rules/consolidated.md",
+				"specs/features/consolidated.md",
+				"specs/technical/consolidated.md",
+			} {
+				if !strings.Contains(content, required) {
+					t.Fatalf("%s must point to canonical spec %q", path, required)
 				}
 			}
 		})
 	}
 }
 
-func TestConflictPolicyIsLWWWithRecoverySnapshot(t *testing.T) {
-	plan := strings.ToLower(readSpec(t, "../PLAN.md"))
-	for _, required := range []string{"last-write-wins", "recovery snapshot", "user notification"} {
-		if !strings.Contains(plan, required) {
-			t.Fatalf("PLAN.md must define %q for edit conflicts", required)
-		}
-	}
-	for _, contradiction := range []string{"require an explicit user choice", "do not implement automatic merging or silent last-write-wins", "reject a stale content hash"} {
-		if strings.Contains(plan, contradiction) {
-			t.Fatalf("PLAN.md still contains contradictory conflict wording %q", contradiction)
+func TestRetiredPlanningArtifactsAreNotActiveDocs(t *testing.T) {
+	for _, path := range []string{"../PLAN.md", "../wireframe", "agents"} {
+		if _, err := os.Stat(path); err == nil {
+			t.Fatalf("retired planning artifact %s must not be present in the active documentation tree", path)
+		} else if !os.IsNotExist(err) {
+			t.Fatalf("stat %s: %v", path, err)
 		}
 	}
 }

@@ -1,38 +1,40 @@
 # Domain Docs
 
-The Logbook repository uses a single-context domain documentation layout.
+Use domain documentation when a task introduces or changes project vocabulary, boundaries, or architectural decisions.
 
-## Before exploring, read these
+## Before modeling a domain change
 
-1. `AGENTS.md` at the repository root.
-2. `specs/agents/index.md`.
-3. The active phase file under `specs/agents/phase-*/AGENTS.md`.
-4. `CONTEXT.md`, when present.
-5. Relevant decisions under `docs/adr/`.
+1. Read the root `AGENTS.md`.
+2. Read the relevant durable contract under `specs/`:
+   - `specs/business-rules/consolidated.md`
+   - `specs/features/consolidated.md`
+   - `specs/technical/consolidated.md`
+3. Read `CONTEXT.md` or relevant ADRs under `docs/adr/` when those files exist.
 
-If the domain files do not exist, proceed silently. The domain-modeling workflow creates them lazily when terminology or architectural decisions are resolved.
+Do not load old phase plans or implementation notes as requirements. Completed implementation history belongs in Git and merged PRs.
 
-## File structure
+## Optional domain files
+
+The repository may create these lazily when they become useful:
 
 ```text
 /
 ├── AGENTS.md
-├── CONTEXT.md
+├── CONTEXT.md          # optional shared glossary/context
 ├── docs/
 │   ├── agents/
-│   └── adr/
+│   └── adr/            # optional architecture decisions
 ├── frontend/
 ├── internal/
 └── specs/
-    └── agents/
 ```
 
-## Use the glossary's vocabulary
+If `CONTEXT.md` or `docs/adr/` does not exist, proceed using the durable consolidated specs rather than creating placeholder documentation.
 
-When naming domain concepts in issues, proposals, hypotheses, code, or tests, use the terminology defined in `CONTEXT.md`.
+## Vocabulary
 
-If a required concept is absent, reconsider whether the terminology belongs to the project or record the gap for domain modeling.
+When a shared glossary exists, use its terminology consistently in issues, proposals, code, tests, and documentation. If a concept is missing, decide whether it is truly a durable domain concept before adding it.
 
-## Flag ADR conflicts
+## ADR conflicts
 
-If proposed work contradicts an existing ADR, surface the conflict explicitly instead of silently overriding the decision.
+If proposed work contradicts an existing ADR or consolidated technical contract, surface the conflict explicitly and update the decision record rather than silently overriding it.
