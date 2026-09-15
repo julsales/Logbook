@@ -12,7 +12,7 @@ import (
 
 const (
 	defaultHealthPollInterval  = 50 * time.Millisecond
-	defaultHealthTimeout       = 5 * time.Second
+	defaultHealthTimeout       = 30 * time.Second
 	existingOllamaProbeTimeout = 400 * time.Millisecond
 )
 
