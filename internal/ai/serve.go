@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 )
 
@@ -30,10 +31,10 @@ func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
 	}
 
 	cmd := exec.Command(resolvedBin, "serve")
-	cmd.Env = append(withoutOllamaEnv(os.Environ()),
+	cmd.Env = withOllamaLibraryPath(append(withoutOllamaEnv(os.Environ()),
 		"OLLAMA_HOST=127.0.0.1:"+port,
 		"OLLAMA_MODELS="+resolvedModels,
-	)
+	), resolvedBin)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 
@@ -54,4 +55,30 @@ func withoutOllamaEnv(env []string) []string {
 		filtered = append(filtered, entry)
 	}
 	return filtered
+}
+
+func withOllamaLibraryPath(env []string, binPath string) []string {
+	if runtime.GOOS != "linux" {
+		return env
+	}
+	libDir := bundledOllamaLibDir(binPath)
+	if !regularDirNotSymlink(libDir) {
+		return env
+	}
+
+	const prefix = "LD_LIBRARY_PATH="
+	existing := ""
+	out := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			existing = strings.TrimPrefix(entry, prefix)
+			continue
+		}
+		out = append(out, entry)
+	}
+	if existing != "" {
+		out = append(out, prefix+libDir+string(os.PathListSeparator)+existing)
+		return out
+	}
+	return append(out, prefix+libDir)
 }

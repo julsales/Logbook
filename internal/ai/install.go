@@ -140,9 +140,9 @@ func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions
 		return "", err
 	}
 
-	stagedBin := filepath.Join(stage, ollamaBinaryName())
+	stagedBin := filepath.Join(append([]string{stage}, bundledOllamaRelParts()...)...)
 	if !regularFileExists(stagedBin) {
-		return "", fmt.Errorf("%w: archive did not contain %s", ErrInstallFailed, ollamaBinaryName())
+		return "", fmt.Errorf("%w: archive did not contain %s", ErrInstallFailed, filepath.Join(bundledOllamaRelParts()...))
 	}
 
 	dest, err := commitStagedOllama(ctx, stage, ollamaDir)
@@ -156,7 +156,7 @@ func EnsureOllamaBinary(ctx context.Context, appData string, opts InstallOptions
 }
 
 func prepareManagedOllamaDir(appData string) (string, error) {
-	ollamaDir := filepath.Join(appData, "ollama")
+	ollamaDir := ollamaInstallRoot(appData)
 	absDir, err := filepath.Abs(filepath.Clean(ollamaDir))
 	if err != nil || !pathWithinRoot(appData, absDir) {
 		return "", fmt.Errorf("%w: outside app-data", ErrBinaryRejected)
@@ -195,9 +195,13 @@ func commitStagedOllama(ctx context.Context, stage, ollamaDir string) (string, e
 	if err := canceledInstall(ctx); err != nil {
 		return "", err
 	}
-	dest := filepath.Join(ollamaDir, ollamaBinaryName())
+	dest := filepath.Join(append([]string{ollamaDir}, bundledOllamaRelParts()...)...)
 	marker := ollamaInstallMarker(ollamaDir)
 	_ = os.Remove(marker)
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		return "", fmt.Errorf("%w: install bin dir: %w", ErrInstallFailed, err)
+	}
+	_ = platform.RestrictToCurrentUser(filepath.Dir(dest))
 
 	stagedLib := filepath.Join(stage, "lib")
 	if info, err := os.Lstat(stagedLib); err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
@@ -212,7 +216,7 @@ func commitStagedOllama(ctx context.Context, stage, ollamaDir string) (string, e
 		return "", err
 	}
 
-	stagedBin := filepath.Join(stage, ollamaBinaryName())
+	stagedBin := filepath.Join(append([]string{stage}, bundledOllamaRelParts()...)...)
 	if err := replaceFile(stagedBin, dest); err != nil {
 		_ = os.Remove(dest)
 		return "", err
@@ -463,11 +467,11 @@ func mappedArchivePath(raw string, includeGPU bool) (string, bool) {
 	switch name {
 	case "bin/ollama", "ollama":
 		if ollamaBinaryName() == "ollama" {
-			return "ollama", true
+			return filepath.ToSlash(filepath.Join(bundledOllamaRelParts()...)), true
 		}
 	case "bin/ollama.exe", "ollama.exe":
 		if ollamaBinaryName() == "ollama.exe" {
-			return "ollama.exe", true
+			return filepath.ToSlash(filepath.Join(bundledOllamaRelParts()...)), true
 		}
 	}
 	if strings.HasPrefix(name, "lib/ollama/") || name == "lib/ollama" {

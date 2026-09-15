@@ -6,7 +6,7 @@ Implement embedded Ollama process lifecycle in `internal/ai` so later tasks can 
 
 ## Behavior
 
-- Extract or locate a bundled/fixed `ollama` executable path under app data (`…/Logbook/ollama/`). If the binary is missing, the first model pull downloads the pinned official Ollama release into that directory (checksum-verified). Tests inject a fake binary/command or a tiny archive over httptest.
+- Extract or locate a bundled/fixed `ollama` executable path under app data (`…/Logbook/ollama/`). Linux keeps the official tarball layout (`bin/ollama` + `lib/ollama`) so the runner can load ggml; Windows keeps `ollama.exe` next to `lib/ollama`. If the binary is missing, the first model pull downloads the pinned official Ollama release into that directory (checksum-verified). Tests inject a fake binary/command or a tiny archive over httptest.
 - Spawn `ollama serve` as a **child process** with `OLLAMA_HOST=127.0.0.1:11434` and `OLLAMA_MODELS` pointing at app-managed models dir.
 - Health-check: poll `GET http://127.0.0.1:11434/api/tags` until 200 or timeout.
 - Validate the listener is actually Ollama (response shape / Server identity). Reject a non-Ollama process occupying 11434.
