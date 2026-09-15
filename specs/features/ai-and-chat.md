@@ -1,0 +1,27 @@
+# Feature Contract — AI and Chat
+
+## Local AI
+
+- Logbook uses a local Ollama runtime and recommends compatible chat models from detected hardware/catalog metadata.
+- Users can download, cancel, select, and remove supported models from the app.
+- First-time engine/model installation is user-triggered work, not an unconditional app-start download.
+- If local AI is unavailable, AI surfaces fail gracefully without breaking non-AI study workflows.
+- Note summaries are editable and regenerated on demand/content change rather than silently replacing user edits.
+
+## Note-specific chat
+
+- Side chat answers from the active note/selection and must not silently retrieve unrelated notes.
+- Ask, Explain, and Socratic modes alter reply style without changing storage/context boundaries.
+- Chat may invoke study actions such as summarize/explain, draft flashcards, or start a quiz.
+- Chat pre-prompts affect chat only.
+
+## General chat and retrieval
+
+- General chat is the cross-note RAG surface over indexed note chunks.
+- Answers are grounded in retrieved context and retain citations to supporting sources.
+- Supplemental Markdown/TXT/PDF knowledge-base documents may participate in general-chat retrieval without becoming ordinary editable notes.
+- General RAG remains separate from note-specific side-chat context.
+
+## Persistence boundary
+
+AI output must never bypass confirmation when an action would persist user-facing flashcards or otherwise mutate durable study data on the user's behalf.
