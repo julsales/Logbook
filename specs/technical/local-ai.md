@@ -8,3 +8,4 @@
 - Model removal uses the managed Ollama API/path and never accepts arbitrary filesystem deletion targets.
 - `nomic-embed-text` is reserved for embeddings rather than selectable chat output.
 - Model/runtime operations are machine-scoped and should not be accidentally canceled by workspace lifecycle unless the operation itself depends on a workspace.
+- Managed Ollama and hardware-probe subprocesses must run without visible console windows on Windows.
