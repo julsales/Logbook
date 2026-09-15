@@ -14,6 +14,10 @@ type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
 }
 
+// summaryInstructions is the trusted task sent ahead of the untrusted note
+// body. Without it the model only sees the delimited document and has no task.
+const summaryInstructions = "Summarize the document below as concise Markdown for a student's study notes. Cover the key ideas, definitions, and facts worth reviewing. Use only the document; do not invent details."
+
 type Service struct {
 	workspaces workspaceProvider
 	notes      *notes.Service
@@ -70,7 +74,7 @@ func (s *Service) Generate(ctx context.Context, noteID int64, modelID string) (S
 		s.logger.Info("summary generation started", "model", modelID, "note_id", noteID)
 	}
 
-	markdown, err := s.completer.Complete(ctx, modelID, note.BodyMarkdown)
+	markdown, err := s.completer.Complete(ctx, modelID, summaryInstructions, note.BodyMarkdown)
 	if err != nil {
 		if s.logger != nil {
 			// Completer errors may contain the untrusted note, prompt, or response.

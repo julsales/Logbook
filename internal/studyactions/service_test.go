@@ -25,14 +25,16 @@ func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
 }
 
 type fakeCompleter struct {
-	calls   int
-	reply   string
-	lastDoc string
-	err     error
+	calls            int
+	reply            string
+	lastInstructions string
+	lastDoc          string
+	err              error
 }
 
-func (f *fakeCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
+func (f *fakeCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
 	f.calls++
+	f.lastInstructions = instructions
 	f.lastDoc = document
 	if f.err != nil {
 		return "", f.err
@@ -71,6 +73,9 @@ func TestSummarizeSelection_sendsOnlySelectionToCompleter(t *testing.T) {
 	if completer.lastDoc != selection {
 		t.Fatalf("Completer document = %q, want %q", completer.lastDoc, selection)
 	}
+	if completer.lastInstructions != selectionSummaryInstructions {
+		t.Fatalf("Completer instructions = %q, want %q", completer.lastInstructions, selectionSummaryInstructions)
+	}
 	if strings.Contains(completer.lastDoc, uniqueNoteToken) {
 		t.Fatalf("Completer document leaked note body token %q", uniqueNoteToken)
 	}
@@ -105,6 +110,9 @@ func TestExplainSelection_sendsOnlySelectionToCompleter(t *testing.T) {
 	}
 	if completer.lastDoc != selection {
 		t.Fatalf("Completer document = %q, want %q", completer.lastDoc, selection)
+	}
+	if completer.lastInstructions != selectionExplainInstructions {
+		t.Fatalf("Completer instructions = %q, want %q", completer.lastInstructions, selectionExplainInstructions)
 	}
 	if strings.Contains(completer.lastDoc, uniqueNoteToken) {
 		t.Fatalf("Completer document leaked note body token %q", uniqueNoteToken)
@@ -168,6 +176,9 @@ func TestDraftFlashcards_persistsArtifactWithoutFlashcardRows(t *testing.T) {
 	}
 	if completer.lastDoc != input {
 		t.Fatalf("Completer document = %q, want %q", completer.lastDoc, input)
+	}
+	if completer.lastInstructions != flashcardDraftInstructions {
+		t.Fatalf("Completer instructions = %q, want %q", completer.lastInstructions, flashcardDraftInstructions)
 	}
 	if got.Kind != KindFlashcardDraft {
 		t.Fatalf("Kind = %q, want %q", got.Kind, KindFlashcardDraft)

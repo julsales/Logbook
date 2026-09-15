@@ -24,10 +24,17 @@ type studyWorkspace struct{ value *workspace.Workspace }
 
 func (w studyWorkspace) Current() (*workspace.Workspace, error) { return w.value, nil }
 
-type studyCompleter func(context.Context, string, string) (string, error)
+type studyCompleter func(context.Context, string, string, string) (string, error)
 
-func (f studyCompleter) Complete(ctx context.Context, model, document string) (string, error) {
-	return f(ctx, model, document)
+func (f studyCompleter) Complete(ctx context.Context, model, instructions, document string) (string, error) {
+	return f(ctx, model, instructions, document)
+}
+
+// instructionCompleter adapts *ai.ChatClient to the domain Completer interface.
+type instructionCompleter struct{ client *ai.ChatClient }
+
+func (c instructionCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+	return c.client.CompleteWithInstructions(ctx, modelID, instructions, document)
 }
 
 func TestAIStudyResultsProgressAndPrivacy(t *testing.T) {
@@ -72,8 +79,11 @@ func TestAIStudyResultsProgressAndPrivacy(t *testing.T) {
 				})
 				ops.SetWorkspace("workspace")
 				var called int
-				completer := studyCompleter(func(ctx context.Context, _, document string) (string, error) {
+				completer := studyCompleter(func(ctx context.Context, _, instructions, document string) (string, error) {
 					called++
+					if instructions == "" {
+						t.Error("missing instructions")
+					}
 					if document == "" {
 						t.Error("missing document")
 					}
@@ -201,7 +211,7 @@ func TestAIStudyDeadlineStopsStalledHTTP(t *testing.T) {
 			ops.SetWorkspace("workspace")
 			defer ops.CancelAllAndWait()
 			completer := &ai.ChatClient{CompletionsURL: server.URL + "/v1/chat/completions", HTTPClient: client}
-			coordinator := NewAIStudy(ops, summaries.NewService(provider, noteService, completer, nil), nil, nil)
+			coordinator := NewAIStudy(ops, summaries.NewService(provider, noteService, instructionCompleter{completer}, nil), nil, nil)
 			// Timeout covers SQLite note load plus stalled HTTP. 100ms expired on loaded
 			// CI before Dial, so http.Client returned DeadlineExceeded without connecting.
 			coordinator.timeout = 500 * time.Millisecond

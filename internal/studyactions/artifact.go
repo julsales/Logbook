@@ -8,9 +8,10 @@ const (
 	KindFlashcardDraft   = "flashcard_draft"
 )
 
-// Completer generates study-action markdown from untrusted document text.
+// Completer generates study-action markdown from trusted instructions and
+// untrusted document text.
 type Completer interface {
-	Complete(ctx context.Context, modelID, document string) (string, error)
+	Complete(ctx context.Context, modelID, instructions, document string) (string, error)
 }
 
 // Artifact is a cached AI study action stored in SQLite.

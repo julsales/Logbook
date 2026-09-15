@@ -561,7 +561,7 @@ func newBlockingStudyCompleter(reply string) *blockingStudyCompleter {
 	}
 }
 
-func (b *blockingStudyCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
+func (b *blockingStudyCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
 	select {
 	case <-b.entered:
 	default:
