@@ -404,7 +404,14 @@ func extractTarZst(ctx context.Context, archivePath, destDir string, includeGPU 
 		if !ok {
 			continue
 		}
-		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
+		switch hdr.Typeflag {
+		case tar.TypeSymlink:
+			if err := writeExtractedSymlink(destDir, rel, hdr.Linkname); err != nil {
+				return err
+			}
+			continue
+		case tar.TypeReg, tar.TypeRegA:
+		default:
 			continue
 		}
 		if hdr.Size > maxFileBytes {
@@ -414,7 +421,7 @@ func extractTarZst(ctx context.Context, archivePath, destDir string, includeGPU 
 		if extracted > maxExtractedBytes {
 			return fmt.Errorf("%w: extracted archive too large", ErrInstallFailed)
 		}
-		if err := writeExtractedFile(ctx, destDir, rel, io.LimitReader(tr, hdr.Size+1), hdr.Size); err != nil {
+		if err := writeExtractedFile(ctx, destDir, rel, hdr.FileInfo().Mode(), io.LimitReader(tr, hdr.Size+1), hdr.Size); err != nil {
 			return err
 		}
 	}
@@ -450,7 +457,7 @@ func extractZip(ctx context.Context, archivePath, destDir string, includeGPU boo
 		if err != nil {
 			return fmt.Errorf("%w: zip entry: %w", ErrInstallFailed, err)
 		}
-		writeErr := writeExtractedFile(ctx, destDir, rel, io.LimitReader(rc, int64(file.UncompressedSize64)+1), int64(file.UncompressedSize64))
+		writeErr := writeExtractedFile(ctx, destDir, rel, file.Mode(), io.LimitReader(rc, int64(file.UncompressedSize64)+1), int64(file.UncompressedSize64))
 		_ = rc.Close()
 		if writeErr != nil {
 			return writeErr
@@ -507,7 +514,7 @@ func skipVendorLib(name string, includeCUDA bool) bool {
 	return false
 }
 
-func writeExtractedFile(ctx context.Context, destDir, rel string, r io.Reader, size int64) error {
+func writeExtractedFile(ctx context.Context, destDir, rel string, mode os.FileMode, r io.Reader, size int64) error {
 	target := filepath.Join(destDir, filepath.FromSlash(rel))
 	cleanDest, err := filepath.Abs(filepath.Clean(destDir))
 	if err != nil {
@@ -520,7 +527,8 @@ func writeExtractedFile(ctx context.Context, destDir, rel string, r io.Reader, s
 	if err := os.MkdirAll(filepath.Dir(absTarget), 0o700); err != nil {
 		return fmt.Errorf("%w: extract mkdir: %w", ErrInstallFailed, err)
 	}
-	out, err := os.OpenFile(absTarget, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	perm := ownerOnlyMode(mode)
+	out, err := os.OpenFile(absTarget, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
 	if err != nil {
 		return fmt.Errorf("%w: extract write: %w", ErrInstallFailed, err)
 	}
@@ -536,6 +544,54 @@ func writeExtractedFile(ctx context.Context, destDir, rel string, r io.Reader, s
 		return fmt.Errorf("%w: extract size mismatch", ErrInstallFailed)
 	}
 	_ = platform.RestrictToCurrentUser(absTarget)
+	// RestrictToCurrentUser forces 0600, so re-apply the owner-only mode to keep
+	// the executable bit on vendor helper binaries.
+	if err := os.Chmod(absTarget, perm); err != nil {
+		return fmt.Errorf("%w: extract permissions", ErrInstallFailed)
+	}
+	return nil
+}
+
+// ownerOnlyMode keeps engine artifacts readable only by the current user while
+// preserving the executable bit the official archive sets on helper binaries
+// such as llama-server. Without that bit Ollama pulls models but then fails
+// chat and summaries with HTTP 500 "permission denied".
+func ownerOnlyMode(mode os.FileMode) os.FileMode {
+	if mode&0o111 != 0 {
+		return 0o700
+	}
+	return 0o600
+}
+
+// writeExtractedSymlink recreates an archive symlink inside destDir, rejecting
+// absolute targets and any target that would resolve outside destDir. Dropping
+// these links leaves the SONAME entries (libllama.so.0, libggml.so.0, …)
+// missing, so Ollama pulls models but llama-server fails to start with a
+// dynamic-loader "not found" error.
+func writeExtractedSymlink(destDir, rel, linkTarget string) error {
+	target := filepath.Join(destDir, filepath.FromSlash(rel))
+	cleanDest, err := filepath.Abs(filepath.Clean(destDir))
+	if err != nil {
+		return fmt.Errorf("%w: extract path", ErrInstallFailed)
+	}
+	absTarget, err := filepath.Abs(filepath.Clean(target))
+	if err != nil || !pathWithinRoot(cleanDest, absTarget) {
+		return fmt.Errorf("%w: extract path escape", ErrInstallFailed)
+	}
+	if linkTarget == "" || filepath.IsAbs(linkTarget) {
+		return fmt.Errorf("%w: symlink target rejected", ErrInstallFailed)
+	}
+	resolved := filepath.Clean(filepath.Join(filepath.Dir(absTarget), filepath.FromSlash(linkTarget)))
+	if !pathWithinRoot(cleanDest, resolved) {
+		return fmt.Errorf("%w: symlink target escape", ErrInstallFailed)
+	}
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0o700); err != nil {
+		return fmt.Errorf("%w: extract mkdir: %w", ErrInstallFailed, err)
+	}
+	_ = os.Remove(absTarget)
+	if err := os.Symlink(linkTarget, absTarget); err != nil {
+		return fmt.Errorf("%w: extract symlink: %w", ErrInstallFailed, err)
+	}
 	return nil
 }
 
@@ -549,12 +605,19 @@ func replaceFile(src, dest string) error {
 		return fmt.Errorf("%w: install binary: %w", ErrInstallFailed, err)
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	perm := os.FileMode(0o600)
+	if info, statErr := in.Stat(); statErr == nil {
+		perm = ownerOnlyMode(info.Mode())
+	}
+	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
 	if err != nil {
 		return fmt.Errorf("%w: install binary: %w", ErrInstallFailed, err)
 	}
 	defer out.Close()
 	if _, err := io.Copy(out, in); err != nil {
+		return fmt.Errorf("%w: install binary: %w", ErrInstallFailed, err)
+	}
+	if err := os.Chmod(dest, perm); err != nil {
 		return fmt.Errorf("%w: install binary: %w", ErrInstallFailed, err)
 	}
 	return nil
@@ -576,9 +639,42 @@ func renameOrCopyDir(src, dest string) error {
 		if info.IsDir() {
 			return os.MkdirAll(target, 0o700)
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			linkTarget, linkErr := os.Readlink(path)
+			if linkErr != nil {
+				return linkErr
+			}
+			return replaceSymlink(target, dest, linkTarget)
+		}
 		if !info.Mode().IsRegular() {
 			return nil
 		}
 		return replaceFile(path, target)
 	})
+}
+
+// replaceSymlink recreates a staged symlink inside dest, rejecting absolute
+// targets and any target that would resolve outside dest. Official Ollama
+// ships the SONAME links (for example libllama.so.0) as relative symlinks.
+func replaceSymlink(linkPath, root, linkTarget string) error {
+	if linkTarget == "" || filepath.IsAbs(linkTarget) {
+		return fmt.Errorf("%w: install symlink: rejected target", ErrInstallFailed)
+	}
+	absRoot, err := filepath.Abs(filepath.Clean(root))
+	if err != nil {
+		return fmt.Errorf("%w: install symlink: %w", ErrInstallFailed, err)
+	}
+	absLink, err := filepath.Abs(filepath.Clean(linkPath))
+	if err != nil || !pathWithinRoot(absRoot, absLink) {
+		return fmt.Errorf("%w: install symlink: escape", ErrInstallFailed)
+	}
+	resolved := filepath.Clean(filepath.Join(filepath.Dir(absLink), filepath.FromSlash(linkTarget)))
+	if !pathWithinRoot(absRoot, resolved) {
+		return fmt.Errorf("%w: install symlink: escape", ErrInstallFailed)
+	}
+	_ = os.Remove(absLink)
+	if err := os.Symlink(linkTarget, absLink); err != nil {
+		return fmt.Errorf("%w: install symlink: %w", ErrInstallFailed, err)
+	}
+	return nil
 }

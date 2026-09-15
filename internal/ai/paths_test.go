@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -89,6 +90,104 @@ func TestDiscoverOllamaBin_prefersBundledBinary(t *testing.T) {
 	got := DiscoverOllamaBin(root)
 	if got != bundled {
 		t.Fatalf("DiscoverOllamaBin() = %q, want bundled %q", got, bundled)
+	}
+}
+
+func TestDiscoverOllamaBin_repairsNonExecutableVendorBinaries(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not rely on Unix executable bits")
+	}
+	root := t.TempDir()
+	bin := DefaultOllamaBinPath(root)
+	if err := os.MkdirAll(filepath.Dir(bin), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("stub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ollamaInstallMarker(ollamaInstallRoot(root)), []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	libDir := bundledOllamaLibDir(bin)
+	if err := os.MkdirAll(libDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	elfStub := append([]byte{0x7f, 'E', 'L', 'F'}, []byte("rest")...)
+	helper := filepath.Join(libDir, "llama-server")
+	if err := os.WriteFile(helper, elfStub, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shared := filepath.Join(libDir, "libggml.so")
+	if err := os.WriteFile(shared, elfStub, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	text := filepath.Join(libDir, "GO_LICENSE")
+	if err := os.WriteFile(text, []byte("license"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := DiscoverOllamaBin(root); got != bin {
+		t.Fatalf("DiscoverOllamaBin() = %q, want %q", got, bin)
+	}
+
+	if info, err := os.Stat(helper); err != nil || info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("llama-server was not repaired to executable: info=%v err=%v", info, err)
+	}
+	if info, err := os.Stat(shared); err != nil || info.Mode().Perm()&0o111 != 0 {
+		t.Fatalf("shared library should stay non-executable: info=%v err=%v", info, err)
+	}
+	if info, err := os.Stat(text); err != nil || info.Mode().Perm()&0o111 != 0 {
+		t.Fatalf("license text should stay non-executable: info=%v err=%v", info, err)
+	}
+}
+
+func TestDiscoverOllamaBin_repairsMissingVendorSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not use SONAME symlinks")
+	}
+	root := t.TempDir()
+	bin := DefaultOllamaBinPath(root)
+	if err := os.MkdirAll(filepath.Dir(bin), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("stub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ollamaInstallMarker(ollamaInstallRoot(root)), []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	libDir := bundledOllamaLibDir(bin)
+	if err := os.MkdirAll(libDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "libllama.so.0.3.0"), []byte("lib"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "libllama-server-impl.so"), []byte("lib"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := DiscoverOllamaBin(root); got != bin {
+		t.Fatalf("DiscoverOllamaBin() = %q, want %q", got, bin)
+	}
+
+	link := filepath.Join(libDir, "libllama.so.0")
+	info, err := os.Lstat(link)
+	if err != nil {
+		t.Fatalf("SONAME symlink missing: %v", err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("libllama.so.0 mode = %v, want a symlink", info.Mode())
+	}
+	target, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target != "libllama.so.0.3.0" {
+		t.Fatalf("symlink target = %q, want libllama.so.0.3.0", target)
+	}
+	if _, err := os.Lstat(filepath.Join(libDir, "libllama-server-impl.so.1")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unversioned library must not gain a symlink")
 	}
 }
 
