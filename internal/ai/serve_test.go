@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -45,9 +46,11 @@ func writeServeStub(t *testing.T, recordDir string) (binPath, modelsDir string) 
 
 	argsFile := filepath.Join(recordDir, "args.txt")
 	envFile := filepath.Join(recordDir, "env.txt")
+	ldFile := filepath.Join(recordDir, "ld.txt")
 	script := "#!/bin/sh\n" +
 		"printf '%s\\n' \"$@\" > '" + argsFile + "'\n" +
 		"env | grep '^OLLAMA_' | sort > '" + envFile + "'\n" +
+		"env | grep '^LD_LIBRARY_PATH=' > '" + ldFile + "'\n" +
 		"exec sleep 60\n"
 	if err := os.WriteFile(binPath, []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub script: %v", err)
@@ -129,6 +132,41 @@ func TestDefaultServeOverridesInheritedWildcardHost(t *testing.T) {
 	}
 	if !strings.Contains(env, "OLLAMA_MODELS="+modelsDir) {
 		t.Fatalf("missing models dir in %s", env)
+	}
+}
+
+func TestDefaultServePrependsLinuxVendorLibraryPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows Ollama loads vendor libs next to the exe")
+	}
+	t.Setenv("LD_LIBRARY_PATH", "/opt/host-libs")
+
+	recordDir := t.TempDir()
+	stub, modelsDir := writeServeStub(t, recordDir)
+	libDir := filepath.Clean(filepath.Join(filepath.Dir(stub), "..", "lib", "ollama"))
+	if err := os.MkdirAll(libDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	r := NewRuntime(RuntimeConfig{
+		BinPath:   stub,
+		Host:      "127.0.0.1:11434",
+		ModelsDir: modelsDir,
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	handle, err := defaultServe(context.Background(), r)
+	if err != nil {
+		t.Fatalf("defaultServe() error = %v", err)
+	}
+	t.Cleanup(func() {
+		_ = handle.Shutdown(context.Background())
+	})
+
+	envBytes := waitForFile(t, filepath.Join(recordDir, "ld.txt"))
+	got := strings.TrimSpace(string(envBytes))
+	wantPrefix := "LD_LIBRARY_PATH=" + libDir + ":"
+	if !strings.HasPrefix(got, wantPrefix) || !strings.Contains(got, "/opt/host-libs") {
+		t.Fatalf("child LD_LIBRARY_PATH = %q, want prefix %q and inherited host libs", got, wantPrefix)
 	}
 }
 

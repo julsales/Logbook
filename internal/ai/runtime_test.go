@@ -426,7 +426,7 @@ func TestStart_doesNotDownloadEngine(t *testing.T) {
 
 func TestStartForPull_installsOfficialBinaryThenServes(t *testing.T) {
 	appData := t.TempDir()
-	installed := filepath.Join(appData, "ollama", ollamaBinaryName())
+	installed := DefaultOllamaBinPath(appData)
 	var ensured atomic.Bool
 	var served atomic.Bool
 
@@ -491,7 +491,7 @@ func TestStartForPull_installsOfficialBinaryThenServes(t *testing.T) {
 
 func TestStartForPull_doesNotSpawnWhenCanceledAfterInstall(t *testing.T) {
 	appData := t.TempDir()
-	installed := filepath.Join(appData, "ollama", ollamaBinaryName())
+	installed := DefaultOllamaBinPath(appData)
 	var served atomic.Bool
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

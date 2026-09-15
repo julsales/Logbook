@@ -7,7 +7,8 @@ import (
 
 // DefaultOllamaBinPath returns the expected bundled Ollama executable path under app data.
 func DefaultOllamaBinPath(appDataRoot string) string {
-	return filepath.Join(appDataRoot, "ollama", ollamaBinaryName())
+	parts := append([]string{ollamaInstallRoot(appDataRoot)}, bundledOllamaRelParts()...)
+	return filepath.Join(parts...)
 }
 
 // DefaultModelsDir returns the app-managed models directory under app data.
@@ -29,14 +30,47 @@ func DiscoverOllamaBin(appDataRoot string) string {
 	return DefaultOllamaBinPath(appDataRoot)
 }
 
+func ollamaInstallRoot(appDataRoot string) string {
+	return filepath.Join(appDataRoot, "ollama")
+}
+
 func bundledOllamaReady(appDataRoot string) bool {
+	migrateFlattenedLinuxBinary(appDataRoot)
 	dest := DefaultOllamaBinPath(appDataRoot)
-	ollamaDir := filepath.Dir(dest)
+	ollamaDir := ollamaInstallRoot(appDataRoot)
 	return regularFileExists(dest) && regularFileExists(ollamaInstallMarker(ollamaDir)) && regularDirNotSymlink(ollamaDir)
 }
 
 func ollamaInstallMarker(ollamaDir string) string {
 	return filepath.Join(ollamaDir, ".install-complete")
+}
+
+// migrateFlattenedLinuxBinary moves a previous Linux install that placed the
+// executable next to lib/ollama. Official Ollama looks up ggml at
+// dirname(exe)/../lib/ollama, so that flattened layout can pull models and
+// then 500 on chat/summary.
+func migrateFlattenedLinuxBinary(appDataRoot string) {
+	dest := DefaultOllamaBinPath(appDataRoot)
+	root := ollamaInstallRoot(appDataRoot)
+	oldBin := filepath.Join(root, ollamaBinaryName())
+	if oldBin == dest || !regularDirNotSymlink(root) || !regularFileExists(oldBin) {
+		return
+	}
+	if regularFileExists(dest) {
+		_ = os.Remove(oldBin)
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
+		return
+	}
+	if err := os.Rename(oldBin, dest); err != nil {
+		return
+	}
+	oldPin := pinPathForBinary(oldBin)
+	newPin := pinPathForBinary(dest)
+	if regularFileExists(oldPin) && !regularFileExists(newPin) {
+		_ = os.Rename(oldPin, newPin)
+	}
 }
 
 func regularDirNotSymlink(path string) bool {
