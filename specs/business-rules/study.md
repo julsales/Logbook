@@ -1,0 +1,10 @@
+# Business Rules — Study
+
+- AI flashcard generation normally produces a bounded set appropriate to the note; the established default contract is 3–10 cards per generation request unless a focused UI/feature decision changes it.
+- Users may add, edit, delete, and reorder flashcards.
+- Current FSRS scheduling is card-level. Note/topic scheduling is a separate expansion layer, not an excuse to create hidden additional flashcards.
+- Quiz attempts are generated practice artifacts and are retaken/regenerated rather than edited as documents.
+- Chat may invoke flashcard generation, quiz start, summarization, and explanation from Ask/Explain/Socratic modes when scope is clear.
+- Chat-generated flashcards require user confirmation before persistence.
+- Any future note/topic spaced-repetition update should be driven by active-recall flows, not passive reading alone.
+- If future quiz/Socratic performance suggests a note-level rating, the user confirms the final Again/Hard/Good/Easy rating before scheduling state changes.
