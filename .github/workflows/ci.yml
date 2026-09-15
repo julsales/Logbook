@@ -28,7 +28,7 @@ jobs:
       - name: Race
         env:
           CGO_ENABLED: "1"
-        run: go test -race ./internal/notes ./internal/app ./internal/workspace ./internal/export ./internal/ingest ./internal/platform ./internal/tags
+        run: go test -race ./internal/notes ./internal/app ./internal/workspace ./internal/export ./internal/ingest ./internal/platform ./internal/tags ./internal/ai
 
   frontend:
     name: Frontend typecheck and tests
@@ -62,6 +62,11 @@ jobs:
       - name: Prepare embedded frontend assets
         shell: bash
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
+      - name: AI tests (Linux-only cases self-skip)
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: go test -count=1 -timeout 5m ./internal/ai
       - name: Test Windows-safe packages with production SQLite
         shell: bash
         env:
