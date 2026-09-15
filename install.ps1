@@ -122,7 +122,7 @@ Write-Step 'Downloading Go modules'
 if ($LASTEXITCODE -ne 0) { throw 'go mod download failed.' }
 
 Write-Step 'Building Logbook'
-$buildArgs = @('tool', 'wails', 'build')
+$buildArgs = @('tool', 'wails', 'build', '-skipbindings', '-nosyncgomod')
 if ($Clean) { $buildArgs += '-clean' }
 & go @buildArgs
 if ($LASTEXITCODE -ne 0) { throw 'wails build failed.' }
