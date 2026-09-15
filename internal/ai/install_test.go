@@ -62,16 +62,17 @@ func TestEnsureOllamaBinary_installsPinnedArchive(t *testing.T) {
 	if string(data) != "ollama-stub" {
 		t.Fatalf("installed binary = %q, want stub", data)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "libggml.so")); err != nil {
-		t.Fatalf("cpu lib missing: %v", err)
+	libDir := bundledOllamaLibDir(got)
+	if _, err := os.Stat(filepath.Join(libDir, "libggml.so")); err != nil {
+		t.Fatalf("cpu lib missing at ollama lookup path %q: %v", libDir, err)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "cuda_v12", "libcudart.so")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(libDir, "cuda_v12", "libcudart.so")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cuda lib should be skipped on CPU install, err=%v", err)
 	}
 	if !sawDownload {
 		t.Fatal("expected download progress with a known total")
 	}
-	if !regularFileExists(ollamaInstallMarker(filepath.Dir(got))) {
+	if !regularFileExists(ollamaInstallMarker(ollamaInstallRoot(appData))) {
 		t.Fatal("completed install must write the install marker")
 	}
 }
@@ -85,7 +86,7 @@ func TestEnsureOllamaBinary_skipsDownloadWhenPresent(t *testing.T) {
 	if err := os.WriteFile(dest, []byte("already"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(ollamaInstallMarker(filepath.Dir(dest)), []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(ollamaInstallMarker(ollamaInstallRoot(appData)), []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -170,7 +171,7 @@ func TestEnsureOllamaBinary_keepsCUDAWhenRequested(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureOllamaBinary() error = %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "cuda_v12", "libcudart.so")); err != nil {
+	if _, err := os.Stat(filepath.Join(bundledOllamaLibDir(got), "cuda_v12", "libcudart.so")); err != nil {
 		t.Fatalf("cuda lib missing: %v", err)
 	}
 }
@@ -214,7 +215,7 @@ func TestEnsureOllamaBinary_repairsIncompleteInstall(t *testing.T) {
 	if string(data) != "repaired" {
 		t.Fatalf("installed binary = %q, want repaired", data)
 	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(got), "lib", "ollama", "libggml.so")); err != nil {
+	if _, err := os.Stat(filepath.Join(bundledOllamaLibDir(got), "libggml.so")); err != nil {
 		t.Fatalf("cpu lib missing after repair: %v", err)
 	}
 }
@@ -245,7 +246,7 @@ func TestEnsureOllamaBinary_cancelsDuringExtract(t *testing.T) {
 		t.Fatalf("EnsureOllamaBinary() error = %v, want context.Canceled", err)
 	}
 	dest := DefaultOllamaBinPath(appData)
-	if regularFileExists(ollamaInstallMarker(filepath.Dir(dest))) {
+	if regularFileExists(ollamaInstallMarker(ollamaInstallRoot(appData))) {
 		t.Fatal("canceled extract must not write the install marker")
 	}
 	if regularFileExists(dest) {
