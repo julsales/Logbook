@@ -1,37 +1,42 @@
 # Documentation
 
-Logbook keeps active documentation intentionally small. Each document family has one responsibility so contributors and coding agents do not have to reconcile multiple competing roadmaps or implementation plans.
+Logbook keeps documentation structured for both humans and coding agents: a small set of routers points to focused current contracts, while historical implementation detail remains available without being loaded by default.
 
-## Canonical documents
+## Start here
 
 | Document | Purpose |
 | --- | --- |
-| [`../README.md`](../README.md) | Current product capabilities plus setup, test, build, packaging, and release commands. |
-| [`../AGENTS.md`](../AGENTS.md) | Durable repository-wide engineering and safety constraints. |
+| [`../README.md`](../README.md) | Current capabilities plus setup, test, build, packaging, and release commands. |
+| [`../AGENTS.md`](../AGENTS.md) | Repository-wide agent/engineering rules and context-loading policy. |
+| [`../CONTEXT.md`](../CONTEXT.md) | Living human-confirmed project decisions and shared terminology. |
+| [`../specs/README.md`](../specs/README.md) | Router to focused current product/business/technical specs. |
 | [`../DESIGN.md`](../DESIGN.md) | Design tokens and visual-system rules. |
-| [`../specs/business-rules/consolidated.md`](../specs/business-rules/consolidated.md) | Durable product/data invariants and business rules. |
-| [`../specs/features/consolidated.md`](../specs/features/consolidated.md) | Durable feature behavior and product scope. |
-| [`../specs/technical/consolidated.md`](../specs/technical/consolidated.md) | Architecture, storage, security, and repository conventions. |
 
-The dated changelog files under `specs/**/changelog/` are historical records. They can explain why a contract changed, but the corresponding `consolidated.md` is the current source of truth.
+## Current specs vs history
 
-## Contributor and agent guides
+Current contracts are intentionally split by topic under `specs/features/`, `specs/business-rules/`, and `specs/technical/`. Agents should load only the files selected by `specs/README.md` for the task at hand.
 
-`docs/agents/` contains workflow-specific guidance that is useful to contributors and coding agents but is not a product or architecture specification:
+The `consolidated.md` files remain as lightweight compatibility indexes so old links do not become dead ends; they are not giant documents agents must preload.
 
-- [`agents/issue-tracker.md`](agents/issue-tracker.md) — how project work is represented in GitHub Issues.
+Dated files under `specs/**/changelog/` preserve decision/rationale history. Completed phase/task instructions live under `specs/history/` and are useful when debugging regressions or reconstructing original intent, but they are **not current sources of truth**.
+
+## User decisions
+
+`CONTEXT.md` is the durable bridge between user conversations and repository documentation. When the user/maintainer makes a lasting product, UX, architecture, scope, workflow, or terminology decision, agents must update `CONTEXT.md` and the relevant focused spec in the same change. Replaced decisions should be marked superseded instead of silently disappearing.
+
+## Contributor and agent workflows
+
+`docs/agents/` is also the repository configuration surface for the Matt Pocock engineering skills:
+
+- [`agents/issue-tracker.md`](agents/issue-tracker.md) — GitHub issue/PRD and `/wayfinder` conventions.
 - [`agents/triage-labels.md`](agents/triage-labels.md) — canonical issue/PR triage labels.
-- [`agents/domain.md`](agents/domain.md) — how to approach domain terminology and architectural decisions.
+- [`agents/domain.md`](agents/domain.md) — domain/context loading and decision-capture guidance.
 
 ## Documentation policy
 
-- Do not add another standalone roadmap or phase plan. Track planned implementation work in GitHub Issues/PRs.
-- Do not add an executable/static wireframe as a second UI source of truth. Update the real frontend and `DESIGN.md` together.
-- Do not copy large sections between `README.md`, `AGENTS.md`, `docs/`, and `specs/`; link to the canonical document instead.
-- `specs/` is for durable contracts, not task-by-task execution instructions.
-- When code and docs disagree, verify tested production behavior and fix the relevant canonical document in the same change.
-- Completed implementation plans remain available through Git history and merged PRs; they do not need to stay in the active tree.
-
-## Where new documentation belongs
-
-Use `README.md` for user/developer commands and current capabilities, `AGENTS.md` for durable engineering rules, `docs/` for workflows/how-tos, `specs/` for durable behavioral or architectural contracts, and `DESIGN.md` for visual-system rules.
+- Do not create another root roadmap or active phase plan; planned work belongs in GitHub Issues/PRs.
+- Do not maintain a separate executable/static wireframe as a second UI source of truth.
+- Do not copy the same contract into multiple large files; link to the focused owner instead.
+- Preserve useful historical implementation context under `specs/history/` rather than treating it as active instructions.
+- Keep `CONTEXT.md` concise and human-confirmed; it is not a scratchpad.
+- When code, current specs, and context disagree, investigate and reconcile them in the same change.

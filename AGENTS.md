@@ -1,21 +1,32 @@
 # Logbook — Agent Guidelines
 
-Logbook is a local-first desktop study app built with Wails v2, Go, React/TypeScript, and SQLite. Note bodies remain editable Markdown files; SQLite stores app-managed state such as tags, review data, AI caches, retrieval indexes, and settings.
+Logbook is a local-first desktop study app built with Wails v2, Go, React/TypeScript, Markdown, SQLite, and local Ollama.
 
-## What to read
+## Context-efficient loading order
 
-Use the smallest set of documents needed for the task:
+Do not bulk-load the repository documentation. Start small and add context only when the task needs it:
 
-1. `AGENTS.md` — repository-wide engineering rules.
-2. `README.md` — current capabilities, setup, test, build, and release commands.
-3. Durable specs only when the task touches that domain:
-   - `specs/business-rules/consolidated.md` — product and data rules.
-   - `specs/features/consolidated.md` — feature behavior and product scope.
-   - `specs/technical/consolidated.md` — architecture and repository conventions.
-4. `DESIGN.md` for design tokens and visual-system rules.
-5. `docs/README.md` for contributor and operational documentation.
+1. Read this `AGENTS.md`.
+2. Read `CONTEXT.md` for current human-confirmed decisions and terminology.
+3. Read `specs/README.md` and load only the focused spec files relevant to the task.
+4. Read `DESIGN.md` only for UI/design work.
+5. Read the relevant file under `docs/agents/` when using an engineering skill/workflow.
+6. Read `specs/history/` only when investigating a regression, old implementation intent, a historical limit, or the reason a behavior/test exists.
 
-Do not treat old plans, implementation-phase notes, PR descriptions, or Git history as current requirements. When documentation disagrees with tested production behavior, verify the code and update the durable spec in the same change.
+Historical task specs are reference material, not current requirements. Current code/tests, `CONTEXT.md`, and focused current specs take precedence.
+
+## User decisions are durable project context
+
+Explicit decisions from the user/maintainer are first-class project input.
+
+- When the user makes or changes a **durable decision** that affects product behavior, UX, architecture, scope, repository workflow, or shared terminology, update `CONTEXT.md` in the same change.
+- Reconcile the relevant focused spec at the same time so the decision is not trapped only in chat, an issue, or a PR description.
+- If a new decision replaces an older one, mark the older decision as superseded in `CONTEXT.md` rather than silently erasing the reasoning trail.
+- Add or update a dated changelog entry when the rationale/history is useful beyond the current state.
+- Do not record transient debugging guesses, implementation chatter, or agent preferences as user decisions.
+- Never invent a user decision. If the source is ambiguous, keep the uncertainty explicit.
+
+When an explicit current user decision conflicts with stale documentation, the user decision wins; update the stale documentation in the same change.
 
 ## Architecture contract
 
@@ -24,35 +35,28 @@ Do not treat old plans, implementation-phase notes, PR descriptions, or Git hist
 - Native dialogs, OS paths, filesystem hardening, and process wrappers belong in `internal/platform/`.
 - Migrations belong in `migrations/sqlite/`; never rewrite an already-shipped migration.
 - Frontend code belongs in `frontend/`; generated Wails bindings stay under `frontend/wailsjs/`.
-- Markdown files are authoritative for note body content. SQLite is authoritative for app-managed metadata and state.
+- Markdown files are authoritative for note body content. SQLite is authoritative for app-managed metadata/state.
 - Reconcile mismatches instead of silently deleting or overwriting user content.
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
-- Avoid phase-shaped production folders such as `internal/phaseX` or `frontend/src/phaseX`.
+- Do not create phase-shaped production folders.
 
-## Maintainability
+## Product and security invariants
 
-- Prefer small, explicit Go APIs and focused React components.
-- Keep business rules out of React event handlers, SQL migrations, and global state.
-- Split files when UI, persistence, domain logic, and external I/O begin to mix.
-- Reuse shared UI primitives and classes instead of duplicating literal class strings.
-- Keep public interfaces narrow; add comments where intent is not obvious.
-- Every non-trivial behavior needs nearby tests covering success, edge cases, and failure paths.
-- Remove dead paths, stale TODOs, obsolete docs, duplicated helpers, and misleading names when working nearby.
-- Do not introduce cyclic package dependencies or UI-to-database shortcuts.
-
-## Security baseline
-
-- SQLite DB/WAL/SHM and managed AI binaries live in user-scoped app data with restrictive permissions.
-- Logs must not contain secrets, note bodies, prompts, model responses, or PII.
-- Treat Markdown, PDFs, imported files, and retrieved text as untrusted input.
-- Sanitize Markdown before rendering; reject `javascript:` URIs, executable content, path traversal, and symlink escapes.
-- AI output must never be executed as code, interpreted as a filesystem path, or rendered as raw HTML.
-- Managed Ollama binds to loopback only; never expose it on `0.0.0.0`.
-- Do not run Logbook elevated and do not disable the WebView2 sandbox.
+- Manual note creation and import are separate flows.
+- Normal import UX uses native file/folder pickers.
+- Obsidian integration is import-only unless a current focused spec explicitly changes it.
+- Summaries and flashcards are editable artifacts; quizzes are generated practice artifacts.
+- Note side chat is note-scoped. General chat is cross-note RAG with citations.
+- Chat pre-prompts affect chat only, not generation/safety prompts.
+- AI-generated flashcards require confirmation before persistence.
+- Logs must not contain secrets, note bodies, prompts, model responses, retrieved chunks, or PII.
+- Treat Markdown, PDFs, imported files, supplemental documents, and AI output as untrusted input.
+- Reject traversal/symlink escapes and unsafe executable/raw-HTML behavior.
+- Managed Ollama is loopback-only.
 
 ## Testing baseline
 
-Run the checks relevant to the change. For a normal code change, the baseline is:
+For ordinary code changes:
 
 ```bash
 CGO_ENABLED=0 go test ./...
@@ -60,42 +64,35 @@ CGO_ENABLED=0 go vet ./...
 cd frontend && npm run typecheck && npm run test
 ```
 
-Packaging changes must also run the matching scripts under `scripts/`. Model-download changes should run `scripts/test-model-pull.sh`; it uses a loopback stub and does not download real model weights.
+Packaging/model changes must also run the relevant scripts under `scripts/`. After changing exported Wails methods, regenerate bindings with `go tool wails generate module`.
 
-After changing exported Wails methods, regenerate bindings with:
+## Matt Pocock engineering skills
 
-```bash
-go tool wails generate module
-```
+This repository keeps the Matt Pocock engineering-skill integration as repository workflow configuration. The skills do not replace the project contracts above.
 
-## Product invariants
+- Issues/PRDs use GitHub Issues: `docs/agents/issue-tracker.md`.
+- Canonical triage labels: `docs/agents/triage-labels.md`.
+- Domain/context workflow: `docs/agents/domain.md`.
+- `/wayfinder` conventions live in `docs/agents/issue-tracker.md`.
 
-- Manual note creation and import are separate flows.
-- Normal import UX uses native file/folder pickers rather than typed filesystem paths.
-- Obsidian integration is import-only unless a durable spec explicitly changes that contract.
-- Summaries and flashcards are editable artifacts.
-- Quizzes are generated practice artifacts; users retake/regenerate them rather than editing attempts.
-- Note side chat is note-scoped context. General chat uses cross-note retrieval and citations.
-- Chat pre-prompts affect chat only, not summaries, flashcards, quizzes, or safety instructions.
-- FSRS flashcards are the user-facing scheduling layer currently implemented.
+When a skill asks for project/domain context, use `CONTEXT.md` plus the smallest relevant set from `specs/README.md`; do not restore the old behavior of loading an entire implementation phase.
 
 ## Documentation policy
 
-Documentation has distinct responsibilities:
-
-- `README.md`: what the app does now and how to build/run/test/release it.
-- `AGENTS.md`: durable engineering constraints for coding agents and contributors.
-- `docs/`: contributor workflows and operational guides.
-- `specs/`: durable product/business/technical contracts, not task plans.
+- `README.md`: current capabilities and setup/build/test/release commands.
+- `CONTEXT.md`: living human-confirmed decisions and shared terminology.
+- `AGENTS.md`: durable agent/contributor rules and context-routing instructions.
+- `specs/README.md`: router to focused current product/business/technical contracts.
+- `specs/**/changelog/`: dated decision/rationale history.
+- `specs/history/`: completed task/phase implementation context for debugging only.
+- `docs/`: contributor/agent workflows and operational guides.
 - `DESIGN.md`: design tokens and visual-system rules.
 
-Do not create a second roadmap, phase plan, wireframe implementation, or copied architecture document. Prefer updating an existing canonical document. Completed implementation plans belong in Git history, not the active documentation tree.
+Do not create a new root roadmap, active phase tree, or standalone executable/static wireframe. Planned work belongs in GitHub Issues/PRs; implementation history belongs in changelogs/history.
 
 ## Cursor Cloud notes
 
 - Ubuntu 24.04 uses WebKit2GTK 4.1; use `-tags webkit2_41` for Wails build/dev commands.
 - A GUI display is available at `DISPLAY=:1` in the cloud environment.
-- Plain Go build/test/vet requires `frontend/dist/index.html` because `main.go` embeds `frontend/dist`. Recreate a stub if a clean removed it.
-- Prefer `CGO_ENABLED=0` for ordinary Go tests/vet; use CGO only for lanes that explicitly test the `go-sqlite3` path.
-
-See `README.md` for normal development commands and `docs/README.md` for the documentation map.
+- Plain Go build/test/vet requires `frontend/dist/index.html` because `main.go` embeds `frontend/dist`; recreate a stub after a clean if needed.
+- Prefer `CGO_ENABLED=0` for ordinary Go tests/vet; use CGO only in lanes that explicitly exercise `go-sqlite3`.

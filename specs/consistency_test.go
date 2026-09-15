@@ -15,28 +15,41 @@ func readSpec(t *testing.T, path string) string {
 	return string(content)
 }
 
-func TestCanonicalDocsPointToDurableSources(t *testing.T) {
-	canonicalSpecs := []string{
-		"specs/business-rules/consolidated.md",
-		"specs/features/consolidated.md",
-		"specs/technical/consolidated.md",
+func requireContains(t *testing.T, path string, required ...string) {
+	t.Helper()
+	content := strings.ToLower(readSpec(t, path))
+	for _, item := range required {
+		if !strings.Contains(content, strings.ToLower(item)) {
+			t.Fatalf("%s must contain %q", path, item)
+		}
 	}
+}
 
-	for _, path := range []string{"../AGENTS.md", "../docs/README.md"} {
-		t.Run(path, func(t *testing.T) {
-			content := readSpec(t, path)
-			for _, required := range canonicalSpecs {
-				if !strings.Contains(content, required) {
-					t.Fatalf("%s must point to canonical spec %q", path, required)
-				}
-			}
-		})
-	}
+func TestDocumentationRoutersPreserveFocusedContext(t *testing.T) {
+	requireContains(t, "../AGENTS.md", "CONTEXT.md", "specs/README.md", "docs/agents/issue-tracker.md", "specs/history/")
+	requireContains(t, "../docs/README.md", "CONTEXT.md", "specs/README.md", "Matt Pocock", "specs/history/")
+	requireContains(t, "README.md",
+		"features/notes-and-files.md",
+		"features/study.md",
+		"features/ai-and-chat.md",
+		"technical/storage-filesystem.md",
+		"technical/chat-rag.md",
+	)
+}
 
-	readme := readSpec(t, "../README.md")
-	for _, required := range []string{"AGENTS.md", "docs/README.md", "specs/", "DESIGN.md"} {
-		if !strings.Contains(readme, required) {
-			t.Fatalf("README.md must point to documentation entry %q", required)
+func TestContextCapturesDurableUserDecisions(t *testing.T) {
+	requireContains(t, "../CONTEXT.md", "durable user decision", "focused spec", "superseded decisions")
+}
+
+func TestHistoricalTaskSpecsAreReferenceOnly(t *testing.T) {
+	requireContains(t, "history/README.md", "historical reference", "not current source of truth", "do not load")
+	for _, path := range []string{
+		"history/phase-1/hardening-plan.md",
+		"history/phase-3/task-02-ollama-lifecycle.md",
+		"history/phase-5/task-04-retrieval.md",
+	} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("historical reference %s must remain available: %v", path, err)
 		}
 	}
 }
@@ -44,7 +57,7 @@ func TestCanonicalDocsPointToDurableSources(t *testing.T) {
 func TestRetiredPlanningArtifactsAreNotActiveDocs(t *testing.T) {
 	for _, path := range []string{"../PLAN.md", "../wireframe", "agents"} {
 		if _, err := os.Stat(path); err == nil {
-			t.Fatalf("retired planning artifact %s must not be present in the active documentation tree", path)
+			t.Fatalf("retired active planning artifact %s must not be present", path)
 		} else if !os.IsNotExist(err) {
 			t.Fatalf("stat %s: %v", path, err)
 		}
@@ -52,13 +65,13 @@ func TestRetiredPlanningArtifactsAreNotActiveDocs(t *testing.T) {
 }
 
 func TestStorageAuthorityIsSplitBetweenMarkdownAndSQLite(t *testing.T) {
-	businessRules := readSpec(t, "business-rules/consolidated.md")
-	if strings.Contains(businessRules, "All data stored locally in SQLite") {
+	core := readSpec(t, "business-rules/core.md")
+	if strings.Contains(core, "All data stored locally in SQLite") {
 		t.Fatal("business rules must not claim note bodies are stored only in SQLite")
 	}
 	for _, required := range []string{"Markdown files are authoritative", "SQLite is authoritative"} {
-		if !strings.Contains(businessRules, required) {
-			t.Fatalf("business rules must declare %q", required)
+		if !strings.Contains(core, required) {
+			t.Fatalf("core business rules must declare %q", required)
 		}
 	}
 }
