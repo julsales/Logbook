@@ -72,14 +72,15 @@ func newApp(logger *slog.Logger) *App {
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	completer := &ai.ChatClient{Logger: logger}
-	chatService := chat.NewService(workspaces, noteService, chat.ChatClientAdapter{Client: completer}, logger)
+	aiCompleter := chat.ChatClientAdapter{Client: completer}
+	chatService := chat.NewService(workspaces, noteService, aiCompleter, logger)
 	quizService := quizzes.NewService(workspaces)
 	ragService := rag.NewService(workspaces, logger)
 	ragService.SetEmbedder(completer)
-	generalChatService := generalchat.NewService(workspaces, ragService, chat.ChatClientAdapter{Client: completer}, logger)
+	generalChatService := generalchat.NewService(workspaces, ragService, aiCompleter, logger)
 	sourcedocsService := sourcedocs.NewService(workspaces, logger)
 	sourcedocsService.SetKBIndexer(ragService)
-	studyactionsService := studyactions.NewService(workspaces, noteService, completer, logger)
+	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
 	appDataRoot, err := platform.AppDataPath()
 	if err != nil {
 		appDataRoot = ""
@@ -99,7 +100,7 @@ func newApp(logger *slog.Logger) *App {
 		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
 		sourcedocs:   sourcedocsService,
 		studyactions: studyactionsService,
-		summaries:    summaries.NewService(workspaces, noteService, completer, logger),
+		summaries:    summaries.NewService(workspaces, noteService, aiCompleter, logger),
 		tags:         tags.NewService(workspaces),
 		workspaces:   workspaces,
 	}

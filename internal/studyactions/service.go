@@ -18,6 +18,14 @@ var (
 	ErrNotFound       = errors.New("study artifact not found")
 )
 
+// Trusted task instructions sent ahead of the untrusted document text. Without
+// them the model only sees the delimited document and has no task.
+const (
+	selectionSummaryInstructions = "Summarize the selected text below as concise Markdown for a student. Use only the selection."
+	selectionExplainInstructions = "Explain the selected text below in clear, simple language for a student. Prefer plain prose and short examples grounded in the text."
+	flashcardDraftInstructions   = "Create study flashcards from the document below. Write each card as a line starting with `Q:` followed by a line starting with `A:`. Output only the cards."
+)
+
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
 }
@@ -73,7 +81,7 @@ func (s *Service) DraftFlashcards(ctx context.Context, noteID int64, modelID, se
 		s.logger.Info("flashcard draft started", "model", modelID, "note_id", noteID)
 	}
 
-	markdown, err := s.completer.Complete(ctx, modelID, document)
+	markdown, err := s.completer.Complete(ctx, modelID, flashcardDraftInstructions, document)
 	if err != nil {
 		if s.logger != nil {
 			// Completer errors may contain the untrusted note, prompt, or response.
@@ -121,7 +129,12 @@ func (s *Service) runSelectionAction(ctx context.Context, noteID int64, modelID,
 		s.logger.Info(action+" started", "model", modelID, "note_id", noteID)
 	}
 
-	markdown, err := s.completer.Complete(ctx, modelID, trimmed)
+	instructions := selectionSummaryInstructions
+	if kind == KindExplain {
+		instructions = selectionExplainInstructions
+	}
+
+	markdown, err := s.completer.Complete(ctx, modelID, instructions, trimmed)
 	if err != nil {
 		if s.logger != nil {
 			// Completer errors may contain the untrusted selection, prompt, or response.

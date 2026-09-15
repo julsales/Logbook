@@ -24,14 +24,16 @@ func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
 }
 
 type fakeCompleter struct {
-	calls   int
-	reply   string
-	lastDoc string
-	err     error
+	calls            int
+	reply            string
+	lastInstructions string
+	lastDoc          string
+	err              error
 }
 
-func (f *fakeCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
+func (f *fakeCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
 	f.calls++
+	f.lastInstructions = instructions
 	f.lastDoc = document
 	if f.err != nil {
 		return "", f.err
@@ -66,6 +68,9 @@ func TestGeneratePersistsMarkdownAndSourceHash(t *testing.T) {
 	}
 	if completer.lastDoc != note.BodyMarkdown {
 		t.Fatalf("Completer document = %q, want %q", completer.lastDoc, note.BodyMarkdown)
+	}
+	if completer.lastInstructions != summaryInstructions {
+		t.Fatalf("Completer instructions = %q, want %q", completer.lastInstructions, summaryInstructions)
 	}
 	if got.Markdown != completer.reply {
 		t.Fatalf("Markdown = %q, want %q", got.Markdown, completer.reply)

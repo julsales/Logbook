@@ -19,10 +19,12 @@ import (
 const plantedPrepromptToken = "PLANTED_PREPROMPT_TOKEN_xyz"
 
 type callRecorder struct {
-	summaryDocs      []string
-	chatInstructions []string
-	chatDocs         []string
-	studyDocs        []string
+	summaryDocs         []string
+	summaryInstructions []string
+	chatInstructions    []string
+	chatDocs            []string
+	studyDocs           []string
+	studyInstructions   []string
 }
 
 type chatCompleter struct {
@@ -41,7 +43,8 @@ type summaryCompleter struct {
 	reply string
 }
 
-func (c *summaryCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
+func (c *summaryCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+	c.rec.summaryInstructions = append(c.rec.summaryInstructions, instructions)
 	c.rec.summaryDocs = append(c.rec.summaryDocs, document)
 	return c.reply, nil
 }
@@ -52,7 +55,8 @@ type studyCompleter struct {
 	err   error
 }
 
-func (c *studyCompleter) Complete(ctx context.Context, modelID, document string) (string, error) {
+func (c *studyCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+	c.rec.studyInstructions = append(c.rec.studyInstructions, instructions)
 	c.rec.studyDocs = append(c.rec.studyDocs, document)
 	if c.err != nil {
 		return "", c.err
@@ -143,6 +147,15 @@ func TestSetPreprompt_doesNotAffectSummaryGenerate(t *testing.T) {
 	if strings.Contains(rec.summaryDocs[0], plantedPrepromptToken) {
 		t.Fatalf("summary document must not contain preprompt: %q", rec.summaryDocs[0])
 	}
+	if len(rec.summaryInstructions) != 1 {
+		t.Fatalf("summary instruction calls = %d, want 1", len(rec.summaryInstructions))
+	}
+	if strings.TrimSpace(rec.summaryInstructions[0]) == "" {
+		t.Fatal("summary instructions must not be empty")
+	}
+	if strings.Contains(rec.summaryInstructions[0], plantedPrepromptToken) {
+		t.Fatalf("summary instructions must not contain preprompt: %q", rec.summaryInstructions[0])
+	}
 }
 
 func TestSetPreprompt_doesNotAffectStudyactionsSelection(t *testing.T) {
@@ -175,6 +188,15 @@ func TestSetPreprompt_doesNotAffectStudyactionsSelection(t *testing.T) {
 	}
 	if strings.Contains(rec.studyDocs[0], plantedPrepromptToken) {
 		t.Fatalf("study document must not contain preprompt: %q", rec.studyDocs[0])
+	}
+	if len(rec.studyInstructions) != 1 {
+		t.Fatalf("study instruction calls = %d, want 1", len(rec.studyInstructions))
+	}
+	if strings.TrimSpace(rec.studyInstructions[0]) == "" {
+		t.Fatal("study instructions must not be empty")
+	}
+	if strings.Contains(rec.studyInstructions[0], plantedPrepromptToken) {
+		t.Fatalf("study instructions must not contain preprompt: %q", rec.studyInstructions[0])
 	}
 }
 

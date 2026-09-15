@@ -16,7 +16,7 @@ type stalledCompleter struct {
 	release chan struct{}
 }
 
-func (c *stalledCompleter) Complete(ctx context.Context, _, _ string) (string, error) {
+func (c *stalledCompleter) Complete(ctx context.Context, _, _, _ string) (string, error) {
 	c.started <- ctx
 	select {
 	case <-ctx.Done():
