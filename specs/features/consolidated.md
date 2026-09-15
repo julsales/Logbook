@@ -1,116 +1,111 @@
 ---
-topic: Logbook — Features & Roadmap
+topic: Logbook — Feature Contract
 project: Logbook
-created: 2026-06-10
-updated: 2026-09-14
-version: v0.2 — MVP
+updated: 2026-09-15
+version: current
 ---
 
-# Logbook — Features & Roadmap
+# Logbook — Feature Contract
 
-> Complete feature matrix with priority tiers and phased development plan.
+This document describes durable product behavior and current scope. It is not an implementation-phase roadmap. Planned work should be tracked in GitHub Issues/PRs instead of adding another phase plan here.
 
-> Updated: 2026-06-26 — roadmap rescaled into smaller implementation phases. Phase 4 is note-specific CAG chat, Phase 5 is cross-note RAG, and integration/commercial workflows moved to expansion scope.
+## 1. Current core capabilities
 
----
+### Notes and workspaces
 
-## 1. Feature Matrix
+- Create/open a local workspace.
+- Create, edit, save, recover, and delete notes while keeping note bodies as editable Markdown files.
+- Organize notes with tags and source metadata.
+- Detect/reconcile external changes to managed Markdown without silently discarding user content.
+- Keep app-managed state in local SQLite storage.
 
-### 1.1 MVP — Free Tier
+### Import
 
-| Feature                    | Description                                                                            | Priority |
-| -------------------------- | -------------------------------------------------------------------------------------- | -------- |
-| Import Obsidian Vault      | Native folder-picker flow for selecting an Obsidian vault, then recursive .md reading and real-time filesystem watch | MVP      |
-| Import PDFs                | Native file-picker flow for selecting PDFs, then text/metadata extraction via pdfcpu. Selectable-text PDFs | MVP      |
-| Import TXT                 | Native file-picker flow for selecting plain `.txt` files, then import as editable Markdown/plain-text note content | MVP      |
-| Manual note creation       | Create a new blank note directly inside Logbook without importing from an external source | MVP |
-| Note editor                | Markdown editor with preview. Notes are stored as editable Markdown, not opaque rich-text blobs | MVP |
-| Auto AI summary            | Generates editable Markdown note summary via local LLM. User can revise by hand; regenerated only on demand | MVP |
-| AI flashcards              | Editable question/answer pairs from the note. User can edit, delete, or add cards manually | MVP |
-| Basic quiz / practice mode | Generated self-test questions from the current note. Quiz attempts/results are not hand-edited; regenerate or retake instead | MVP |
-| FSRS flashcard scheduling  | Spaced repetition for flashcards using FSRS. Cards start as New and support Again/Hard/Good/Easy | MVP |
-| Flashcard review history   | Local review log with timestamps. Required for FSRS continuity                         | MVP      |
-| Side AI chat — CAG         | Context-aware note-specific chat for the currently open note/document. Supports Ask, Explain, and Socratic modes plus commands over the current note or selected section | Phase 4 |
-| General AI chat — RAG      | Chat over Logbook notes plus user-added supplemental knowledge base entries using indexed chunks and vector search. It is the general cross-note chat surface, distinct from note-specific side chat. Supports Ask, Explain, and Socratic modes and answers cite sources where possible | Phase 5 |
-| Chat-invoked study actions | Users can summon study actions from chat — create flashcards, start a quiz, summarize, or explain the current note/selected section. These are actions/skills available inside Ask, Explain, and Socratic modes, not separate modes | Phase 4 |
-| Supplemental knowledge base | Settings area where users add extra Markdown/TXT/PDF reference material for general chat RAG without turning it into regular notes | Phase 5 |
-| Chat pre-prompt settings   | User-defined instruction prefix for side/general chat behavior only. Does not affect summaries, flashcards, quizzes, or fixed system safety prompts | Phase 4 |
-| Manual tags / organization | User-owned note organization; manual tags and basic folders                            | MVP      |
-| Basic export               | Markdown, TXT, JSON, Anki, and PDF export to preserve portability and support sharing/printing | MVP |
-| Slides export              | Generate a simple slide deck from selected notes/summaries for class presentations      | Post-MVP |
-| Source filter              | Chips: All / Obsidian / PDF. Add Notion only when that import exists                    | MVP      |
-| Full-text search           | Search by title and tag. Future: semantic search via embeddings                        | MVP      |
-| Ollama status              | Green/red dot on titlebar indicating Ollama state                                      | MVP      |
+- Import Obsidian/Markdown folders through a native folder picker.
+- Import TXT/Markdown files through a native file picker.
+- Import selectable-text PDFs; image-only PDFs require future OCR support.
+- Imported content is treated as untrusted input and must pass path/content safety checks.
+- Obsidian import does not write back to the source vault.
 
-### 1.2 High Priority — Free
+### Export
 
-| Feature | Description | Priority |
-|---------|-------------|----------|
-| Hardware / GPU detection | Reads VRAM (`nvidia-smi` when present) and OS RAM, filters the official Ollama catalog by estimated load, and prefers models with strong tool calling. Default is automatic; the titlebar/AI chip lets the user override | High |
-| AI model auto-download | On first launch: recommends best model for user's hardware, downloads `ollama pull <model>` + `ollama pull nomic-embed-text` in background with progress bar. Settings shows same-width Active Model, Models, and Chat Pre-Prompt cards; catalog rows carry a plain-language summary, and the non-recommended catalog (including nomic-embed-text) sits in a filterable fixed-height scroll. Downloads can be stopped and downloaded models removed to reclaim disk. Models cached permanently | High |
-| AI backend selector | Settings page to switch between Ollama embedded (default) and optional BYOK cloud providers once expansion scope allows them | Expansion |
+- Preserve portable user data through text/Markdown-oriented exports.
+- Support PDF export for readable/shareable output.
+- Support Anki-compatible export, including real `.apkg` generation in addition to compatibility paths already retained by the app.
 
-### 1.3 High Priority — Pro
+### Flashcards and review
 
-| Feature                         | Description                                                       | Priority |
-| ------------------------------- | ----------------------------------------------------------------- | -------- |
-| Notion sync                     | Import via Notion API — pages and databases. Configurable polling | Expansion |
-| Bidirectional Obsidian sync     | Edits in app reflect in vault. Conflict: last-write-wins          | Expansion |
-| Advanced quiz / exam simulation | Timed exams, mixed-note tests, explanations, weak-area tracking   | Expansion |
-| Batch AI workflows              | Generate summaries/cards/quizzes across many notes at once        | Expansion |
+- Create/edit/delete/reorder flashcards associated with notes.
+- Review due cards using FSRS and Again/Hard/Good/Easy ratings.
+- Preserve local review history and scheduling state.
+- AI-generated card drafts must remain editable before/after persistence.
 
-### 1.4 Medium Priority
+### Quizzes
 
-| Feature | Description | Tier | Priority |
-|---------|-------------|------|----------|
-| AI auto-tagging | Suggested tags and taxonomy cleanup | Expansion / Pro | Medium |
-| Spaced-repetition optimization | Scheduling algorithm, retention analytics, weak-card detection | Expansion / Pro | Medium |
-| Custom prompts / templates | User-controlled AI prompt templates and output formats | Expansion / Pro | Medium |
-| Multi-note synthesis / study plans | Combine multiple notes into study guides and weekly plans | Expansion / Pro | Medium |
-| Advanced export automation | One-click recurring Anki sync or custom export pipelines | Expansion / Pro | Medium |
+- Generate and run practice quizzes from study content.
+- Quiz attempts are generated practice artifacts rather than hand-edited documents.
+- Starting a quiz from chat/study UI must keep the attempt scoped to the correct note.
 
-### 1.5 Low Priority — Pro
+### Local AI
 
-| Feature | Description | Priority |
-|---------|-------------|----------|
-| Physical notebook OCR | Photo → text via Tesseract → note created | Expansion / Pro |
-| Cloud / premium TTS | Premium voices or external TTS providers | Expansion / Pro |
-| Google Drive sync | Import .docx and slides | Expansion / Pro |
+- Use a local Ollama runtime managed by Logbook.
+- Recommend compatible chat models based on detected hardware and supported catalog metadata.
+- Download/cancel/remove supported models from the app.
+- Generate editable note summaries and study artifacts.
+- Keep app startup separate from first-time engine/model download work.
 
----
+### Note-specific chat
 
-## 2. Roadmap
+- Ask questions about the active note/selection without silently retrieving unrelated notes.
+- Support Ask, Explain, and Socratic interaction modes.
+- Allow typed study actions such as summarizing/explaining a selection, drafting flashcards, and starting a quiz.
+- Chat pre-prompts affect chat behavior only.
 
-### MVP — Shippable Local Study Tool
+### General chat and retrieval
 
-| Phase | Goal | Scope |
-| --- | --- | --- |
-| **Phase 1 — Local Note Foundation** | Prove the desktop app works as a local study vault | Wails + React + TypeScript + Tailwind setup; base layout; workspace create/open; SQLite schema/migrations in app-data; manual note CRUD; native file/folder picker flows for Obsidian Markdown, TXT, and PDF import; note editor; manual tags; Markdown/TXT/JSON/Anki/PDF export; generic review tables created now to avoid later schema churn |
-| **Phase 2 — Flashcards + FSRS Study Loop** | Add the first real active-recall loop | editable flashcard generation; manual flashcard CRUD; FSRS flashcard scheduling; due queue; review history; Again/Hard/Good/Easy ratings; basic quiz/practice mode |
-| **Phase 3 — Local AI Study Tools** | Add the first useful local AI layer | embedded Ollama lifecycle; hardware detection; automatic model recommendation/download; summary generation; AI panel; note-scoped study actions; keep outputs cached and editable where applicable |
-| **Phase 4 — Note-Specific Chat** | Add conversational study grounded in one note at a time | side AI chat using CAG for the open note; Ask/Explain/Socratic modes; chat-triggered flashcard generation and quiz launch from the current note or selected section; chat-only pre-prompts |
-| **Phase 5 — General RAG + Expansion** | Add cross-note retrieval before optional commercial layers | general AI chat using RAG over indexed note chunks; supplemental knowledge base; citations; search polish; onboarding; optional BYOK or other expansion workflows only if the core experience is already stable |
+- Search across indexed note chunks with local embeddings.
+- Answer cross-note questions using retrieved context and persist citations to supporting sources.
+- Allow supplemental Markdown/TXT/PDF knowledge-base documents for general-chat retrieval without turning them into ordinary notes.
+- Keep general RAG retrieval separate from note-specific side-chat context.
 
-### Post-MVP / Pro Roadmap
+### Desktop distribution
 
-| Pro Phase | Goal | Scope |
-| --- | --- | --- |
-| **Pro Phase 1 — Advanced Study Value** | Add the first compelling paid study depth layer | advanced quiz / exam simulation; FSRS note scheduling for whole notes/topics; due-notes queue; spaced-repetition optimization; retention analytics; weak-area detection; multi-note synthesis / study plans |
-| **Pro Phase 2 — Monetization Foundation** | Add paid activation only once Pro value exists | licensing / payments; trial flow; encrypted local license storage; feature gating; offline grace period; license status/settings UI |
-| **Pro Phase 3 — Integrations And Capture** | Expand input and automation workflows without weakening the local-first core | Notion import; Google Drive import; bidirectional Obsidian sync; physical notebook OCR; cloud / premium TTS; advanced export automation; custom prompts/templates |
-| **Pro Phase 4 — Multi-Device And Scale** | Extend Logbook across a larger real-world workflow | cross-device P2P sync; selective workspace sync; conflict handling; batch AI workflows; collaboration / sharing if ever approved |
+- Linux distribution uses an AppImage.
+- Windows distribution uses a Wails NSIS installer.
+- Version tags publish user-facing GitHub Releases; normal merges to `main` are not releases.
 
-### Later Platform Expansion
+## 2. Product invariants
 
-- Mobile version
-- macOS
+- Local-first behavior is the default: users can create, study, review, organize, and export their material without a required cloud account.
+- Markdown note bodies remain portable and user-owned.
+- SQLite is app-managed state, not the primary user-editable document format.
+- Native file/folder pickers are the normal import UX; users should not be required to type raw paths.
+- Summaries and flashcards are editable artifacts.
+- Quizzes are generated/retaken rather than manually edited as content.
+- Note side chat stays note-scoped; general chat is the cross-note retrieval surface.
+- AI-generated output never bypasses confirmation when an action would persist user-facing flashcards.
+- Existing user content/history should be preserved during reconciliation and recovery whenever possible.
 
-Linux ships now as a versioned `Logbook-<version>-x86_64.AppImage` on GitHub Releases (Ubuntu 22.04+/24.04, Debian 12+, Fedora, Arch, openSUSE Tumbleweed, Kubuntu, KDE neon). Windows ships as `Logbook-<version>-amd64-installer.exe`. Plasma is the primary Linux desktop; file dialogs use xdg-desktop-portal. Merges to `main` are not releases.
+## 3. Expansion scope
 
----
+These are not blockers for the current local study product and should not be implemented merely because older planning documents mentioned them:
 
-## 3. Monetization Boundary
+- BYOK/cloud AI providers;
+- bidirectional Obsidian sync;
+- Notion or Google Drive integrations;
+- OCR for image-only PDFs;
+- note/topic-level spaced repetition beyond the current flashcard layer;
+- advanced exam/analytics workflows;
+- cross-device synchronization/collaboration;
+- licensing/payments/commercial gating;
+- premium TTS or other cloud-dependent media services.
 
-Free users must be able to import, study, review, organize, and export their own material. Pro improves speed, scale, integrations, and automation — it does not hold user work hostage.
+When one of these becomes approved work, define its durable behavior here (and architecture in the technical contract) as part of the implementation PR.
 
-This boundary is intentionally part of the feature spec, not just marketing copy, because it affects product trust and implementation priorities.
+## 4. Documentation and planning rule
+
+- Current capabilities and developer commands belong in `README.md`.
+- Durable product behavior belongs here or in `specs/business-rules/consolidated.md`.
+- Durable architecture belongs in `specs/technical/consolidated.md`.
+- Planned implementation belongs in GitHub Issues/PRs, not a new `PLAN.md`, phase tree, or executable wireframe.
+- Historical rationale remains available in Git history and dated changelog records.
