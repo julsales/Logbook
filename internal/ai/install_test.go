@@ -177,7 +177,7 @@ func TestEnsureOllamaBinary_keepsCUDAWhenRequested(t *testing.T) {
 }
 
 func TestEnsureOllamaBinary_repairsIncompleteInstall(t *testing.T) {
-	appData := t.TempDir()
+	appData := setupIsolatedAppData(t)
 	dest := DefaultOllamaBinPath(appData)
 	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		t.Fatal(err)
