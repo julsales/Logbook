@@ -6,5 +6,7 @@
 - Quiz attempts are generated practice artifacts and are retaken/regenerated rather than edited as documents.
 - Chat may invoke flashcard generation, quiz start, summarization, and explanation from Ask/Explain/Socratic modes when scope is clear.
 - Chat-generated flashcards require user confirmation before persistence.
+- AI-generated quiz questions require a preview and explicit start action before an attempt is persisted.
+- A generated study proposal is single-use: retrying an already consumed proposal must not create duplicate flashcards, attempts, or questions.
 - Any future note/topic spaced-repetition update should be driven by active-recall flows, not passive reading alone.
 - If future quiz/Socratic performance suggests a note-level rating, the user confirms the final Again/Hard/Good/Easy rating before scheduling state changes.
