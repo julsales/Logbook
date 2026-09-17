@@ -80,7 +80,7 @@ func Evaluate(ctx context.Context, adapter Adapter, discovery Discovery, repetit
 func warmUpModel(parent context.Context, adapter Adapter, model string, fixture Fixture, timeout time.Duration) {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	_, _, _ = adapter.ProposeWithToolCalling(ctx, model, fixture.Kind, fixture.Note)
+	_, _, _ = adapter.ProposeWithStructuredOutput(ctx, model, fixture.Kind, fixture.Note)
 }
 
 // transportOrder counterbalances protocol order over the fixture/repetition
