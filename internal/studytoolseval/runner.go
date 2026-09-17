@@ -46,11 +46,12 @@ func Evaluate(ctx context.Context, adapter Adapter, discovery Discovery, repetit
 		timeout = defaultRequestTimeout
 	}
 	report := Report{Version: 1, Repetitions: repetitions, Models: append([]string(nil), discovery.Installed...), Skipped: append([]SkippedModel(nil), discovery.Skipped...)}
+	fixtures := Fixtures()
 	if adapter == nil {
 		for _, model := range report.Models {
-			for _, fixture := range Fixtures() {
-				for _, transport := range []Transport{TransportToolCalling, TransportStructured} {
-					for repetition := 1; repetition <= repetitions; repetition++ {
+			for fixtureIndex, fixture := range fixtures {
+				for repetition := 1; repetition <= repetitions; repetition++ {
+					for _, transport := range transportOrder(fixtureIndex, repetition, repetitions) {
 						report.Results = append(report.Results, Result{Model: model, Transport: string(transport), Fixture: fixture.ID, Repetition: repetition, Scores: Score{FailureCategory: "adapter_unavailable"}})
 					}
 				}
@@ -59,9 +60,12 @@ func Evaluate(ctx context.Context, adapter Adapter, discovery Discovery, repetit
 		return normalizedReport(report)
 	}
 	for _, model := range report.Models {
-		for _, fixture := range Fixtures() {
-			for _, transport := range []Transport{TransportToolCalling, TransportStructured} {
-				for repetition := 1; repetition <= repetitions; repetition++ {
+		if len(fixtures) > 0 {
+			warmUpModel(ctx, adapter, model, fixtures[0], timeout)
+		}
+		for fixtureIndex, fixture := range fixtures {
+			for repetition := 1; repetition <= repetitions; repetition++ {
+				for _, transport := range transportOrder(fixtureIndex, repetition, repetitions) {
 					result := evaluateOne(ctx, adapter, model, fixture, transport, repetition, timeout)
 					report.Results = append(report.Results, result)
 				}
@@ -69,6 +73,24 @@ func Evaluate(ctx context.Context, adapter Adapter, discovery Discovery, repetit
 		}
 	}
 	return normalizedReport(report)
+}
+
+// warmUpModel pays the initial model-load cost before measured requests. Its
+// proposal and telemetry are deliberately discarded and never enter Report.
+func warmUpModel(parent context.Context, adapter Adapter, model string, fixture Fixture, timeout time.Duration) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	_, _, _ = adapter.ProposeWithToolCalling(ctx, model, fixture.Kind, fixture.Note)
+}
+
+// transportOrder counterbalances protocol order over the fixture/repetition
+// sequence so neither transport is systematically first in measured pairs.
+func transportOrder(fixtureIndex, repetition, repetitions int) []Transport {
+	pairIndex := fixtureIndex*repetitions + repetition - 1
+	if pairIndex%2 == 0 {
+		return []Transport{TransportToolCalling, TransportStructured}
+	}
+	return []Transport{TransportStructured, TransportToolCalling}
 }
 
 func evaluateOne(parent context.Context, adapter Adapter, model string, fixture Fixture, transport Transport, repetition int, timeout time.Duration) Result {

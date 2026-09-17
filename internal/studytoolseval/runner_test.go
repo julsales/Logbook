@@ -27,6 +27,74 @@ func validCandidate(kind studytools.Kind) studytools.Candidate {
 	return studytools.Candidate{Kind: kind, Items: []studytools.Item{{Front: "ATP and photosynthesis?", Back: "ATP; photosynthesis; light energy; chloroplasts; mitochondria; proton gradient"}, {Front: "Where?", Back: "mitochondria and chloroplasts"}, {Front: "What powers it?", Back: "proton gradient and light energy"}}}
 }
 
+type recordedCall struct {
+	model     string
+	transport Transport
+}
+
+type recordingAdapter struct {
+	calls []recordedCall
+}
+
+func (a *recordingAdapter) ProposeWithToolCalling(_ context.Context, model string, kind studytools.Kind, _ string) (studytools.Candidate, Metrics, error) {
+	a.calls = append(a.calls, recordedCall{model: model, transport: TransportToolCalling})
+	return validCandidate(kind), Metrics{}, nil
+}
+
+func (a *recordingAdapter) ProposeWithStructuredOutput(_ context.Context, model string, kind studytools.Kind, _ string) (studytools.Candidate, Metrics, error) {
+	a.calls = append(a.calls, recordedCall{model: model, transport: TransportStructured})
+	return validCandidate(kind), Metrics{}, nil
+}
+
+func TestEvaluateDiscardsOneWarmupPerInstalledModel(t *testing.T) {
+	adapter := &recordingAdapter{}
+	report := Evaluate(context.Background(), adapter, Discovery{Installed: []string{"model-a", "model-b"}}, 1, 0)
+
+	if len(report.Results) != 8 { // 2 models x 2 fixtures x 2 transports x 1 repetition
+		t.Fatalf("results = %d, want 8 measured results", len(report.Results))
+	}
+	if len(adapter.calls) != 10 {
+		t.Fatalf("adapter calls = %d, want 10 including one discarded warm-up per model", len(adapter.calls))
+	}
+	firstCall := map[string]int{}
+	counts := map[string]int{}
+	for i, call := range adapter.calls {
+		if _, ok := firstCall[call.model]; !ok {
+			firstCall[call.model] = i
+		}
+		counts[call.model]++
+	}
+	if firstCall["model-a"] != 0 || firstCall["model-b"] != 5 {
+		t.Fatalf("first calls = %v, want one warm-up before each model's 4 measured calls", firstCall)
+	}
+	for model, count := range counts {
+		if count != 5 {
+			t.Fatalf("calls for %s = %d, want 5 including warm-up", model, count)
+		}
+	}
+}
+
+func TestEvaluateAlternatesTransportOrderAcrossFixtureRepetitions(t *testing.T) {
+	adapter := &recordingAdapter{}
+	Evaluate(context.Background(), adapter, Discovery{Installed: []string{"model-a"}}, 2, 0)
+
+	measured := adapter.calls[1:] // discard the one model warm-up
+	want := []Transport{
+		TransportToolCalling, TransportStructured,
+		TransportStructured, TransportToolCalling,
+		TransportToolCalling, TransportStructured,
+		TransportStructured, TransportToolCalling,
+	}
+	if len(measured) != len(want) {
+		t.Fatalf("measured calls = %d, want %d", len(measured), len(want))
+	}
+	for i, call := range measured {
+		if call.transport != want[i] {
+			t.Errorf("measured call %d transport = %q, want %q", i, call.transport, want[i])
+		}
+	}
+}
+
 func TestEvaluateUsesBothTransportsAndConfiguredRepetitions(t *testing.T) {
 	discovery := Discovery{Installed: []string{"gemma3:4b"}}
 	report := Evaluate(context.Background(), fakeAdapter{}, discovery, 3, 0)

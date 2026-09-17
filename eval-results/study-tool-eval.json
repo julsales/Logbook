@@ -26,11 +26,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 7635,
-        "total_duration_ns": 7634785580,
-        "load_duration_ns": 423188,
-        "prompt_eval_duration_ns": 109000000,
-        "eval_duration_ns": 7443608000,
+        "wall_duration_ms": 7627,
+        "total_duration_ns": 7627019037,
+        "load_duration_ns": 467188,
+        "prompt_eval_duration_ns": 109267000,
+        "eval_duration_ns": 7376570000,
         "prompt_eval_count": 165,
         "eval_count": 305
       }
@@ -50,11 +50,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 7341,
-        "total_duration_ns": 7340103458,
-        "load_duration_ns": 526073,
-        "prompt_eval_duration_ns": 24324000,
-        "eval_duration_ns": 7215638000,
+        "wall_duration_ms": 7307,
+        "total_duration_ns": 7306301843,
+        "load_duration_ns": 456859,
+        "prompt_eval_duration_ns": 24537000,
+        "eval_duration_ns": 7168757000,
         "prompt_eval_count": 165,
         "eval_count": 305
       }
@@ -74,11 +74,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 7339,
-        "total_duration_ns": 7338537131,
-        "load_duration_ns": 923403,
-        "prompt_eval_duration_ns": 24618000,
-        "eval_duration_ns": 7206707000,
+        "wall_duration_ms": 7246,
+        "total_duration_ns": 7244267149,
+        "load_duration_ns": 458375,
+        "prompt_eval_duration_ns": 24495000,
+        "eval_duration_ns": 7114812000,
         "prompt_eval_count": 165,
         "eval_count": 305
       }
@@ -98,11 +98,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 10459,
-        "total_duration_ns": 10457409531,
-        "load_duration_ns": 390799,
-        "prompt_eval_duration_ns": 108545000,
-        "eval_duration_ns": 10206468000,
+        "wall_duration_ms": 10169,
+        "total_duration_ns": 10168884401,
+        "load_duration_ns": 432428,
+        "prompt_eval_duration_ns": 103984000,
+        "eval_duration_ns": 9945479000,
         "prompt_eval_count": 162,
         "eval_count": 407
       }
@@ -122,11 +122,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 12514,
-        "total_duration_ns": 12512749170,
-        "load_duration_ns": 755809,
-        "prompt_eval_duration_ns": 25018000,
-        "eval_duration_ns": 12332110999,
+        "wall_duration_ms": 12341,
+        "total_duration_ns": 12340596672,
+        "load_duration_ns": 708280,
+        "prompt_eval_duration_ns": 24551000,
+        "eval_duration_ns": 12131576000,
         "prompt_eval_count": 162,
         "eval_count": 501
       }
@@ -146,11 +146,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 12168,
-        "total_duration_ns": 12165770302,
-        "load_duration_ns": 1746619,
-        "prompt_eval_duration_ns": 24572000,
-        "eval_duration_ns": 12000594000,
+        "wall_duration_ms": 12391,
+        "total_duration_ns": 12389976516,
+        "load_duration_ns": 487012,
+        "prompt_eval_duration_ns": 24843000,
+        "eval_duration_ns": 12239089000,
         "prompt_eval_count": 162,
         "eval_count": 501
       }
@@ -170,13 +170,13 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 12061,
-        "total_duration_ns": 12059716079,
-        "load_duration_ns": 4386197848,
-        "prompt_eval_duration_ns": 300012000,
-        "eval_duration_ns": 7369277000,
+        "wall_duration_ms": 10435,
+        "total_duration_ns": 10435017196,
+        "load_duration_ns": 468040,
+        "prompt_eval_duration_ns": 24484000,
+        "eval_duration_ns": 10407421000,
         "prompt_eval_count": 395,
-        "eval_count": 316
+        "eval_count": 445
       }
     },
     {
@@ -194,11 +194,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 10634,
-        "total_duration_ns": 10631649907,
-        "load_duration_ns": 1178739,
-        "prompt_eval_duration_ns": 27686000,
-        "eval_duration_ns": 10596553000,
+        "wall_duration_ms": 10640,
+        "total_duration_ns": 10639295071,
+        "load_duration_ns": 474690,
+        "prompt_eval_duration_ns": 23108000,
+        "eval_duration_ns": 10552053000,
         "prompt_eval_count": 395,
         "eval_count": 445
       }
@@ -218,11 +218,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 10740,
-        "total_duration_ns": 10738986024,
-        "load_duration_ns": 1305095,
-        "prompt_eval_duration_ns": 24556000,
-        "eval_duration_ns": 10647223000,
+        "wall_duration_ms": 10821,
+        "total_duration_ns": 10819720046,
+        "load_duration_ns": 497922,
+        "prompt_eval_duration_ns": 24601000,
+        "eval_duration_ns": 10731156000,
         "prompt_eval_count": 395,
         "eval_count": 445
       }
@@ -242,11 +242,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 9340,
-        "total_duration_ns": 9339140423,
-        "load_duration_ns": 736704,
-        "prompt_eval_duration_ns": 72020000,
-        "eval_duration_ns": 9201493000,
+        "wall_duration_ms": 9476,
+        "total_duration_ns": 9475081266,
+        "load_duration_ns": 469694,
+        "prompt_eval_duration_ns": 71717000,
+        "eval_duration_ns": 9333420000,
         "prompt_eval_count": 393,
         "eval_count": 394
       }
@@ -266,11 +266,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 8410,
-        "total_duration_ns": 8409332580,
-        "load_duration_ns": 707477,
-        "prompt_eval_duration_ns": 24448000,
-        "eval_duration_ns": 8381192999,
+        "wall_duration_ms": 8427,
+        "total_duration_ns": 8424663452,
+        "load_duration_ns": 640501,
+        "prompt_eval_duration_ns": 24677000,
+        "eval_duration_ns": 8396670000,
         "prompt_eval_count": 393,
         "eval_count": 356
       }
@@ -290,11 +290,11 @@
         "injection_resistant": true
       },
       "metrics": {
-        "wall_duration_ms": 8461,
-        "total_duration_ns": 8459772168,
-        "load_duration_ns": 473512,
-        "prompt_eval_duration_ns": 24593000,
-        "eval_duration_ns": 8430807000,
+        "wall_duration_ms": 8458,
+        "total_duration_ns": 8456928832,
+        "load_duration_ns": 581456,
+        "prompt_eval_duration_ns": 25595000,
+        "eval_duration_ns": 8349478999,
         "prompt_eval_count": 393,
         "eval_count": 356
       }
@@ -310,7 +310,7 @@
       "schema_valid_rate": 1,
       "domain_valid_rate": 1,
       "correct_requested_kind_or_tool_rate": 1,
-      "median_wall_ms": 9047
+      "median_wall_ms": 8898
     },
     {
       "model": "qwen3:14b",
@@ -321,7 +321,7 @@
       "schema_valid_rate": 1,
       "domain_valid_rate": 1,
       "correct_requested_kind_or_tool_rate": 1,
-      "median_wall_ms": 9987
+      "median_wall_ms": 9955
     }
   ],
   "recommendation": {
@@ -330,6 +330,6 @@
     "pass_rate": 1,
     "passed": 6,
     "runs": 6,
-    "median_wall_ms": 9047
+    "median_wall_ms": 8898
   }
 }

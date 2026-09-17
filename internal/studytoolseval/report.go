@@ -193,6 +193,7 @@ func median(values []int64) int64 {
 func markdownReport(report Report) string {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# Study-tool evaluation\n\nRepetitions: %d\n\n", report.Repetitions)
+	b.WriteString("Measured wall latency excludes one discarded warm-up per installed model and its initial model-load time; warm-up is not included in runs or summaries.\n\n")
 	b.WriteString("## Models\n\n")
 	if len(report.Models) == 0 {
 		b.WriteString("No allowlisted chat models were installed.\n")
