@@ -88,12 +88,13 @@ mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true
 mocks.listChatMessages.mockResolvedValue([]);
 
 describe('SideChat disabled state', () => {
-  it('shows disabled copy and disables Send and Draft flashcards when Ollama is not ready', async () => {
+  it('shows disabled copy and disables Send and Generate flashcards when Ollama is not ready', async () => {
     render(<SideChat noteId={41} open ollamaReady={false} selection="" noteBody="" />);
 
     expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Send'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Draft flashcards'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Generate quiz'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Ask'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Explain'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Socratic'})).toBeDisabled();
@@ -152,6 +153,49 @@ describe('SideChat send', () => {
     await waitFor(() => {
       expect(mocks.startChat).toHaveBeenCalledWith(41, 'gemma3:4b', 'explain', 'Explain mitochondria', '');
     });
+  });
+
+  it('routes an exact English flashcard command through the typed study action', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body text" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Generate flashcards');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startChatAction).toHaveBeenCalledWith(41, 'gemma3:4b', 'draft_flashcards', 'ATP');
+    });
+    expect(mocks.startChat).not.toHaveBeenCalled();
+    expect(input).toHaveValue('');
+  });
+
+  it('routes a Portuguese quiz command through the typed study action', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Body text" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Gere um quiz');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startChatAction).toHaveBeenCalledWith(41, 'gemma3:4b', 'start_quiz', '');
+    });
+    expect(mocks.startChat).not.toHaveBeenCalled();
+  });
+
+  it('keeps conversational requests about flashcards on ordinary chat', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Body text" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Can you explain flashcards?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.startChat).toHaveBeenCalledWith(41, 'gemma3:4b', 'ask', 'Can you explain flashcards?', '');
+    });
+    expect(mocks.startChatAction).not.toHaveBeenCalled();
   });
 });
 
@@ -293,7 +337,7 @@ describe('SideChat flashcard confirm', () => {
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
 
-    await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
 
     await waitFor(() => {
       expect(mocks.startChatAction).toHaveBeenCalledWith(41, 'gemma3:4b', 'draft_flashcards', 'Note body');
@@ -313,7 +357,7 @@ describe('SideChat flashcard confirm', () => {
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
 
-    await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
     emitWailsEvent('chat:action:done', {noteId: 41, jobId: 'action-1', proposal: {id: 9, candidate: {kind: 'flashcards', items: [{front: 'Term', back: 'Definition'}]}}});
     expect(await screen.findByText('Term')).toBeInTheDocument();
 
@@ -342,7 +386,7 @@ describe('SideChat start quiz', () => {
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" onQuizStarted={onQuizStarted} />);
 
-    const startButtons = await screen.findAllByRole('button', {name: 'Start quiz'});
+    const startButtons = await screen.findAllByRole('button', {name: 'Generate quiz'});
     await user.click(startButtons[startButtons.length - 1]);
 
     await waitFor(() => {
@@ -361,12 +405,13 @@ describe('SideChat typed study action races', () => {
   it('keeps action busy until the typed done event arrives', async () => {
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body" />);
-    await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
     await waitFor(() => expect(mocks.startChatAction).toHaveBeenCalledWith(41, 'gemma3:4b', 'draft_flashcards', 'ATP'));
-    expect(screen.getByRole('button', {name: 'Draft flashcards'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Generating flashcards…');
     emitWailsEvent('chat:action:done', {noteId: 41, jobId: 'action-1', proposal: {id: 10, kind: 'draft_flashcards', candidate: {kind: 'flashcards', items: [{front: 'a', back: 'b'}]}}});
     await waitFor(() => expect(screen.getByText('Flashcards')).toBeInTheDocument());
-    expect(screen.getByRole('button', {name: 'Draft flashcards'})).not.toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).not.toBeDisabled();
   });
 
   it('buffers an action error emitted before StartChatAction resolves', async () => {
@@ -374,22 +419,22 @@ describe('SideChat typed study action races', () => {
     mocks.startChatAction.mockImplementation(() => new Promise((resolve) => { resolveStart = resolve; }));
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body" />);
-    await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
     emitWailsEvent('chat:action:error', {noteId: 41, jobId: 'action-late', message: 'chat study tool failed'});
     resolveStart?.('action-late');
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('chat study tool failed'));
-    expect(screen.getByRole('button', {name: 'Draft flashcards'})).not.toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).not.toBeDisabled();
   });
 
   it('clears the preview and ignores a completion from the previous note', async () => {
     const user = userEvent.setup();
     const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body" />);
-    await user.click(await screen.findByRole('button', {name: 'Draft flashcards'}));
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
     await waitFor(() => expect(mocks.startChatAction).toHaveBeenCalled());
     rerender(<SideChat noteId={42} open ollamaReady selection="DNA" noteBody="Other body" />);
     emitWailsEvent('chat:action:done', {noteId: 41, jobId: 'action-1', proposal: {id: 10, candidate: {kind: 'flashcards', items: [{front: 'old', back: 'old'}]}}});
     expect(screen.queryByText('old')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Draft flashcards'})).not.toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).not.toBeDisabled();
   });
 });
 

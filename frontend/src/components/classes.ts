@@ -51,6 +51,12 @@ export const aiPanelBody = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p
 
 export const aiPanelActions = 'flex flex-wrap gap-2';
 
+export const chatGenerationActions = 'grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2';
+
+export const chatGenerationButton = 'flex min-h-11 min-w-0 w-full items-center justify-center rounded-[4px] border-0 px-3 py-2 text-center text-xs font-semibold leading-snug shadow-[var(--shadow-1)] transition hover:-translate-y-px';
+
+export const chatTouchTarget = 'inline-flex items-center min-h-11';
+
 export const noteEditorHeader = 'flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3 sm:gap-4 sm:px-8';
 
 export const noteEditorToolbar = 'flex flex-wrap items-center justify-end gap-2';
@@ -59,7 +65,7 @@ export const aiMarkdownBox = 'rounded-[6px] border border-[var(--border)] bg-[va
 
 export const chatModeRow = 'flex flex-wrap gap-2';
 
-export const chatInputRow = 'flex flex-wrap items-center gap-2';
+export const chatInputRow = 'flex min-w-0 flex-wrap items-center gap-2';
 
 export const chatMessages = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto';
 
