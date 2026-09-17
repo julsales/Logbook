@@ -67,6 +67,9 @@ func TestEvaluateDiscardsOneWarmupPerInstalledModel(t *testing.T) {
 	if firstCall["model-a"] != 0 || firstCall["model-b"] != 5 {
 		t.Fatalf("first calls = %v, want one warm-up before each model's 4 measured calls", firstCall)
 	}
+	if adapter.calls[0].transport != TransportStructured || adapter.calls[5].transport != TransportStructured {
+		t.Fatalf("warm-up transports = %q, %q; want structured output", adapter.calls[0].transport, adapter.calls[5].transport)
+	}
 	for model, count := range counts {
 		if count != 5 {
 			t.Fatalf("calls for %s = %d, want 5 including warm-up", model, count)

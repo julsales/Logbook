@@ -81,6 +81,11 @@ func DiscoverModels(ctx context.Context, host string, client *http.Client) (Disc
 		}
 		discovery.Installed = append(discovery.Installed, name)
 	}
+	for _, id := range ai.AllowedChatModels() {
+		if !seen[id] {
+			discovery.Skipped = append(discovery.Skipped, SkippedModel{Name: id, Reason: "not_installed"})
+		}
+	}
 	sort.Strings(discovery.Installed)
 	sort.Slice(discovery.Skipped, func(i, j int) bool { return discovery.Skipped[i].Name < discovery.Skipped[j].Name })
 	return discovery, nil
