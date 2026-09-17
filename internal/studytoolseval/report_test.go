@@ -40,6 +40,9 @@ func TestWriteReportIsDeterministicAndContainsNoPrivateContent(t *testing.T) {
 	if !strings.Contains(string(mdBytes), "Model / transport summary") || !strings.Contains(string(mdBytes), "Pass rate") || !strings.Contains(string(mdBytes), "Median wall ms") {
 		t.Fatalf("markdown report missing model/transport summary: %s", mdBytes)
 	}
+	if !strings.Contains(string(mdBytes), "Measured wall latency excludes one discarded warm-up per installed model and its initial model-load time") {
+		t.Fatalf("markdown report missing warm-up latency methodology: %s", mdBytes)
+	}
 	first := string(jsonBytes)
 	if _, err := WriteReport(reportDir, report); err != nil {
 		t.Fatal(err)
