@@ -249,6 +249,30 @@ body {
   background: var(--primary);
 }
 
+.chat-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: var(--warning) var(--surface);
+  scrollbar-gutter: stable;
+}
+
+.chat-scrollbar::-webkit-scrollbar {
+  width: 12px;
+}
+
+.chat-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--warning);
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
 .model-catalog-scroll {
   scrollbar-gutter: stable;
 }
