@@ -398,9 +398,9 @@ describe('GeneralChat auto-scroll', () => {
 });
 
 describe('GeneralChat width and scroll styling', () => {
-  it('uses expanded column width and stable scrollbar styling', () => {
+  it('uses expanded column width, chat scrollbar, and reserved right-side space', () => {
     expect(generalChatColumn).toMatch(/max-w-5xl/);
-    expect(chatMessages).toMatch(/paper-scrollbar/);
-    expect(chatMessages).toMatch(/pr-2/);
+    expect(chatMessages).toMatch(/chat-scrollbar/);
+    expect(chatMessages).toMatch(/pr-4/);
   });
 });
