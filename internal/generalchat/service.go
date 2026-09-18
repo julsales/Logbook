@@ -2,24 +2,30 @@ package generalchat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"logbook/internal/ai"
 	"logbook/internal/rag"
 	"logbook/internal/workspace"
-
-	"github.com/google/uuid"
 )
 
 const (
 	prepromptSettingKey = "chat.preprompt"
 	noSourcesDocument   = "No indexed sources were retrieved for this question."
+	requestTimeout      = 2 * time.Minute
 )
 
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
+}
+
+type JobStarter interface {
+	Start(operation, format string, run func(ctx context.Context, emit func(current, total int, label string)) (string, error)) (string, error)
 }
 
 type Service struct {
@@ -28,6 +34,8 @@ type Service struct {
 	completer  Completer
 	logger     *slog.Logger
 	emit       func(event string, payload any)
+	jobs       JobStarter
+	running    atomic.Bool
 }
 
 func NewService(workspaces workspaceProvider, retriever Retriever, completer Completer, logger *slog.Logger) *Service {
@@ -41,6 +49,10 @@ func NewService(workspaces workspaceProvider, retriever Retriever, completer Com
 
 func (s *Service) SetEmit(emit func(event string, payload any)) {
 	s.emit = emit
+}
+
+func (s *Service) SetJobStarter(jobs JobStarter) {
+	s.jobs = jobs
 }
 
 func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Message, error) {
@@ -142,14 +154,39 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 }
 
 func (s *Service) StartSend(ctx context.Context, modelID, mode, message string) (string, error) {
+	if s.jobs == nil {
+		return "", errors.New("general chat job starter is not configured")
+	}
 	if _, err := s.currentWorkspace(); err != nil {
 		return "", err
 	}
-	jobID := uuid.NewString()
-	go func() {
-		_, _ = s.send(ctx, jobID, modelID, mode, message)
-	}()
-	return jobID, nil
+	if !s.running.CompareAndSwap(false, true) {
+		return "", ErrSendInProgress
+	}
+	// Operations owns the lifetime so workspace close and app shutdown cancel the request.
+	_ = ctx
+	idCh := make(chan string, 1)
+	id, err := s.jobs.Start("chat", "general", func(jobCtx context.Context, _ func(int, int, string)) (string, error) {
+		defer s.running.Store(false)
+		var jobID string
+		select {
+		case jobID = <-idCh:
+		case <-jobCtx.Done():
+			return "", errors.New("general chat send failed")
+		}
+		requestCtx, cancel := context.WithTimeout(jobCtx, requestTimeout)
+		defer cancel()
+		if _, err := s.send(requestCtx, jobID, modelID, mode, message); err != nil {
+			return "", errors.New("general chat send failed")
+		}
+		return "", nil
+	})
+	if err != nil {
+		s.running.Store(false)
+		return "", err
+	}
+	idCh <- id
+	return id, nil
 }
 
 func (s *Service) ListMessages() ([]Message, error) {

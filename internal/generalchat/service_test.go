@@ -3,12 +3,15 @@ package generalchat
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
 	"logbook/internal/notes"
 	"logbook/internal/rag"
@@ -29,6 +32,21 @@ type fakeCompleter struct {
 	reply            string
 	lastInstructions string
 	lastDocument     string
+}
+
+type blockingCompleter struct {
+	started chan struct{}
+	calls   atomic.Int32
+}
+
+func (c *blockingCompleter) Complete(ctx context.Context, _, _, _ string) (string, error) {
+	c.calls.Add(1)
+	select {
+	case c.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return "", ctx.Err()
 }
 
 func (f *fakeCompleter) Complete(_ context.Context, _, instructions, document string) (string, error) {
@@ -56,6 +74,10 @@ func newTestService(t *testing.T, retriever Retriever, completer Completer, logg
 	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
 	noteService := notes.NewService(provider)
 	service := NewService(provider, retriever, completer, logger)
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(fixture.WorkspacePath)
+	service.SetJobStarter(ops)
+	t.Cleanup(ops.CancelAllAndWait)
 	return service, noteService, fixture
 }
 
@@ -402,5 +424,35 @@ func TestStartSend_emptyMessageIncludesJobID(t *testing.T) {
 	payload := waitForGeneralChatError(t, rec)
 	if payload.JobID != jobID {
 		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+	}
+}
+
+func TestStartSend_rejectsConcurrentSend(t *testing.T) {
+	completer := &blockingCompleter{started: make(chan struct{}, 1)}
+	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
+
+	firstJobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "First question")
+	if err != nil {
+		t.Fatalf("first StartSend() error = %v", err)
+	}
+	if firstJobID == "" {
+		t.Fatal("first StartSend() job id is empty")
+	}
+
+	select {
+	case <-completer.started:
+	case <-time.After(time.Second):
+		t.Fatal("first send did not reach completer")
+	}
+
+	secondJobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "Second question")
+	if !errors.Is(err, ErrSendInProgress) {
+		t.Fatalf("second StartSend() = %q, %v; want ErrSendInProgress", secondJobID, err)
+	}
+	if secondJobID != "" {
+		t.Fatalf("second StartSend() job id = %q, want empty", secondJobID)
+	}
+	if calls := completer.calls.Load(); calls != 1 {
+		t.Fatalf("completer calls = %d, want 1", calls)
 	}
 }
