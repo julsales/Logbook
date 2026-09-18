@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {GeneralChat} from '../components/GeneralChat';
 import {SideChat} from '../components/SideChat';
-import {chatInputRow, chatModeRow, generalChatPage} from '../components/classes';
+import {chatInputRow, chatMessages, chatModeRow, generalChatColumn, generalChatPage} from '../components/classes';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -362,5 +362,45 @@ describe('side chat remains distinct', () => {
     expect(await screen.findByText("Ask a question about the note you're reading.")).toBeInTheDocument();
     expect(mocks.listChatMessages).toHaveBeenCalledWith(41);
     expect(mocks.listGeneralChatMessages).not.toHaveBeenCalled();
+  });
+});
+
+describe('GeneralChat auto-scroll', () => {
+  it('auto-scrolls message container to bottom as tokens stream and messages are appended', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const container = screen.getByLabelText('General chat messages');
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 640,
+    });
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(640);
+    });
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 880,
+    });
+
+    emitWailsEvent('generalchat:token', {messageId: 9, token: 'ATP stores energy'});
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(880);
+    });
+  });
+});
+
+describe('GeneralChat width and scroll styling', () => {
+  it('uses expanded column width and stable scrollbar styling', () => {
+    expect(generalChatColumn).toMatch(/max-w-5xl/);
+    expect(chatMessages).toMatch(/paper-scrollbar/);
+    expect(chatMessages).toMatch(/pr-2/);
   });
 });
