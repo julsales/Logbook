@@ -1384,4 +1384,50 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('heading', {name: 'Ask AI about this note'})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
   });
+
+  it('automatically collapses the note list when selecting or opening a note', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    const noteList = screen.getByRole('complementary', {name: 'Note list'});
+    expect(noteList).toHaveClass('translate-x-0');
+
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    expect(mocks.getNote).toHaveBeenCalledWith(41);
+    expect(noteList).toHaveClass('-translate-x-full');
+  });
+
+  it('renders an accessible trash icon for note deletion', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    const deleteBtn = screen.getByRole('button', {name: 'Delete note'});
+    expect(deleteBtn.querySelector('svg')).toBeInTheDocument();
+  });
 });

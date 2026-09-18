@@ -478,3 +478,35 @@ describe('AIPanel chat tab', () => {
     expect(aiPanel).toMatch(/max-sm:inset-x-0/);
   });
 });
+
+describe('SideChat auto-scroll', () => {
+  it('auto-scrolls message container to bottom as tokens stream and messages are appended', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    const container = screen.getByLabelText('Chat messages');
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 500,
+    });
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Tell me more');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(500);
+    });
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 750,
+    });
+
+    emitWailsEvent('chat:token', {noteId: 41, messageId: 10, token: 'More details'});
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(750);
+    });
+  });
+});

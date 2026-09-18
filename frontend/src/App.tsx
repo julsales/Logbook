@@ -228,6 +228,7 @@ function App() {
       setSaveState(isWritableFileStatus(note.fileStatus) ? 'saved' : 'error');
       setLoadingNote(false);
       setBannerError(isWritableFileStatus(note.fileStatus) ? null : `Note is ${note.fileStatus.replaceAll('_', ' ')}.`);
+      setNoteListOpen(false);
       await refreshTags(id);
     } catch (err) {
       if (loadID !== noteLoadGen.current) return;
@@ -304,6 +305,7 @@ function App() {
       setOpenTabs((current) => upsertOpenTab(current, created));
       setSelectedTags([]);
       setSaveState('saved');
+      setNoteListOpen(false);
       setBannerError(null);
       await refreshNotes();
     } catch (err) {
