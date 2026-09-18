@@ -78,7 +78,8 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
-  const inFlightJobsRef = useRef(0);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const pendingUserIdsRef = useRef<number[]>([]);
   const pendingByJobRef = useRef(new Map<string, number>());
   const failedJobsRef = useRef(new Set<string>());
@@ -91,6 +92,11 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       if (userId === pendingUserId) pendingByJobRef.current.delete(jobId);
     }
     setMessages((current) => current.filter((message) => message.id !== pendingUserId));
+  }, []);
+
+  const finishSend = useCallback(() => {
+    sendingRef.current = false;
+    setSending(false);
   }, []);
 
   const loadMessages = useCallback(async () => {
@@ -150,18 +156,16 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
-      inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
-      if (inFlightJobsRef.current === 0) {
-        void loadMessages();
-      }
+      finishSend();
+      void loadMessages();
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
+      finishSend();
       setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
       const pendingUserId = jobId ? pendingByJobRef.current.get(jobId) : undefined;
       if (pendingUserId !== undefined) {
-        inFlightJobsRef.current = Math.max(0, inFlightJobsRef.current - 1);
         removePendingUserMessage(pendingUserId);
         return;
       }
@@ -173,13 +177,15 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       unsubscribeDone();
       unsubscribeError();
     };
-  }, [loadMessages, removePendingUserMessage]);
+  }, [finishSend, loadMessages, removePendingUserMessage]);
 
-  const sendDisabled = !ollamaReady || !input.trim();
+  const sendDisabled = sending || !ollamaReady || !input.trim();
 
   async function handleSend() {
     const text = input.trim();
-    if (!text || !ollamaReady) return;
+    if (!text || !ollamaReady || sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
     setInput('');
     setErrorText('');
     loadEpochRef.current += 1;
@@ -190,14 +196,17 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       const jobId = String(await StartGeneralChat(modelID, mode, text) ?? '');
       if (jobId && failedJobsRef.current.has(jobId)) {
         failedJobsRef.current.delete(jobId);
+        finishSend();
         removePendingUserMessage(pendingUserId);
         return;
       }
       if (jobId) {
         pendingByJobRef.current.set(jobId, pendingUserId);
-        inFlightJobsRef.current += 1;
+      } else {
+        finishSend();
       }
     } catch (err) {
+      finishSend();
       removePendingUserMessage(pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
