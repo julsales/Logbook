@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"runtime"
 	"strings"
+
+	"logbook/internal/platform"
 )
 
 func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
@@ -30,7 +31,7 @@ func defaultServe(_ context.Context, r *Runtime) (ProcessHandle, error) {
 		return nil, err
 	}
 
-	cmd := exec.Command(resolvedBin, "serve")
+	cmd := platform.BackgroundCommand(resolvedBin, "serve")
 	cmd.Env = withOllamaLibraryPath(append(withoutOllamaEnv(os.Environ()),
 		"OLLAMA_HOST=127.0.0.1:"+port,
 		"OLLAMA_MODELS="+resolvedModels,

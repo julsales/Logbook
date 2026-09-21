@@ -53,6 +53,39 @@ func TestAppCreatesAndOpensWorkspace(t *testing.T) {
 	}
 }
 
+func TestStartupAllowsRuntimeFullHealthTimeout(t *testing.T) {
+	app := NewApp()
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
+	remaining := make(chan time.Duration, 1)
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		HealthCheckURL: healthURL,
+		HTTPClient:     &http.Client{Timeout: 100 * time.Millisecond},
+		Serve: func(ctx context.Context, _ *ai.Runtime) (ai.ProcessHandle, error) {
+			deadline, ok := ctx.Deadline()
+			if !ok {
+				remaining <- 0
+			} else {
+				remaining <- time.Until(deadline)
+			}
+			return nil, io.ErrUnexpectedEOF
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	app.startup(context.Background())
+
+	select {
+	case got := <-remaining:
+		if got < 29*time.Second {
+			t.Fatalf("runtime startup deadline remaining = %v, want at least 29s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runtime startup did not reach process launch")
+	}
+}
+
 func TestAppDialogMethodsRequireStartupContext(t *testing.T) {
 	app := NewApp()
 

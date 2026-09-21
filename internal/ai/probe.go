@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
+
+	"logbook/internal/platform"
 )
 
 var errNoGPU = errors.New("no gpu vram reported")
@@ -53,7 +54,7 @@ func probeHardware(p hardwareProbe) Hardware {
 func defaultReadVRAMGB() (float64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits")
+	cmd := platform.BackgroundCommandContext(ctx, "nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits")
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, errNoGPU

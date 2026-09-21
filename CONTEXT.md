@@ -50,6 +50,15 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Selectable-text PDF import/export is supported; OCR for image-only PDFs remains expansion scope.
 - First-run import may create/restore the default workspace rather than requiring a separate manual setup step.
 
+### Generated Wails bindings — 2026-09-15
+
+- Generated bindings remain versioned under `frontend/wailsjs/` for frontend builds and typechecking from a clean clone.
+- Ordinary local build/install commands skip binding regeneration and `go.mod` syncing. Regenerate bindings explicitly only after exported Wails methods change.
+
+### Managed background processes — 2026-09-15
+
+- On Windows, Logbook-managed Ollama and hardware-probe subprocesses run without opening visible console windows.
+
 ## Shared terminology
 
 Add only terminology that agents and contributors need to use consistently across issues, specs, code, and tests.

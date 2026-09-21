@@ -145,7 +145,7 @@ log "Downloading Go modules"
 go mod download
 
 log "Building Logbook"
-BUILD_ARGS=(build)
+BUILD_ARGS=(build -skipbindings -nosyncgomod)
 if [ "${CLEAN}" -eq 1 ]; then
   BUILD_ARGS+=(-clean)
 fi
