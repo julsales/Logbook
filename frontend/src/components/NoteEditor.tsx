@@ -1,7 +1,9 @@
 import {useState} from 'react';
 import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
 import {BlockEditor} from './BlockEditor';
-import {primaryButton, scrollArea, secondaryButton} from './classes';
+import {FlashcardEditor} from './FlashcardEditor';
+import {QuizPanel} from './QuizPanel';
+import {noteEditorHeader, noteEditorToolbar, primaryButton, scrollArea, secondaryButton} from './classes';
 import {isWritableFileStatus, type Note, type Tag} from './types';
 
 const field = 'w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
@@ -11,6 +13,8 @@ const tabActive = 'font-semibold text-[var(--text)] after:absolute after:left-0 
 
 const cardBtn = 'rounded-[4px] border border-[var(--border)] bg-transparent px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] transition hover:border-[var(--warning)] hover:text-[var(--warning)]';
 const TAG_NAME_MAX_LENGTH = 24;
+
+type NoteTab = 'note' | 'flashcards' | 'quiz';
 
 type NoteEditorProps = {
   note: Note;
@@ -23,9 +27,15 @@ type NoteEditorProps = {
   onDetachTag: (id: number) => Promise<void>;
   onRecovered?: (note: Note) => void;
   onError?: (message: string) => void;
+  onStartReview?: () => void;
+  onStartQuiz?: () => void;
+  onOpenAI?: () => void;
+  onOpenChat?: () => void;
+  onSelectionChange?: (selection: string) => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError}: NoteEditorProps) {
+export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz, onOpenAI, onOpenChat, onSelectionChange}: NoteEditorProps) {
+  const [activeTab, setActiveTab] = useState<NoteTab>('note');
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
@@ -39,7 +49,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
     setAddingTag(false);
   }
 
-  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv' | 'pdf') {
+  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv' | 'anki-apkg' | 'pdf') {
     setExportOpen(false);
     try {
       await StartExport(note.id, kind);
@@ -68,14 +78,26 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
 
   return (
     <section className="relative flex flex-1 flex-col overflow-hidden" aria-label="Note editor">
-      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] px-6 py-3 sm:px-8">
-        <div className="flex items-center gap-4">
+      <header className={noteEditorHeader}>
+        <div className="flex flex-wrap items-center gap-4">
           <div className="flex gap-4" role="tablist" aria-label="Note views">
-            <button className={`${tabBase} ${tabActive}`} role="tab" aria-selected="true" type="button">Note</button>
+            <button className={`${tabBase} ${activeTab === 'note' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'note'} type="button" onClick={() => setActiveTab('note')}>Note</button>
+            <button className={`${tabBase} ${activeTab === 'flashcards' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'flashcards'} type="button" onClick={() => setActiveTab('flashcards')}>Flashcards</button>
+            <button className={`${tabBase} ${activeTab === 'quiz' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'quiz'} type="button" onClick={() => setActiveTab('quiz')}>Quiz</button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className={noteEditorToolbar}>
+          {onOpenChat ? (
+            <button className={secondaryButton} type="button" onClick={onOpenChat}>
+              Ask AI
+            </button>
+          ) : null}
+          {onOpenAI ? (
+            <button className={secondaryButton} type="button" onClick={onOpenAI}>
+              Study with AI
+            </button>
+          ) : null}
           <span className="text-[0.75rem] italic text-[var(--text-secondary)]">
             {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save failed' : 'Saved'}
             {!isWritableFileStatus(note.fileStatus) ? ` · ${note.fileStatus.replaceAll('_', ' ')}` : ''}
@@ -97,6 +119,7 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('txt'); }}>Plain text (.txt)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('json'); }}>JSON (.json)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-tsv'); }}>Anki TSV (.tsv)</button>
+                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-apkg'); }}>Anki package (.apkg)</button>
                 <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('pdf'); }}>PDF (.pdf)</button>
               </div>
             ) : null}
@@ -128,6 +151,11 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
       ) : null}
 
       <div className={`${scrollArea} flex-1 overflow-y-auto px-6 py-8 sm:px-12`}>
+        {activeTab === 'flashcards' ? (
+          <FlashcardEditor key={note.id} noteId={note.id} onError={onError} onStartReview={onStartReview} onStartQuiz={onStartQuiz} />
+        ) : activeTab === 'quiz' ? (
+          <QuizPanel key={note.id} noteId={note.id} onError={onError} />
+        ) : (
         <article className="mx-auto max-w-[720px]" aria-label="Note content">
           <input
             className="w-full border-0 bg-transparent p-0 font-serif text-[2rem] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
@@ -171,8 +199,10 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
           <BlockEditor
             markdown={note.bodyMarkdown}
             onChange={(newMarkdown) => onChange({...note, bodyMarkdown: newMarkdown})}
+            onSelectionChange={onSelectionChange}
           />
         </article>
+        )}
       </div>
     </section>
   );

@@ -1,0 +1,8 @@
+package review
+
+import "errors"
+
+var (
+	ErrInvalidRating    = errors.New("invalid review rating")
+	ErrReviewItemNotFound = errors.New("review item not found")
+)

@@ -28,7 +28,7 @@ jobs:
       - name: Race
         env:
           CGO_ENABLED: "1"
-        run: go test -race ./internal/notes ./internal/app ./internal/workspace ./internal/export ./internal/ingest ./internal/platform ./internal/tags
+        run: go test -race ./internal/notes ./internal/app ./internal/workspace ./internal/export ./internal/ingest ./internal/platform ./internal/tags ./internal/ai
 
   frontend:
     name: Frontend typecheck and tests
@@ -62,6 +62,11 @@ jobs:
       - name: Prepare embedded frontend assets
         shell: bash
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
+      - name: AI tests (Linux-only cases self-skip)
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: go test -count=1 -timeout 5m ./internal/ai
       - name: Test Windows-safe packages with production SQLite
         shell: bash
         env:
@@ -69,14 +74,71 @@ jobs:
         run: |
           go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
           go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+      - name: Model pull tests
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: bash scripts/test-model-pull.sh
       - name: Compile all path and SQLite packages on Windows
         shell: bash
         env:
           CGO_ENABLED: "1"
         run: |
-          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./tests/integration
+          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./internal/ai ./tests/integration
       - name: Vet
         shell: bash
         env:
           CGO_ENABLED: "1"
         run: go vet ./...
+
+  linux:
+    name: Linux Go path and SQLite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare embedded frontend assets
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
+      - name: Test Linux-safe packages with production SQLite
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
+          go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+      - name: Model pull tests
+        env:
+          CGO_ENABLED: "1"
+        run: bash scripts/test-model-pull.sh
+      - name: Compile all path and SQLite packages on Linux
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test -run '^$' ./internal/notes ./internal/platform ./internal/workspace ./internal/export ./internal/ingest ./internal/app ./internal/tags ./internal/ai ./tests/integration
+      - name: Vet
+        env:
+          CGO_ENABLED: "1"
+        run: go vet ./...
+      - name: Validate Linux packaging sources
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils appstream
+          scripts/check-linux-packaging-sources.sh
+          scripts/check-windows-packaging-sources.sh
+
+  # Packaging smoke belongs on pull requests (merge gate) and on version
+  # tags (Release workflow). A push to main is not a product version.
+  linux-appimage:
+    name: Linux AppImage
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/appimage.yml
+    secrets: inherit
+
+  windows-nsis:
+    name: Windows NSIS
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/windows-nsis.yml
+    secrets: inherit
+

@@ -242,3 +242,23 @@ describe('BlockEditor list indentation', () => {
     expect(view.state.doc.toString()).toBe('- active item');
   });
 });
+
+describe('BlockEditor selection', () => {
+  it('reports the selected document text through onSelectionChange', async () => {
+    const seen: string[] = [];
+    render(
+      <BlockEditor
+        markdown="Mitochondria produce ATP."
+        onChange={() => {}}
+        onSelectionChange={(text) => { seen.push(text); }}
+      />,
+    );
+    const view = getView();
+
+    await act(async () => {
+      view.dispatch({selection: {anchor: 0, head: 12}});
+    });
+
+    expect(seen.at(-1)).toBe('Mitochondria');
+  });
+});

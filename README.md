@@ -2,53 +2,72 @@
 
 Your paperlike study log. Import notes, keep them editable as Markdown, and turn them into local-first study loops.
 
-Logbook is a **desktop app** (Wails v2) with a Go backend, React/TypeScript frontend, Tailwind UI, and SQLite for app-managed state. Note bodies live as Markdown files; SQLite owns indexes, tags, imports, exports, and future review/FSRS state.
+Logbook is a desktop app built with **Wails v2**, a **Go** backend, **React/TypeScript** frontend, and **SQLite** for app-managed state. Note bodies remain Markdown files; SQLite stores indexes, tags, imports, flashcards, review history, AI caches, retrieval data, and settings.
 
-## Status
+## Current capabilities
 
-| Phase | Goal | Status |
-| --- | --- | --- |
-| **1 — Local Note Foundation** | Workspace, notes, import, editor, tags, export, review schema | **Hardening** |
-| **2 — Flashcards + FSRS** | Editable cards, due queue, review, basic quiz | Planned |
-| **3 — Local AI** | Ollama, summaries, note-scoped AI actions | Planned |
-| **4 — Note-specific chat** | CAG side chat (Ask / Explain / Socratic) | Planned |
-| **5 — General RAG** | Cross-note retrieval and expansion | Planned |
+The original phase plan has been completed far enough that the repository now documents the product by capability instead of by implementation phase.
 
-Agent and product rules: [`AGENTS.md`](./AGENTS.md). Specs live under [`specs/`](./specs/). Design tokens: [`DESIGN.md`](./DESIGN.md).
+- Local workspaces with Markdown note CRUD, tags, reconciliation, and recovery.
+- Obsidian/Markdown, TXT, and selectable-text PDF import.
+- TXT, PDF, Anki TSV compatibility, and real `.apkg` export.
+- Editable flashcards, FSRS review scheduling, history, and quizzes.
+- Local Ollama model management with hardware-aware model recommendations.
+- Note summaries and note-scoped AI study actions.
+- Note-specific Ask / Explain / Socratic chat.
+- Cross-note RAG chat with citations and supplemental knowledge-base documents.
+- Linux AppImage and Windows NSIS packaging, plus version-tagged GitHub Releases.
+
+Repository rules: [`AGENTS.md`](./AGENTS.md). Documentation map: [`docs/README.md`](./docs/README.md). Durable product and architecture specs live under [`specs/`](./specs/). Design tokens: [`DESIGN.md`](./DESIGN.md).
 
 ## Prerequisites
 
-- Go 1.25
-- Node.js 20+ (frontend)
-- On Windows: WebView2 runtime (usually present on modern Windows)
+- Go 1.26 (see `go.mod`)
+- Node.js 20+
+- Windows: WebView2 runtime (normally present on current Windows installations)
 
-SQLite: with CGO available Logbook uses `go-sqlite3`; with `CGO_ENABLED=0` it falls back to pure Go `modernc.org/sqlite`.
+With CGO available, Logbook uses `go-sqlite3`; with `CGO_ENABLED=0`, it uses the pure-Go `modernc.org/sqlite` fallback.
+
+## Setup and run
+
+```bash
+# Linux
+./install.sh
+```
+
+```powershell
+# Windows
+.\install.ps1
+```
+
+Both scripts are idempotent. Pass `--no-run` / `-NoRun` to build without launching, and `--clean` / `-Clean` to remove build artifacts first.
 
 ## Develop
 
 ```bash
-# Install the exact dependency graph from package-lock.json
 cd frontend && npm ci && cd ..
-
-# Live reload (backend + Vite)
-go tool wails dev
+go tool wails dev -nosyncgomod
 ```
 
-Browser-only frontend iteration (no Go bindings at runtime unless the Wails dev server is up):
+On Ubuntu 24.04 / WebKit2GTK 4.1 environments, use:
 
 ```bash
-cd frontend && npm run dev
+go tool wails dev -nosyncgomod -tags webkit2_41
+```
+
+For frontend-only iteration:
+
+```bash
+cd frontend
+npm run dev
 ```
 
 ## Test
 
-CI runs Linux pure-Go tests plus a Windows package lane for path/SQLite-sensitive packages.
-
-
 ```bash
 # Go
-go test ./...
-go vet ./...
+CGO_ENABLED=0 go test ./...
+CGO_ENABLED=0 go vet ./...
 
 # Frontend
 cd frontend
@@ -56,17 +75,72 @@ npm run typecheck
 npm run test
 ```
 
+Additional checks used by CI and packaging work:
+
+```bash
+scripts/check-linux-packaging-sources.sh
+scripts/check-windows-packaging-sources.sh
+scripts/test-model-pull.sh
+```
+
+`scripts/test-model-pull.sh` uses a loopback Ollama stub; it does not download real model weights.
+
+CI includes Linux pure-Go tests, Linux CGO/path/SQLite coverage, Windows path/SQLite coverage, AppImage packaging smoke tests, and Windows NSIS smoke tests.
+
 ## Build
 
 ```bash
-go tool wails build
+# Linux / WebKit2GTK 4.1
+go tool wails build -skipbindings -nosyncgomod -tags webkit2_41
+
+# Windows
+go tool wails build -skipbindings -nosyncgomod
 ```
 
-Artifacts land under `build/bin/`.
+Artifacts are written under `build/bin/`.
+
+### Linux AppImage
+
+The Linux release artifact is `Logbook-x86_64.AppImage`.
+
+```bash
+scripts/package-linux-appimage.sh
+scripts/smoke-linux-appimage.sh
+```
+
+The AppImage is built against an Ubuntu 22.04-era glibc baseline and smoke-tested across current Ubuntu, Debian, Fedora, Arch, openSUSE Tumbleweed, and KDE-oriented environments. KDE Plasma is the primary Linux desktop target; file dialogs use desktop portals where available.
+
+Docker is available for packaging reproducibility, not as an end-user runtime dependency:
+
+```bash
+docker build -f Dockerfile.appimage -t logbook-appimage .
+docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/build/bin:/src/build/bin" logbook-appimage
+```
+
+### Windows NSIS
+
+```bash
+go tool wails build -skipbindings -nosyncgomod -nsis
+scripts/smoke-windows-exe.sh
+```
+
+Wails produces `logbook.exe` and `logbook-amd64-installer.exe`. The installer bootstraps WebView2 when needed.
+
+### Stable releases
+
+Stable downloadable builds come from GitHub Releases, not CI artifacts. A release tag must match `info.productVersion` in `wails.json`.
+
+```bash
+# after bumping info.productVersion and committing it
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow publishes versioned Linux AppImage and Windows NSIS artifacts with SHA-256 checksums. Tags with a suffix such as `v0.1.0-rc.1` are prereleases.
 
 ## Wails bindings
 
-After changing exported methods on `App` in Go, regenerate frontend bindings:
+After changing exported methods on `App`, regenerate frontend bindings:
 
 ```bash
 go tool wails generate module
@@ -75,37 +149,39 @@ go tool wails generate module
 The Wails CLI version is pinned in `go.mod`; using `go tool wails` avoids
 depending on a globally installed version. Binding generation updates
 `frontend/wailsjs/` so TypeScript stays aligned with the backend API.
+Regular builds skip that generation and Go module syncing so they do not
+leave generated bindings or `go.mod` modified in the working tree.
 
 ## Repository layout
 
+```text
+app.go, main.go, wails.json   Wails entry and thin bindings
+internal/                     Focused Go domain/service packages
+migrations/sqlite/            Ordered SQLite migrations
+frontend/                     React + Vite frontend
+specs/                        Durable product/business/technical contracts
+docs/                         Contributor and operational documentation
+tests/integration/            Integration/e2e coverage
+scripts/                      CI, packaging, release, and smoke helpers
 ```
-app.go, main.go, wails.json   Wails entry (thin App bindings)
-internal/                     Domain packages (notes, tags, workspace, ingest, export, platform, …)
-migrations/sqlite/            Schema migrations
-frontend/                     React + Vite + Tailwind
-specs/                        Product, technical, and phase agent specs
-tests/integration/            Integration / e2e tests (growing)
-```
 
-## Import notes
+`PLAN.md`, the old standalone wireframe implementation, and phase-by-phase agent execution specs are intentionally not part of the active documentation tree. Their history remains available through Git.
 
-- **Obsidian / Markdown folders:** native folder picker; import-only (source vault is not written).
-- **TXT / Markdown files:** native file picker; content becomes an editable note.
-- **PDF:** Selectable-text PDF import copies the source into managed storage and creates editable Markdown. Image-only PDFs return unsupported_without_ocr. PDF export writes a readable artifact; OCR remains deferred.
+## Import behavior
 
-## Known deferred items
+- **Obsidian / Markdown folders:** native folder picker; import-only, source vault is never written.
+- **TXT / Markdown files:** native file picker; imported content becomes an editable note.
+- **PDF:** selectable-text PDFs can become editable Markdown or supplemental AI source documents depending on the flow. Image-only PDFs remain unsupported without OCR.
 
-- **fsnotify incremental reconciliation:** Managed Markdown trees are watched after workspace activation with a periodic fallback scan.
-- **Worker pool (`runtime.NumCPU()`):** Import loops are sequential. A worker pool is deferred; current vault sizes don't justify the complexity.
-- **OCR:** Image-only PDF extraction is deferred; those files will report an actionable unsupported result.
+## Security baseline
 
-## Security (baseline)
+- App-managed SQLite data lives in user-scoped application storage with restrictive permissions.
+- Logs must not contain note bodies, prompts, model responses, secrets, or PII.
+- Markdown and imported content are treated as untrusted input and sanitized before rendering.
+- Filesystem operations reject path traversal and symlink escapes.
+- Managed Ollama is loopback-only.
+- Do not run Logbook elevated or disable the WebView2 sandbox.
 
-- SQLite DB lives in user-scoped app data (not world-readable casual note folders).
-- Logs must not contain note bodies, secrets, or PII.
-- Markdown is sanitized before render; path traversal and symlink escape are rejected.
-- Do not run Logbook elevated; do not disable the WebView2 sandbox.
+## Documentation
 
-## License / contribution
-
-See project specs and phase agent files before implementing features outside the active phase.
+Start at [`docs/README.md`](./docs/README.md) when you need contributor or repository documentation. Do not add new standalone plans or duplicate architecture docs; update the canonical document for the relevant domain instead.

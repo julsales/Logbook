@@ -1,0 +1,180 @@
+package ai
+
+import (
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+const ChatModelSettingKey = "chat.model"
+
+// ChatModelChoice is one catalog chat model for the UI picker.
+type ChatModelChoice struct {
+	ID          string  `json:"id"`
+	Compatible  bool    `json:"compatible"`
+	Recommended bool    `json:"recommended"`
+	Installed   bool    `json:"installed"`
+	Summary     string  `json:"summary"`
+	WeightGB    float64 `json:"weightGB"`
+}
+
+// MarkInstalledChoices flags the choices that are already on this machine, so a
+// picker can say which selections still need a download.
+func MarkInstalledChoices(choices []ChatModelChoice, installed []string) []ChatModelChoice {
+	out := make([]ChatModelChoice, len(choices))
+	copy(out, choices)
+	for i := range out {
+		out[i].Installed = modelInstalled(installed, out[i].ID)
+	}
+	return out
+}
+
+// ListChatModelChoices returns catalog chat models for this host.
+func ListChatModelChoices() []ChatModelChoice {
+	return ListChatModelChoicesFor(ProbeHardware())
+}
+
+// ListChatModelChoicesFor is the testable picker list for injected hardware.
+func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
+	rec := Recommend(h)
+	compat := make(map[string]struct{}, len(rec.Compatible))
+	for _, id := range rec.Compatible {
+		compat[id] = struct{}{}
+	}
+	if len(compat) == 0 && rec.ChatModel != "" {
+		compat[rec.ChatModel] = struct{}{}
+	}
+
+	entries := ChatCatalog()
+	sortCatalog(entries)
+
+	var fitting []ChatModelChoice
+	var extra []ChatModelChoice
+	for _, entry := range entries {
+		_, ok := compat[entry.ID]
+		choice := ChatModelChoice{
+			ID:          entry.ID,
+			Compatible:  ok,
+			Recommended: entry.ID == rec.ChatModel,
+			Summary:     entry.Summary,
+			WeightGB:    entry.WeightGB,
+		}
+		if ok {
+			fitting = append(fitting, choice)
+		} else {
+			extra = append(extra, choice)
+		}
+	}
+	return append(fitting, extra...)
+}
+
+// DownloadableModel is one catalog or embed model for the Settings download list.
+type DownloadableModel struct {
+	ID          string  `json:"id"`
+	Installed   bool    `json:"installed"`
+	Compatible  bool    `json:"compatible"`
+	Recommended bool    `json:"recommended"`
+	Embed       bool    `json:"embed"`
+	WeightGB    float64 `json:"weightGB"`
+	Summary     string  `json:"summary"`
+}
+
+// ListDownloadableModels returns catalog chat models plus embeddings for this host.
+func ListDownloadableModels() []DownloadableModel {
+	return ListDownloadableModelsFor(ProbeHardware(), nil)
+}
+
+// ListDownloadableModelsFor is the testable Settings download list.
+func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableModel {
+	choices := ListChatModelChoicesFor(h)
+	out := make([]DownloadableModel, 0, len(choices)+1)
+	for _, choice := range choices {
+		weight := 0.0
+		summary := ""
+		if entry, ok := catalogEntry(choice.ID); ok {
+			weight = entry.WeightGB
+			summary = entry.Summary
+		}
+		out = append(out, DownloadableModel{
+			ID:          choice.ID,
+			Installed:   modelInstalled(installed, choice.ID),
+			Compatible:  choice.Compatible,
+			Recommended: choice.Recommended,
+			WeightGB:    weight,
+			Summary:     summary,
+		})
+	}
+	out = append(out, DownloadableModel{
+		ID:         EmbedModel,
+		Installed:  modelInstalled(installed, EmbedModel),
+		Compatible: true,
+		Embed:      true,
+		WeightGB:   0.274,
+		Summary:    "Indexes notes so chat can search them",
+	})
+	return out
+}
+
+func modelInstalled(installed []string, id string) bool {
+	for _, name := range installed {
+		if name == id || strings.HasPrefix(name, id+":") {
+			return true
+		}
+	}
+	return false
+}
+
+// ResolveChatModel returns a stored catalog chat ID, or the hardware recommendation.
+func ResolveChatModel(stored string, h Hardware) string {
+	trimmed := strings.TrimSpace(stored)
+	if trimmed == "" || trimmed == EmbedModel {
+		return Recommend(h).ChatModel
+	}
+	if err := ValidateModelID(trimmed); err != nil {
+		return Recommend(h).ChatModel
+	}
+	return trimmed
+}
+
+// LoadSelectedChatModel reads the persisted chat model override. Empty means none.
+func LoadSelectedChatModel(db *sql.DB) (string, error) {
+	var value string
+	err := db.QueryRow(`SELECT value FROM settings WHERE key = ?`, ChatModelSettingKey).Scan(&value)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("load chat model: %w", err)
+	}
+	return value, nil
+}
+
+// SaveSelectedChatModel persists a catalog chat ID. Empty clears the override.
+func SaveSelectedChatModel(db *sql.DB, id string) error {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" {
+		_, err := db.Exec(`DELETE FROM settings WHERE key = ?`, ChatModelSettingKey)
+		if err != nil {
+			return fmt.Errorf("clear chat model: %w", err)
+		}
+		return nil
+	}
+	if trimmed == EmbedModel {
+		return ErrUnknownModel
+	}
+	if err := ValidateModelID(trimmed); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err := db.Exec(
+		`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		ChatModelSettingKey, trimmed, now,
+	)
+	if err != nil {
+		return fmt.Errorf("save chat model: %w", err)
+	}
+	return nil
+}

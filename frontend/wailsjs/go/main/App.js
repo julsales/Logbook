@@ -6,6 +6,10 @@ export function AttachTag(arg1, arg2) {
   return window['go']['main']['App']['AttachTag'](arg1, arg2);
 }
 
+export function CancelModelPull(arg1) {
+  return window['go']['main']['App']['CancelModelPull'](arg1);
+}
+
 export function CancelOperation(arg1) {
   return window['go']['main']['App']['CancelOperation'](arg1);
 }
@@ -18,12 +22,24 @@ export function CloseWorkspace() {
   return window['go']['main']['App']['CloseWorkspace']();
 }
 
+export function CompleteQuiz(arg1) {
+  return window['go']['main']['App']['CompleteQuiz'](arg1);
+}
+
+export function ConfirmChatFlashcards(arg1, arg2) {
+  return window['go']['main']['App']['ConfirmChatFlashcards'](arg1, arg2);
+}
+
 export function CreateDefaultWorkspace(arg1) {
   return window['go']['main']['App']['CreateDefaultWorkspace'](arg1);
 }
 
 export function CreateDefaultWorkspaceWithFilesDir(arg1, arg2) {
   return window['go']['main']['App']['CreateDefaultWorkspaceWithFilesDir'](arg1, arg2);
+}
+
+export function CreateFlashcard(arg1, arg2, arg3) {
+  return window['go']['main']['App']['CreateFlashcard'](arg1, arg2, arg3);
 }
 
 export function CreateNote(arg1, arg2) {
@@ -42,12 +58,28 @@ export function DefaultWorkspacePath() {
   return window['go']['main']['App']['DefaultWorkspacePath']();
 }
 
+export function DeleteFlashcard(arg1) {
+  return window['go']['main']['App']['DeleteFlashcard'](arg1);
+}
+
 export function DeleteNote(arg1) {
   return window['go']['main']['App']['DeleteNote'](arg1);
 }
 
 export function DetachTag(arg1, arg2) {
   return window['go']['main']['App']['DetachTag'](arg1, arg2);
+}
+
+export function DraftFlashcards(arg1, arg2, arg3) {
+  return window['go']['main']['App']['DraftFlashcards'](arg1, arg2, arg3);
+}
+
+export function ExplainSelection(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ExplainSelection'](arg1, arg2, arg3);
+}
+
+export function ExportAnkiApkg(arg1, arg2) {
+  return window['go']['main']['App']['ExportAnkiApkg'](arg1, arg2);
 }
 
 export function ExportAnkiTSV(arg1, arg2) {
@@ -66,16 +98,64 @@ export function ExportTxt(arg1, arg2) {
   return window['go']['main']['App']['ExportTxt'](arg1, arg2);
 }
 
+export function GenerateNoteSummary(arg1, arg2) {
+  return window['go']['main']['App']['GenerateNoteSummary'](arg1, arg2);
+}
+
+export function GetChatPreprompt() {
+  return window['go']['main']['App']['GetChatPreprompt']();
+}
+
 export function GetNote(arg1) {
   return window['go']['main']['App']['GetNote'](arg1);
+}
+
+export function GetNoteSummary(arg1) {
+  return window['go']['main']['App']['GetNoteSummary'](arg1);
 }
 
 export function GetRecoverySnapshot(arg1) {
   return window['go']['main']['App']['GetRecoverySnapshot'](arg1);
 }
 
+export function GetSourceDocumentText(arg1) {
+  return window['go']['main']['App']['GetSourceDocumentText'](arg1);
+}
+
 export function ImportFile(arg1) {
   return window['go']['main']['App']['ImportFile'](arg1);
+}
+
+export function ImportSourceDocument(arg1) {
+  return window['go']['main']['App']['ImportSourceDocument'](arg1);
+}
+
+export function IndexSourceDocument(arg1) {
+  return window['go']['main']['App']['IndexSourceDocument'](arg1);
+}
+
+export function ListChatMessages(arg1) {
+  return window['go']['main']['App']['ListChatMessages'](arg1);
+}
+
+export function ListChatModelChoices() {
+  return window['go']['main']['App']['ListChatModelChoices']();
+}
+
+export function ListDownloadableModels() {
+  return window['go']['main']['App']['ListDownloadableModels']();
+}
+
+export function ListDueCards(arg1) {
+  return window['go']['main']['App']['ListDueCards'](arg1);
+}
+
+export function ListFlashcards(arg1) {
+  return window['go']['main']['App']['ListFlashcards'](arg1);
+}
+
+export function ListGeneralChatMessages() {
+  return window['go']['main']['App']['ListGeneralChatMessages']();
 }
 
 export function ListNotes() {
@@ -84,6 +164,14 @@ export function ListNotes() {
 
 export function ListOrphanMarkdown() {
   return window['go']['main']['App']['ListOrphanMarkdown']();
+}
+
+export function ListQuizAttempts(arg1) {
+  return window['go']['main']['App']['ListQuizAttempts'](arg1);
+}
+
+export function ListReviewHistory(arg1) {
+  return window['go']['main']['App']['ListReviewHistory'](arg1);
 }
 
 export function ListTags() {
@@ -96,6 +184,10 @@ export function ListTagsForNote(arg1) {
 
 export function LogFilePath() {
   return window['go']['main']['App']['LogFilePath']();
+}
+
+export function OllamaReady() {
+  return window['go']['main']['App']['OllamaReady']();
 }
 
 export function OpenDefaultWorkspace() {
@@ -126,6 +218,22 @@ export function PickWorkspaceFilesFolder() {
   return window['go']['main']['App']['PickWorkspaceFilesFolder']();
 }
 
+export function PreviewCardRatings(arg1) {
+  return window['go']['main']['App']['PreviewCardRatings'](arg1);
+}
+
+export function ProposeChatAction(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ProposeChatAction'](arg1, arg2, arg3);
+}
+
+export function RateCard(arg1, arg2) {
+  return window['go']['main']['App']['RateCard'](arg1, arg2);
+}
+
+export function RecommendedChatModel() {
+  return window['go']['main']['App']['RecommendedChatModel']();
+}
+
 export function ReconcileAllNotes() {
   return window['go']['main']['App']['ReconcileAllNotes']();
 }
@@ -138,28 +246,84 @@ export function RelinkNoteFromPath(arg1, arg2) {
   return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
 }
 
+export function RemoveModel(arg1) {
+  return window['go']['main']['App']['RemoveModel'](arg1);
+}
+
 export function RemoveNoteFromWorkspace(arg1) {
   return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
+}
+
+export function ReorderFlashcards(arg1, arg2) {
+  return window['go']['main']['App']['ReorderFlashcards'](arg1, arg2);
 }
 
 export function RestoreCachedCopy(arg1) {
   return window['go']['main']['App']['RestoreCachedCopy'](arg1);
 }
 
+export function SelectedChatModel() {
+  return window['go']['main']['App']['SelectedChatModel']();
+}
+
+export function SetChatPreprompt(arg1) {
+  return window['go']['main']['App']['SetChatPreprompt'](arg1);
+}
+
+export function SetSelectedChatModel(arg1) {
+  return window['go']['main']['App']['SetSelectedChatModel'](arg1);
+}
+
+export function StartChat(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['StartChat'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function StartExport(arg1, arg2) {
   return window['go']['main']['App']['StartExport'](arg1, arg2);
+}
+
+export function StartGeneralChat(arg1, arg2, arg3) {
+  return window['go']['main']['App']['StartGeneralChat'](arg1, arg2, arg3);
 }
 
 export function StartImport(arg1) {
   return window['go']['main']['App']['StartImport'](arg1);
 }
 
+export function StartModelPull(arg1) {
+  return window['go']['main']['App']['StartModelPull'](arg1);
+}
+
 export function StartObsidianImport(arg1) {
   return window['go']['main']['App']['StartObsidianImport'](arg1);
 }
 
+export function StartQuiz(arg1) {
+  return window['go']['main']['App']['StartQuiz'](arg1);
+}
+
+export function StartSourceDocumentImport() {
+  return window['go']['main']['App']['StartSourceDocumentImport']();
+}
+
+export function SubmitQuizAnswer(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SubmitQuizAnswer'](arg1, arg2, arg3);
+}
+
+export function SummarizeSelection(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SummarizeSelection'](arg1, arg2, arg3);
+}
+
 export function SyncBodyTags(arg1, arg2) {
   return window['go']['main']['App']['SyncBodyTags'](arg1, arg2);
+}
+
+export function UpdateFlashcard(arg1, arg2, arg3) {
+  return window['go']['main']['App']['UpdateFlashcard'](arg1, arg2, arg3);
+}
+
+export function UpdateNoteSummary(arg1, arg2) {
+  return window['go']['main']['App']['UpdateNoteSummary'](arg1, arg2);
 }
 
 export function UpdateNoteWithHash(arg1) {

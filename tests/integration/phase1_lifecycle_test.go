@@ -19,7 +19,7 @@ func TestPhase1LocalLifecycle(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	provider := staticWS{w: fixture.Workspace}
 	noteSvc := notes.NewService(provider)
-	exportSvc := export.NewService(noteSvc, provider)
+	exportSvc := export.NewService(noteSvc, provider, nil)
 
 	created, err := noteSvc.Create("Lifecycle", "original body")
 	if err != nil {
