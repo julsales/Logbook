@@ -223,12 +223,12 @@ function App() {
       setLoadingNote(true);
       const note = normalizeNote(await GetNote(id));
       if (loadID !== noteLoadGen.current) return;
+      setSelectedTags([]);
       setSelectedNote(note);
       setOpenTabs((current) => upsertOpenTab(current, note));
       setSaveState(isWritableFileStatus(note.fileStatus) ? 'saved' : 'error');
       setLoadingNote(false);
       setBannerError(isWritableFileStatus(note.fileStatus) ? null : `Note is ${note.fileStatus.replaceAll('_', ' ')}.`);
-      await refreshTags(id);
     } catch (err) {
       if (loadID !== noteLoadGen.current) return;
       setLoadingNote(false);
@@ -315,10 +315,10 @@ function App() {
     const loadID = ++tagLoadGen.current;
     try {
       const tags = ((await ListTagsForNote(noteID)) ?? []).map(normalizeTag);
-      if (loadID !== tagLoadGen.current || selectedNoteID.current !== noteID) return;
+      if (loadID !== tagLoadGen.current) return;
       setSelectedTags(tags);
     } catch (err) {
-      if (loadID !== tagLoadGen.current || selectedNoteID.current !== noteID) return;
+      if (loadID !== tagLoadGen.current) return;
       setSelectedTags([]);
       setBannerError(errorMessage(err, 'Could not load tags.'));
     }
@@ -454,6 +454,17 @@ function App() {
     lastPersistedNote.current = noteSignature(selectedNote);
     setSaveState('saved');
     setEditorSelection('');
+  }, [selectedNote?.id]);
+
+  useEffect(() => {
+    // Tags follow the note that is actually on screen, so a slow reply can never
+    // leave the previous note's tags behind.
+    if (!selectedNote) {
+      setSelectedTags([]);
+      return;
+    }
+
+    void refreshTags(selectedNote.id);
   }, [selectedNote?.id]);
 
   useEffect(() => {

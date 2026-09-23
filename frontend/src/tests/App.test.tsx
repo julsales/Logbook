@@ -581,6 +581,53 @@ describe('Logbook app shell', () => {
     expect(await screen.findByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
   });
 
+  it('does not keep the previous note tags when switching notes from the workspace tabs', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: '2 Guerra mundial', preview: 'Allies and Axis.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Fotossintese', preview: 'Chlorophyll captures light.', updatedAt: '2026-07-06T12:01:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockImplementation((id: number) => Promise.resolve(id === 42 ? {
+      ID: 42,
+      Title: 'Fotossintese',
+      BodyMarkdown: 'Chlorophyll captures light.',
+      Source: 'manual',
+      SourcePath: '42-fotossintese.md',
+      CreatedAt: '2026-07-06T12:01:00Z',
+      UpdatedAt: '2026-07-06T12:01:00Z',
+    } : {
+      ID: 41,
+      Title: '2 Guerra mundial',
+      BodyMarkdown: 'Allies and Axis.',
+      Source: 'manual',
+      SourcePath: '41-2-guerra-mundial.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    }));
+    let resolveFotossinteseTags: (tags: unknown) => void = () => {};
+    mocks.listTagsForNote.mockImplementation((id: number) => (id === 42
+      ? new Promise((resolve) => { resolveFotossinteseTags = resolve; })
+      : Promise.resolve([{ID: 7, Name: 'historia', CreatedAt: '2026-07-06T12:00:00Z'}])));
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /2 Guerra mundial/i}));
+    expect(await screen.findByText('historia')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(await screen.findByRole('button', {name: /Fotossintese/i}));
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Fotossintese');
+
+    await user.click(screen.getByRole('tab', {name: '2 Guerra mundial'}));
+    expect(await screen.findByText('historia')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', {name: 'Fotossintese'}));
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Fotossintese');
+    expect(screen.queryByText('historia')).not.toBeInTheDocument();
+
+    resolveFotossinteseTags([{ID: 9, Name: 'biologia', CreatedAt: '2026-07-06T12:01:00Z'}]);
+    expect(await screen.findByText('biologia')).toBeInTheDocument();
+  });
+
   it('shows a tags area with a plus button and creates a tag from typed input', async () => {
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
