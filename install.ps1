@@ -117,6 +117,23 @@ New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 $stub = Join-Path $distDir 'index.html'
 if (-not (Test-Path $stub)) { New-Item -ItemType File -Path $stub | Out-Null }
 
+# Wails decides whether to run npm ci from frontend/package.json.md5 and the
+# bare existence of node_modules, so an interrupted install leaves an empty
+# directory that it happily reports as "Installing frontend dependencies: Done".
+# npm only writes .package-lock.json after a completed install, so treat that as
+# the real marker instead of trusting the directory.
+$npmMarker = Join-Path $RepoRoot 'frontend\node_modules\.package-lock.json'
+if (-not (Test-Path $npmMarker)) {
+    Write-Step 'Installing frontend dependencies'
+    Push-Location (Join-Path $RepoRoot 'frontend')
+    try {
+        & npm ci
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
+    } finally {
+        Pop-Location
+    }
+}
+
 Write-Step 'Downloading Go modules'
 & go mod download
 if ($LASTEXITCODE -ne 0) { throw 'go mod download failed.' }
