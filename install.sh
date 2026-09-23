@@ -141,6 +141,16 @@ cd "${REPO_ROOT}"
 mkdir -p frontend/dist
 [ -f frontend/dist/index.html ] || touch frontend/dist/index.html
 
+# Wails decides whether to run npm ci from frontend/package.json.md5 and the
+# bare existence of node_modules, so an interrupted install leaves an empty
+# directory that it happily reports as "Installing frontend dependencies: Done".
+# npm only writes .package-lock.json after a completed install, so treat that as
+# the real marker instead of trusting the directory.
+if [ ! -f frontend/node_modules/.package-lock.json ]; then
+  log "Installing frontend dependencies"
+  (cd frontend && npm ci)
+fi
+
 log "Downloading Go modules"
 go mod download
 
