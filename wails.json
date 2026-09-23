@@ -7,7 +7,15 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "name": "",
-    "email": ""
+    "name": "Júlia Sales",
+    "email": "julsales@users.noreply.github.com"
+  },
+  "info": {
+    "companyName": "Logbook",
+    "productName": "Logbook",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright Júlia Sales",
+    "comments": "Paperlike local-first study log"
   }
 }
+

@@ -32,3 +32,61 @@ export type Tag = {
   name: string;
   createdAt: string;
 };
+
+export type Flashcard = {
+  id: number;
+  noteId: number;
+  front: string;
+  back: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  reviewItemId?: number;
+};
+
+export type DueCard = {
+  reviewItemId: number;
+  flashcardId: number;
+  noteId: number;
+  front: string;
+  back: string;
+  dueAt: string;
+  state: string;
+};
+
+export type ReviewHistoryEntry = {
+  id: number;
+  reviewItemId: number;
+  flashcardId: number;
+  front: string;
+  result: string;
+  reviewedAt: string;
+};
+
+export type QuizQuestion = {
+  id: number;
+  attemptId: number;
+  prompt: string;
+  answer: string;
+  userAnswer?: string;
+  correct: boolean;
+  sortOrder: number;
+};
+
+export type QuizAttempt = {
+  id: number;
+  noteId: number;
+  score: number;
+  total: number;
+  completedAt: string;
+  questions?: QuizQuestion[];
+};
+
+export type QuizStart = {
+  attempt: QuizAttempt;
+  questions: QuizQuestion[];
+};
+
+export type ReviewRating = 'again' | 'hard' | 'good' | 'easy';
+
+export type AppView = 'notes' | 'review' | 'quiz' | 'chat' | 'settings';

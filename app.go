@@ -6,28 +6,57 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 
+	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
+	"logbook/internal/chat"
 	"logbook/internal/export"
+	"logbook/internal/flashcards"
+	"logbook/internal/generalchat"
 	"logbook/internal/ingest"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
+	"logbook/internal/quizzes"
+	"logbook/internal/rag"
+	"logbook/internal/review"
+	"logbook/internal/sourcedocs"
+	"logbook/internal/studyactions"
+	"logbook/internal/summaries"
 	"logbook/internal/tags"
 	"logbook/internal/workspace"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+const runtimeStartupTimeout = 30 * time.Second
+
 type App struct {
-	ctx        context.Context
-	export     *export.Service
-	ingest     *ingest.Service
-	logger     *slog.Logger
-	notes      *notes.Service
-	ops        *appinfra.Operations
-	tags       *tags.Service
-	watcher    *notes.Watcher
-	workspaces *workspace.Service
+	ctx           context.Context
+	chat          *chat.Service
+	export        *export.Service
+	flashcards    *flashcards.Service
+	generalchat   *generalchat.Service
+	ingest        *ingest.Service
+	logger        *slog.Logger
+	models        *ai.ModelManager
+	notes         *notes.Service
+	ops           *appinfra.Operations
+	pickedMu      sync.Mutex
+	pickedPaths   map[string]struct{}
+	quizzes       *quizzes.Service
+	rag           *rag.Service
+	review        *review.Service
+	runtime       *ai.Runtime
+	sourceImports *appinfra.SourceImports
+	sourcedocs    *sourcedocs.Service
+	aiStudy       *appinfra.AIStudy
+	studyactions  *studyactions.Service
+	summaries     *summaries.Service
+	tags          *tags.Service
+	watcher       *notes.Watcher
+	workspaces    *workspace.Service
 }
 
 // NewApp creates a new App application struct
@@ -42,15 +71,55 @@ func newApp(logger *slog.Logger) *App {
 
 	workspaces := workspace.NewService(logger)
 	noteService := notes.NewService(workspaces)
-	app := &App{
-		export:     export.NewService(noteService, workspaces),
-		ingest:     ingest.NewService(noteService, workspaces),
-		logger:     logger,
-		notes:      noteService,
-		tags:       tags.NewService(workspaces),
-		workspaces: workspaces,
+	reviewService := review.NewService(workspaces)
+	flashcardService := flashcards.NewService(workspaces, reviewService)
+	completer := &ai.ChatClient{Logger: logger}
+	aiCompleter := chat.ChatClientAdapter{Client: completer}
+	chatService := chat.NewService(workspaces, noteService, aiCompleter, logger)
+	quizService := quizzes.NewService(workspaces)
+	ragService := rag.NewService(workspaces, logger)
+	ragService.SetEmbedder(completer)
+	generalChatService := generalchat.NewService(workspaces, ragService, aiCompleter, logger)
+	sourcedocsService := sourcedocs.NewService(workspaces, logger)
+	sourcedocsService.SetKBIndexer(ragService)
+	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
+	appDataRoot, err := platform.AppDataPath()
+	if err != nil {
+		appDataRoot = ""
 	}
+	app := &App{
+		chat:         chatService,
+		export:       export.NewService(noteService, workspaces, flashcardService),
+		flashcards:   flashcardService,
+		generalchat:  generalChatService,
+		ingest:       ingest.NewService(noteService, workspaces),
+		logger:       logger,
+		notes:        noteService,
+		pickedPaths:  make(map[string]struct{}),
+		quizzes:      quizService,
+		rag:          ragService,
+		review:       reviewService,
+		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
+		sourcedocs:   sourcedocsService,
+		studyactions: studyactionsService,
+		summaries:    summaries.NewService(workspaces, noteService, aiCompleter, logger),
+		tags:         tags.NewService(workspaces),
+		workspaces:   workspaces,
+	}
+	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
+	chatService.SetEmit(func(event string, payload any) {
+		app.emitEvent(event, payload)
+	})
+	generalChatService.SetEmit(func(event string, payload any) {
+		app.emitEvent(event, payload)
+	})
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
+		app.emitEvent(event, payload)
+	})
+	chatService.SetJobStarter(app.ops)
+	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
+	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocsService, app.ensureWorkspaceForImport, platform.PickPDFImportFile)
+	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {
 		app.emitEvent(event, payload)
 	})
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
@@ -60,6 +129,16 @@ func newApp(logger *slog.Logger) *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.logger.Info("app started")
+	if a.runtime == nil {
+		return
+	}
+	go func() {
+		startCtx, cancel := context.WithTimeout(context.Background(), runtimeStartupTimeout)
+		defer cancel()
+		if err := a.runtime.Start(startCtx); err != nil {
+			a.logger.Warn("ollama runtime start deferred")
+		}
+	}()
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -67,8 +146,14 @@ func (a *App) shutdown(ctx context.Context) {
 		a.ops.CancelAllAndWait()
 		a.ops.SetWorkspace("")
 	}
+	if a.models != nil {
+		a.models.CancelAllAndWait()
+	}
 	if a.watcher != nil {
 		a.watcher.Stop()
+	}
+	if a.runtime != nil {
+		_ = a.runtime.Shutdown(ctx)
 	}
 	_ = a.workspaces.Close()
 	a.logger.Info("app stopped")
@@ -119,6 +204,9 @@ func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, 
 }
 
 func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (workspace.WorkspaceMetadata, error) {
+	if err := a.requirePickedPath(filesDir); err != nil {
+		return workspace.WorkspaceMetadata{}, err
+	}
 	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
 	if err != nil {
 		return metadata, err
@@ -137,6 +225,9 @@ func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
 }
 
 func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMetadata, error) {
+	if err := a.requirePickedWorkspacePath(path); err != nil {
+		return workspace.WorkspaceMetadata{}, err
+	}
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
 	if err != nil {
 		return metadata, err
@@ -146,6 +237,9 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 }
 
 func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
+	if err := a.requirePickedWorkspacePath(path); err != nil {
+		return workspace.WorkspaceMetadata{}, err
+	}
 	metadata, err := a.workspaces.OpenWorkspace(path)
 	if err != nil {
 		return metadata, err
@@ -206,6 +300,9 @@ func (a *App) RestoreCachedCopy(id int64) (notes.Note, error) {
 }
 
 func (a *App) RelinkNoteFromPath(id int64, sourcePath string) (notes.Note, error) {
+	if err := a.requirePickedPath(sourcePath); err != nil {
+		return notes.Note{}, err
+	}
 	return a.notes.RelinkFromPath(id, sourcePath)
 }
 
@@ -218,19 +315,38 @@ func (a *App) ListOrphanMarkdown() ([]notes.OrphanMarkdown, error) {
 }
 
 func (a *App) ExportMarkdown(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportMarkdown(noteID, destPath)
 }
 
 func (a *App) ExportTxt(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportTxt(noteID, destPath)
 }
 
 func (a *App) ExportJSON(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportJSON(noteID, destPath)
 }
 
 func (a *App) ExportAnkiTSV(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
 	return a.export.ExportAnkiTSV(noteID, destPath)
+}
+
+func (a *App) ExportAnkiApkg(noteID int64, destPath string) error {
+	if err := a.requirePickedPath(destPath); err != nil {
+		return err
+	}
+	return a.export.ExportAnkiApkg(noteID, destPath)
 }
 
 func (a *App) StartExport(noteID int64, kind string) (string, error) {
@@ -255,6 +371,8 @@ func (a *App) StartExport(noteID int64, kind string) (string, error) {
 			exportErr = a.export.ExportJSON(noteID, path)
 		case "anki", "anki-tsv", "tsv":
 			exportErr = a.export.ExportAnkiTSV(noteID, path)
+		case "anki-apkg", "apkg":
+			exportErr = a.export.ExportAnkiApkg(noteID, path)
 		case "pdf":
 			exportErr = a.export.ExportPDF(noteID, path)
 		default:
@@ -274,7 +392,7 @@ func finishExport(path string, exportErr error, emit func(int, int, string)) (st
 }
 
 func (a *App) PickExportDestination(kind string) (string, error) {
-	return platform.PickExportDestination(a.ctx, kind)
+	return a.rememberPickedResult(platform.PickExportDestination(a.ctx, kind))
 }
 
 func (a *App) CreateTag(name string) (tags.Tag, error) {
@@ -302,7 +420,31 @@ func (a *App) SyncBodyTags(noteID int64, body string) ([]tags.Tag, error) {
 }
 
 func (a *App) ImportFile(path string) (notes.Note, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return notes.Note{}, err
+	}
 	return a.ingest.ImportFile(path)
+}
+
+func (a *App) ImportSourceDocument(path string) (sourcedocs.Document, error) {
+	if a.sourceImports == nil {
+		return sourcedocs.Document{}, fmt.Errorf("source document service is not ready")
+	}
+	return a.sourceImports.Import(path)
+}
+
+func (a *App) IndexSourceDocument(id int64) error {
+	if a.sourcedocs == nil {
+		return fmt.Errorf("source document service is not ready")
+	}
+	return a.sourcedocs.IndexForRAG(context.Background(), id)
+}
+
+func (a *App) GetSourceDocumentText(id int64) (string, error) {
+	if a.sourceImports == nil {
+		return "", fmt.Errorf("source document service is not ready")
+	}
+	return a.sourceImports.Text(id)
 }
 
 func (a *App) ensureWorkspaceForImport() error {
@@ -386,6 +528,9 @@ func (a *App) StartImport(kind string) (string, error) {
 
 func (a *App) StartObsidianImport(path string) error {
 	// Internal/test compatibility path. Prefer StartImport("obsidian").
+	if err := a.requirePickedPath(path); err != nil {
+		return err
+	}
 	if a.ctx == nil {
 		return fmt.Errorf("app is not ready")
 	}
@@ -411,18 +556,234 @@ func (a *App) StartObsidianImport(path string) error {
 	return err
 }
 
+func (a *App) StartSourceDocumentImport() (string, error) {
+	if a.sourceImports == nil {
+		return "", fmt.Errorf("source document service is not ready")
+	}
+	return a.sourceImports.Start(a.ctx)
+}
+
 func (a *App) PickObsidianImportFolder() (string, error) {
-	return platform.PickObsidianImportFolder(a.ctx)
+	return a.rememberPickedResult(platform.PickObsidianImportFolder(a.ctx))
 }
 
 func (a *App) PickWorkspaceFilesFolder() (string, error) {
-	return platform.PickWorkspaceFilesFolder(a.ctx)
+	return a.rememberPickedResult(platform.PickWorkspaceFilesFolder(a.ctx))
 }
 
 func (a *App) PickPDFImportFile() (string, error) {
-	return platform.PickPDFImportFile(a.ctx)
+	return a.rememberPickedResult(platform.PickPDFImportFile(a.ctx))
 }
 
 func (a *App) PickTXTImportFile() (string, error) {
-	return platform.PickTXTImportFile(a.ctx)
+	return a.rememberPickedResult(platform.PickTXTImportFile(a.ctx))
+}
+
+func (a *App) ListFlashcards(noteID int64) ([]flashcards.Flashcard, error) {
+	return a.flashcards.ListByNote(noteID)
+}
+
+func (a *App) CreateFlashcard(noteID int64, front string, back string) (flashcards.Flashcard, error) {
+	return a.flashcards.Create(noteID, front, back)
+}
+
+func (a *App) UpdateFlashcard(id int64, front string, back string) (flashcards.Flashcard, error) {
+	return a.flashcards.Update(id, front, back)
+}
+
+func (a *App) DeleteFlashcard(id int64) error {
+	return a.flashcards.Delete(id)
+}
+
+func (a *App) ReorderFlashcards(noteID int64, orderedIDs []int64) error {
+	return a.flashcards.Reorder(noteID, orderedIDs)
+}
+
+func (a *App) ListDueCards(limit int) ([]review.DueCard, error) {
+	return a.review.ListDue(limit)
+}
+
+func (a *App) RateCard(reviewItemID int64, rating string) (review.DueCard, error) {
+	return a.review.Rate(reviewItemID, rating)
+}
+
+func (a *App) PreviewCardRatings(reviewItemID int64) ([]review.RatingPreview, error) {
+	return a.review.PreviewRatings(reviewItemID)
+}
+
+func (a *App) ListReviewHistory(noteID int64) ([]review.HistoryEntry, error) {
+	return a.review.ListHistory(noteID)
+}
+
+func (a *App) StartQuiz(noteID int64) (quizzes.StartResult, error) {
+	return a.quizzes.Start(noteID)
+}
+
+func (a *App) SubmitQuizAnswer(attemptID int64, questionID int64, userAnswer string) (quizzes.Question, error) {
+	return a.quizzes.SubmitAnswer(attemptID, questionID, userAnswer)
+}
+
+func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
+	return a.quizzes.Complete(attemptID)
+}
+
+func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
+	return a.quizzes.ListAttempts(noteID)
+}
+
+func (a *App) OllamaReady() bool {
+	return a.runtime != nil && a.runtime.Ready()
+}
+
+func (a *App) RecommendedChatModel() string {
+	return ai.RecommendForHost().ChatModel
+}
+
+func (a *App) ListChatModelChoices() []ai.ChatModelChoice {
+	return ai.MarkInstalledChoices(ai.ListChatModelChoices(), a.installedModels())
+}
+
+func (a *App) installedModels() []string {
+	if a.runtime == nil {
+		return nil
+	}
+	ids, err := a.runtime.NewPuller().ListInstalled(context.Background())
+	if err != nil {
+		return nil
+	}
+	return ids
+}
+
+func (a *App) SelectedChatModel() (string, error) {
+	recommended := ai.RecommendForHost().ChatModel
+	if a.workspaces == nil {
+		return recommended, nil
+	}
+	current, err := a.workspaces.Current()
+	if err != nil {
+		return recommended, nil
+	}
+	stored, err := ai.LoadSelectedChatModel(current.DB())
+	if err != nil {
+		return "", err
+	}
+	return ai.ResolveChatModel(stored, ai.ProbeHardware()), nil
+}
+
+func (a *App) SetSelectedChatModel(id string) error {
+	if a.workspaces == nil {
+		return fmt.Errorf("workspace is not open")
+	}
+	current, err := a.workspaces.Current()
+	if err != nil {
+		return err
+	}
+	return ai.SaveSelectedChatModel(current.DB(), id)
+}
+
+func (a *App) ListDownloadableModels() []ai.DownloadableModel {
+	return ai.ListDownloadableModelsFor(ai.ProbeHardware(), a.installedModels())
+}
+
+func (a *App) StartModelPull(id string) (string, error) {
+	if a.models == nil {
+		return "", fmt.Errorf("local AI is not configured")
+	}
+	return a.models.StartPull(a.runtime, id)
+}
+
+// CancelModelPull stops an in-flight download started by StartModelPull.
+func (a *App) CancelModelPull(jobID string) error {
+	if a.models == nil {
+		return fmt.Errorf("local AI is not configured")
+	}
+	return a.models.CancelPull(jobID)
+}
+
+// RemoveModel deletes a downloaded model so the user can reclaim disk space.
+func (a *App) RemoveModel(id string) error {
+	if a.models == nil {
+		return fmt.Errorf("local AI is not configured")
+	}
+	return a.models.Remove(a.runtime, id)
+}
+
+func (a *App) GetChatPreprompt() (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.GetPreprompt()
+}
+
+func (a *App) SetChatPreprompt(text string) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.SetPreprompt(text)
+}
+
+func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
+}
+
+func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
+	if a.chat == nil {
+		return nil, fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ListMessages(noteID)
+}
+
+func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
+	if a.generalchat == nil {
+		return "", fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.StartSend(context.Background(), modelID, mode, message)
+}
+
+func (a *App) ListGeneralChatMessages() ([]generalchat.Message, error) {
+	if a.generalchat == nil {
+		return nil, fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.ListMessages()
+}
+
+func (a *App) ProposeChatAction(noteID int64, kind, selection string) (chat.Proposal, error) {
+	if a.chat == nil {
+		return chat.Proposal{}, fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ProposeAction(context.Background(), noteID, kind, selection)
+}
+
+func (a *App) ConfirmChatFlashcards(noteID, proposalID int64) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ConfirmFlashcards(context.Background(), noteID, proposalID)
+}
+
+func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
+	return a.aiStudy.GetNoteSummary(noteID)
+}
+
+func (a *App) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
+	return a.aiStudy.GenerateNoteSummary(noteID, modelID)
+}
+
+func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
+	return a.aiStudy.UpdateNoteSummary(noteID, markdown)
+}
+
+func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
+	return a.aiStudy.SummarizeSelection(noteID, modelID, selection)
+}
+
+func (a *App) ExplainSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
+	return a.aiStudy.ExplainSelection(noteID, modelID, selection)
+}
+
+func (a *App) DraftFlashcards(noteID int64, modelID, selectionOrBody string) (studyactions.Artifact, error) {
+	return a.aiStudy.DraftFlashcards(noteID, modelID, selectionOrBody)
 }

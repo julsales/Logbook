@@ -14,7 +14,7 @@ import (
 func TestExportPDFWritesReadableArtifact(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	notesSvc := notes.NewService(staticWorkspaceProvider{workspace: fixture.Workspace})
-	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace})
+	exportSvc := NewService(notesSvc, staticWorkspaceProvider{workspace: fixture.Workspace}, nil)
 	created, err := notesSvc.Create("Mitochondria", "# Title\n\nATP powers the cell.")
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)

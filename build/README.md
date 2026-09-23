@@ -1,12 +1,29 @@
 # Build Directory
 
-The build directory is used to house all the build files and assets for your application. 
+The build directory is used to house all the build files and assets for your application.
 
 The structure is:
 
 * bin - Output directory
+* linux - AppImage desktop entry, AppStream metadata, and AppRun hooks
 * darwin - macOS specific files
 * windows - Windows specific files
+
+## Linux
+
+The `linux` directory holds the files used to wrap `build/bin/logbook` as
+an AppImage (see `scripts/package-linux-appimage.sh`). Pull-request CI smokes
+`Logbook-x86_64.AppImage`; GitHub Releases attach `Logbook-<version>-x86_64.AppImage`.
+
+- `logbook.desktop` — freedesktop entry. `StartupWMClass=logbook` matches GTK's
+  program name so KDE Plasma groups the window and shows the right icon.
+- `io.github.julsales.logbook.metainfo.xml` — AppStream metadata. Names KDE
+  Plasma as the primary desktop and documents xdg-desktop-portal file dialogs.
+- `apprun-hooks/logbook-desktop.sh` — sourced by AppRun: `GTK_USE_PORTAL=1`,
+  `WEBKIT_EXEC_PATH` for bundled WebKit helpers, NVIDIA dma-buf workaround.
+  Does not force `GDK_BACKEND=x11`.
+
+Generated trees (`AppDir/`, `.tool-cache/`) are gitignored.
 
 ## Mac
 

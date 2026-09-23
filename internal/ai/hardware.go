@@ -1,0 +1,71 @@
+package ai
+
+// Hardware describes injected VRAM/RAM capacity in gigabytes.
+// VRAMGB of 0 means CPU-only inference; RAM is then the budget source.
+type Hardware struct {
+	VRAMGB float64
+	RAMGB  float64
+}
+
+// Recommendation is the hardware-aware model selection result.
+type Recommendation struct {
+	ChatModel     string
+	AlternateChat []string
+	EmbedModel    string
+	Compatible    []string
+}
+
+// Recommend selects official chat models that fit the injected memory budget.
+// Compatible models are sorted by tool-calling rank, then by weight.
+func Recommend(h Hardware) Recommendation {
+	fits := compatibleEntries(h)
+	rec := Recommendation{EmbedModel: EmbedModel}
+	if len(fits) == 0 {
+		rec.ChatModel = smallestCatalogEntry().ID
+		return rec
+	}
+	rec.ChatModel = fits[0].ID
+	rec.Compatible = idsOf(fits)
+	if len(fits) > 1 {
+		rec.AlternateChat = idsOf(fits[1:])
+	}
+	return rec
+}
+
+func compatibleEntries(h Hardware) []CatalogEntry {
+	budget := memoryBudgetGB(h)
+	var fits []CatalogEntry
+	for _, entry := range chatCatalog {
+		if estimatedLoadGB(entry.WeightGB) <= budget {
+			fits = append(fits, entry)
+		}
+	}
+	sortCatalog(fits)
+	return fits
+}
+
+func idsOf(entries []CatalogEntry) []string {
+	out := make([]string, len(entries))
+	for i, entry := range entries {
+		out[i] = entry.ID
+	}
+	return out
+}
+
+// estimatedLoadGB is a conservative on-disk-to-runtime estimate: default
+// Ollama tag size plus 10% runtime overhead and a small KV-cache floor.
+// Inspired by desktop loaders that budget weights + KV + overhead; it is
+// not a copy of any vendor formula.
+func estimatedLoadGB(weightGB float64) float64 {
+	return weightGB*1.10 + 0.2
+}
+
+func memoryBudgetGB(h Hardware) float64 {
+	if h.VRAMGB >= 1 {
+		return h.VRAMGB
+	}
+	if h.RAMGB <= 0 {
+		return 0
+	}
+	return h.RAMGB * 0.5
+}

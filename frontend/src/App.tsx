@@ -1,14 +1,21 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OllamaReady, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {AIPanel} from './components/AIPanel';
+import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
+import {QuizPanel} from './components/QuizPanel';
+import {ReviewSession} from './components/ReviewSession';
+import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
-import type {Note, NoteSummary, Tag, Theme} from './components/types';
+import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
+import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
+import {emitWorkspaceOpened} from './lib/workspaceEvents';
 
 type ImportProgressState = {
   current: number;
@@ -49,6 +56,13 @@ function App() {
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
+  const [appView, setAppView] = useState<AppView>('notes');
+  const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
+  const [quizStart, setQuizStart] = useState<unknown>(null);
+  const [ollamaReady, setOllamaReady] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
+  const [editorSelection, setEditorSelection] = useState('');
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
   const pendingSaves = useRef(new Map<number, PendingSave>());
@@ -59,8 +73,10 @@ function App() {
   selectedNoteID.current = selectedNote?.id ?? null;
 
   function transitionWorkspace(state: 'checking' | 'none' | 'open' | 'error') {
+    const previous = workspaceStateRef.current;
     workspaceStateRef.current = state;
     setWorkspaceState(state);
+    if (state === 'open' && previous !== 'open') emitWorkspaceOpened();
   }
 
   useEffect(() => {
@@ -70,6 +86,46 @@ function App() {
   useEffect(() => {
     void bootstrapWorkspace();
   }, []);
+
+  useEffect(() => {
+    // The chip cannot download; it asks the page that can.
+    function onInstallRequest() {
+      setAppView('settings');
+    }
+    window.addEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+    return () => window.removeEventListener(CHAT_MODEL_INSTALL_EVENT, onInstallRequest);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function refreshOllamaStatus() {
+      try {
+        const ready = await OllamaReady();
+        if (active) setOllamaReady(Boolean(ready));
+      } catch {
+        if (active) setOllamaReady(false);
+      }
+    }
+
+    void refreshOllamaStatus();
+    const interval = window.setInterval(() => { void refreshOllamaStatus(); }, 5000);
+    const onFocus = () => { void refreshOllamaStatus(); };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedNote) {
+      setAiPanelOpen(false);
+      setEditorSelection('');
+    }
+  }, [selectedNote?.id]);
 
   useEffect(() => {
     const unsubscribeProgress = onWailsEvent<{current: number; currentFile: string; total: number}>('import:progress', (payload) => {
@@ -167,12 +223,12 @@ function App() {
       setLoadingNote(true);
       const note = normalizeNote(await GetNote(id));
       if (loadID !== noteLoadGen.current) return;
+      setSelectedTags([]);
       setSelectedNote(note);
       setOpenTabs((current) => upsertOpenTab(current, note));
       setSaveState(isWritableFileStatus(note.fileStatus) ? 'saved' : 'error');
       setLoadingNote(false);
       setBannerError(isWritableFileStatus(note.fileStatus) ? null : `Note is ${note.fileStatus.replaceAll('_', ' ')}.`);
-      await refreshTags(id);
     } catch (err) {
       if (loadID !== noteLoadGen.current) return;
       setLoadingNote(false);
@@ -259,10 +315,10 @@ function App() {
     const loadID = ++tagLoadGen.current;
     try {
       const tags = ((await ListTagsForNote(noteID)) ?? []).map(normalizeTag);
-      if (loadID !== tagLoadGen.current || selectedNoteID.current !== noteID) return;
+      if (loadID !== tagLoadGen.current) return;
       setSelectedTags(tags);
     } catch (err) {
-      if (loadID !== tagLoadGen.current || selectedNoteID.current !== noteID) return;
+      if (loadID !== tagLoadGen.current) return;
       setSelectedTags([]);
       setBannerError(errorMessage(err, 'Could not load tags.'));
     }
@@ -391,11 +447,24 @@ function App() {
     if (!selectedNote) {
       lastPersistedNote.current = '';
       setSaveState('saved');
+      setEditorSelection('');
       return;
     }
 
     lastPersistedNote.current = noteSignature(selectedNote);
     setSaveState('saved');
+    setEditorSelection('');
+  }, [selectedNote?.id]);
+
+  useEffect(() => {
+    // Tags follow the note that is actually on screen, so a slow reply can never
+    // leave the previous note's tags behind.
+    if (!selectedNote) {
+      setSelectedTags([]);
+      return;
+    }
+
+    void refreshTags(selectedNote.id);
   }, [selectedNote?.id]);
 
   useEffect(() => {
@@ -441,6 +510,7 @@ function App() {
           openTabs={openTabs}
           onCloseTab={(id) => { void closeNoteTab(id); }}
           theme={theme}
+          ollamaReady={ollamaReady}
           workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
           onSelectTab={(id) => { void openNote(id); }}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -448,13 +518,56 @@ function App() {
 
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
           <Sidebar
-            onToggleNotes={() => setNoteListOpen((open) => !open)}
+            activeView={appView}
+            onToggleNotes={() => {
+              setAppView('notes');
+              setNoteListOpen((open) => !open);
+            }}
+            onChat={() => {
+              setAppView('chat');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
+            onStudy={() => {
+              setAppView('review');
+              setNoteListOpen(false);
+            }}
             onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
+            onSettings={() => {
+              setAppView('settings');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
           />
           <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
-            {loadingNote ? (
+            {appView === 'settings' ? (
+              <Settings
+                ollamaReady={ollamaReady}
+                theme={theme}
+                workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
+                onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              />
+            ) : appView === 'chat' ? (
+              <GeneralChat ollamaReady={ollamaReady} />
+            ) : appView === 'review' ? (
+              <ReviewSession
+                onError={(message) => setBannerError(message)}
+                onExit={() => setAppView('notes')}
+              />
+            ) : appView === 'quiz' && quizNoteId ? (
+              <QuizPanel
+                noteId={quizNoteId}
+                initialQuiz={quizStart}
+                onError={(message) => setBannerError(message)}
+                onExit={() => {
+                  setAppView('notes');
+                  setQuizNoteId(null);
+                  setQuizStart(null);
+                }}
+              />
+            ) : loadingNote ? (
               <NoteLoading />
             ) : selectedNote ? (
               <NoteEditor
@@ -468,10 +581,25 @@ function App() {
                 onDetachTag={detachTagFromSelected}
                 onRecovered={recoverSelectedNote}
                 onError={(message) => setBannerError(message)}
+                onStartReview={() => setAppView('review')}
+                onStartQuiz={() => {
+                  setQuizNoteId(selectedNote.id);
+                  setAppView('quiz');
+                }}
+                onOpenAI={() => {
+                  setAiPanelTab('study');
+                  setAiPanelOpen(true);
+                }}
+                onOpenChat={() => {
+                  setAiPanelTab('chat');
+                  setAiPanelOpen(true);
+                }}
+                onSelectionChange={setEditorSelection}
               />
             ) : (
               <EmptyReader />
             )}
+            {appView === 'notes' ? (
             <NoteList
               open={noteListOpen}
               notes={filteredNotes}
@@ -483,6 +611,24 @@ function App() {
               onSearchChange={setSearchText}
               onSourceFilterChange={setSourceFilter}
             />
+            ) : null}
+            {selectedNote && appView === 'notes' ? (
+              <AIPanel
+                noteId={selectedNote.id}
+                open={aiPanelOpen}
+                ollamaReady={ollamaReady}
+                selection={editorSelection}
+                noteBody={selectedNote.bodyMarkdown}
+                initialTab={aiPanelTab}
+                onClose={() => setAiPanelOpen(false)}
+                onQuizStarted={(quiz) => {
+                  setAiPanelOpen(false);
+                  setQuizStart(quiz ?? null);
+                  setQuizNoteId(selectedNote.id);
+                  setAppView('quiz');
+                }}
+              />
+            ) : null}
           </main>
         </div>
       </div>

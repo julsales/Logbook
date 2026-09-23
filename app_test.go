@@ -2,18 +2,29 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"logbook/internal/ai"
 	"logbook/internal/notes"
+	"logbook/internal/testing/loopback"
 )
 
 func TestAppCreatesAndOpensWorkspace(t *testing.T) {
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	created, err := app.CreateWorkspace(workspacePath, "Field Notes")
 	if err != nil {
@@ -42,6 +53,39 @@ func TestAppCreatesAndOpensWorkspace(t *testing.T) {
 	}
 }
 
+func TestStartupAllowsRuntimeFullHealthTimeout(t *testing.T) {
+	app := NewApp()
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
+	remaining := make(chan time.Duration, 1)
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		HealthCheckURL: healthURL,
+		HTTPClient:     &http.Client{Timeout: 100 * time.Millisecond},
+		Serve: func(ctx context.Context, _ *ai.Runtime) (ai.ProcessHandle, error) {
+			deadline, ok := ctx.Deadline()
+			if !ok {
+				remaining <- 0
+			} else {
+				remaining <- time.Until(deadline)
+			}
+			return nil, io.ErrUnexpectedEOF
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	app.startup(context.Background())
+
+	select {
+	case got := <-remaining:
+		if got < 29*time.Second {
+			t.Fatalf("runtime startup deadline remaining = %v, want at least 29s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runtime startup did not reach process launch")
+	}
+}
+
 func TestAppDialogMethodsRequireStartupContext(t *testing.T) {
 	app := NewApp()
 
@@ -54,8 +98,13 @@ func TestAppDialogMethodsRequireStartupContext(t *testing.T) {
 	if _, err := app.PickObsidianImportFolder(); err == nil {
 		t.Fatal("PickObsidianImportFolder() error = nil, want startup context error")
 	}
-	if err := app.StartObsidianImport(t.TempDir()); err == nil {
+	vaultDir := t.TempDir()
+	app.rememberPickedPath(vaultDir)
+	if err := app.StartObsidianImport(vaultDir); err == nil {
 		t.Fatal("StartObsidianImport() error = nil, want startup context error")
+	}
+	if _, err := app.StartSourceDocumentImport(); err == nil {
+		t.Fatal("StartSourceDocumentImport() error = nil, want startup context error")
 	}
 	if _, err := app.PickWorkspaceFilesFolder(); err == nil {
 		t.Fatal("PickWorkspaceFilesFolder() error = nil, want startup context error")
@@ -67,6 +116,7 @@ func TestAppCreatesDefaultWorkspaceWithSelectedFilesDir(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", configDir)
 	app := NewApp()
 	filesDir := filepath.Join(t.TempDir(), "chosen-md-folder")
+	app.rememberPickedPath(filesDir)
 
 	created, err := app.CreateDefaultWorkspaceWithFilesDir("Field Notes", filesDir)
 	if err != nil {
@@ -90,6 +140,7 @@ func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
@@ -155,6 +206,7 @@ func TestAppCreatesAndAttachesTagsToNotes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
@@ -204,6 +256,7 @@ func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
 	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
 
 	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
@@ -218,6 +271,7 @@ func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
 	if err := os.WriteFile(sourcePath, []byte("# Mitochondria\n\nATP powers the cell."), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
+	app.rememberPickedPath(sourcePath)
 
 	imported, err := app.ImportFile(sourcePath)
 	if err != nil {
@@ -239,12 +293,39 @@ func TestAppImportsMarkdownFileIntoWorkspace(t *testing.T) {
 	}
 }
 
+func TestOllamaReadyFalseOnFreshApp(t *testing.T) {
+	app := NewApp()
+	if app.OllamaReady() {
+		t.Fatal("OllamaReady() = true on fresh app, want false before runtime start")
+	}
+}
+
+func TestNewApp_configuresRAGEmbedder(t *testing.T) {
+	app := NewApp()
+	err := app.rag.EmbedNote(context.Background(), 1)
+	if err == nil {
+		t.Fatal("EmbedNote() error = nil, want workspace error")
+	}
+	if strings.Contains(err.Error(), "embedder not configured") {
+		t.Fatalf("EmbedNote() = %v, embedder should be configured", err)
+	}
+}
+
+func TestAppShutdownStopsRuntime(t *testing.T) {
+	app := NewApp()
+	app.shutdown(context.Background())
+	if app.OllamaReady() {
+		t.Fatal("OllamaReady() = true after shutdown")
+	}
+}
+
 func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	var logs bytes.Buffer
 	app := newApp(slog.New(slog.NewJSONHandler(&logs, nil)))
 	workspacePath := filepath.Join(t.TempDir(), "private-study", "notes.sqlite3")
 	workspaceName := "Julia Private Notes"
 
+	app.rememberPickedPath(workspacePath)
 	if _, err := app.CreateWorkspace(workspacePath, workspaceName); err != nil {
 		t.Fatalf("CreateWorkspace() setup error = %v", err)
 	}
@@ -254,7 +335,9 @@ func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 		}
 	})
 
-	_, err := app.OpenWorkspace(filepath.Join(workspacePath, "nested.sqlite3"))
+	nestedPath := filepath.Join(workspacePath, "nested.sqlite3")
+	app.rememberPickedPath(nestedPath)
+	_, err := app.OpenWorkspace(nestedPath)
 	if err == nil {
 		t.Fatal("OpenWorkspace() error = nil, want failure")
 	}
@@ -268,5 +351,403 @@ func TestAppLogsWorkspaceFailuresWithoutSensitiveDetails(t *testing.T) {
 	}
 	if strings.Contains(output, workspaceName) {
 		t.Fatalf("logs leaked workspace name: %s", output)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsUnpickedPath(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	missing := filepath.Join(t.TempDir(), "missing.pdf")
+	_, err := app.ImportSourceDocument(missing)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want picker-approved rejection")
+	}
+	if !strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want not picker-approved", err)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsExistingUnpickedFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	source := filepath.Join(t.TempDir(), "secret.pdf")
+	if err := os.WriteFile(source, []byte("%PDF-1.4 unpicked"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	_, err := app.ImportSourceDocument(source)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want picker-approved rejection")
+	}
+	if !strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want not picker-approved", err)
+	}
+}
+
+func TestAppSourceImportRejectsReplacedPickerFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Test"); err != nil {
+		t.Fatal(err)
+	}
+	defer app.CloseWorkspace()
+	source := filepath.Join(t.TempDir(), "chosen.pdf")
+	if err := os.WriteFile(source, []byte("%PDF-1.4 approved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app.rememberPickedPath(source)
+	replacement := filepath.Join(filepath.Dir(source), "replacement.pdf")
+	if err := os.WriteFile(replacement, []byte("%PDF-1.4 replaced"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.ImportSourceDocument(source); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatalf("expected changed identity rejection before parsing; got %v", err)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsMissingAfterRemember(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	missing := filepath.Join(t.TempDir(), "missing.pdf")
+	app.rememberPickedPath(missing)
+	_, err := app.ImportSourceDocument(missing)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want missing path failure")
+	}
+	if strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want missing-file failure after picker approval", err)
+	}
+}
+
+func TestAppImportSourceDocumentRejectsPickedSymlink(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	outside := filepath.Join(t.TempDir(), "outside.pdf")
+	if err := os.WriteFile(outside, []byte("%PDF-1.4 outside"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	symlinkPath := filepath.Join(t.TempDir(), "escaped.pdf")
+	if err := os.Symlink(outside, symlinkPath); err != nil {
+		t.Skip("symlink not supported on this platform")
+	}
+
+	app.rememberPickedPath(symlinkPath)
+	_, err := app.ImportSourceDocument(symlinkPath)
+	if err == nil {
+		t.Fatal("ImportSourceDocument() error = nil, want symlink rejection")
+	}
+	if strings.Contains(err.Error(), "not picker-approved") {
+		t.Fatalf("ImportSourceDocument() error = %v, want validateSourcePath symlink rejection", err)
+	}
+}
+
+func TestAppSelectedChatModelRoundTrip(t *testing.T) {
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	got, err := app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() error = %v", err)
+	}
+	if want := app.RecommendedChatModel(); got != want {
+		t.Fatalf("SelectedChatModel() = %q, want recommended %q", got, want)
+	}
+
+	if err := app.SetSelectedChatModel("qwen3:4b"); err != nil {
+		t.Fatalf("SetSelectedChatModel(qwen3:4b) error = %v", err)
+	}
+	got, err = app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() after set error = %v", err)
+	}
+	if got != "qwen3:4b" {
+		t.Fatalf("SelectedChatModel() = %q, want qwen3:4b", got)
+	}
+
+	if err := app.SetSelectedChatModel("model.gguf"); err == nil {
+		t.Fatal("SetSelectedChatModel(model.gguf) error = nil, want rejection")
+	}
+	got, err = app.SelectedChatModel()
+	if err != nil {
+		t.Fatalf("SelectedChatModel() after reject error = %v", err)
+	}
+	if got != "qwen3:4b" {
+		t.Fatalf("rejected set must keep previous model, got %q", got)
+	}
+
+	choices := app.ListChatModelChoices()
+	if len(choices) == 0 {
+		t.Fatal("ListChatModelChoices() is empty")
+	}
+	found := false
+	for _, choice := range choices {
+		if choice.ID == "qwen3:4b" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("ListChatModelChoices() missing qwen3:4b: %+v", choices)
+	}
+
+	downloads := app.ListDownloadableModels()
+	if len(downloads) == 0 {
+		t.Fatal("ListDownloadableModels() is empty")
+	}
+	foundEmbed := false
+	for _, model := range downloads {
+		if model.ID == ai.EmbedModel {
+			foundEmbed = true
+		}
+	}
+	if !foundEmbed {
+		t.Fatalf("ListDownloadableModels() missing embed: %+v", downloads)
+	}
+
+	if _, err := app.StartModelPull("model.gguf"); err == nil {
+		t.Fatal("StartModelPull(model.gguf) error = nil, want rejection")
+	}
+}
+
+func TestStartModelPull_startsRuntimeAndPullsOverHTTP(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	var pulled atomic.Bool
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/pull":
+			pulled.Store(true)
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			t.Error("should reuse existing Ollama HTTP server")
+			return nil, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	job, err := app.StartModelPull("qwen3:4b")
+	if err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
+	}
+	if job == "" {
+		t.Fatal("StartModelPull() job id is empty")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if pulled.Load() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("HTTP POST /api/pull was not called")
+}
+
+func TestStartModelPull_rejectsWhenRuntimeCannotStart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
+	var events []map[string]any
+	var eventsMu sync.Mutex
+	app.models = ai.NewModelManager(slog.New(slog.NewTextHandler(io.Discard, nil)), func(event string, payload map[string]any) {
+		if event != "model:pull" {
+			return
+		}
+		eventsMu.Lock()
+		events = append(events, payload)
+		eventsMu.Unlock()
+	})
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: healthURL,
+		HTTPClient:     &http.Client{Timeout: 200 * time.Millisecond},
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			return nil, io.ErrUnexpectedEOF
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	job, err := app.StartModelPull("qwen3:4b")
+	if err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
+	}
+	if job == "" {
+		t.Fatal("StartModelPull() job id is empty")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		eventsMu.Lock()
+		for _, payload := range events {
+			if payload["status"] == "error" {
+				eventsMu.Unlock()
+				return
+			}
+		}
+		eventsMu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("StartModelPull() never reported a runtime start failure")
+}
+
+func TestStartModelPull_survivesWorkspaceClose(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+	if _, err := app.CreateWorkspace(workspacePath, "Field Notes"); err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+
+	release := make(chan struct{})
+	var pulled atomic.Bool
+	srv := loopback.Server(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/pull":
+			<-release
+			pulled.Store(true)
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(context.Context, *ai.Runtime) (ai.ProcessHandle, error) {
+			t.Error("should reuse existing Ollama HTTP server")
+			return nil, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if _, err := app.StartModelPull("qwen3:4b"); err != nil {
+		t.Fatalf("StartModelPull() error = %v", err)
+	}
+	if err := app.CloseWorkspace(); err != nil {
+		t.Fatalf("CloseWorkspace() error = %v", err)
+	}
+	close(release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if pulled.Load() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("model pull was canceled by CloseWorkspace")
+}
+
+func TestAppExportAnkiApkgRejectsUnpickedPath(t *testing.T) {
+	app := NewApp()
+	dest := filepath.Join(t.TempDir(), "deck.apkg")
+	err := app.ExportAnkiApkg(1, dest)
+	if err == nil {
+		t.Fatal("ExportAnkiApkg() error = nil, want picker-approval rejection")
+	}
+	if !strings.Contains(err.Error(), "picker") {
+		t.Fatalf("ExportAnkiApkg() error = %v, want picker-approval rejection", err)
 	}
 }

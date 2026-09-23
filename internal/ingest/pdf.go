@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -21,6 +22,15 @@ import (
 
 var ErrUnsupportedWithoutOCR = fmt.Errorf("unsupported_without_ocr")
 
+const (
+	MaxPDFFileBytes          int64 = 32 << 20
+	MaxPDFPages                    = 200
+	MaxPDFPageBytes          int64 = 8 << 20
+	maxPDFExtractedTextBytes       = 16 << 20
+	maxPDFPages                    = MaxPDFPages
+	maxPDFPageContentBytes         = MaxPDFPageBytes
+)
+
 var (
 	pdfTextLiteral = regexp.MustCompile(`\((?:\\.|[^\\])*\)`)
 	pdfHexLiteral  = regexp.MustCompile(`<([0-9A-Fa-f\s]+)>`)
@@ -33,6 +43,16 @@ func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 	}
 	if strings.ToLower(filepath.Ext(sourcePath)) != ".pdf" {
 		return notes.Note{}, fmt.Errorf("not a PDF file")
+	}
+	info, err := os.Lstat(sourcePath)
+	if err != nil {
+		return notes.Note{}, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return notes.Note{}, fmt.Errorf("PDF source must be a regular file")
+	}
+	if info.Size() > MaxPDFFileBytes {
+		return notes.Note{}, fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
 	}
 	text, err := s.pdfTextExtractor(sourcePath)
 	if err != nil {
@@ -75,11 +95,11 @@ func (s *Service) ImportPDF(sourcePath string) (notes.Note, error) {
 type atomicReaderWrite func(string, io.Reader, fs.FileMode) error
 
 func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReaderWrite) error {
-	source, err := os.Open(sourcePath)
+	source, err := platform.OpenRegularNoFollow(sourcePath)
 	if err != nil {
 		return fmt.Errorf("read PDF source: %w", err)
 	}
-	createErr := create(managedPath, source, 0o600)
+	createErr := create(managedPath, io.LimitReader(source, MaxPDFFileBytes), 0o600)
 	closeErr := source.Close()
 	if createErr == nil {
 		return closeErr
@@ -88,24 +108,52 @@ func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReader
 		return createErr
 	}
 
-	source, err = os.Open(sourcePath)
+	source, err = platform.OpenRegularNoFollow(sourcePath)
 	if err != nil {
 		return fmt.Errorf("reopen PDF source: %w", err)
 	}
 	defer source.Close()
-	return replace(managedPath, source, 0o600)
+	return replace(managedPath, io.LimitReader(source, MaxPDFFileBytes), 0o600)
 }
 
-func extractPDFText(path string) (string, error) {
-	f, err := os.Open(path)
+func ExtractPDFText(path string) (string, error) {
+	f, err := platform.OpenRegularNoFollow(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	conf := model.NewDefaultConfiguration()
-	ctx, err := api.ReadContext(f, conf)
+
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > MaxPDFFileBytes {
+		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
+	}
+
+	payload, err := io.ReadAll(io.LimitReader(f, MaxPDFFileBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read PDF: %w", err)
+	}
+	if int64(len(payload)) > MaxPDFFileBytes {
+		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
+	}
+
+	return ExtractPDFTextBytes(payload)
+}
+
+// ExtractPDFTextBytes parses a bounded snapshot without reopening a mutable path.
+func ExtractPDFTextBytes(payload []byte) (string, error) {
+	if int64(len(payload)) > MaxPDFFileBytes {
+		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
+	}
+	conf := model.NewDefaultConfiguration()
+	ctx, err := api.ReadContext(bytes.NewReader(payload), conf)
+	if err != nil {
+		return "", fmt.Errorf("read PDF: %w", err)
+	}
+	if err := checkPDFPageLimit(ctx.PageCount); err != nil {
+		return "", err
 	}
 	var b strings.Builder
 	for i := 1; i <= ctx.PageCount; i++ {
@@ -125,18 +173,46 @@ func extractPDFText(path string) (string, error) {
 			return "", fmt.Errorf("decode PDF page %d text: %w", i, err)
 		}
 		if pageText != "" {
-			b.WriteString(pageText)
-			b.WriteByte(' ')
+			if err := appendExtractedText(&b, pageText); err != nil {
+				return "", err
+			}
+			if err := appendExtractedText(&b, " "); err != nil {
+				return "", err
+			}
 		}
-		b.WriteString("\n\n")
+		if err := appendExtractedText(&b, "\n\n"); err != nil {
+			return "", err
+		}
 	}
 	return strings.TrimSpace(b.String()), nil
 }
 
+func extractPDFText(path string) (string, error) {
+	return ExtractPDFText(path)
+}
+
+func checkPDFPageLimit(pageCount int) error {
+	if pageCount > maxPDFPages {
+		return fmt.Errorf("PDF exceeds %d page limit", maxPDFPages)
+	}
+	return nil
+}
+
+func appendExtractedText(dst *strings.Builder, pageText string) error {
+	if dst.Len()+len(pageText) > maxPDFExtractedTextBytes {
+		return fmt.Errorf("extracted PDF text exceeds %d byte limit", maxPDFExtractedTextBytes)
+	}
+	dst.WriteString(pageText)
+	return nil
+}
+
 func readPDFPageContent(r io.Reader) ([]byte, error) {
-	raw, err := io.ReadAll(r)
+	raw, err := io.ReadAll(io.LimitReader(r, MaxPDFPageBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read page content: %w", err)
+	}
+	if int64(len(raw)) > MaxPDFPageBytes {
+		return nil, fmt.Errorf("PDF page exceeds %d byte limit", MaxPDFPageBytes)
 	}
 	return raw, nil
 }

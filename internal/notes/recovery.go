@@ -6,9 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"logbook/internal/platform"
 )
 
-const maxRelinkMarkdownBytes int64 = 16 << 20
+const MaxMarkdownFileBytes int64 = 16 << 20
+
+const maxRelinkMarkdownBytes = MaxMarkdownFileBytes
 
 type OrphanMarkdown struct {
 	RelativePath string
@@ -75,12 +79,14 @@ func (s *Service) RelinkFromPath(id int64, sourcePath string) (Note, error) {
 	if note.SourcePath == "" {
 		return Note{}, fmt.Errorf("note has no managed Markdown path")
 	}
-	info, err := os.Lstat(sourcePath)
+	src, err := platform.OpenNoFollow(sourcePath)
+	if err != nil {
+		return Note{}, fmt.Errorf("open replacement: %w", err)
+	}
+	defer src.Close()
+	info, err := src.Stat()
 	if err != nil {
 		return Note{}, fmt.Errorf("inspect replacement: %w", err)
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return Note{}, fmt.Errorf("replacement source must not be a symlink")
 	}
 	if !info.Mode().IsRegular() {
 		return Note{}, fmt.Errorf("replacement source must be a regular file")
@@ -88,11 +94,6 @@ func (s *Service) RelinkFromPath(id int64, sourcePath string) (Note, error) {
 	if info.Size() > maxRelinkMarkdownBytes {
 		return Note{}, fmt.Errorf("replacement source exceeds %d byte limit", maxRelinkMarkdownBytes)
 	}
-	src, err := os.Open(sourcePath)
-	if err != nil {
-		return Note{}, fmt.Errorf("open replacement: %w", err)
-	}
-	defer src.Close()
 	body, err := io.ReadAll(io.LimitReader(src, maxRelinkMarkdownBytes+1))
 	if err != nil {
 		return Note{}, fmt.Errorf("read replacement: %w", err)
@@ -136,7 +137,7 @@ func recoveryPreviousBody(filesDir string, relativePath string) ([]byte, bool, e
 	if err != nil {
 		return nil, false, fmt.Errorf("resolve managed Markdown: %w", err)
 	}
-	body, err := os.ReadFile(fullPath)
+	body, err := readVaultMarkdown(fullPath)
 	if err == nil {
 		return body, false, nil
 	}
