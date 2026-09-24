@@ -1,38 +1,32 @@
 # Domain Docs
 
-The Logbook repository uses a single-context domain documentation layout.
+Use this workflow when a task introduces or changes project vocabulary, domain boundaries, product behavior, or architectural decisions.
 
-## Before exploring, read these
+## Before exploring
 
-1. `AGENTS.md` at the repository root.
-2. `specs/agents/index.md`.
-3. The active phase file under `specs/agents/phase-*/AGENTS.md`.
-4. `CONTEXT.md`, when present.
-5. Relevant decisions under `docs/adr/`.
+1. Read root `AGENTS.md`.
+2. Read root `CONTEXT.md`.
+3. Read `specs/README.md` and load only the focused specs relevant to the task.
+4. Read relevant ADRs under `docs/adr/` when present.
+5. Consult `specs/history/` only when a regression or old implementation decision makes historical context useful.
 
-If the domain files do not exist, proceed silently. The domain-modeling workflow creates them lazily when terminology or architectural decisions are resolved.
+Do not load a whole historical phase by default.
 
-## File structure
+## Capture user decisions
 
-```text
-/
-├── AGENTS.md
-├── CONTEXT.md
-├── docs/
-│   ├── agents/
-│   └── adr/
-├── frontend/
-├── internal/
-└── specs/
-    └── agents/
-```
+When the user/maintainer confirms a durable decision that affects product behavior, UX, architecture, scope, workflow, or terminology:
 
-## Use the glossary's vocabulary
+- update `CONTEXT.md` with the concise current decision;
+- update the affected focused spec in the same change;
+- add/update a dated changelog when the reasoning should be preserved;
+- if replacing an older decision, mark the old one superseded instead of silently deleting it.
 
-When naming domain concepts in issues, proposals, hypotheses, code, or tests, use the terminology defined in `CONTEXT.md`.
+Do not promote guesses, brainstorming, or agent preferences into `CONTEXT.md`. A decision must be human-confirmed or already established by an authoritative current contract.
 
-If a required concept is absent, reconsider whether the terminology belongs to the project or record the gap for domain modeling.
+## Vocabulary
 
-## Flag ADR conflicts
+Use terminology from `CONTEXT.md` consistently in issues, proposals, hypotheses, code, tests, and documentation. If a new term becomes durable and shared, add it there.
 
-If proposed work contradicts an existing ADR, surface the conflict explicitly instead of silently overriding the decision.
+## ADR conflicts
+
+If proposed work contradicts an existing ADR, surface the conflict explicitly. An explicit newer user decision may supersede an ADR, but the ADR/context/spec must be reconciled rather than silently ignored.

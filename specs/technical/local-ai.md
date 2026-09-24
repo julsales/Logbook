@@ -1,0 +1,11 @@
+# Technical Contract — Local AI / Ollama
+
+- Managed Ollama is loopback-only (`127.0.0.1:11434`); never bind it to `0.0.0.0`.
+- A healthy compatible Ollama already running on loopback may be reused.
+- When the managed engine is absent, the pinned official Ollama release is installed into app-managed storage on a user-triggered model pull; ordinary startup must not trigger an engine download.
+- Engine/model downloads are allowlist/checksum constrained and expose progress/cancellation.
+- Hardware-aware chat-model recommendations come from the supported catalog rather than a disconnected UI allowlist.
+- Model removal uses the managed Ollama API/path and never accepts arbitrary filesystem deletion targets.
+- `nomic-embed-text` is reserved for embeddings rather than selectable chat output.
+- Model/runtime operations are machine-scoped and should not be accidentally canceled by workspace lifecycle unless the operation itself depends on a workspace.
+- Managed Ollama and hardware-probe subprocesses must run without visible console windows on Windows.
