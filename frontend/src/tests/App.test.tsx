@@ -916,6 +916,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
     expect(mocks.syncBodyTags).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
     await user.click(screen.getByRole('button', {name: /Cell Membrane/i}));
 
     expect(mocks.updateNote).toHaveBeenCalledTimes(1);
@@ -1455,6 +1456,12 @@ describe('Logbook app shell', () => {
 
     expect(mocks.getNote).toHaveBeenCalledWith(41);
     expect(noteList).toHaveClass('-translate-x-full');
+    await waitFor(() => {
+      expect(noteList).toHaveAttribute('aria-hidden', 'true');
+      expect(noteList).toHaveAttribute('inert');
+      expect(screen.getByRole('button', {name: 'Notes'})).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByLabelText('Note title')).toHaveFocus();
+    });
   });
 
   it('renders an accessible trash icon for note deletion', async () => {

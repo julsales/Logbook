@@ -213,6 +213,11 @@ body {
   margin: 0 0 0.5rem;
 }
 
+[data-role='assistant'] .markdown-body code,
+[data-role='assistant'] .markdown-body pre.code-block {
+  font-size: 0.8125rem;
+}
+
 [data-role='assistant'] .markdown-body p:last-child,
 [data-role='assistant'] .markdown-body ul:last-child,
 [data-role='assistant'] .markdown-body ol:last-child {

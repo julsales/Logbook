@@ -203,7 +203,16 @@ function App() {
     }
   }
 
-  async function openNote(id: number) {
+  function moveFocusOutOfNoteList() {
+    const list = document.querySelector('[aria-label="Note list"]');
+    const active = document.activeElement;
+    if (!(list && active instanceof Node && list.contains(active))) return;
+    window.setTimeout(() => {
+      document.querySelector<HTMLElement>('[aria-label="Note title"]')?.focus();
+    }, 0);
+  }
+
+  async function openNote(id: number, options?: {collapseList?: boolean}) {
     if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current) {
       if (!isWritableFileStatus(selectedNote.fileStatus)) {
         setSaveState('error');
@@ -228,7 +237,10 @@ function App() {
       setOpenTabs((current) => upsertOpenTab(current, note));
       setSaveState(isWritableFileStatus(note.fileStatus) ? 'saved' : 'error');
       setLoadingNote(false);
-      setNoteListOpen(false);
+      if (options?.collapseList) {
+        moveFocusOutOfNoteList();
+        setNoteListOpen(false);
+      }
       setBannerError(isWritableFileStatus(note.fileStatus) ? null : `Note is ${note.fileStatus.replaceAll('_', ' ')}.`);
     } catch (err) {
       if (loadID !== noteLoadGen.current) return;
@@ -250,7 +262,7 @@ function App() {
 
     const fallback = remainingTabs[Math.max(0, closingIndex - 1)] ?? remainingTabs[0];
     if (fallback) {
-      await openNote(fallback.id);
+      await openNote(fallback.id, {collapseList: false});
       return;
     }
 
@@ -305,6 +317,7 @@ function App() {
       setOpenTabs((current) => upsertOpenTab(current, created));
       setSelectedTags([]);
       setSaveState('saved');
+      moveFocusOutOfNoteList();
       setNoteListOpen(false);
       setBannerError(null);
       await refreshNotes();
@@ -514,13 +527,14 @@ function App() {
           theme={theme}
           ollamaReady={ollamaReady}
           workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
-          onSelectTab={(id) => { void openNote(id); }}
+          onSelectTab={(id) => { void openNote(id, {collapseList: true}); }}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         />
 
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
           <Sidebar
             activeView={appView}
+            notesOpen={noteListOpen}
             onToggleNotes={() => {
               setAppView('notes');
               setNoteListOpen((open) => !open);
@@ -609,7 +623,7 @@ function App() {
               sourceFilter={sourceFilter}
               onClose={() => setNoteListOpen(false)}
               onCreateNote={createNote}
-              onOpenNote={openNote}
+              onOpenNote={(id) => { void openNote(id, {collapseList: true}); }}
               onSearchChange={setSearchText}
               onSourceFilterChange={setSourceFilter}
             />
