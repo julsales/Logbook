@@ -164,34 +164,44 @@ type generatedQuestion struct {
 }
 
 // offlineFallbackFromNoteBody builds deterministic practice questions from the
-// note body when no local model is available. It is not the quiz source of truth.
+// note body when no typed model proposal is being confirmed. The accepted
+// answer is never repeated in the prompt. It is not the quiz source of truth.
 func offlineFallbackFromNoteBody(body string) []generatedQuestion {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	questions := make([]generatedQuestion, 0)
 	seen := make(map[string]bool)
+	add := func(question generatedQuestion) {
+		if question.Prompt == "" || question.Answer == "" || seen[question.Prompt] || answerAppearsInPrompt(question.Prompt, question.Answer) {
+			return
+		}
+		seen[question.Prompt] = true
+		questions = append(questions, question)
+	}
 
-	for _, match := range headingPattern.FindAllStringSubmatch(body, -1) {
-		prompt := strings.TrimSpace(match[1])
-		if prompt == "" || seen[prompt] {
+	matches := headingPattern.FindAllStringSubmatchIndex(body, -1)
+	for i, match := range matches {
+		heading := strings.TrimSpace(body[match[2]:match[3]])
+		sectionEnd := len(body)
+		if i+1 < len(matches) {
+			sectionEnd = matches[i+1][0]
+		}
+		answer := strings.TrimSpace(body[match[1]:sectionEnd])
+		if heading == "" || answer == "" || strings.EqualFold(heading, answer) {
 			continue
 		}
-		seen[prompt] = true
-		questions = append(questions, generatedQuestion{
-			Prompt: "What is covered by the section: " + prompt + "?",
-			Answer: prompt,
+		add(generatedQuestion{
+			Prompt: "What does the note say about " + heading + "?",
+			Answer: answer,
 		})
 	}
 
-	for _, match := range bulletPattern.FindAllStringSubmatch(body, -1) {
-		line := strings.TrimSpace(match[1])
-		if line == "" || seen[line] {
-			continue
+	if len(questions) == 0 {
+		for _, match := range bulletPattern.FindAllStringSubmatch(body, -1) {
+			question, ok := clozeBullet(match[1])
+			if ok {
+				add(question)
+			}
 		}
-		seen[line] = true
-		questions = append(questions, generatedQuestion{
-			Prompt: "Recall this point from the note: " + truncate(line, 120),
-			Answer: line,
-		})
 	}
 
 	if len(questions) > 10 {
@@ -200,11 +210,47 @@ func offlineFallbackFromNoteBody(body string) []generatedQuestion {
 	return questions
 }
 
-func truncate(value string, max int) string {
-	if len(value) <= max {
+func clozeBullet(line string) (generatedQuestion, bool) {
+	fields := strings.Fields(strings.TrimSpace(line))
+	if len(fields) < 4 {
+		return generatedQuestion{}, false
+	}
+	blank := -1
+	var answer string
+	for i := len(fields) - 1; i >= 0; i-- {
+		word := strings.Trim(fields[i], ".,;:!?\"'")
+		if len([]rune(word)) < 4 {
+			continue
+		}
+		if answerAppearsInPrompt(strings.Join(fields[:i], " "), word) {
+			continue
+		}
+		blank = i
+		answer = word
+		break
+	}
+	if blank < 0 {
+		return generatedQuestion{}, false
+	}
+	fields[blank] = "____"
+	return generatedQuestion{
+		Prompt: truncateRunes("Fill in the missing word: "+strings.Join(fields, " "), 160),
+		Answer: answer,
+	}, true
+}
+
+func answerAppearsInPrompt(prompt, answer string) bool {
+	prompt = strings.ToLower(strings.TrimSpace(prompt))
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer != "" && strings.Contains(prompt, answer)
+}
+
+func truncateRunes(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
 		return value
 	}
-	return strings.TrimSpace(value[:max-1]) + "…"
+	return strings.TrimSpace(string(runes[:max-1])) + "…"
 }
 
 func normalizeAnswer(value string) string {
