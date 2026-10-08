@@ -105,7 +105,7 @@ export const settingsHeaderTitle = 'm-0 text-[1.5rem] font-semibold text-[var(--
 
 export const settingsHeaderLead = 'm-0 text-[0.8125rem] italic leading-snug text-[var(--text-secondary)]';
 
-export const settingsNav = 'sticky top-0 z-[2] mb-6 flex flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
+export const settingsNav = 'sticky top-0 z-[2] mb-6 flex min-w-0 flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
 
 export const settingsNavItem = 'relative inline-flex min-h-9 shrink-0 items-center rounded-[4px] border-0 bg-transparent px-2.5 py-2 text-[0.8125rem] font-semibold transition hover:bg-[var(--surface)]';
 
