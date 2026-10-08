@@ -221,7 +221,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                 Edit
               </button>
               <button
-                className={`${flashcardTileAction} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                className={`${flashcardTileAction} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                 type="button"
                 aria-label={`Delete ${card.front}`}
                 title={`Delete ${card.front}`}
@@ -290,7 +290,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                     Down
                   </button>
                   <button
-                    className={`${ratingButton} inline-flex items-center gap-1 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                    className={`${ratingButton} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                     type="button"
                     aria-label="Delete flashcard"
                     title="Delete flashcard"

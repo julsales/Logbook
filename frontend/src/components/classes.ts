@@ -61,7 +61,9 @@ export const chatModeRow = 'flex flex-wrap gap-2';
 
 export const chatInputRow = 'flex min-w-0 flex-wrap items-center gap-2';
 
-export const chatMessages = 'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
+export const chatMessages = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto';
+
+export const generalChatMessages = `${chatMessages} chat-scrollbar pr-4 [scrollbar-gutter:stable]`;
 
 export const chatBubbleUser = 'self-end max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
 
