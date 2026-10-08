@@ -83,6 +83,13 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const pendingByJobRef = useRef(new Map<string, number>());
   const failedJobsRef = useRef(new Set<string>());
   const loadEpochRef = useRef(0);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
     if (pendingUserId === undefined) return;
@@ -234,7 +241,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
           ))}
         </div>
 
-        <div className={chatMessages} aria-label="General chat messages">
+        <div ref={messagesContainerRef} className={chatMessages} aria-label="General chat messages">
           {messages.length === 0 && !errorText ? (
             <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
           ) : (

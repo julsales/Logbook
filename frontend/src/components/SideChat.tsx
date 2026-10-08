@@ -102,7 +102,14 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const noteIdRef = useRef(noteId);
   const loadEpochRef = useRef(0);
   const failedJobsRef = useRef(new Set<string>());
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   noteIdRef.current = noteId;
+
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
     if (pendingUserId === undefined) return;
@@ -357,7 +364,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         ))}
       </div>
 
-      <div className={chatMessages} aria-label="Chat messages">
+      <div ref={messagesContainerRef} className={chatMessages} aria-label="Chat messages">
         {messages.length === 0 ? (
           <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">
             Ask a question about the note you're reading.

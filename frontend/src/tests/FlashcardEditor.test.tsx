@@ -164,4 +164,36 @@ describe('FlashcardEditor', () => {
     expect(screen.queryByText('Old history')).not.toBeInTheDocument();
     expect(screen.queryByText('again')).not.toBeInTheDocument();
   });
+
+  it('renders an accessible inline trash icon for card deletion', async () => {
+    mocks.listFlashcards.mockResolvedValue([
+      {id: 1, noteId: 7, front: 'What is a chloroplast?', back: 'Organelle', sortOrder: 0},
+    ]);
+
+    render(<FlashcardEditor noteId={7} />);
+    await screen.findByText('What is a chloroplast?');
+
+    const deleteBtn = screen.getByRole('button', {name: 'Delete What is a chloroplast?'});
+    expect(deleteBtn).toBeInTheDocument();
+    expect(deleteBtn.querySelector('svg')).toBeInTheDocument();
+    expect(deleteBtn).not.toHaveTextContent('Del');
+  });
+
+  it('renders review history as a collapsed-by-default native details disclosure showing entry count', async () => {
+    mocks.listFlashcards.mockResolvedValue([]);
+    mocks.listReviewHistory.mockResolvedValue([
+      {id: 1, reviewItemId: 10, flashcardId: 100, front: 'Card 1', result: 'good', reviewedAt: '2026-09-18T10:00:00Z'},
+      {id: 2, reviewItemId: 10, flashcardId: 100, front: 'Card 2', result: 'again', reviewedAt: '2026-09-18T10:05:00Z'},
+    ]);
+
+    render(<FlashcardEditor noteId={7} />);
+
+    const details = await screen.findByRole('group', {name: 'Review history'});
+    expect(details.tagName.toLowerCase()).toBe('details');
+    expect(details).not.toHaveAttribute('open');
+
+    const summary = details.querySelector('summary');
+    expect(summary).toBeInTheDocument();
+    expect(summary).toHaveTextContent(/Review history \(2\)/i);
+  });
 });

@@ -117,6 +117,36 @@ describe('SideChat send', () => {
     expect(screen.getByText('What is ATP?')).toBeInTheDocument();
   });
 
+  it('auto-scrolls to the newest streamed content', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body text" />);
+    const container = await screen.findByLabelText('Chat messages');
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 480,
+    });
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(480);
+    });
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 720,
+    });
+
+    emitWailsEvent('chat:token', {noteId: 41, messageId: 9, token: 'ATP stores energy'});
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(720);
+    });
+  });
+
   it('removes the optimistic user message when StartChat rejects', async () => {
     mocks.startChat.mockRejectedValue(new Error('workspace not open'));
     const user = userEvent.setup();
