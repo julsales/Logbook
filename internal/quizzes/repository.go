@@ -149,24 +149,6 @@ func (r *repository) listAttempts(noteID int64) ([]Attempt, error) {
 	return attempts, nil
 }
 
-func (r *repository) listFlashcards(noteID int64) ([]generatedQuestion, error) {
-	rows, err := r.db.Query(`SELECT front, back FROM flashcards WHERE note_id = ? ORDER BY sort_order ASC, id ASC`, noteID)
-	if err != nil {
-		return nil, fmt.Errorf("list flashcards for quiz: %w", err)
-	}
-	defer rows.Close()
-
-	questions := make([]generatedQuestion, 0)
-	for rows.Next() {
-		var q generatedQuestion
-		if err := rows.Scan(&q.Prompt, &q.Answer); err != nil {
-			return nil, fmt.Errorf("scan flashcard for quiz: %w", err)
-		}
-		questions = append(questions, q)
-	}
-	return questions, rows.Err()
-}
-
 func (r *repository) getNoteBody(noteID int64) (string, error) {
 	var body string
 	err := r.db.QueryRow(`SELECT body_markdown FROM notes WHERE id = ?`, noteID).Scan(&body)
@@ -181,7 +163,9 @@ type generatedQuestion struct {
 	Answer string
 }
 
-func generateFromBody(body string) []generatedQuestion {
+// offlineFallbackFromNoteBody builds deterministic practice questions from the
+// note body when no local model is available. It is not the quiz source of truth.
+func offlineFallbackFromNoteBody(body string) []generatedQuestion {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	questions := make([]generatedQuestion, 0)
 	seen := make(map[string]bool)

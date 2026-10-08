@@ -42,19 +42,12 @@ func (s *Service) Start(noteID int64) (StartResult, error) {
 		return StartResult{}, err
 	}
 	repo := newRepository(current.DB())
-
-	questions, err := repo.listFlashcards(noteID)
+	body, err := repo.getNoteBody(noteID)
 	if err != nil {
 		return StartResult{}, err
 	}
-	questions = usableQuizQuestions(questions)
-	if len(questions) == 0 {
-		body, err := repo.getNoteBody(noteID)
-		if err != nil {
-			return StartResult{}, err
-		}
-		questions = generateFromBody(body)
-	}
+	// Offline fallback only. Quiz start never reads the flashcards table.
+	questions := offlineFallbackFromNoteBody(body)
 	if len(questions) == 0 {
 		return StartResult{}, fmt.Errorf("no quiz material found for this note")
 	}
