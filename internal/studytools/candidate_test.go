@@ -63,6 +63,21 @@ func TestValidateInput_rejectsOversizedInput(t *testing.T) {
 	}
 }
 
+func TestNormalizeCandidate_keepsItemsThatWouldCollideOnANulSeparator(t *testing.T) {
+	candidate := Candidate{Kind: KindFlashcards, Items: []Item{
+		{Front: "a\x00b", Back: "c"},
+		{Front: "a", Back: "b\x00c"},
+		{Front: "q", Back: "a"},
+	}}
+	got, err := NormalizeCandidate(candidate)
+	if err != nil {
+		t.Fatalf("NormalizeCandidate() error = %v", err)
+	}
+	if len(got.Items) != 3 {
+		t.Fatalf("items = %+v, want 3 distinct pairs", got.Items)
+	}
+}
+
 func TestNormalizeCandidate_rejectsOversizedItem(t *testing.T) {
 	itemText := strings.Repeat("x", MaxItemBytes+1)
 	candidate := Candidate{Kind: KindFlashcards, Items: []Item{

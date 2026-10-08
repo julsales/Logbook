@@ -93,6 +93,32 @@ func (s *Service) ProposeFromInputOn(db *sql.DB, noteID int64, input string, can
 	return s.ProposeOn(db, noteID, candidate)
 }
 
+// Dismiss removes a pending typed proposal. A missing row is already dismissed.
+func (s *Service) Dismiss(noteID, proposalID int64) error {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	pending, err := getProposal(current.DB(), proposalID)
+	if errors.Is(err, ErrProposalNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if pending.NoteID != noteID {
+		return ErrWrongNote
+	}
+	if pending.Kind != proposalKindFlashcards && pending.Kind != proposalKindQuiz {
+		return ErrWrongKind
+	}
+	err = deleteProposal(current.DB(), pending.ID, noteID, pending.Kind)
+	if errors.Is(err, ErrProposalNotFound) {
+		return nil
+	}
+	return err
+}
+
 func (s *Service) GetProposal(id int64) (Proposal, error) {
 	current, err := s.currentWorkspace()
 	if err != nil {
@@ -158,9 +184,6 @@ func (s *Service) StartQuiz(noteID, proposalID int64) (quizzes.StartResult, erro
 func (s *Service) loadForConsume(db *sql.DB, noteID, proposalID int64, want Kind) (pendingProposal, Candidate, error) {
 	pending, err := getProposal(db, proposalID)
 	if err != nil {
-		if errors.Is(err, ErrProposalNotFound) {
-			return pendingProposal{}, Candidate{}, ErrAlreadyConsumed
-		}
 		return pendingProposal{}, Candidate{}, err
 	}
 	if pending.NoteID != noteID {

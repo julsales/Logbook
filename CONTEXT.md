@@ -45,7 +45,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 ### Agent-generated study artifacts — 2026-09-17
 
 - Local chat models may propose flashcards or quiz questions through a typed, allowlisted study-tool contract. Tool calls and schema-constrained JSON are protocol adapters for the same validated domain payload, not separate product behaviors.
-- Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data.
+- Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data. Dismissing a typed preview deletes that pending proposal. A missing proposal is not reported as already consumed. Eval rankings recommend a measured model/transport pair and do not replace the user's selected chat model.
 - The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
 - Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
 
