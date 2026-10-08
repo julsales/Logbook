@@ -1464,6 +1464,52 @@ describe('Logbook app shell', () => {
     });
   });
 
+  it('moves focus to the Notes control when the list is closed from inside', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: 'Close notes panel'}));
+    await waitFor(() => {
+      expect(screen.getByRole('button', {name: 'Notes'})).toHaveFocus();
+    });
+  });
+
+  it('focuses the open study tab when a note is created away from the editor', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.createNote.mockResolvedValue({
+      ID: 42,
+      Title: 'Untitled',
+      BodyMarkdown: '',
+      Source: 'manual',
+      SourcePath: '42-untitled.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(await screen.findByRole('tab', {name: 'Flashcards'}));
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(await screen.findByRole('button', {name: 'New note'}));
+    await waitFor(() => {
+      expect(screen.getByRole('tab', {name: 'Flashcards', selected: true})).toHaveFocus();
+    });
+    expect(screen.queryByRole('textbox', {name: 'Note title'})).not.toBeInTheDocument();
+  });
+
   it('renders an accessible trash icon for note deletion', async () => {
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},

@@ -203,12 +203,35 @@ function App() {
     }
   }
 
+  function focusAfterLeavingNoteList() {
+    const title = document.querySelector<HTMLElement>('[aria-label="Note title"]');
+    if (title) {
+      title.focus();
+      return;
+    }
+    const selectedTab = document.querySelector<HTMLElement>('[aria-label="Note views"] [role="tab"][aria-selected="true"]');
+    if (selectedTab) {
+      selectedTab.focus();
+      return;
+    }
+    document.querySelector<HTMLElement>('[aria-label="Notes"]')?.focus();
+  }
+
   function moveFocusOutOfNoteList() {
     const list = document.querySelector('[aria-label="Note list"]');
     const active = document.activeElement;
     if (!(list && active instanceof Node && list.contains(active))) return;
+    window.setTimeout(focusAfterLeavingNoteList, 0);
+  }
+
+  function closeNoteList() {
+    const list = document.querySelector('[aria-label="Note list"]');
+    const active = document.activeElement;
+    const insideList = !!(list && active instanceof Node && list.contains(active));
+    setNoteListOpen(false);
+    if (!insideList) return;
     window.setTimeout(() => {
-      document.querySelector<HTMLElement>('[aria-label="Note title"]')?.focus();
+      document.querySelector<HTMLElement>('[aria-label="Notes"]')?.focus();
     }, 0);
   }
 
@@ -621,7 +644,7 @@ function App() {
               notes={filteredNotes}
               searchText={searchText}
               sourceFilter={sourceFilter}
-              onClose={() => setNoteListOpen(false)}
+              onClose={closeNoteList}
               onCreateNote={createNote}
               onOpenNote={(id) => { void openNote(id, {collapseList: true}); }}
               onSearchChange={setSearchText}

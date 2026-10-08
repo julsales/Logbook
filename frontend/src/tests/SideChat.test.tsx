@@ -147,6 +147,26 @@ describe('SideChat send', () => {
     });
   });
 
+  it('follows the latest history after the note changes', async () => {
+    mocks.listChatMessages
+      .mockResolvedValueOnce([{id: 1, role: 'user', body: 'Old question'}])
+      .mockResolvedValueOnce([{id: 2, role: 'user', body: 'New question'}]);
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText('Old question')).toBeInTheDocument();
+    const container = screen.getByLabelText('Chat messages');
+    Object.defineProperty(container, 'scrollHeight', {configurable: true, get: () => 900});
+    Object.defineProperty(container, 'clientHeight', {configurable: true, get: () => 200});
+    container.scrollTop = 40;
+    container.dispatchEvent(new Event('scroll'));
+
+    rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="" />);
+
+    expect(await screen.findByText('New question')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(900);
+    });
+  });
+
   it('removes the optimistic user message when StartChat rejects', async () => {
     mocks.startChat.mockRejectedValue(new Error('workspace not open'));
     const user = userEvent.setup();
