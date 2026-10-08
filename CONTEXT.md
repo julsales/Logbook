@@ -44,9 +44,9 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ### Quizzes are independent of flashcards — 2026-10-08
 
-- A quiz is generated from the note body or the current selection. It does not read or replay flashcards.
+- A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.
 - `propose_quiz` is its own typed tool. A quiz payload rejects flashcard fields, and a flashcard payload rejects quiz fields.
-- The note panel starts an offline quiz from the note body by blanking one word. The accepted answer is not readable from the prompt, fenced code is skipped, and this fallback is not the source of truth for model-generated quizzes. Model quizzes are confirmed `propose_quiz` proposals.
+- The note panel starts an offline quiz from the reconciled vault file by blanking one word. Chat quiz start uses the current selection when one is present, and otherwise that same reconciled note. The accepted answer is not readable from the prompt, fenced code is skipped, and this fallback is not the source of truth for model-generated quizzes. Model quizzes are confirmed `propose_quiz` proposals.
 
 ### Agent-generated study artifacts — 2026-09-17
 

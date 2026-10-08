@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -245,6 +246,67 @@ func TestProposeAction_startQuiz_returnsQuizWithoutFlashcards(t *testing.T) {
 	}
 	if count := countQuizAttempts(t, fixture.Workspace.DB(), note.ID); count != 1 {
 		t.Fatalf("quiz attempt count = %d, want 1", count)
+	}
+}
+
+func TestProposeAction_startQuizUsesSelection(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	rec := &callRecorder{}
+	studySvc := studyactions.NewService(provider, noteService, &studyCompleter{rec: rec, reply: "unused"}, nil)
+	reviewSvc := review.NewService(provider)
+	flashcardSvc := flashcards.NewService(provider, reviewSvc)
+	quizSvc := quizzes.NewService(provider)
+	chatSvc := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat"}, nil)
+	chatSvc.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, chatSvc, fixture.WorkspacePath)
+
+	note, err := noteService.Create("Quiz", "## Photosynthesis\nPlants convert light.")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	proposal, err := chatSvc.ProposeAction(context.Background(), note.ID, ActionStartQuiz, "Cells store extra energy for later use.")
+	if err != nil {
+		t.Fatalf("ProposeAction() error = %v", err)
+	}
+	if proposal.Quiz == nil || len(proposal.Quiz.Questions) != 1 {
+		t.Fatalf("quiz = %+v", proposal.Quiz)
+	}
+	prompt := proposal.Quiz.Questions[0].Prompt
+	if !strings.Contains(prompt, "Cells") || strings.Contains(prompt, "light") || strings.Contains(prompt, "Plants") {
+		t.Fatalf("prompt = %q, want the selection cloze", prompt)
+	}
+}
+
+func TestProposeAction_startQuizUsesReconciledFileBody(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	rec := &callRecorder{}
+	studySvc := studyactions.NewService(provider, noteService, &studyCompleter{rec: rec, reply: "unused"}, nil)
+	reviewSvc := review.NewService(provider)
+	flashcardSvc := flashcards.NewService(provider, reviewSvc)
+	quizSvc := quizzes.NewService(provider)
+	chatSvc := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat"}, nil)
+	chatSvc.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, chatSvc, fixture.WorkspacePath)
+
+	note, err := noteService.Create("Quiz", "Hi")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture.FilesDir, note.SourcePath), []byte("Cells store extra energy for later use."), 0o600); err != nil {
+		t.Fatalf("overwrite note file: %v", err)
+	}
+
+	proposal, err := chatSvc.ProposeAction(context.Background(), note.ID, ActionStartQuiz, "  ")
+	if err != nil {
+		t.Fatalf("ProposeAction() error = %v", err)
+	}
+	if proposal.Quiz == nil || len(proposal.Quiz.Questions) != 1 || !strings.Contains(proposal.Quiz.Questions[0].Prompt, "Cells") {
+		t.Fatalf("quiz = %+v, want a cloze of the vault file", proposal.Quiz)
 	}
 }
 

@@ -9,8 +9,8 @@
 
 ## Quizzes
 
-- Quizzes are generated practice artifacts derived from the note body or selection. They do not read flashcards.
-- The note panel starts the named offline note-body fallback. It blanks one word from the note text, skips fenced code, and keeps that blank in the prompt. The model path is the typed `propose_quiz` tool.
+- Quizzes are generated practice artifacts derived from the reconciled note body or the chat selection. They do not read flashcards.
+- The note panel, and chat when no selection is present, start the offline fallback from the vault file after note reconciliation. A non-empty chat selection is the quiz source instead. The fallback blanks one word from that text, skips fenced code, and keeps that blank in the prompt. The model path is the typed `propose_quiz` tool.
 - Users retake/regenerate quizzes rather than editing quiz attempts as documents.
 - A quiz launched from note/chat study flows must remain scoped to the intended note/selection.
 
