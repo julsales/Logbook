@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 var (
@@ -163,86 +164,134 @@ type generatedQuestion struct {
 	Answer string
 }
 
-// offlineFallbackFromNoteBody builds deterministic practice questions from the
-// note body when no typed model proposal is being confirmed. The accepted
-// answer is never repeated in the prompt. It is not the quiz source of truth.
+// offlineFallbackFromNoteBody builds deterministic one-word practice questions
+// from the note body when no typed model proposal is being confirmed. Fenced
+// code is ignored. The accepted answer is never readable from the prompt under
+// the same comparison used to score an attempt.
 func offlineFallbackFromNoteBody(body string) []generatedQuestion {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
-	questions := make([]generatedQuestion, 0)
+	questions := make([]generatedQuestion, 0, 10)
 	seen := make(map[string]bool)
-	add := func(question generatedQuestion) {
-		if question.Prompt == "" || question.Answer == "" || seen[question.Prompt] || answerAppearsInPrompt(question.Prompt, question.Answer) {
-			return
+	for _, line := range practiceLines(body) {
+		question, ok := clozeLine(line)
+		if !ok || seen[question.Prompt] {
+			continue
 		}
 		seen[question.Prompt] = true
 		questions = append(questions, question)
-	}
-
-	matches := headingPattern.FindAllStringSubmatchIndex(body, -1)
-	for i, match := range matches {
-		heading := strings.TrimSpace(body[match[2]:match[3]])
-		sectionEnd := len(body)
-		if i+1 < len(matches) {
-			sectionEnd = matches[i+1][0]
+		if len(questions) == 10 {
+			break
 		}
-		answer := strings.TrimSpace(body[match[1]:sectionEnd])
-		if heading == "" || answer == "" || strings.EqualFold(heading, answer) {
-			continue
-		}
-		add(generatedQuestion{
-			Prompt: "What does the note say about " + heading + "?",
-			Answer: answer,
-		})
-	}
-
-	if len(questions) == 0 {
-		for _, match := range bulletPattern.FindAllStringSubmatch(body, -1) {
-			question, ok := clozeBullet(match[1])
-			if ok {
-				add(question)
-			}
-		}
-	}
-
-	if len(questions) > 10 {
-		questions = questions[:10]
 	}
 	return questions
 }
 
-func clozeBullet(line string) (generatedQuestion, bool) {
-	fields := strings.Fields(strings.TrimSpace(line))
-	if len(fields) < 4 {
+func practiceLines(body string) []string {
+	lines := make([]string, 0)
+	fenced := false
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") {
+			fenced = !fenced
+			continue
+		}
+		if fenced || trimmed == "" || headingPattern.MatchString(trimmed) {
+			continue
+		}
+		if match := bulletPattern.FindStringSubmatch(trimmed); match != nil {
+			lines = append(lines, match[1])
+			continue
+		}
+		lines = append(lines, trimmed)
+	}
+	return lines
+}
+
+func clozeLine(line string) (generatedQuestion, bool) {
+	fields := strings.Fields(stripMarkup(line))
+	if len(fields) < 3 {
 		return generatedQuestion{}, false
 	}
-	blank := -1
-	var answer string
 	for i := len(fields) - 1; i >= 0; i-- {
-		word := strings.Trim(fields[i], ".,;:!?\"'")
+		word := strings.Trim(fields[i], ".,;:!?\"'()[]")
 		if len([]rune(word)) < 4 {
 			continue
 		}
-		if answerAppearsInPrompt(strings.Join(fields[:i], " "), word) {
+		masked := append([]string(nil), fields...)
+		masked[i] = "____"
+		prompt := truncateKeepingBlank("Fill in the missing word: "+strings.Join(masked, " "), 160)
+		if !strings.Contains(prompt, "____") || answerAppearsInPrompt(prompt, word) {
 			continue
 		}
-		blank = i
-		answer = word
-		break
+		return generatedQuestion{Prompt: prompt, Answer: word}, true
 	}
-	if blank < 0 {
-		return generatedQuestion{}, false
-	}
-	fields[blank] = "____"
-	return generatedQuestion{
-		Prompt: truncateRunes("Fill in the missing word: "+strings.Join(fields, " "), 160),
-		Answer: answer,
-	}, true
+	return generatedQuestion{}, false
+}
+
+func stripMarkup(line string) string {
+	line = strings.ReplaceAll(line, "**", "")
+	line = strings.ReplaceAll(line, "__", "")
+	line = strings.ReplaceAll(line, "`", "")
+	line = strings.ReplaceAll(line, "*", "")
+	line = strings.ReplaceAll(line, "_", "")
+	return line
 }
 
 func answerAppearsInPrompt(prompt, answer string) bool {
-	prompt = strings.ToLower(strings.TrimSpace(prompt))
-	answer = strings.ToLower(strings.TrimSpace(answer))
-	return answer != "" && strings.Contains(prompt, answer)
+	promptNorm := normalizeAnswer(prompt)
+	answerNorm := normalizeAnswer(stripMarkup(answer))
+	if answerNorm == "" {
+		return true
+	}
+	if strings.Contains(promptNorm, answerNorm) {
+		return true
+	}
+	strippedPrompt := stripPunctuation(promptNorm)
+	strippedAnswer := stripPunctuation(answerNorm)
+	return strippedAnswer != "" && strings.Contains(strippedPrompt, strippedAnswer)
+}
+
+func stripPunctuation(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPunct(r) || unicode.IsSymbol(r) {
+			return -1
+		}
+		return r
+	}, value)
+}
+
+func truncateKeepingBlank(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
+		return value
+	}
+	blankAt := strings.Index(value, "____")
+	if blankAt < 0 || max < 5 {
+		return truncateRunes(value, max)
+	}
+	blankRune := len([]rune(value[:blankAt]))
+	end := blankRune + len([]rune("____"))
+	if extra := len(runes) - end; extra > 0 {
+		if extra > 12 {
+			extra = 12
+		}
+		end += extra
+	}
+	if end > len(runes) {
+		end = len(runes)
+	}
+	start := end - (max - 1)
+	if start < 0 {
+		start = 0
+	}
+	if start > blankRune {
+		start = blankRune
+	}
+	snippet := string(runes[start:end])
+	if start > 0 {
+		return "…" + snippet
+	}
+	return snippet
 }
 
 func truncateRunes(value string, max int) string {

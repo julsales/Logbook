@@ -47,11 +47,11 @@ func TestStartQuizIgnoresFlashcards(t *testing.T) {
 	}
 
 	question := started.Questions[0]
-	if question.Prompt == "Capital of France?" || question.Answer == "Paris" || question.Answer == "France" {
-		t.Fatalf("quiz reused flashcard or heading %+v", question)
+	if question.Prompt == "Capital of France?" || question.Answer == "France" {
+		t.Fatalf("quiz reused the flashcard prompt or the heading %+v", question)
 	}
-	if question.Answer != "The capital is Paris." || strings.Contains(question.Prompt, question.Answer) {
-		t.Fatalf("offline question revealed or dropped the section body: %+v", question)
+	if !strings.Contains(question.Prompt, "____") || !strings.Contains(question.Prompt, "capital") || !answersMatch(question.Answer, "Paris") || answerAppearsInPrompt(question.Prompt, question.Answer) {
+		t.Fatalf("offline question = %+v, want a cloze for the note sentence", question)
 	}
 	answered, err := quizService.SubmitAnswer(started.Attempt.ID, question.ID, question.Answer)
 	if err != nil {
@@ -113,6 +113,65 @@ func TestOfflineFallbackHidesTheAnswerAndKeepsRunes(t *testing.T) {
 	got := truncateRunes(long, 20)
 	if !utf8.ValidString(got) || !strings.HasSuffix(got, "…") {
 		t.Fatalf("truncateRunes() = %q", got)
+	}
+}
+
+func TestOfflineFallbackRejectsAnswersReadableFromThePrompt(t *testing.T) {
+	bodies := []string{
+		"## ATP Synthase\nATP\nSynthase",
+		"## France\nFrance.",
+		"- Remember photosynthesis drives **photosynthesis**",
+	}
+	for _, body := range bodies {
+		for _, question := range offlineFallbackFromNoteBody(body) {
+			if answerAppearsInPrompt(question.Prompt, question.Answer) || strings.Contains(normalizeAnswer(question.Prompt), normalizeAnswer(question.Answer)) {
+				t.Fatalf("body %q scoring key is in the prompt: %+v", body, question)
+			}
+		}
+	}
+}
+
+func TestOfflineFallbackClozesBulletsAndSkipsFences(t *testing.T) {
+	questions := offlineFallbackFromNoteBody("# Biology\n- Plants convert light into chemical energy\n- Cells store extra word\n")
+	if len(questions) != 2 {
+		t.Fatalf("questions = %+v, want one cloze per bullet", questions)
+	}
+	for _, question := range questions {
+		if strings.Contains(question.Answer, "\n") || strings.Contains(question.Answer, "-") || !strings.Contains(question.Prompt, "____") || utf8.RuneCountInString(question.Answer) > 24 {
+			t.Fatalf("expected a single-word cloze, got %+v", question)
+		}
+	}
+	fenced := offlineFallbackFromNoteBody("```\n## Example\nsecret answer here\n```\n")
+	if len(fenced) != 0 {
+		t.Fatalf("fenced heading produced %+v", fenced)
+	}
+}
+
+func TestOfflineFallbackTriesAnotherBlankWhenTheFirstLeaks(t *testing.T) {
+	for _, body := range []string{
+		"- Cells store extra word",
+		"- Plants store energy as energy",
+	} {
+		questions := offlineFallbackFromNoteBody(body)
+		if len(questions) != 1 || !strings.Contains(questions[0].Prompt, "____") || answerAppearsInPrompt(questions[0].Prompt, questions[0].Answer) {
+			t.Fatalf("%q => %+v", body, questions)
+		}
+	}
+}
+
+func TestOfflineFallbackKeepsTheBlankWhenTheLineIsLong(t *testing.T) {
+	words := make([]string, 80)
+	for i := range words {
+		words[i] = "token" + strings.Repeat("x", 2) + string(rune('a'+(i%26))) + string(rune('a'+((i/26)%26)))
+	}
+	words[len(words)-1] = "photosynthesis"
+	questions := offlineFallbackFromNoteBody("- " + strings.Join(words, " "))
+	if len(questions) != 1 {
+		t.Fatalf("questions = %+v", questions)
+	}
+	question := questions[0]
+	if !strings.Contains(question.Prompt, "____") || utf8.RuneCountInString(question.Prompt) > 160 || answerAppearsInPrompt(question.Prompt, question.Answer) {
+		t.Fatalf("question = %+v runes=%d", question, utf8.RuneCountInString(question.Prompt))
 	}
 }
 
