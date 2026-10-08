@@ -617,7 +617,11 @@ func (a *App) ListReviewHistory(noteID int64) ([]review.HistoryEntry, error) {
 }
 
 func (a *App) StartQuiz(noteID int64) (quizzes.StartResult, error) {
-	return a.quizzes.Start(noteID)
+	note, err := a.notes.Get(noteID)
+	if err != nil {
+		return quizzes.StartResult{}, err
+	}
+	return a.quizzes.StartFromBody(noteID, note.BodyMarkdown)
 }
 
 func (a *App) SubmitQuizAnswer(attemptID int64, questionID int64, userAnswer string) (quizzes.Question, error) {

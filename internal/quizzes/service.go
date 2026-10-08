@@ -41,17 +41,25 @@ func (s *Service) Start(noteID int64) (StartResult, error) {
 	if err != nil {
 		return StartResult{}, err
 	}
-	repo := newRepository(current.DB())
-	body, err := repo.getNoteBody(noteID)
+	body, err := newRepository(current.DB()).getNoteBody(noteID)
 	if err != nil {
 		return StartResult{}, err
 	}
-	// Offline fallback only. Quiz start never reads the flashcards table.
+	return s.StartFromBody(noteID, body)
+}
+
+// StartFromBody builds the offline note-body quiz from body. Callers that own
+// the note pass the reconciled vault text or the chat selection. This path
+// never reads the flashcards table.
+func (s *Service) StartFromBody(noteID int64, body string) (StartResult, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return StartResult{}, err
+	}
 	questions := offlineFallbackFromNoteBody(body)
 	if len(questions) == 0 {
 		return StartResult{}, fmt.Errorf("no quiz material found for this note")
 	}
-
 	return s.startQuestionsOn(current.DB(), noteID, questions, nil)
 }
 

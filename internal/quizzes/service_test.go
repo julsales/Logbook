@@ -212,6 +212,26 @@ func TestStartQuizFallsBackWhenFlashcardsEmpty(t *testing.T) {
 	}
 }
 
+func TestStartFromBodyUsesProvidedText(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	quizService := NewService(provider)
+
+	note, err := noteService.Create("Quiz", "Hi")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	started, err := quizService.StartFromBody(note.ID, "Cells store extra energy for later use.")
+	if err != nil {
+		t.Fatalf("StartFromBody() error = %v", err)
+	}
+	if len(started.Questions) != 1 || !strings.Contains(started.Questions[0].Prompt, "Cells") || strings.Contains(started.Questions[0].Prompt, "Hi") {
+		t.Fatalf("questions = %+v, want a cloze of the provided sentence", started.Questions)
+	}
+}
+
 func TestStartFromQuestionsThenOn_rollsBackWhenCallbackFails(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	provider := staticWorkspaceProvider{workspace: fixture.Workspace}

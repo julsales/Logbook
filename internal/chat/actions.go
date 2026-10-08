@@ -90,7 +90,7 @@ func (s *Service) ProposeAction(ctx context.Context, noteID int64, kind, selecti
 	case ActionDraftFlashcards:
 		return s.proposeDraftFlashcards(ctx, noteID, modelID, selection)
 	default:
-		return s.proposeStartQuiz(noteID)
+		return s.proposeStartQuiz(noteID, selection)
 	}
 }
 
@@ -283,12 +283,21 @@ func (s *Service) proposeDraftFlashcards(ctx context.Context, noteID int64, mode
 	}, nil
 }
 
-func (s *Service) proposeStartQuiz(noteID int64) (Proposal, error) {
+func (s *Service) proposeStartQuiz(noteID int64, selection string) (Proposal, error) {
+	document := strings.TrimSpace(selection)
+	if document == "" {
+		note, err := s.notes.Get(noteID)
+		if err != nil {
+			return Proposal{}, err
+		}
+		document = note.BodyMarkdown
+	}
+
 	if s.logger != nil {
 		s.logger.Info("chat action started", "kind", ActionStartQuiz, "note_id", noteID)
 	}
 
-	result, err := s.quizzes.Start(noteID)
+	result, err := s.quizzes.StartFromBody(noteID, document)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("chat action failed", "kind", ActionStartQuiz, "note_id", noteID)

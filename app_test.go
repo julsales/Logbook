@@ -103,6 +103,39 @@ func TestAppCreatesDefaultWorkspaceWithSelectedFilesDir(t *testing.T) {
 	}
 }
 
+func TestStartQuizUsesTheReconciledNoteFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+
+	createdWS, err := app.CreateWorkspace(workspacePath, "Field Notes")
+	if err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	note, err := app.CreateNote("Quiz", "Hi")
+	if err != nil {
+		t.Fatalf("CreateNote() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(createdWS.FilesPath, note.SourcePath), []byte("Cells store extra energy for later use."), 0o600); err != nil {
+		t.Fatalf("overwrite note file: %v", err)
+	}
+
+	started, err := app.StartQuiz(note.ID)
+	if err != nil {
+		t.Fatalf("StartQuiz() error = %v", err)
+	}
+	if len(started.Questions) != 1 || !strings.Contains(started.Questions[0].Prompt, "Cells") {
+		t.Fatalf("questions = %+v, want a cloze of the vault file", started.Questions)
+	}
+}
+
 func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	app := NewApp()
