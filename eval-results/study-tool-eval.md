@@ -195,4 +195,4 @@ Fixture assertions are deterministic lexical checks over fixed synthetic facts a
 
 ## Recommendation
 
-Use `llama3.2:3b` via `structured_schema`: 100.0% pass rate (6/6), median wall latency 889 ms. Ranking is highest pass rate, then lowest median wall latency.
+Best measured pair is `llama3.2:3b` via `structured_schema`: 100.0% pass rate (6/6), median wall latency 889 ms. Ranking is highest pass rate, then lowest median wall latency. This ranks the eval run only; production chat keeps the user's selected model and its configured study-tool transport.
