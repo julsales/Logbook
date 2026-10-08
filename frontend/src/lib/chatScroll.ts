@@ -7,7 +7,8 @@ export function isNearBottom(element: HTMLElement) {
 }
 
 // Follow new messages only while the reader is already at the end.
-export function useStickToBottom(items: unknown) {
+// resetKey turns following back on, for example when the note changes.
+export function useStickToBottom(items: unknown, resetKey?: unknown) {
   const ref = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
 
@@ -17,11 +18,19 @@ export function useStickToBottom(items: unknown) {
     stickRef.current = isNearBottom(element);
   }
 
+  function followNext() {
+    stickRef.current = true;
+  }
+
+  useEffect(() => {
+    stickRef.current = true;
+  }, [resetKey]);
+
   useEffect(() => {
     const element = ref.current;
     if (!element || !stickRef.current) return;
     element.scrollTop = element.scrollHeight;
-  }, [items]);
+  }, [items, resetKey]);
 
-  return {ref, onScroll};
+  return {ref, onScroll, followNext};
 }

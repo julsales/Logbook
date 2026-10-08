@@ -103,7 +103,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const noteIdRef = useRef(noteId);
   const loadEpochRef = useRef(0);
   const failedJobsRef = useRef(new Set<string>());
-  const {ref: messagesContainerRef, onScroll: onMessagesScroll} = useStickToBottom(messages);
+  const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages, noteId);
   noteIdRef.current = noteId;
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
@@ -220,6 +220,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   async function handleSend() {
     const text = input.trim();
     if (!text || !ollamaReady) return;
+    followNext();
     const sentFor = noteId;
     setInput('');
     setErrorText('');

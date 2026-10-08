@@ -84,7 +84,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const pendingByJobRef = useRef(new Map<string, number>());
   const failedJobsRef = useRef(new Set<string>());
   const loadEpochRef = useRef(0);
-  const {ref: messagesContainerRef, onScroll: onMessagesScroll} = useStickToBottom(messages);
+  const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages);
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
     if (pendingUserId === undefined) return;
@@ -182,6 +182,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   async function handleSend() {
     const text = input.trim();
     if (!text || !ollamaReady) return;
+    followNext();
     setInput('');
     setErrorText('');
     loadEpochRef.current += 1;
