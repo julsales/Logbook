@@ -6,6 +6,7 @@
 - Note bodies remain editable Markdown files; app-managed metadata/state lives in SQLite.
 - Tags and source metadata organize notes without replacing Markdown ownership.
 - External file changes are reconciled without silently discarding user content.
+- Selecting or creating a note collapses the notes list. Deleting the last open note opens it again.
 
 ## Import
 

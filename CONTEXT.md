@@ -55,6 +55,14 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Generated bindings remain versioned under `frontend/wailsjs/` for frontend builds and typechecking from a clean clone.
 - Ordinary local build/install commands skip binding regeneration and `go.mod` syncing. Regenerate bindings explicitly only after exported Wails methods change.
 
+### Notes, chat, and flashcard presentation — 2026-10-08
+
+- Selecting or creating a note closes the notes list so the editor reclaims that space.
+- General chat and note chat keep the newest streamed content in view.
+- General chat uses the wider conversation column, and assistant Markdown uses the same body size as user messages.
+- Compact delete controls for notes and flashcards are icon buttons with accessible names. Confirmation dialogs stay text buttons.
+- Flashcard review history is a collapsed disclosure that shows the entry count.
+
 ### Managed background processes — 2026-09-15
 
 - On Windows, Logbook-managed Ollama and hardware-probe subprocesses run without opening visible console windows.
