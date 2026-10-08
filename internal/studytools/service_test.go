@@ -75,8 +75,8 @@ func TestServiceConfirmFlashcards_consumesAtomicallyAndIsIdempotent(t *testing.T
 	if _, err := service.ConfirmFlashcards(note.ID, proposal.ID); err != nil {
 		t.Fatalf("ConfirmFlashcards() error = %v", err)
 	}
-	if _, err := service.ConfirmFlashcards(note.ID, proposal.ID); !errors.Is(err, ErrAlreadyConsumed) {
-		t.Fatalf("second ConfirmFlashcards() error = %v, want %v", err, ErrAlreadyConsumed)
+	if _, err := service.ConfirmFlashcards(note.ID, proposal.ID); !errors.Is(err, ErrProposalNotFound) {
+		t.Fatalf("second ConfirmFlashcards() error = %v, want %v", err, ErrProposalNotFound)
 	}
 	cards, err := cardService.ListByNote(note.ID)
 	if err != nil {
@@ -116,8 +116,8 @@ func TestServiceStartQuiz_consumesProposalAndIsIdempotent(t *testing.T) {
 	if len(started.Questions) != 3 {
 		t.Fatalf("questions = %d, want 3", len(started.Questions))
 	}
-	if _, err := service.StartQuiz(note.ID, proposal.ID); !errors.Is(err, ErrAlreadyConsumed) {
-		t.Fatalf("second StartQuiz() error = %v, want %v", err, ErrAlreadyConsumed)
+	if _, err := service.StartQuiz(note.ID, proposal.ID); !errors.Is(err, ErrProposalNotFound) {
+		t.Fatalf("second StartQuiz() error = %v, want %v", err, ErrProposalNotFound)
 	}
 	var attempts int
 	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM quiz_attempts WHERE note_id = ?`, note.ID).Scan(&attempts); err != nil {
@@ -125,6 +125,53 @@ func TestServiceStartQuiz_consumesProposalAndIsIdempotent(t *testing.T) {
 	}
 	if attempts != 1 {
 		t.Fatalf("quiz attempts = %d, want 1", attempts)
+	}
+}
+
+func TestConfirmFlashcards_missingProposalIsNotAlreadyConsumed(t *testing.T) {
+	service, noteService, _, _, _ := newStudyToolsFixture(t)
+	note, err := noteService.Create("Energy", "ATP is produced in mitochondria.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.ConfirmFlashcards(note.ID, 999999)
+	if !errors.Is(err, ErrProposalNotFound) || errors.Is(err, ErrAlreadyConsumed) {
+		t.Fatalf("ConfirmFlashcards() error = %v, want %v", err, ErrProposalNotFound)
+	}
+}
+
+func TestDismiss_deletesPendingProposalAndIsIdempotent(t *testing.T) {
+	service, noteService, _, _, fixture := newStudyToolsFixture(t)
+	note, err := noteService.Create("Energy", "ATP is produced in mitochondria.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := noteService.Create("Other", "A different note.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := service.Propose(note.ID, testCandidate())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Dismiss(other.ID, proposal.ID); !errors.Is(err, ErrWrongNote) {
+		t.Fatalf("Dismiss() error = %v, want %v", err, ErrWrongNote)
+	}
+	if err := service.Dismiss(note.ID, proposal.ID); err != nil {
+		t.Fatalf("Dismiss() error = %v", err)
+	}
+	if err := service.Dismiss(note.ID, proposal.ID); err != nil {
+		t.Fatalf("second Dismiss() error = %v", err)
+	}
+	var pending int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_study_artifacts WHERE id = ?`, proposal.ID).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 0 {
+		t.Fatalf("pending proposal rows = %d, want 0", pending)
+	}
+	if _, err := service.ConfirmFlashcards(note.ID, proposal.ID); !errors.Is(err, ErrProposalNotFound) {
+		t.Fatalf("confirm after dismiss error = %v, want %v", err, ErrProposalNotFound)
 	}
 }
 

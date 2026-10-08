@@ -10,6 +10,7 @@ import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 const mocks = vi.hoisted(() => ({
   confirmChatFlashcards: vi.fn(),
   confirmChatStudyFlashcards: vi.fn(),
+  dismissChatStudyProposal: vi.fn(),
   createFlashcard: vi.fn(),
   draftFlashcards: vi.fn(),
   explainSelection: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('../lib/wailsEvents', async () => {
 vi.mock('../../wailsjs/go/main/App', () => ({
   ConfirmChatFlashcards: mocks.confirmChatFlashcards,
   ConfirmChatStudyFlashcards: mocks.confirmChatStudyFlashcards,
+  DismissChatStudyProposal: mocks.dismissChatStudyProposal,
   CreateFlashcard: mocks.createFlashcard,
   DraftFlashcards: mocks.draftFlashcards,
   ExplainSelection: mocks.explainSelection,
@@ -79,6 +81,8 @@ afterEach(() => {
   mocks.startChatQuiz.mockResolvedValue({attempt: {id: 3}, questions: []});
   mocks.proposeChatAction.mockResolvedValue({id: 9, kind: 'draft_flashcards', markdown: 'Q: Term\nA: Def'});
   mocks.confirmChatFlashcards.mockResolvedValue(undefined);
+  mocks.confirmChatStudyFlashcards.mockResolvedValue(undefined);
+  mocks.dismissChatStudyProposal.mockResolvedValue(undefined);
 });
 
 mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
@@ -364,6 +368,24 @@ describe('SideChat flashcard confirm', () => {
     await user.click(screen.getByRole('button', {name: 'Dismiss'}));
     expect(screen.queryByText('Term')).not.toBeInTheDocument();
     expect(mocks.confirmChatStudyFlashcards).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mocks.dismissChatStudyProposal).toHaveBeenCalledWith(41, 9);
+    });
+  });
+
+  it('clears a second confirm when the proposal was already consumed', async () => {
+    mocks.confirmChatStudyFlashcards.mockRejectedValue(new Error('study proposal already consumed'));
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
+
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
+    emitWailsEvent('chat:action:done', {noteId: 41, jobId: 'action-1', proposal: {id: 9, candidate: {kind: 'flashcards', items: [{front: 'Term', back: 'Definition'}]}}});
+    await user.click(await screen.findByRole('button', {name: 'Confirm'}));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Term')).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('does not show Confirm for summarize selection previews', async () => {
@@ -423,6 +445,24 @@ describe('SideChat typed study action races', () => {
     emitWailsEvent('chat:action:error', {noteId: 41, jobId: 'action-late', message: 'chat study tool failed'});
     resolveStart?.('action-late');
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('chat study tool failed'));
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).not.toBeDisabled();
+  });
+
+  it('does not let a finished action from the previous note drop the next note preview', async () => {
+    let resolveFirst: ((value: string) => void) | undefined;
+    let resolveSecond: ((value: string) => void) | undefined;
+    mocks.startChatAction
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+    const user = userEvent.setup();
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body" />);
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
+    rerender(<SideChat noteId={42} open ollamaReady selection="DNA" noteBody="Other body" />);
+    resolveFirst?.('stale-job');
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
+    emitWailsEvent('chat:action:done', {noteId: 42, jobId: 'fresh-job', proposal: {id: 12, candidate: {kind: 'flashcards', items: [{front: 'fresh', back: 'card'}]}}});
+    resolveSecond?.('fresh-job');
+    expect(await screen.findByText('fresh')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Generate flashcards'})).not.toBeDisabled();
   });
 
