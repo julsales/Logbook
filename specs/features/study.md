@@ -9,7 +9,8 @@
 
 ## Quizzes
 
-- Quizzes are generated practice artifacts derived from study content.
+- Quizzes are generated practice artifacts derived from the note body or selection. They do not read flashcards.
+- Without a local model, quiz start uses the named offline note-body fallback. The model path is the typed `propose_quiz` tool.
 - Users retake/regenerate quizzes rather than editing quiz attempts as documents.
 - A quiz launched from note/chat study flows must remain scoped to the intended note/selection.
 
@@ -17,5 +18,5 @@
 
 - Summaries and flashcards are editable artifacts.
 - Generated practice must not silently overwrite user-edited material or review history.
-- A local model may propose either flashcards or quiz questions through the same typed study-tool candidate contract.
+- A local model may propose flashcards or quiz questions through separate typed tools. Neither proposal reads the other artifact.
 - The UI shows generated candidates as a typed preview. Confirming flashcards or starting a generated quiz consumes the proposal atomically; a repeated confirmation/start does not duplicate rows.

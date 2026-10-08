@@ -20,7 +20,7 @@ func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
 	return p.workspace, nil
 }
 
-func TestStartQuizFromFlashcards(t *testing.T) {
+func TestStartQuizIgnoresFlashcards(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
 	noteService := notes.NewService(provider)
@@ -28,7 +28,7 @@ func TestStartQuizFromFlashcards(t *testing.T) {
 	flashcardService := flashcards.NewService(provider, reviewService)
 	quizService := NewService(provider)
 
-	note, err := noteService.Create("Quiz", "Body")
+	note, err := noteService.Create("Quiz", "## France\nThe capital is Paris.")
 	if err != nil {
 		t.Fatalf("Create() note error = %v", err)
 	}
@@ -45,7 +45,10 @@ func TestStartQuizFromFlashcards(t *testing.T) {
 	}
 
 	question := started.Questions[0]
-	answered, err := quizService.SubmitAnswer(started.Attempt.ID, question.ID, "Paris")
+	if question.Prompt == "Capital of France?" || question.Answer == "Paris" {
+		t.Fatalf("quiz reused flashcard %+v", question)
+	}
+	answered, err := quizService.SubmitAnswer(started.Attempt.ID, question.ID, question.Answer)
 	if err != nil {
 		t.Fatalf("SubmitAnswer() error = %v", err)
 	}
@@ -87,7 +90,7 @@ func TestGenerateFromBodyLimitsQuestions(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		body += "## Section " + string(rune('A'+i)) + "\n"
 	}
-	questions := generateFromBody(body)
+	questions := offlineFallbackFromNoteBody(body)
 	if len(questions) > 10 {
 		t.Fatalf("expected at most 10 questions, got %d", len(questions))
 	}
