@@ -366,10 +366,45 @@ describe('SideChat flashcard confirm', () => {
     expect(await screen.findByText('Term')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Dismiss'}));
-    expect(screen.queryByText('Term')).not.toBeInTheDocument();
-    expect(mocks.confirmChatStudyFlashcards).not.toHaveBeenCalled();
     await waitFor(() => {
-      expect(mocks.dismissChatStudyProposal).toHaveBeenCalledWith(41, 9);
+      expect(screen.queryByText('Term')).not.toBeInTheDocument();
+    });
+    expect(mocks.confirmChatStudyFlashcards).not.toHaveBeenCalled();
+    expect(mocks.dismissChatStudyProposal).toHaveBeenCalledWith(41, 9);
+  });
+
+  it('keeps the preview when dismiss fails so it can be retried', async () => {
+    mocks.dismissChatStudyProposal.mockRejectedValueOnce(new Error('database is locked'));
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
+
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
+    emitWailsEvent('chat:action:done', {noteId: 41, jobId: 'action-1', proposal: {id: 9, candidate: {kind: 'flashcards', items: [{front: 'Term', back: 'Definition'}]}}});
+    await user.click(await screen.findByRole('button', {name: 'Dismiss'}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('database is locked');
+    expect(screen.getByText('Term')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Dismiss'}));
+    await waitFor(() => {
+      expect(screen.queryByText('Term')).not.toBeInTheDocument();
+    });
+    expect(mocks.dismissChatStudyProposal).toHaveBeenCalledTimes(2);
+  });
+
+  it('disables dismiss while confirm is in flight', async () => {
+    let resolveConfirm: ((value: unknown) => void) | undefined;
+    mocks.confirmChatStudyFlashcards.mockImplementation(() => new Promise((resolve) => { resolveConfirm = resolve; }));
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Note body" />);
+
+    await user.click(await screen.findByRole('button', {name: 'Generate flashcards'}));
+    emitWailsEvent('chat:action:done', {noteId: 41, jobId: 'action-1', proposal: {id: 9, candidate: {kind: 'flashcards', items: [{front: 'Term', back: 'Definition'}]}}});
+    await user.click(await screen.findByRole('button', {name: 'Confirm'}));
+
+    expect(screen.getByRole('button', {name: 'Dismiss'})).toBeDisabled();
+    resolveConfirm?.(undefined);
+    await waitFor(() => {
+      expect(screen.queryByText('Term')).not.toBeInTheDocument();
     });
   });
 
