@@ -3,7 +3,9 @@ package quizzes
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"logbook/internal/flashcards"
 	"logbook/internal/notes"
@@ -45,8 +47,11 @@ func TestStartQuizIgnoresFlashcards(t *testing.T) {
 	}
 
 	question := started.Questions[0]
-	if question.Prompt == "Capital of France?" || question.Answer == "Paris" {
-		t.Fatalf("quiz reused flashcard %+v", question)
+	if question.Prompt == "Capital of France?" || question.Answer == "Paris" || question.Answer == "France" {
+		t.Fatalf("quiz reused flashcard or heading %+v", question)
+	}
+	if question.Answer != "The capital is Paris." || strings.Contains(question.Prompt, question.Answer) {
+		t.Fatalf("offline question revealed or dropped the section body: %+v", question)
 	}
 	answered, err := quizService.SubmitAnswer(started.Attempt.ID, question.ID, question.Answer)
 	if err != nil {
@@ -88,11 +93,26 @@ func TestStartQuizFromNoteHeadings(t *testing.T) {
 func TestGenerateFromBodyLimitsQuestions(t *testing.T) {
 	body := ""
 	for i := 0; i < 20; i++ {
-		body += "## Section " + string(rune('A'+i)) + "\n"
+		body += "## Section " + string(rune('A'+i)) + "\nFacts about section " + string(rune('A'+i)) + ".\n"
 	}
 	questions := offlineFallbackFromNoteBody(body)
-	if len(questions) > 10 {
-		t.Fatalf("expected at most 10 questions, got %d", len(questions))
+	if len(questions) != 10 {
+		t.Fatalf("expected 10 questions, got %d", len(questions))
+	}
+}
+
+func TestOfflineFallbackHidesTheAnswerAndKeepsRunes(t *testing.T) {
+	questions := offlineFallbackFromNoteBody("- Plants convert light into chemical energy\n")
+	if len(questions) != 1 {
+		t.Fatalf("questions = %+v", questions)
+	}
+	if strings.Contains(questions[0].Prompt, questions[0].Answer) || questions[0].Answer == "" {
+		t.Fatalf("bullet question revealed the answer: %+v", questions[0])
+	}
+	long := strings.Repeat("é", 8) + " " + strings.Repeat("ü", 8) + " " + strings.Repeat("ñ", 8) + " " + strings.Repeat("ø", 40)
+	got := truncateRunes(long, 20)
+	if !utf8.ValidString(got) || !strings.HasSuffix(got, "…") {
+		t.Fatalf("truncateRunes() = %q", got)
 	}
 }
 

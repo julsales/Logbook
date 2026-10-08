@@ -46,7 +46,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 - A quiz is generated from the note body or the current selection. It does not read or replay flashcards.
 - `propose_quiz` is its own typed tool. A quiz payload rejects flashcard fields, and a flashcard payload rejects quiz fields.
-- When no local model is used, quiz start may use the explicit offline note-body fallback. That fallback is not the source of truth for model-generated quizzes.
+- The note panel starts an offline quiz from the note body. That fallback does not print the accepted answer in the prompt and is not the source of truth for model-generated quizzes. Model quizzes are confirmed `propose_quiz` proposals.
 
 ### Agent-generated study artifacts — 2026-09-17
 
