@@ -461,13 +461,22 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   }
 
   async function handleDismissProposal() {
+    if (actionBusy) return;
     const current = proposal;
-    setProposal(null);
-    if (!current?.candidate || current.id <= 0) return;
+    if (!current) return;
+    if (!current.candidate || current.id <= 0) {
+      setProposal(null);
+      return;
+    }
+    setActionBusy(true);
+    setErrorText('');
     try {
       await DismissChatStudyProposal(noteId, current.id);
+      setProposal(null);
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Could not dismiss proposal.');
+    } finally {
+      setActionBusy(false);
     }
   }
 
@@ -586,7 +595,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
                   Start generated quiz
                 </button>
               ) : null}
-              <button className={`${secondaryButton} ${chatTouchTarget}`} type="button" onClick={() => { void handleDismissProposal(); }}>
+              <button className={`${secondaryButton} ${chatTouchTarget}`} type="button" disabled={actionBusy} onClick={() => { void handleDismissProposal(); }}>
                 Dismiss
               </button>
             </div>
