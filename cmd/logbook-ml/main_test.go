@@ -47,3 +47,35 @@ func TestParseFilter(t *testing.T) {
 		t.Fatal("parseFilter(artes) error = nil")
 	}
 }
+
+func TestDeriveSampleRejectsOverlappingEditions(t *testing.T) {
+	dir := t.TempDir()
+	err := run([]string{"derive-sample", "-workspace", filepath.Join(dir, "w.sqlite3"), "-dev-years", "2023,2024", "-test-years", "2024"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "overlap") {
+		t.Fatalf("derive-sample overlap error = %v", err)
+	}
+}
+
+func TestDeriveReportPrintsPerModelTable(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "derived.jsonl")
+	lines := `{"baseId":"a","model":"qwen3:4b","formatValid":true,"diverse":true,"seconds":12,"synthetic":true}
+{"baseId":"b","model":"qwen3:4b","formatValid":false,"seconds":20,"synthetic":true}
+`
+	if err := os.WriteFile(in, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{"derive-report", "-in", in}, &out); err != nil {
+		t.Fatalf("derive-report error = %v", err)
+	}
+	if !strings.Contains(out.String(), "qwen3:4b") || !strings.Contains(out.String(), "50.0%✗") || !strings.Contains(out.String(), "synthetic") {
+		t.Fatalf("output = %q", out.String())
+	}
+}
+
+func TestDeriveGenerateRejectsUnknownModel(t *testing.T) {
+	if err := run([]string{"derive-generate", "-models", "evil://x"}, &bytes.Buffer{}); err == nil {
+		t.Fatal("derive-generate(bad model) error = nil")
+	}
+}
