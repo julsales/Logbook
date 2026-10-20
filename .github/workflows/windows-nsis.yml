@@ -4,6 +4,11 @@ name: Windows NSIS
 
 on:
   workflow_call:
+    inputs:
+      upload_exe:
+        description: Upload the standalone logbook.exe artifact.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -68,7 +73,9 @@ jobs:
           path: build/bin/logbook-amd64-installer.exe
           if-no-files-found: error
           overwrite: true
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 0 }}
       - name: Upload Windows exe
+        if: inputs.upload_exe
         uses: actions/upload-artifact@v4
         with:
           name: logbook.exe
