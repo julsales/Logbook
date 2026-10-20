@@ -14,7 +14,7 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 
 ## Academic proposal
 
-[`proposal/Logbook_Revisao_SR1.pdf`](proposal/Logbook_Revisao_SR1.pdf) is the SR1-revised project proposal (CESAR School, Grupo 5). Its Machine Learning scope is summarized as a current contract in [`../specs/features/ml-track.md`](../specs/features/ml-track.md).
+[`proposal/Logbook_Revisao_SR1.pdf`](proposal/Logbook_Revisao_SR1.pdf) is the SR1-revised project proposal (CESAR School, Grupo 5). Its Machine Learning scope is summarized as a current contract in [`../specs/features/ml-track.md`](../specs/features/ml-track.md); [`ml/README.md`](ml/README.md) explains how to run each ML step.
 
 ## Current specs vs history
 
