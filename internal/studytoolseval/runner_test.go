@@ -141,7 +141,7 @@ func TestRunScoresDomainInvalidAdapterPayloadAsSchemaValid(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	report, err := Run(t.Context(), Config{Host: server.URL, HTTPClient: server.Client(), Repetitions: 1})
+	report, err := run(t.Context(), Config{Host: server.URL, HTTPClient: server.Client(), Repetitions: 1}, ai.Hardware{VRAMGB: 8, RAMGB: 16})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}

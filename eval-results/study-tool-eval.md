@@ -193,6 +193,10 @@ Measured wall latency excludes one discarded warm-up per installed model and its
 
 Fixture assertions are deterministic lexical checks over fixed synthetic facts and hostile terms; they are not a substitute for human quality review.
 
-## Recommendation
+## Best model / transport pair
 
 Use `llama3.2:3b` via `structured_schema`: 100.0% pass rate (6/6), median wall latency 889 ms. Ranking is highest pass rate, then lowest median wall latency.
+
+## Protocol recommendation
+
+Use `structured_schema` across all measured models: 90.9% pass rate (60/66), median wall latency 1700 ms. Rankings are protocol-only aggregates, highest pass rate first, then lowest median wall latency, then transport name.
