@@ -191,6 +191,122 @@ func TestDiscoverOllamaBin_repairsMissingVendorSymlinks(t *testing.T) {
 	}
 }
 
+func TestDiscoverOllamaBin_replacesBrokenVendorSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not use SONAME symlinks")
+	}
+
+	for _, tc := range []struct {
+		name  string
+		setup func(libDir, link string) error
+	}{
+		{
+			name: "dangling",
+			setup: func(libDir, link string) error {
+				return os.Symlink("missing-lib", link)
+			},
+		},
+		{
+			name: "wrong target",
+			setup: func(libDir, link string) error {
+				if err := os.WriteFile(filepath.Join(libDir, "libllama.so.9.9.9"), []byte("other"), 0o600); err != nil {
+					return err
+				}
+				return os.Symlink("libllama.so.9.9.9", link)
+			},
+		},
+		{
+			name: "regular file occupies SONAME path",
+			setup: func(libDir, link string) error {
+				return os.WriteFile(link, []byte("stale"), 0o600)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			bin := DefaultOllamaBinPath(root)
+			if err := os.MkdirAll(filepath.Dir(bin), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(bin, []byte("stub"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(ollamaInstallMarker(ollamaInstallRoot(root)), []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			libDir := bundledOllamaLibDir(bin)
+			if err := os.MkdirAll(libDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(libDir, "libllama.so.0.3.0"), []byte("lib"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(libDir, "libllama.so.0")
+			if err := tc.setup(libDir, link); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := DiscoverOllamaBin(root); got != bin {
+				t.Fatalf("DiscoverOllamaBin() = %q, want %q", got, bin)
+			}
+
+			info, err := os.Lstat(link)
+			if err != nil {
+				t.Fatalf("SONAME symlink missing: %v", err)
+			}
+			if info.Mode()&os.ModeSymlink == 0 {
+				t.Fatalf("libllama.so.0 mode = %v, want a symlink", info.Mode())
+			}
+			target, err := os.Readlink(link)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if target != "libllama.so.0.3.0" {
+				t.Fatalf("symlink target = %q, want libllama.so.0.3.0", target)
+			}
+		})
+	}
+}
+
+func TestDiscoverOllamaBin_keepsCorrectVendorSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not use SONAME symlinks")
+	}
+	root := t.TempDir()
+	bin := DefaultOllamaBinPath(root)
+	if err := os.MkdirAll(filepath.Dir(bin), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("stub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ollamaInstallMarker(ollamaInstallRoot(root)), []byte(bundledOllamaVersion+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	libDir := bundledOllamaLibDir(bin)
+	if err := os.MkdirAll(libDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "libllama.so.0.3.0"), []byte("lib"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(libDir, "libllama.so.0")
+	if err := os.Symlink("libllama.so.0.3.0", link); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := DiscoverOllamaBin(root); got != bin {
+		t.Fatalf("DiscoverOllamaBin() = %q, want %q", got, bin)
+	}
+	target, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target != "libllama.so.0.3.0" {
+		t.Fatalf("symlink target = %q, want unchanged libllama.so.0.3.0", target)
+	}
+}
+
 func TestDiscoverOllamaBin_ignoresIncompleteInstall(t *testing.T) {
 	root := t.TempDir()
 	bundled := DefaultOllamaBinPath(root)
