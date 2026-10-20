@@ -33,3 +33,21 @@ go run ./cmd/logbook-ml derive-report
 ```
 
 The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three non-empty question/answer pairs (reasoning blocks and code fences are tolerated). A triple is diverse when no two of its questions reach word-set Jaccard 0.8 after case and accent folding. Every generation is marked synthetic, since its content is LLM-generated.
+
+## RF03 — Labelling and agreement
+
+```bash
+# 1. Blind sheets (one per annotator; no model, split, or area columns; rows shuffled). Add -pilot 60 for a pilot round.
+go run ./cmd/logbook-ml label-export -annotators a,b
+
+# 2. Each annotator fills the four 0/1 criteria in their sheet (sim/não also accepted)
+#    consistente_gabarito, mesmo_conteudo, independente, resposta_unica
+
+# 3. Agreement on questao_valida and per criterion (target κ ≥ 0.60; works on partly filled sheets)
+go run ./cmd/logbook-ml label-agreement -a ml-experiments/labeling/sheet-a.csv -b ml-experiments/labeling/sheet-b.csv
+
+# 4. Final dataset; disagreements go to disagreements.csv to adjudicate, then pass it back
+go run ./cmd/logbook-ml label-merge -a ...sheet-a.csv -b ...sheet-b.csv -adjudication ml-experiments/labeling/disagreements.csv
+```
+
+`questao_valida` is 1 only when all four criteria are 1. The merged dataset (`ml-experiments/labelled.jsonl`) keeps split, area, model, and base id for the classifier, and marks every row synthetic because the questions are LLM-generated even though the labels are human.
