@@ -18,3 +18,18 @@ go run ./cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celul
 ```
 
 `enem-import` prints the stored count per edition and area; the target is 393 text-only questions across 2022–2024. Records marked `IU` (image understanding), with figures or image placeholders, and screen-reader (`ledor`) duplicates are skipped. Area comes from an explicit `area` field when present, otherwise from the standard ENEM question numbering. Retrieval accepts `-years 2022,2023` and `-area natureza` filters so development runs never see the 2024 test edition.
+
+## RF02 — Derived questions
+
+```bash
+# 1. Draw the base questions: 100 from 2022–2023 (dev) and 48 from 2024 (test), stratified by area
+go run ./cmd/logbook-ml derive-sample
+
+# 2. Generate three derived questions per base question with each model (resumable; Ctrl-C keeps progress)
+go run ./cmd/logbook-ml derive-generate -models qwen3:4b,qwen3:1.7b
+
+# 3. Format (≥95%), diversity (≥90%), and latency (median ≤30 s) per model
+go run ./cmd/logbook-ml derive-report
+```
+
+The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three non-empty question/answer pairs (reasoning blocks and code fences are tolerated). A triple is diverse when no two of its questions reach word-set Jaccard 0.8 after case and accent folding. Every generation is marked synthetic, since its content is LLM-generated.
