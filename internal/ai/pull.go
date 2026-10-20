@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os/exec"
 	"strings"
 
 	"logbook/internal/platform"
@@ -368,7 +367,7 @@ func (p *Puller) cliPull(ctx context.Context, modelID string, onProgress func(Pu
 		return err
 	}
 
-	cmd := exec.CommandContext(ctx, resolvedBin, "pull", modelID)
+	cmd := platform.BackgroundCommandContext(ctx, resolvedBin, "pull", modelID)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("stdout pipe: %w", err)
