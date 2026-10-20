@@ -31,6 +31,14 @@ If this file conflicts with an old phase/task document, this file and the curren
 - The Matt Pocock engineering-skill setup remains supported through `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`.
 - Agents must keep durable user decisions alive by updating this file and the affected focused spec in the same change.
 
+### Engineering workflow and maintainability — 2026-09-19
+
+- Non-trivial behavior changes and testable bug fixes follow strict **RED-GREEN-REFACTOR**. Testable bug fixes include a regression test that fails before the fix and passes after it.
+- Production code is organized into focused, cohesive modules/packages by stable domain and responsibility. Avoid god objects, catch-all managers, cyclic dependencies, cross-layer shortcuts, and phase-shaped production code.
+- Keep cyclomatic complexity low by refactoring excessive branching and nesting into clearer responsibilities, guard clauses, focused helpers, table-driven dispatch, domain types, or explicit state machines as appropriate.
+- There is no arbitrary numeric cyclomatic-complexity limit unless repository tooling later adopts and enforces one; readability and safe testability are the governing constraints.
+- Prefer simple, explicit, testable code and narrow boundaries over clever abstractions, speculative interfaces, hidden indirection, or framework-style magic.
+
 ### Data ownership and recovery
 
 - Markdown files are authoritative for user-authored note body content; SQLite is authoritative for app-managed state.
@@ -48,6 +56,15 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data.
 - The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
 - Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
+
+### Generated Wails bindings — 2026-09-15
+
+- Generated bindings remain versioned under `frontend/wailsjs/` for frontend builds and typechecking from a clean clone.
+- Ordinary local build/install commands skip binding regeneration and `go.mod` syncing. Regenerate bindings explicitly only after exported Wails methods change.
+
+### Managed background processes — 2026-09-15
+
+- On Windows, Logbook-managed Ollama and hardware-probe subprocesses run without opening visible console windows.
 
 ## Shared terminology
 

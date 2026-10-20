@@ -31,6 +31,8 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+const runtimeStartupTimeout = 30 * time.Second
+
 type App struct {
 	ctx           context.Context
 	chat          *chat.Service
@@ -134,7 +136,7 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 	go func() {
-		startCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		startCtx, cancel := context.WithTimeout(context.Background(), runtimeStartupTimeout)
 		defer cancel()
 		if err := a.runtime.Start(startCtx); err != nil {
 			a.logger.Warn("ollama runtime start deferred")
