@@ -147,6 +147,6 @@ jobs:
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/windows-nsis.yml
     with:
-      upload_artifacts: false
+      upload_exe: false
     secrets: inherit
 
