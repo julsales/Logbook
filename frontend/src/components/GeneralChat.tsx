@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {useStickToBottom} from '../lib/chatScroll';
 import {
   ListGeneralChatMessages,
   SelectedChatModel,
@@ -83,13 +84,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const pendingByJobRef = useRef(new Map<string, number>());
   const failedJobsRef = useRef(new Set<string>());
   const loadEpochRef = useRef(0);
-  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const el = messagesContainerRef.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages);
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
     if (pendingUserId === undefined) return;
@@ -187,6 +182,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   async function handleSend() {
     const text = input.trim();
     if (!text || !ollamaReady) return;
+    followNext();
     setInput('');
     setErrorText('');
     loadEpochRef.current += 1;
@@ -241,7 +237,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
           ))}
         </div>
 
-        <div ref={messagesContainerRef} className={chatMessages} aria-label="General chat messages">
+        <div ref={messagesContainerRef} className={chatMessages} aria-label="General chat messages" onScroll={onMessagesScroll}>
           {messages.length === 0 && !errorText ? (
             <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
           ) : (
