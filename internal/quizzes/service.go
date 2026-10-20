@@ -1,11 +1,17 @@
 package quizzes
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 
 	"logbook/internal/workspace"
 )
+
+type QuestionDraft struct {
+	Prompt string
+	Answer string
+}
 
 func usableQuizQuestions(questions []generatedQuestion) []generatedQuestion {
 	usable := make([]generatedQuestion, 0, len(questions))
@@ -53,7 +59,27 @@ func (s *Service) Start(noteID int64) (StartResult, error) {
 		return StartResult{}, fmt.Errorf("no quiz material found for this note")
 	}
 
-	tx, err := current.DB().Begin()
+	return s.startQuestionsOn(current.DB(), noteID, questions, nil)
+}
+
+// StartFromQuestionsThenOn creates an AI quiz and invokes then in the same transaction.
+func (s *Service) StartFromQuestionsThenOn(db *sql.DB, noteID int64, drafts []QuestionDraft, then func(*sql.Tx) error) (StartResult, error) {
+	if db == nil {
+		return StartResult{}, fmt.Errorf("workspace not open")
+	}
+	questions := make([]generatedQuestion, 0, len(drafts))
+	for _, draft := range drafts {
+		questions = append(questions, generatedQuestion{Prompt: strings.TrimSpace(draft.Prompt), Answer: strings.TrimSpace(draft.Answer)})
+	}
+	return s.startQuestionsOn(db, noteID, questions, then)
+}
+
+func (s *Service) startQuestionsOn(db *sql.DB, noteID int64, questions []generatedQuestion, then func(*sql.Tx) error) (StartResult, error) {
+	questions = usableQuizQuestions(questions)
+	if len(questions) == 0 {
+		return StartResult{}, fmt.Errorf("no quiz material found for this note")
+	}
+	tx, err := db.Begin()
 	if err != nil {
 		return StartResult{}, fmt.Errorf("begin quiz transaction: %w", err)
 	}
@@ -72,6 +98,11 @@ func (s *Service) Start(noteID int64) (StartResult, error) {
 			return StartResult{}, err
 		}
 		stored = append(stored, question)
+	}
+	if then != nil {
+		if err := then(tx); err != nil {
+			return StartResult{}, err
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
