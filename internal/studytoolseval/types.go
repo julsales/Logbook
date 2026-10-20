@@ -113,17 +113,28 @@ type TransportSummary struct {
 }
 
 type Report struct {
-	Version        int                `json:"version"`
-	Repetitions    int                `json:"repetitions"`
-	Models         []string           `json:"models"`
-	Skipped        []SkippedModel     `json:"skipped"`
-	Results        []Result           `json:"results"`
-	Summaries      []TransportSummary `json:"summaries"`
-	Recommendation Recommendation     `json:"recommendation"`
+	Version                int                    `json:"version"`
+	Repetitions            int                    `json:"repetitions"`
+	Models                 []string               `json:"models"`
+	Skipped                []SkippedModel         `json:"skipped"`
+	Results                []Result               `json:"results"`
+	Summaries              []TransportSummary     `json:"summaries"`
+	Recommendation         Recommendation         `json:"recommendation"`
+	ProtocolRecommendation ProtocolRecommendation `json:"protocol_recommendation"`
 }
 
 type Recommendation struct {
 	Model        string  `json:"model,omitempty"`
+	Transport    string  `json:"transport,omitempty"`
+	PassRate     float64 `json:"pass_rate"`
+	Passed       int     `json:"passed"`
+	Runs         int     `json:"runs"`
+	MedianWallMS int64   `json:"median_wall_ms"`
+}
+
+// ProtocolRecommendation ranks one transport across every measured model;
+// Recommendation still identifies the best individual model/transport pair.
+type ProtocolRecommendation struct {
 	Transport    string  `json:"transport,omitempty"`
 	PassRate     float64 `json:"pass_rate"`
 	Passed       int     `json:"passed"`

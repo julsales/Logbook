@@ -62,6 +62,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data.
 - The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
 - Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
+- Evaluation reports distinguish the global protocol recommendation across evaluated models from the best individual model/protocol pair. Installed models outside the catalog hardware budget are reported as hardware-incompatible and receive no evaluation requests (2026-10-20).
 
 ### Generated Wails bindings — 2026-09-15
 
