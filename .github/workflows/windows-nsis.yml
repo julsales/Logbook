@@ -4,6 +4,11 @@ name: Windows NSIS
 
 on:
   workflow_call:
+    inputs:
+      upload_artifacts:
+        description: Upload installer and exe artifacts (releases only).
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -62,6 +67,7 @@ jobs:
           test -f build/bin/logbook.exe
           test -f build/bin/logbook-amd64-installer.exe
       - name: Upload Windows installer
+        if: inputs.upload_artifacts
         uses: actions/upload-artifact@v4
         with:
           name: logbook-amd64-installer.exe
@@ -69,6 +75,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
       - name: Upload Windows exe
+        if: inputs.upload_artifacts
         uses: actions/upload-artifact@v4
         with:
           name: logbook.exe
