@@ -509,4 +509,73 @@ describe('SideChat auto-scroll', () => {
       expect(container.scrollTop).toBe(750);
     });
   });
+
+  it('does not pull the view down when the reader has scrolled up', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    const container = screen.getByLabelText('Chat messages');
+    Object.defineProperty(container, 'scrollHeight', {configurable: true, get: () => 900});
+    Object.defineProperty(container, 'clientHeight', {configurable: true, get: () => 200});
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Tell me more');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(900);
+    });
+
+    container.scrollTop = 40;
+    container.dispatchEvent(new Event('scroll'));
+    emitWailsEvent('chat:token', {noteId: 41, messageId: 10, token: 'More details'});
+
+    await waitFor(() => {
+      expect(screen.getByText(/More details/)).toBeInTheDocument();
+    });
+    expect(container.scrollTop).toBe(40);
+  });
+
+  it('returns to the newest message when the reader sends after scrolling up', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    const container = screen.getByLabelText('Chat messages');
+    Object.defineProperty(container, 'scrollHeight', {configurable: true, get: () => 900});
+    Object.defineProperty(container, 'clientHeight', {configurable: true, get: () => 200});
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Tell me more');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(900);
+    });
+
+    container.scrollTop = 40;
+    container.dispatchEvent(new Event('scroll'));
+    await user.type(input, 'And the next step?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(screen.getByText('And the next step?')).toBeInTheDocument();
+      expect(container.scrollTop).toBe(900);
+    });
+  });
+
+  it('follows the latest history after the note changes', async () => {
+    mocks.listChatMessages
+      .mockResolvedValueOnce([{id: 1, role: 'user', body: 'Old question'}])
+      .mockResolvedValueOnce([{id: 2, role: 'user', body: 'New question'}]);
+    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    expect(await screen.findByText('Old question')).toBeInTheDocument();
+    const container = screen.getByLabelText('Chat messages');
+    Object.defineProperty(container, 'scrollHeight', {configurable: true, get: () => 900});
+    Object.defineProperty(container, 'clientHeight', {configurable: true, get: () => 200});
+    container.scrollTop = 40;
+    container.dispatchEvent(new Event('scroll'));
+
+    rerender(<SideChat noteId={42} open ollamaReady selection="" noteBody="" />);
+
+    expect(await screen.findByText('New question')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(900);
+    });
+  });
 });
