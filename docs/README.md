@@ -12,6 +12,10 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 | [`../specs/README.md`](../specs/README.md) | Router to focused current product/business/technical specs. |
 | [`../DESIGN.md`](../DESIGN.md) | Design tokens and visual-system rules. |
 
+## Academic proposal
+
+[`proposal/Logbook_Revisao_SR1.pdf`](proposal/Logbook_Revisao_SR1.pdf) is the SR1-revised project proposal (CESAR School, Grupo 5). Its Machine Learning scope is summarized as a current contract in [`../specs/features/ml-track.md`](../specs/features/ml-track.md).
+
 ## Current specs vs history
 
 Current contracts are intentionally split by topic under `specs/features/`, `specs/business-rules/`, and `specs/technical/`. Agents should load only the files selected by `specs/README.md` for the task at hand.
