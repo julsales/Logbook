@@ -7,3 +7,4 @@
 - Stable/prerelease GitHub Releases are created from version tags whose version matches `wails.json`.
 - Release artifacts include checksums according to the release workflow.
 - Packaging scripts/build metadata are development/release infrastructure, not runtime dependencies users must install manually.
+- Ordinary local builds use the committed Wails bindings and do not rewrite `frontend/wailsjs/` or synchronize `go.mod`; binding regeneration is an explicit step after exported Wails methods change.

@@ -128,8 +128,10 @@ func hasELFMagic(path string) bool {
 
 // repairOllamaLibSymlinks recreates the SONAME symlinks (libllama.so.0 ->
 // libllama.so.0.3.0) for installs extracted before the installer preserved
-// archive symlinks. Without them the dynamic loader cannot resolve the vendor
-// libraries and llama-server exits with status 127.
+// archive symlinks. Dangling links, wrong targets, and regular files sitting
+// on the SONAME path are replaced. Without a correct relative link the
+// dynamic loader cannot resolve the vendor libraries and llama-server exits
+// with status 127.
 func repairOllamaLibSymlinks(appDataRoot string) {
 	if runtime.GOOS == "windows" {
 		return
@@ -147,12 +149,18 @@ func repairOllamaLibSymlinks(appDataRoot string) {
 			return nil
 		}
 		linkPath := filepath.Join(filepath.Dir(path), linkName)
-		if _, statErr := os.Lstat(linkPath); statErr == nil {
+		if hasExpectedVendorLibLink(linkPath, entry.Name()) {
 			return nil
 		}
+		_ = os.Remove(linkPath)
 		_ = os.Symlink(entry.Name(), linkPath)
 		return nil
 	})
+}
+
+func hasExpectedVendorLibLink(linkPath, target string) bool {
+	got, err := os.Readlink(linkPath)
+	return err == nil && got == target
 }
 
 // versionedLibLinkName returns the SONAME-style link (name.so.MAJOR) implied by
