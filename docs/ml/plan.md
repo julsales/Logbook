@@ -22,8 +22,44 @@ Como rodar cada passo: `docs/ml/README.md` (no PR #112 em diante). Os PRs empilh
 - Testes: reprovadas nunca chegam ao quiz nem aos flashcards; ausência do modelo degrada sem erro.
 - Aceite: filtro antes do quiz e dos flashcards. MUST (vira SHOULD se o prazo apertar).
 
+### Contrato RF06 ↔ RF05 (LOG-17 entrega, LOG-18 consome)
+
+Definido de antemão para lfan (RF06) e tcq (RF05) trabalharem em paralelo sem combinar nada. Fica em `internal/validity/filter.go`, que é do RF06:
+
+```go
+type Decision string
+
+const (
+	DecisionApproved   Decision = "approved"
+	DecisionRejected   Decision = "rejected"
+	DecisionUnfiltered Decision = "unfiltered" // sem modelo ou sem embeddings
+)
+
+type Verdict struct {
+	Decision Decision
+	PInvalid float64 // P(inválida); 0 quando Unfiltered
+	Model    string  // "família params" do classificador; "" quando Unfiltered
+}
+
+type Embedder interface {
+	Embed(ctx context.Context, model string, texts []string) ([][]float32, error)
+}
+
+// NewFilter: classifier nil faz todo veredito sair Unfiltered.
+func NewFilter(classifier *Classifier, embedder Embedder) *Filter
+
+// Check devolve um veredito por par, na mesma ordem de pairs.
+func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.Pair) ([]Verdict, error)
+```
+
+- Limiar: o `Threshold` do classificador exportado pelo RF04; não há limiar por chamada.
+- Textos e embeddings: os mesmos do treino (`buildExamples` em `cmd/logbook-ml/classify.go`, com `ai.EmbedModel`, em um lote por chamada). O RF06 move essa montagem para `internal/validity` e o `classify-features` passa a usá-la.
+- Falhas: sem classificador ou com o embedding indisponível, todos os pares saem `Unfiltered` com `err == nil`, para nunca bloquear o quiz. Só o cancelamento do contexto devolve erro (`ctx.Err()`).
+- Uso no RF05: `Approved` e `Unfiltered` podem ir para o quiz e para a proposta de flashcards; `Rejected` nunca. O RF05 declara a interface no próprio pacote (`Check(...)`) e usa um fake até o RF06 entrar.
+- Persistência: a migração do RF05 cria em cada questão derivada `p_invalid REAL NULL`, `filter_decision TEXT NOT NULL CHECK (filter_decision IN ('approved','rejected','unfiltered'))` e `filter_model TEXT NULL`. O RF06 não cria tabela.
+
 ### 6. RF05 + RF07 — quiz com questões do ENEM e flashcards no FSRS por área · LOG-18 / #121
-- Depende do desacoplamento do quiz (#109 / LOG-10).
+- Depende do desacoplamento do quiz (#109 / LOG-10). Consome o filtro do RF06 pelo contrato acima.
 - RF05: para a nota aberta, recuperar questões do ENEM relacionadas, gerar as derivadas em job assíncrono (eventos Wails, cancelável) e servir as aprovadas como fonte de quiz independente dos flashcards.
 - RF07: aprovadas viram flashcards **só após confirmação do usuário**, agendadas pelo FSRS existente; cada cartão guarda área e questão base para o histórico por área.
 - Migração para questões derivadas persistidas; importação do dataset por seletor nativo de pasta; regenerar bindings.
