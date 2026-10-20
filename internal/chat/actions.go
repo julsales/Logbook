@@ -13,6 +13,7 @@ import (
 	"logbook/internal/flashcards"
 	"logbook/internal/quizzes"
 	"logbook/internal/studyactions"
+	"logbook/internal/studytools"
 )
 
 const (
@@ -41,6 +42,7 @@ type ActionDonePayload struct {
 	Kind     string               `json:"kind"`
 	Markdown string               `json:"markdown"`
 	Quiz     *quizzes.StartResult `json:"quiz,omitempty"`
+	Proposal *studytools.Proposal `json:"proposal,omitempty"`
 }
 
 // ActionErrorPayload is emitted on EventActionError. Message is generic and must not

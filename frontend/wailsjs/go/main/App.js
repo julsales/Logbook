@@ -30,6 +30,10 @@ export function ConfirmChatFlashcards(arg1, arg2) {
   return window['go']['main']['App']['ConfirmChatFlashcards'](arg1, arg2);
 }
 
+export function ConfirmChatStudyFlashcards(arg1, arg2) {
+  return window['go']['main']['App']['ConfirmChatStudyFlashcards'](arg1, arg2);
+}
+
 export function CreateDefaultWorkspace(arg1) {
   return window['go']['main']['App']['CreateDefaultWorkspace'](arg1);
 }
@@ -276,6 +280,14 @@ export function SetSelectedChatModel(arg1) {
 
 export function StartChat(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['StartChat'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function StartChatAction(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['StartChatAction'](arg1, arg2, arg3, arg4);
+}
+
+export function StartChatQuiz(arg1, arg2) {
+  return window['go']['main']['App']['StartChatQuiz'](arg1, arg2);
 }
 
 export function StartExport(arg1, arg2) {

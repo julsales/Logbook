@@ -8,4 +8,10 @@
 - Model removal uses the managed Ollama API/path and never accepts arbitrary filesystem deletion targets.
 - `nomic-embed-text` is reserved for embeddings rather than selectable chat output.
 - Model/runtime operations are machine-scoped and should not be accidentally canceled by workspace lifecycle unless the operation itself depends on a workspace.
+- Study-tool generation supports two Ollama transports over the same loopback-only client boundary: native function/tool calls and JSON Schema-constrained output. Both are non-streaming, response-bounded, and decoded into the same domain candidate.
+- Unknown tool names, multiple ambiguous calls, malformed/oversized arguments, and payloads that fail domain validation are rejected. A fallback transport, if enabled by evaluation evidence, performs at most one retry.
+- The opt-in study-tool evaluator discovers installed models, runs fixed fixtures without downloading weights, and records aggregate validity, safety, duration, and token metrics without raw prompts/documents/responses.
 - Managed Ollama and hardware-probe subprocesses must run without visible console windows on Windows.
+
+- Study-tool evaluations intersect installed allowlisted chat models with the catalog hardware-compatible set before sending requests; incompatible installed models are reported as `hardware_incompatible`. CPU-only machines use the existing RAM budget, and an empty compatible set evaluates no models.
+- Reports rank protocols across all evaluated models by pass rate, then median wall latency, separately from the best model/protocol pair. The global protocol recommendation supports the production transport decision; the best pair does not replace the user-selected model.
