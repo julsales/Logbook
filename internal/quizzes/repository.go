@@ -3,10 +3,16 @@ package quizzes
 import (
 	"database/sql"
 	"fmt"
+	"html"
 	"regexp"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 var (
@@ -188,14 +194,25 @@ func offlineFallbackFromNoteBody(body string) []generatedQuestion {
 
 func practiceLines(body string) []string {
 	lines := make([]string, 0)
-	fenced := false
+	var fenceChar byte
+	fenceLength := 0
 	for _, line := range strings.Split(body, "\n") {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") {
-			fenced = !fenced
-			continue
+		if len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+			run := 0
+			for run < len(trimmed) && trimmed[run] == trimmed[0] {
+				run++
+			}
+			if fenceLength == 0 && run >= 3 {
+				fenceChar, fenceLength = trimmed[0], run
+				continue
+			}
+			if fenceLength > 0 && trimmed[0] == fenceChar && run >= fenceLength && strings.TrimSpace(trimmed[run:]) == "" {
+				fenceLength = 0
+				continue
+			}
 		}
-		if fenced || trimmed == "" || headingPattern.MatchString(trimmed) {
+		if fenceLength > 0 || trimmed == "" || headingPattern.MatchString(trimmed) {
 			continue
 		}
 		if match := bulletPattern.FindStringSubmatch(trimmed); match != nil {
@@ -212,11 +229,14 @@ func clozeLine(line string) (generatedQuestion, bool) {
 	if len(fields) < 3 {
 		return generatedQuestion{}, false
 	}
-	for i := len(fields) - 1; i >= 0; i-- {
+	// Bound full-line copies and scans even when every candidate leaks its answer.
+	attempts := 0
+	for i := len(fields) - 1; i >= 0 && attempts < 16; i-- {
 		word := strings.Trim(fields[i], ".,;:!?\"'()[]")
 		if len([]rune(word)) < 4 {
 			continue
 		}
+		attempts++
 		masked := append([]string(nil), fields...)
 		masked[i] = "____"
 		prompt := truncateKeepingBlank("Fill in the missing word: "+strings.Join(masked, " "), 160)
@@ -229,12 +249,36 @@ func clozeLine(line string) (generatedQuestion, bool) {
 }
 
 func stripMarkup(line string) string {
-	line = strings.ReplaceAll(line, "**", "")
-	line = strings.ReplaceAll(line, "__", "")
-	line = strings.ReplaceAll(line, "`", "")
-	line = strings.ReplaceAll(line, "*", "")
-	line = strings.ReplaceAll(line, "_", "")
-	return line
+	// Plain prose needs no Markdown tree, including long repeated-word lines.
+	if !strings.ContainsAny(line, "*_`[<\\&") {
+		return line
+	}
+	source := []byte(line)
+	document := goldmark.DefaultParser().Parse(text.NewReader(source))
+	var visible strings.Builder
+	_ = ast.Walk(document, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := node.(type) {
+		case *ast.Text:
+			value := string(n.Segment.Value(source))
+			if n.IsRaw() {
+				visible.WriteString(value)
+			} else {
+				visible.WriteString(html.UnescapeString(string(util.UnescapePunctuations([]byte(value)))))
+			}
+			if n.SoftLineBreak() || n.HardLineBreak() {
+				visible.WriteByte(' ')
+			}
+		case *ast.String:
+			visible.Write(n.Value)
+		case *ast.AutoLink:
+			visible.Write(n.Label(source))
+		}
+		return ast.WalkContinue, nil
+	})
+	return visible.String()
 }
 
 func answerAppearsInPrompt(prompt, answer string) bool {
