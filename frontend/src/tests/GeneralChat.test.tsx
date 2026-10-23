@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {GeneralChat} from '../components/GeneralChat';
 import {SideChat} from '../components/SideChat';
-import {chatInputRow, chatMessages, chatModeRow, generalChatColumn, generalChatPage} from '../components/classes';
+import {chatInputRow, chatModeRow, generalChatColumn, generalChatMessages, generalChatPage} from '../components/classes';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -191,6 +191,30 @@ describe('GeneralChat failed sends', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('general chat retrieve failed');
     });
     expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+  });
+
+  it('removes the optimistic user message when generalchat:error arrives before StartGeneralChat resolves', async () => {
+    let resolveStart: ((value: string) => void) | undefined;
+    mocks.startGeneralChat.mockImplementation(() => new Promise((resolve) => {
+      resolveStart = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
+    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-late'});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
+    });
+
+    resolveStart?.('job-late');
+    await waitFor(() => {
+      expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+    });
   });
 
   it('keeps a newer send active when an earlier StartGeneralChat promise resolves after its early error', async () => {
@@ -449,7 +473,7 @@ describe('GeneralChat auto-scroll', () => {
 describe('GeneralChat width and scroll styling', () => {
   it('uses expanded column width, chat scrollbar, and reserved right-side space', () => {
     expect(generalChatColumn).toMatch(/max-w-5xl/);
-    expect(chatMessages).toMatch(/chat-scrollbar/);
-    expect(chatMessages).toMatch(/pr-4/);
+    expect(generalChatMessages).toMatch(/chat-scrollbar/);
+    expect(generalChatMessages).toMatch(/pr-4/);
   });
 });

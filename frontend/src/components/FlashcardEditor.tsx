@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
+import {TrashIcon} from './TrashIcon';
 import {flashcardAddTile, flashcardDeckGrid, flashcardTile, flashcardTileAction, ratingButton} from './studyClasses';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
 import type {Flashcard, ReviewHistoryEntry} from './types';
@@ -220,17 +221,13 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                 Edit
               </button>
               <button
-                className={`${flashcardTileAction} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                className={`${flashcardTileAction} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                 type="button"
                 aria-label={`Delete ${card.front}`}
                 title={`Delete ${card.front}`}
                 onClick={() => { void removeCard(card.id); }}
               >
-                <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 6h18" />
-                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                </svg>
+                <TrashIcon className="h-3 w-3" />
               </button>
             </div>
             <p className="pointer-events-none absolute top-2 left-3 m-0 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
@@ -293,17 +290,13 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                     Down
                   </button>
                   <button
-                    className={`${ratingButton} inline-flex items-center gap-1 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                    className={`${ratingButton} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                     type="button"
                     aria-label="Delete flashcard"
                     title="Delete flashcard"
                     onClick={() => { void removeSelected(); }}
                   >
-                    <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                    </svg>
+                    <TrashIcon className="h-3 w-3" />
                   </button>
                 </>
               ) : null}
