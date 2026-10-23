@@ -193,84 +193,81 @@ describe('GeneralChat failed sends', () => {
     expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
   });
 
-  it('removes the optimistic user message when generalchat:error arrives before StartGeneralChat resolves', async () => {
-    let resolveStart: ((value: string) => void) | undefined;
-    mocks.startGeneralChat.mockImplementation(() => new Promise((resolve) => {
-      resolveStart = resolve;
-    }));
+  it('keeps a newer send active when an earlier StartGeneralChat promise resolves after its early error', async () => {
+    let resolveFirstStart: ((value: string) => void) | undefined;
+    mocks.startGeneralChat.mockImplementation(() => {
+      if (!resolveFirstStart) {
+        return new Promise((resolve) => {
+          resolveFirstStart = resolve;
+        });
+      }
+      return Promise.resolve('job-second');
+    });
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
 
     const input = await screen.findByPlaceholderText('Search across your library…');
-    await user.type(input, 'What is ATP?');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
+    const send = screen.getByRole('button', {name: 'Send'});
+    await user.type(input, 'First question');
+    await user.click(send);
 
-    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
-    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-late'});
+    expect(await screen.findByText('First question')).toBeInTheDocument();
+    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-first'});
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
     });
 
-    resolveStart?.('job-late');
-    await waitFor(() => {
-      expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
-    });
-  });
-
-  it('removes only the failed send when overlapping general chat jobs error', async () => {
-    mocks.startGeneralChat
-      .mockResolvedValueOnce('job-1')
-      .mockResolvedValueOnce('job-2');
-    const user = userEvent.setup();
-    render(<GeneralChat ollamaReady />);
-
-    const input = await screen.findByPlaceholderText('Search across your library…');
-    await user.type(input, 'First question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
     await user.type(input, 'Second question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
-
+    expect(send).toBeEnabled();
+    await user.click(send);
     await waitFor(() => {
       expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Second question')).toBeInTheDocument();
+      expect(send).toBeDisabled();
     });
 
-    emitWailsEvent('generalchat:error', {message: 'first send failed', jobId: 'job-1'});
-
+    await user.type(input, 'Third question');
+    resolveFirstStart?.('job-first');
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('first send failed');
+      expect(screen.queryByText('First question')).not.toBeInTheDocument();
     });
-    expect(screen.queryByText('First question')).not.toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+    expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+    expect(input).toHaveValue('Third question');
     expect(screen.getByText('Second question')).toBeInTheDocument();
   });
+
 });
 
-describe('GeneralChat overlapping streams', () => {
-  it('does not reload history while a newer stream is still in flight', async () => {
+describe('GeneralChat single-flight sends', () => {
+  it('blocks another send until the active response finishes', async () => {
     mocks.startGeneralChat
       .mockResolvedValueOnce('job-1')
       .mockResolvedValueOnce('job-2');
-    mocks.listGeneralChatMessages.mockResolvedValue([]);
 
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
     const input = await screen.findByPlaceholderText('Search across your library…');
+    const send = screen.getByRole('button', {name: 'Send'});
 
     await user.type(input, 'First question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
-    await user.type(input, 'Second question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.click(send);
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1);
+    });
 
+    await user.type(input, 'Second question');
+    expect(send).toBeDisabled();
+    await user.keyboard('{Enter}');
+    expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1);
+
+    emitWailsEvent('generalchat:done', {messageId: 2});
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
     await waitFor(() => {
       expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
     });
-
-    emitWailsEvent('generalchat:token', {messageId: 2, token: 'First '});
-    emitWailsEvent('generalchat:done', {messageId: 2});
-
-    emitWailsEvent('generalchat:token', {messageId: 3, token: 'Second answer'});
-    expect(await screen.findByText('Second answer')).toBeInTheDocument();
-    expect(document.querySelectorAll('[data-role="assistant"]')).toHaveLength(2);
-    expect(mocks.listGeneralChatMessages).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -434,10 +431,13 @@ describe('GeneralChat auto-scroll', () => {
       expect(container.scrollTop).toBe(1000);
     });
 
+    emitWailsEvent('generalchat:done', {messageId: 2});
     container.scrollTop = 40;
     container.dispatchEvent(new Event('scroll'));
     await user.type(input, 'And mitochondria?');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
+    const send = screen.getByRole('button', {name: 'Send'});
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
 
     await waitFor(() => {
       expect(screen.getByText('And mitochondria?')).toBeInTheDocument();
