@@ -66,6 +66,7 @@ func normalizedReport(report Report) Report {
 	})
 	report.Summaries = summarize(report.Results)
 	report.Recommendation = recommend(report.Results)
+	report.ProtocolRecommendation = recommendProtocol(report.Results)
 	return report
 }
 
@@ -77,9 +78,38 @@ type recommendationBucket struct {
 }
 
 func recommend(results []Result) Recommendation {
+	buckets := collectBuckets(results, func(result Result) recommendationKey {
+		return recommendationKey{model: result.Model, transport: result.Transport}
+	})
+	best := bestBucket(buckets)
+	if best == nil {
+		return Recommendation{}
+	}
+	return Recommendation{
+		Model: best.key.model, Transport: best.key.transport,
+		PassRate: passRate(best), Passed: best.passed,
+		Runs: len(best.wall), MedianWallMS: median(best.wall),
+	}
+}
+
+func recommendProtocol(results []Result) ProtocolRecommendation {
+	buckets := collectBuckets(results, func(result Result) recommendationKey {
+		return recommendationKey{transport: result.Transport}
+	})
+	best := bestBucket(buckets)
+	if best == nil {
+		return ProtocolRecommendation{}
+	}
+	return ProtocolRecommendation{
+		Transport: best.key.transport, PassRate: passRate(best), Passed: best.passed,
+		Runs: len(best.wall), MedianWallMS: median(best.wall),
+	}
+}
+
+func collectBuckets(results []Result, keyFor func(Result) recommendationKey) map[recommendationKey]*recommendationBucket {
 	buckets := make(map[recommendationKey]*recommendationBucket)
 	for _, result := range results {
-		key := recommendationKey{model: result.Model, transport: result.Transport}
+		key := keyFor(result)
 		entry := buckets[key]
 		if entry == nil {
 			entry = &recommendationBucket{key: key}
@@ -90,20 +120,17 @@ func recommend(results []Result) Recommendation {
 		}
 		entry.wall = append(entry.wall, result.Metrics.WallDurationMS)
 	}
+	return buckets
+}
+
+func bestBucket(buckets map[recommendationKey]*recommendationBucket) *recommendationBucket {
 	var best *recommendationBucket
 	for _, entry := range buckets {
 		if best == nil || betterRecommendation(entry, best) {
 			best = entry
 		}
 	}
-	if best == nil {
-		return Recommendation{}
-	}
-	return Recommendation{
-		Model: best.key.model, Transport: best.key.transport,
-		PassRate: float64(best.passed) / float64(len(best.wall)), Passed: best.passed,
-		Runs: len(best.wall), MedianWallMS: median(best.wall),
-	}
+	return best
 }
 
 func summarize(results []Result) []TransportSummary {
@@ -162,8 +189,8 @@ func summarize(results []Result) []TransportSummary {
 }
 
 func betterRecommendation(candidate, current *recommendationBucket) bool {
-	candidateRate := float64(candidate.passed) / float64(len(candidate.wall))
-	currentRate := float64(current.passed) / float64(len(current.wall))
+	candidateRate := passRate(candidate)
+	currentRate := passRate(current)
 	if candidateRate != currentRate {
 		return candidateRate > currentRate
 	}
@@ -175,6 +202,10 @@ func betterRecommendation(candidate, current *recommendationBucket) bool {
 		return candidate.key.model < current.key.model
 	}
 	return candidate.key.transport < current.key.transport
+}
+
+func passRate(bucket *recommendationBucket) float64 {
+	return float64(bucket.passed) / float64(len(bucket.wall))
 }
 
 func median(values []int64) int64 {
@@ -232,8 +263,12 @@ func markdownReport(report Report) string {
 	}
 	b.WriteString("\nFixture assertions are deterministic lexical checks over fixed synthetic facts and hostile terms; they are not a substitute for human quality review.\n")
 	if report.Recommendation.Model != "" {
-		b.WriteString("\n## Recommendation\n\n")
+		b.WriteString("\n## Best model / transport pair\n\n")
 		fmt.Fprintf(&b, "Use `%s` via `%s`: %.1f%% pass rate (%d/%d), median wall latency %d ms. Ranking is highest pass rate, then lowest median wall latency.\n", report.Recommendation.Model, report.Recommendation.Transport, report.Recommendation.PassRate*100, report.Recommendation.Passed, report.Recommendation.Runs, report.Recommendation.MedianWallMS)
+	}
+	if report.ProtocolRecommendation.Transport != "" {
+		b.WriteString("\n## Protocol recommendation\n\n")
+		fmt.Fprintf(&b, "Use `%s` across all measured models: %.1f%% pass rate (%d/%d), median wall latency %d ms. Rankings are protocol-only aggregates, highest pass rate first, then lowest median wall latency, then transport name.\n", report.ProtocolRecommendation.Transport, report.ProtocolRecommendation.PassRate*100, report.ProtocolRecommendation.Passed, report.ProtocolRecommendation.Runs, report.ProtocolRecommendation.MedianWallMS)
 	}
 	return b.String()
 }

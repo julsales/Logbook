@@ -21,7 +21,7 @@ type tagsResponse struct {
 	} `json:"models"`
 }
 
-func DiscoverModels(ctx context.Context, host string, client *http.Client) (Discovery, error) {
+func DiscoverModels(ctx context.Context, host string, client *http.Client, hardware ai.Hardware) (Discovery, error) {
 	tagsURL, err := tagsEndpoint(host)
 	if err != nil {
 		return Discovery{}, err
@@ -60,6 +60,11 @@ func DiscoverModels(ctx context.Context, host string, client *http.Client) (Disc
 	for _, id := range ai.AllowedChatModels() {
 		allowed[id] = struct{}{}
 	}
+	recommended := ai.Recommend(hardware)
+	compatible := make(map[string]struct{}, len(recommended.Compatible))
+	for _, id := range recommended.Compatible {
+		compatible[id] = struct{}{}
+	}
 	seen := make(map[string]bool)
 	discovery := Discovery{Installed: make([]string, 0), Skipped: make([]SkippedModel, 0)}
 	for _, model := range payload.Models {
@@ -77,6 +82,10 @@ func DiscoverModels(ctx context.Context, host string, client *http.Client) (Disc
 		}
 		if _, ok := allowed[name]; !ok {
 			discovery.Skipped = append(discovery.Skipped, SkippedModel{Name: name, Reason: "not_allowlisted"})
+			continue
+		}
+		if _, ok := compatible[name]; !ok {
+			discovery.Skipped = append(discovery.Skipped, SkippedModel{Name: name, Reason: "hardware_incompatible"})
 			continue
 		}
 		discovery.Installed = append(discovery.Installed, name)

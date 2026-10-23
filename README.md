@@ -46,13 +46,13 @@ Both scripts are idempotent. Pass `--no-run` / `-NoRun` to build without launchi
 
 ```bash
 cd frontend && npm ci && cd ..
-go tool wails dev
+go tool wails dev -nosyncgomod
 ```
 
 On Ubuntu 24.04 / WebKit2GTK 4.1 environments, use:
 
 ```bash
-go tool wails dev -tags webkit2_41
+go tool wails dev -nosyncgomod -tags webkit2_41
 ```
 
 For frontend-only iteration:
@@ -91,10 +91,10 @@ CI includes Linux pure-Go tests, Linux CGO/path/SQLite coverage, Windows path/SQ
 
 ```bash
 # Linux / WebKit2GTK 4.1
-go tool wails build -tags webkit2_41
+go tool wails build -skipbindings -nosyncgomod -tags webkit2_41
 
 # Windows
-go tool wails build
+go tool wails build -skipbindings -nosyncgomod
 ```
 
 Artifacts are written under `build/bin/`.
@@ -120,7 +120,7 @@ docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/build/bin:/src/build/bin"
 ### Windows NSIS
 
 ```bash
-go tool wails build -nsis
+go tool wails build -skipbindings -nosyncgomod -nsis
 scripts/smoke-windows-exe.sh
 ```
 
@@ -146,7 +146,11 @@ After changing exported methods on `App`, regenerate frontend bindings:
 go tool wails generate module
 ```
 
-Generated TypeScript bindings live under `frontend/wailsjs/`.
+The Wails CLI version is pinned in `go.mod`; using `go tool wails` avoids
+depending on a globally installed version. Binding generation updates
+`frontend/wailsjs/` so TypeScript stays aligned with the backend API.
+Regular builds skip that generation and Go module syncing so they do not
+leave generated bindings or `go.mod` modified in the working tree.
 
 ## Repository layout
 
