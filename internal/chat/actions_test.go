@@ -19,6 +19,7 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/studyactions"
 	"logbook/internal/testing/dbtest"
+	"logbook/internal/workspace"
 
 	appinfra "logbook/internal/app"
 )
@@ -823,5 +824,48 @@ func TestStartProposeAction_cancelAllAndWaitStopsCompleterAndSkipsPersist(t *tes
 		if ev.name == EventActionDone {
 			t.Fatalf("unexpected %s after cancel: %+v", EventActionDone, rec.snapshot())
 		}
+	}
+}
+
+type quizWorkspaceSwitch struct {
+	first, next *workspace.Workspace
+	calls       int
+}
+
+func (p *quizWorkspaceSwitch) Current() (*workspace.Workspace, error) {
+	p.calls++
+	if p.calls == 1 {
+		return p.first, nil
+	}
+	return p.next, nil
+}
+
+func TestProposeStartQuizKeepsSourceWorkspace(t *testing.T) {
+	first, next := dbtest.NewWorkspace(t), dbtest.NewWorkspace(t)
+	original, err := notes.NewService(staticWorkspaceProvider{workspace: first.Workspace}).Create("Original", "Plants use photosynthesis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := notes.NewService(staticWorkspaceProvider{workspace: next.Workspace}).Create("Unrelated", "Cells store energy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.ID != other.ID {
+		t.Fatal("fixture needs overlapping note IDs")
+	}
+	provider := &quizWorkspaceSwitch{first: first.Workspace, next: next.Workspace}
+	service := &Service{notes: notes.NewService(provider), quizzes: quizzes.NewService(provider)}
+	result, err := service.proposeStartQuiz(original.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Quiz == nil || len(result.Quiz.Questions) != 1 || result.Quiz.Questions[0].Answer != "photosynthesis" {
+		t.Fatalf("quiz = %+v", result.Quiz)
+	}
+	if got := countQuizAttempts(t, first.Workspace.DB(), original.ID); got != 1 {
+		t.Fatalf("source attempts = %d, want 1", got)
+	}
+	if got := countQuizAttempts(t, next.Workspace.DB(), other.ID); got != 0 {
+		t.Fatalf("unrelated attempts = %d, want 0", got)
 	}
 }

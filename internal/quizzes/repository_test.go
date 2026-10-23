@@ -89,6 +89,20 @@ func TestClozeLineBoundsWorkForRepeatedWords(t *testing.T) {
 	}
 }
 
+func TestClozeLineKeepsInsertedBlankNearEnd(t *testing.T) {
+	line := "begin ____ " + strings.Repeat("量子計算 ", 30) + "πλαίσιο distinctive τέρμα"
+	question, ok := clozeLine(line)
+	if !ok {
+		t.Fatal("clozeLine() rejected a long line with an answer near the end")
+	}
+	if question.Answer != "τέρμα" {
+		t.Fatalf("clozeLine().Answer = %q, want %q", question.Answer, "τέρμα")
+	}
+	if !strings.HasSuffix(question.Prompt, "πλαίσιο distinctive ____") {
+		t.Fatalf("clozeLine().Prompt = %q, want context around the inserted blank", question.Prompt)
+	}
+}
+
 func BenchmarkClozeLineRepeatedWords(b *testing.B) {
 	for _, size := range []struct {
 		name  string

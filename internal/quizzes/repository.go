@@ -156,15 +156,6 @@ func (r *repository) listAttempts(noteID int64) ([]Attempt, error) {
 	return attempts, nil
 }
 
-func (r *repository) getNoteBody(noteID int64) (string, error) {
-	var body string
-	err := r.db.QueryRow(`SELECT body_markdown FROM notes WHERE id = ?`, noteID).Scan(&body)
-	if err != nil {
-		return "", fmt.Errorf("get note body: %w", err)
-	}
-	return body, nil
-}
-
 type generatedQuestion struct {
 	Prompt string
 	Answer string
@@ -239,7 +230,11 @@ func clozeLine(line string) (generatedQuestion, bool) {
 		attempts++
 		masked := append([]string(nil), fields...)
 		masked[i] = "____"
-		prompt := truncateKeepingBlank("Fill in the missing word: "+strings.Join(masked, " "), 160)
+		blankRune := len([]rune("Fill in the missing word: "))
+		for _, field := range masked[:i] {
+			blankRune += len([]rune(field)) + 1
+		}
+		prompt := truncateKeepingBlank("Fill in the missing word: "+strings.Join(masked, " "), 160, blankRune)
 		if !strings.Contains(prompt, "____") || answerAppearsInPrompt(prompt, word) {
 			continue
 		}
@@ -304,16 +299,14 @@ func stripPunctuation(value string) string {
 	}, value)
 }
 
-func truncateKeepingBlank(value string, max int) string {
+func truncateKeepingBlank(value string, max, blankRune int) string {
 	runes := []rune(value)
 	if len(runes) <= max {
 		return value
 	}
-	blankAt := strings.Index(value, "____")
-	if blankAt < 0 || max < 5 {
+	if blankRune < 0 || blankRune+len("____") > len(runes) || max < 5 {
 		return truncateRunes(value, max)
 	}
-	blankRune := len([]rune(value[:blankAt]))
 	end := blankRune + len([]rune("____"))
 	if extra := len(runes) - end; extra > 0 {
 		if extra > 12 {
