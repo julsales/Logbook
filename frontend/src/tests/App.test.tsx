@@ -707,12 +707,15 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
 
     render(<App />);
+    const noteList = screen.getByRole('complementary', {name: 'Note list'});
+    expect(noteList).toHaveClass('translate-x-0');
     await user.click(screen.getByRole('button', {name: 'New note'}));
     await replaceMarkdownEditorText(user, 'Fresh **note**');
 
     await waitFor(() => {
       expect(mocks.updateNote).toHaveBeenCalledWith(99, 'Untitled', 'Fresh **note**', '');
     });
+    expect(noteList).toHaveClass('-translate-x-full');
   });
 
   it('autosaves note edits without showing a save button', async () => {

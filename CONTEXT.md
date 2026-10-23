@@ -21,6 +21,12 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
+### CI artifact storage — 2026-10-20
+
+- Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.
+- New pushes cancel superseded CI runs for the same PR. Closing or merging a PR triggers cleanup of its CI artifacts, without deleting release assets or artifacts belonging to open PRs.
+- Version-tag releases retain their packaging uploads and publication flow.
+
 ### Documentation and agent context — 2026-09-15
 
 - The root `PLAN.md` is retired as an active source of truth. Its Phase 1 hardening snapshot is preserved under `specs/history/phase-1/hardening-plan.md` for regression/debugging context.
@@ -50,6 +56,14 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Selectable-text PDF import/export is supported; OCR for image-only PDFs remains expansion scope.
 - First-run import may create/restore the default workspace rather than requiring a separate manual setup step.
 
+### Agent-generated study artifacts — 2026-09-17
+
+- Local chat models may propose flashcards or quiz questions through a typed, allowlisted study-tool contract. Tool calls and schema-constrained JSON are protocol adapters for the same validated domain payload, not separate product behaviors.
+- Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data.
+- The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
+- Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
+- Evaluation reports distinguish the global protocol recommendation across evaluated models from the best individual model/protocol pair. Installed models outside the catalog hardware budget are reported as hardware-incompatible and receive no evaluation requests (2026-10-20).
+
 ### Generated Wails bindings — 2026-09-15
 
 - Generated bindings remain versioned under `frontend/wailsjs/` for frontend builds and typechecking from a clean clone.
@@ -75,6 +89,7 @@ Add only terminology that agents and contributors need to use consistently acros
 - **General chat:** cross-note RAG chat over indexed notes and approved supplemental knowledge-base documents, with citations.
 - **Historical task spec:** completed implementation instructions retained for debugging/rationale; not a current product contract.
 - **Focused spec:** a current, topic-specific contract linked by `specs/README.md`.
+- **Study-tool candidate:** the typed, untrusted flashcard-or-quiz payload produced by a local-model protocol adapter and accepted only after shared domain validation.
 
 ## Superseded decisions
 

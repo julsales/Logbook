@@ -1,6 +1,8 @@
 package quizzes
 
 import (
+	"database/sql"
+	"errors"
 	"testing"
 
 	"logbook/internal/flashcards"
@@ -125,5 +127,31 @@ func TestStartQuizFallsBackWhenFlashcardsEmpty(t *testing.T) {
 	}
 	if len(started.Questions) == 0 {
 		t.Fatal("expected generated questions from headings when flashcards are empty")
+	}
+}
+
+func TestStartFromQuestionsThenOn_rollsBackWhenCallbackFails(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	quizService := NewService(provider)
+	note, err := noteService.Create("Quiz", "Body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = quizService.StartFromQuestionsThenOn(fixture.Workspace.DB(), note.ID, []QuestionDraft{
+		{Prompt: "one", Answer: "one"},
+		{Prompt: "two", Answer: "two"},
+		{Prompt: "three", Answer: "three"},
+	}, func(*sql.Tx) error { return errors.New("consume failed") })
+	if err == nil {
+		t.Fatal("StartFromQuestionsThenOn() error = nil, want callback error")
+	}
+	var count int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM quiz_attempts`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("quiz attempts = %d, want 0 after rollback", count)
 	}
 }
