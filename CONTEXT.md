@@ -56,9 +56,15 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Selectable-text PDF import/export is supported; OCR for image-only PDFs remains expansion scope.
 - First-run import may create/restore the default workspace rather than requiring a separate manual setup step.
 
+### Quizzes are independent of flashcards — 2026-10-08
+
+- A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.
+- `propose_quiz` is its own typed tool. A quiz payload rejects flashcard fields, and a flashcard payload rejects quiz fields.
+- The note panel starts an offline quiz from the reconciled vault file by blanking one word. Chat quiz start uses the current selection when one is present, and otherwise that same reconciled note. The accepted answer is not readable from the prompt, fenced code is skipped, and this fallback is not the source of truth for model-generated quizzes. Model quizzes are confirmed `propose_quiz` proposals.
+
 ### Agent-generated study artifacts — 2026-09-17
 
-- Local chat models may propose flashcards or quiz questions through a typed, allowlisted study-tool contract. Tool calls and schema-constrained JSON are protocol adapters for the same validated domain payload, not separate product behaviors.
+- Local chat models may propose flashcards or quiz questions through allowlisted study tools. Tool calls and schema-constrained JSON are protocol adapters. Quiz and flashcard payloads are validated separately.
 - Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data.
 - The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
 - Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
@@ -89,7 +95,7 @@ Add only terminology that agents and contributors need to use consistently acros
 - **General chat:** cross-note RAG chat over indexed notes and approved supplemental knowledge-base documents, with citations.
 - **Historical task spec:** completed implementation instructions retained for debugging/rationale; not a current product contract.
 - **Focused spec:** a current, topic-specific contract linked by `specs/README.md`.
-- **Study-tool candidate:** the typed, untrusted flashcard-or-quiz payload produced by a local-model protocol adapter and accepted only after shared domain validation.
+- **Study-tool candidate:** the typed, untrusted payload from a local-model protocol adapter. Flashcards and quizzes each have their own shape and validator.
 
 ## Superseded decisions
 

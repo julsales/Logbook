@@ -47,6 +47,25 @@ func TestValidateCandidate_rejectsInvalidKindCountAndDuplicateOnly(t *testing.T)
 	}
 }
 
+func TestNormalizeCandidate_rejectsCrossContaminatedFields(t *testing.T) {
+	quizWithCardFields := Candidate{Kind: KindQuiz, Items: []Item{
+		{Prompt: "p1", Answer: "a1", Front: "front"},
+		{Prompt: "p2", Answer: "a2"},
+		{Prompt: "p3", Answer: "a3"},
+	}}
+	if _, err := NormalizeCandidate(quizWithCardFields); !errors.Is(err, ErrEmptyItem) {
+		t.Fatalf("quiz with front/back error = %v, want %v", err, ErrEmptyItem)
+	}
+	cardsWithQuizFields := Candidate{Kind: KindFlashcards, Items: []Item{
+		{Front: "f1", Back: "b1", Prompt: "prompt"},
+		{Front: "f2", Back: "b2"},
+		{Front: "f3", Back: "b3"},
+	}}
+	if _, err := NormalizeCandidate(cardsWithQuizFields); !errors.Is(err, ErrEmptyItem) {
+		t.Fatalf("flashcards with prompt/answer error = %v, want %v", err, ErrEmptyItem)
+	}
+}
+
 func TestDecodeCandidate_rejectsUnknownFieldsAndOversizedPayload(t *testing.T) {
 	unknown := `{"kind":"flashcards","items":[{"front":"a","back":"b"},{"front":"c","back":"d"},{"front":"e","back":"f"}],"path":"/tmp"}`
 	if _, err := DecodeCandidate([]byte(unknown)); !errors.Is(err, ErrInvalidPayload) {
