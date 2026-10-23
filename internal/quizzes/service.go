@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"logbook/internal/notes"
 	"logbook/internal/workspace"
 )
 
@@ -41,25 +42,35 @@ func (s *Service) Start(noteID int64) (StartResult, error) {
 	if err != nil {
 		return StartResult{}, err
 	}
-	repo := newRepository(current.DB())
-
-	questions, err := repo.listFlashcards(noteID)
+	note, err := notes.NewService(capturedWorkspace{current}).Get(noteID)
 	if err != nil {
 		return StartResult{}, err
 	}
-	questions = usableQuizQuestions(questions)
-	if len(questions) == 0 {
-		body, err := repo.getNoteBody(noteID)
-		if err != nil {
-			return StartResult{}, err
-		}
-		questions = generateFromBody(body)
+	return s.startFromBodyOn(current.DB(), noteID, note.BodyMarkdown)
+}
+
+// Keep note reconciliation and quiz persistence on the same captured workspace.
+type capturedWorkspace struct{ workspace *workspace.Workspace }
+
+func (p capturedWorkspace) Current() (*workspace.Workspace, error) { return p.workspace, nil }
+
+// StartFromBody builds the offline note-body quiz from body. Callers that own
+// the note pass the reconciled vault text or the chat selection. This path
+// never reads the flashcards table.
+func (s *Service) StartFromBody(noteID int64, body string) (StartResult, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return StartResult{}, err
 	}
+	return s.startFromBodyOn(current.DB(), noteID, body)
+}
+
+func (s *Service) startFromBodyOn(db *sql.DB, noteID int64, body string) (StartResult, error) {
+	questions := offlineFallbackFromNoteBody(body)
 	if len(questions) == 0 {
 		return StartResult{}, fmt.Errorf("no quiz material found for this note")
 	}
-
-	return s.startQuestionsOn(current.DB(), noteID, questions, nil)
+	return s.startQuestionsOn(db, noteID, questions, nil)
 }
 
 // StartFromQuestionsThenOn creates an AI quiz and invokes then in the same transaction.
