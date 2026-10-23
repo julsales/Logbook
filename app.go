@@ -120,6 +120,7 @@ func newApp(logger *slog.Logger) *App {
 		app.emitEvent(event, payload)
 	})
 	chatService.SetJobStarter(app.ops)
+	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
 	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocsService, app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {

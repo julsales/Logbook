@@ -3,12 +3,16 @@ package generalchat
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
 	"logbook/internal/notes"
 	"logbook/internal/rag"
@@ -29,6 +33,31 @@ type fakeCompleter struct {
 	reply            string
 	lastInstructions string
 	lastDocument     string
+}
+
+type blockingCompleter struct {
+	started chan struct{}
+	calls   atomic.Int32
+}
+
+func (c *blockingCompleter) Complete(ctx context.Context, _, _, _ string) (string, error) {
+	c.calls.Add(1)
+	select {
+	case c.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+type cancelingSuccessCompleter struct {
+	cancel context.CancelFunc
+	reply  string
+}
+
+func (c cancelingSuccessCompleter) Complete(context.Context, string, string, string) (string, error) {
+	c.cancel()
+	return c.reply, nil
 }
 
 func (f *fakeCompleter) Complete(_ context.Context, _, instructions, document string) (string, error) {
@@ -56,6 +85,10 @@ func newTestService(t *testing.T, retriever Retriever, completer Completer, logg
 	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
 	noteService := notes.NewService(provider)
 	service := NewService(provider, retriever, completer, logger)
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(fixture.WorkspacePath)
+	service.SetJobStarter(ops)
+	t.Cleanup(ops.CancelAllAndWait)
 	return service, noteService, fixture
 }
 
@@ -330,6 +363,12 @@ type recordedEvent struct {
 	payload any
 }
 
+type jobStarterFunc func(string, string, func(context.Context, func(int, int, string)) (string, error)) (string, error)
+
+func (f jobStarterFunc) Start(operation, format string, run func(context.Context, func(int, int, string)) (string, error)) (string, error) {
+	return f(operation, format, run)
+}
+
 func (r *recordingEmit) record(event string, payload any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -402,5 +441,183 @@ func TestStartSend_emptyMessageIncludesJobID(t *testing.T) {
 	payload := waitForGeneralChatError(t, rec)
 	if payload.JobID != jobID {
 		t.Fatalf("error jobId = %q, want %q", payload.JobID, jobID)
+	}
+}
+
+func TestStartSend_rejectsConcurrentSend(t *testing.T) {
+	completer := &blockingCompleter{started: make(chan struct{}, 1)}
+	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
+
+	firstJobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "First question")
+	if err != nil {
+		t.Fatalf("first StartSend() error = %v", err)
+	}
+	if firstJobID == "" {
+		t.Fatal("first StartSend() job id is empty")
+	}
+
+	select {
+	case <-completer.started:
+	case <-time.After(time.Second):
+		t.Fatal("first send did not reach completer")
+	}
+
+	secondJobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "Second question")
+	if !errors.Is(err, ErrSendInProgress) {
+		t.Fatalf("second StartSend() = %q, %v; want ErrSendInProgress", secondJobID, err)
+	}
+	if secondJobID != "" {
+		t.Fatalf("second StartSend() job id = %q, want empty", secondJobID)
+	}
+	if calls := completer.calls.Load(); calls != 1 {
+		t.Fatalf("completer calls = %d, want 1", calls)
+	}
+}
+
+func TestSend_canceledDuringCompleteDoesNotPersistOrEmitDone(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	completer := cancelingSuccessCompleter{cancel: cancel, reply: "late success"}
+	service, _, fixture := newTestService(t, &fakeRetriever{}, completer, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	got, err := service.Send(ctx, "gemma3:4b", ModeAsk, "Where is ATP made?")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Send() error = %v, want context.Canceled", err)
+	}
+	if got.ID != 0 || got.ThreadID != 0 || got.Role != "" || got.Mode != "" || got.Body != "" || len(got.Citations) != 0 {
+		t.Fatalf("Send() message = %+v, want zero value", got)
+	}
+
+	var messages, citations int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_messages`).Scan(&messages); err != nil {
+		t.Fatalf("count messages: %v", err)
+	}
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_citations`).Scan(&citations); err != nil {
+		t.Fatalf("count citations: %v", err)
+	}
+	if messages != 0 || citations != 0 {
+		t.Fatalf("rows after canceled send messages=%d citations=%d, want 0/0", messages, citations)
+	}
+	for _, ev := range rec.snapshot() {
+		if ev.name == EventDone || ev.name == EventToken {
+			t.Fatalf("canceled send emitted success event %q", ev.name)
+		}
+	}
+}
+
+func TestPersistTurn_rejectsCanceledContext(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := newRepository(fixture.DB()).persistTurn(ctx, ModeAsk, "question", "answer", nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("persistTurn() error = %v, want context.Canceled", err)
+	}
+
+	var threads, messages int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_threads`).Scan(&threads); err != nil {
+		t.Fatalf("count threads: %v", err)
+	}
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM general_chat_messages`).Scan(&messages); err != nil {
+		t.Fatalf("count messages: %v", err)
+	}
+	if threads != 0 || messages != 0 {
+		t.Fatalf("rows after canceled persist threads=%d messages=%d, want 0/0", threads, messages)
+	}
+}
+
+func TestStartSend_canceledBeforeWorkerStartEmitsTerminalErrorWithJobID(t *testing.T) {
+	service, _, _ := newTestService(t, &fakeRetriever{}, &fakeCompleter{reply: "must not complete"}, nil)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+
+	var next atomic.Int32
+	var firstDone, secondDone chan struct{}
+	service.SetJobStarter(jobStarterFunc(func(_, _ string, run func(context.Context, func(int, int, string)) (string, error)) (string, error) {
+		n := next.Add(1)
+		jobID := fmt.Sprintf("job-%d", n)
+		jobCtx, cancel := context.WithCancel(context.Background())
+		cancel()
+		callbackReturned := make(chan struct{})
+		done := make(chan struct{})
+		switch n {
+		case 1:
+			firstDone = done
+		case 2:
+			secondDone = done
+		}
+		go func() {
+			defer close(done)
+			_, _ = run(jobCtx, func(int, int, string) {})
+			close(callbackReturned)
+		}()
+		select {
+		case <-callbackReturned:
+		case <-time.After(100 * time.Millisecond):
+		}
+		return jobID, nil
+	}))
+
+	firstJobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "First question")
+	if err != nil {
+		t.Fatalf("first StartSend() error = %v", err)
+	}
+	waitForWorkerReturn(t, firstDone)
+
+	var firstError ErrorPayload
+	found := false
+	for _, ev := range rec.snapshot() {
+		if ev.name != EventError {
+			continue
+		}
+		payload, ok := ev.payload.(ErrorPayload)
+		if !ok {
+			t.Fatalf("error payload type = %T, want ErrorPayload", ev.payload)
+		}
+		if payload.JobID == firstJobID {
+			firstError = payload
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no %s event for job %q: %+v", EventError, firstJobID, rec.snapshot())
+	}
+	if firstError.Message == "" {
+		t.Fatal("terminal error message must not be empty")
+	}
+	if count := rec.countEvent(EventDone); count != 0 {
+		t.Fatalf("terminal done events = %d, want 0", count)
+	}
+
+	secondJobID, err := service.StartSend(context.Background(), "gemma3:4b", ModeAsk, "Second question")
+	if err != nil {
+		t.Fatalf("second StartSend() error = %v", err)
+	}
+	if secondJobID == firstJobID {
+		t.Fatalf("second StartSend() job id = %q, want new job", secondJobID)
+	}
+	waitForWorkerReturn(t, secondDone)
+}
+
+func (r *recordingEmit) countEvent(name string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	count := 0
+	for _, ev := range r.events {
+		if ev.name == name {
+			count++
+		}
+	}
+	return count
+}
+
+func waitForWorkerReturn(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for worker callback to return")
 	}
 }
