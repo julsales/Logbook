@@ -1,15 +1,15 @@
 package generalchat
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"time"
 )
 
 type chatDatabase interface {
-	Exec(query string, args ...any) (sql.Result, error)
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
 type repository struct {
@@ -20,14 +20,14 @@ func newRepository(db *sql.DB) *repository {
 	return &repository{db: db}
 }
 
-func (r *repository) persistTurn(mode, userBody, assistantBody string, citations []Citation) (Message, error) {
-	tx, err := r.db.Begin()
+func (r *repository) persistTurn(ctx context.Context, mode, userBody, assistantBody string, citations []Citation) (Message, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Message{}, fmt.Errorf("begin general chat persist: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	store := txStore{db: tx}
+	store := txStore{ctx: ctx, db: tx}
 	threadID, err := store.getOrCreateThread()
 	if err != nil {
 		return Message{}, err
@@ -50,16 +50,17 @@ func (r *repository) persistTurn(mode, userBody, assistantBody string, citations
 }
 
 type txStore struct {
-	db chatDatabase
+	ctx context.Context
+	db  chatDatabase
 }
 
 func (r *repository) getOrCreateThread() (int64, error) {
-	return txStore{db: r.db}.getOrCreateThread()
+	return txStore{ctx: context.Background(), db: r.db}.getOrCreateThread()
 }
 
 func (s txStore) getOrCreateThread() (int64, error) {
 	var threadID int64
-	err := s.db.QueryRow(`SELECT id FROM general_chat_threads ORDER BY id ASC LIMIT 1`).Scan(&threadID)
+	err := s.db.QueryRowContext(s.ctx, `SELECT id FROM general_chat_threads ORDER BY id ASC LIMIT 1`).Scan(&threadID)
 	if err == nil {
 		return threadID, nil
 	}
@@ -68,7 +69,7 @@ func (s txStore) getOrCreateThread() (int64, error) {
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result, err := s.db.Exec(
+	result, err := s.db.ExecContext(s.ctx,
 		`INSERT INTO general_chat_threads (created_at, updated_at) VALUES (?, ?)`,
 		now, now,
 	)
@@ -84,7 +85,7 @@ func (s txStore) getOrCreateThread() (int64, error) {
 
 func (s txStore) insertMessage(threadID int64, role, mode, body string) (Message, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	result, err := s.db.Exec(
+	result, err := s.db.ExecContext(s.ctx,
 		`INSERT INTO general_chat_messages (thread_id, role, mode, body, created_at) VALUES (?, ?, ?, ?, ?)`,
 		threadID, role, mode, body, now,
 	)
@@ -107,7 +108,7 @@ func (s txStore) insertMessage(threadID int64, role, mode, body string) (Message
 
 func (s txStore) insertCitations(messageID int64, citations []Citation) error {
 	for _, citation := range citations {
-		if _, err := s.db.Exec(
+		if _, err := s.db.ExecContext(s.ctx,
 			`INSERT INTO general_chat_citations (message_id, source_kind, source_id, chunk_id, title)
 			 VALUES (?, ?, ?, ?, ?)`,
 			messageID, citation.SourceKind, citation.SourceID, s.nullableChunkID(citation.ChunkID), citation.Title,
@@ -123,7 +124,7 @@ func (s txStore) nullableChunkID(chunkID int64) any {
 		return nil
 	}
 	var found int64
-	if err := s.db.QueryRow(`SELECT id FROM rag_chunks WHERE id = ?`, chunkID).Scan(&found); err != nil {
+	if err := s.db.QueryRowContext(s.ctx, `SELECT id FROM rag_chunks WHERE id = ?`, chunkID).Scan(&found); err != nil {
 		return nil
 	}
 	return found

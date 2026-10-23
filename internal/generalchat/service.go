@@ -125,9 +125,12 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 		}
 		return s.failSend(jobID, "general chat send failed", fmt.Errorf("general chat send: %w", err))
 	}
+	if err := ctx.Err(); err != nil {
+		return s.failSend(jobID, "general chat send canceled", err)
+	}
 
 	citations := citationsFromHits(hits)
-	assistant, err := repo.persistTurn(mode, trimmed, reply, citations)
+	assistant, err := repo.persistTurn(ctx, mode, trimmed, reply, citations)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("general chat persist failed", "model", modelID)
@@ -168,10 +171,9 @@ func (s *Service) StartSend(ctx context.Context, modelID, mode, message string) 
 	idCh := make(chan string, 1)
 	id, err := s.jobs.Start("chat", "general", func(jobCtx context.Context, _ func(int, int, string)) (string, error) {
 		defer s.running.Store(false)
-		var jobID string
-		select {
-		case jobID = <-idCh:
-		case <-jobCtx.Done():
+		jobID := <-idCh
+		if err := jobCtx.Err(); err != nil {
+			_, _ = s.failSend(jobID, "general chat send canceled", err)
 			return "", errors.New("general chat send failed")
 		}
 		requestCtx, cancel := context.WithTimeout(jobCtx, requestTimeout)
