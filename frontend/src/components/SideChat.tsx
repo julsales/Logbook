@@ -139,6 +139,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const noteIdRef = useRef(noteId);
   const loadEpochRef = useRef(0);
   const failedJobsRef = useRef(new Set<string>());
+  const actionRequestRef = useRef(0);
   const actionJobRef = useRef('');
   const actionOutcomeRef = useRef(new Map<string, ActionPayload>());
   const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages, noteId);
@@ -166,6 +167,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   }, [noteId, open]);
 
   useEffect(() => {
+    actionRequestRef.current += 1;
     pendingByJobRef.current.clear();
     failedJobsRef.current.clear();
     actionJobRef.current = '';
@@ -347,9 +349,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setErrorText('');
     setActionBusy(true);
     setActionStatus('Generating flashcards…');
+    const request = actionRequestRef.current;
     try {
       const jobID = String(await StartChatAction(noteId, modelID, 'draft_flashcards', draftSource) ?? '');
-      if (noteIdRef.current !== noteId) return;
+      if (actionRequestRef.current !== request) return;
       if (!jobID) throw new Error('Could not draft flashcards.');
       actionJobRef.current = jobID;
       const outcome = actionOutcomeRef.current.get(jobID);
@@ -362,7 +365,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
       }
     } catch (err) {
-      if (noteIdRef.current === noteId) {
+      if (actionRequestRef.current === request) {
         actionJobRef.current = '';
         setActionBusy(false);
         setActionStatus('');
@@ -419,9 +422,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setErrorText('');
     setActionBusy(true);
     setActionStatus('Generating quiz…');
+    const request = actionRequestRef.current;
     try {
       const jobID = String(await StartChatAction(noteId, modelID, 'start_quiz', trimmedSelection) ?? '');
-      if (noteIdRef.current !== noteId) return;
+      if (actionRequestRef.current !== request) return;
       if (!jobID) throw new Error('Could not start quiz.');
       actionJobRef.current = jobID;
       const outcome = actionOutcomeRef.current.get(jobID);
@@ -434,7 +438,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
       }
     } catch (err) {
-      if (noteIdRef.current === noteId) {
+      if (actionRequestRef.current === request) {
         actionJobRef.current = '';
         setActionBusy(false);
         setActionStatus('');
@@ -473,13 +477,16 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     }
     setActionBusy(true);
     setErrorText('');
+    const request = actionRequestRef.current;
     try {
       await DismissChatStudyProposal(noteId, current.id);
+      if (actionRequestRef.current !== request) return;
       setProposal(null);
     } catch (err) {
+      if (actionRequestRef.current !== request) return;
       setErrorText(err instanceof Error ? err.message : 'Could not dismiss proposal.');
     } finally {
-      setActionBusy(false);
+      if (actionRequestRef.current === request) setActionBusy(false);
     }
   }
 
