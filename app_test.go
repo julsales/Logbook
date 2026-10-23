@@ -18,7 +18,10 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/notes"
+	"logbook/internal/quizzes"
+	"logbook/internal/testing/dbtest"
 	"logbook/internal/testing/loopback"
+	"logbook/internal/workspace"
 )
 
 func TestAppCreatesAndOpensWorkspace(t *testing.T) {
@@ -782,5 +785,58 @@ func TestAppExportAnkiApkgRejectsUnpickedPath(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "picker") {
 		t.Fatalf("ExportAnkiApkg() error = %v, want picker-approval rejection", err)
+	}
+}
+
+// Return another workspace on the next lookup, modeling a switch between read and write.
+type quizSwitchingWorkspaceProvider struct {
+	first, next *workspace.Workspace
+	calls       int
+}
+
+func (p *quizSwitchingWorkspaceProvider) Current() (*workspace.Workspace, error) {
+	p.calls++
+	if p.calls == 1 {
+		return p.first, nil
+	}
+	return p.next, nil
+}
+
+func TestStartQuizKeepsTheWorkspaceUsedForTheNote(t *testing.T) {
+	first, next := dbtest.NewWorkspace(t), dbtest.NewWorkspace(t)
+	original, err := notes.NewService(&quizSwitchingWorkspaceProvider{first: first.Workspace}).Create("Original", "Plants use photosynthesis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := notes.NewService(&quizSwitchingWorkspaceProvider{first: next.Workspace}).Create("Unrelated", "Cells store energy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.ID != other.ID {
+		t.Fatal("fixture needs overlapping note IDs")
+	}
+	provider := &quizSwitchingWorkspaceProvider{first: first.Workspace, next: next.Workspace}
+	app := &App{notes: notes.NewService(provider), quizzes: quizzes.NewService(provider)}
+	result, err := app.StartQuiz(original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Questions) != 1 || result.Questions[0].Answer != "photosynthesis" {
+		t.Fatalf("quiz = %+v", result)
+	}
+	for _, check := range []struct {
+		ws   *workspace.Workspace
+		want int
+	}{{first.Workspace, 1}, {next.Workspace, 0}} {
+		var count int
+		if err := check.ws.DB().QueryRow("SELECT COUNT(*) FROM quiz_attempts").Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != check.want {
+			t.Fatalf("attempts = %d, want %d in workspace %p", count, check.want, check.ws)
+		}
+	}
+	if provider.calls != 1 {
+		t.Fatalf("resolved current workspace %d times, want once", provider.calls)
 	}
 }
