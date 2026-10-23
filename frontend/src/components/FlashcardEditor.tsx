@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
+import {TrashIcon} from './TrashIcon';
 import {flashcardAddTile, flashcardDeckGrid, flashcardTile, flashcardTileAction, ratingButton} from './studyClasses';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
 import type {Flashcard, ReviewHistoryEntry} from './types';
@@ -220,12 +221,13 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                 Edit
               </button>
               <button
-                className={`${flashcardTileAction} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                className={`${flashcardTileAction} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                 type="button"
                 aria-label={`Delete ${card.front}`}
+                title={`Delete ${card.front}`}
                 onClick={() => { void removeCard(card.id); }}
               >
-                Del
+                <TrashIcon className="h-3 w-3" />
               </button>
             </div>
             <p className="pointer-events-none absolute top-2 left-3 m-0 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
@@ -288,11 +290,13 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                     Down
                   </button>
                   <button
-                    className={`${ratingButton} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                    className={`${ratingButton} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                     type="button"
+                    aria-label="Delete flashcard"
+                    title="Delete flashcard"
                     onClick={() => { void removeSelected(); }}
                   >
-                    Delete
+                    <TrashIcon className="h-3 w-3" />
                   </button>
                 </>
               ) : null}
@@ -355,8 +359,10 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
       ) : null}
 
       {history.length > 0 ? (
-        <section aria-label="Review history" className="flex flex-col gap-2">
-          <h3 className="m-0 text-[0.8125rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">Review history</h3>
+        <details className="group flex flex-col gap-2" aria-label="Review history">
+          <summary className="cursor-pointer select-none text-[0.8125rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] transition hover:text-[var(--text)]">
+            Review history ({history.length})
+          </summary>
           <ul className={`${scrollArea} m-0 max-h-48 list-none overflow-y-auto rounded-[6px] border border-[var(--border)] p-0`}>
             {history.map((entry) => (
               <li className="border-b border-[var(--border)] px-3 py-2 text-[0.8125rem] last:border-b-0" key={entry.id}>
@@ -366,7 +372,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       ) : null}
     </div>
   );

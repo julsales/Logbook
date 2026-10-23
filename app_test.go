@@ -18,7 +18,10 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/notes"
+	"logbook/internal/quizzes"
+	"logbook/internal/testing/dbtest"
 	"logbook/internal/testing/loopback"
+	"logbook/internal/workspace"
 )
 
 func TestAppCreatesAndOpensWorkspace(t *testing.T) {
@@ -50,6 +53,39 @@ func TestAppCreatesAndOpensWorkspace(t *testing.T) {
 
 	if opened.Name != "Field Notes" {
 		t.Fatalf("opened.Name = %q, want %q", opened.Name, "Field Notes")
+	}
+}
+
+func TestStartupAllowsRuntimeFullHealthTimeout(t *testing.T) {
+	app := NewApp()
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	healthURL := closed.URL + "/api/tags"
+	closed.Close()
+
+	remaining := make(chan time.Duration, 1)
+	app.runtime = ai.NewRuntime(ai.RuntimeConfig{
+		HealthCheckURL: healthURL,
+		HTTPClient:     &http.Client{Timeout: 100 * time.Millisecond},
+		Serve: func(ctx context.Context, _ *ai.Runtime) (ai.ProcessHandle, error) {
+			deadline, ok := ctx.Deadline()
+			if !ok {
+				remaining <- 0
+			} else {
+				remaining <- time.Until(deadline)
+			}
+			return nil, io.ErrUnexpectedEOF
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	app.startup(context.Background())
+
+	select {
+	case got := <-remaining:
+		if got < 29*time.Second {
+			t.Fatalf("runtime startup deadline remaining = %v, want at least 29s", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runtime startup did not reach process launch")
 	}
 }
 
@@ -100,6 +136,39 @@ func TestAppCreatesDefaultWorkspaceWithSelectedFilesDir(t *testing.T) {
 	}
 	if created.FilesPath != filesDir {
 		t.Fatalf("created.FilesPath = %q, want %q", created.FilesPath, filesDir)
+	}
+}
+
+func TestStartQuizUsesTheReconciledNoteFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	workspacePath := filepath.Join(t.TempDir(), "notes.sqlite3")
+	app.rememberPickedPath(workspacePath)
+
+	createdWS, err := app.CreateWorkspace(workspacePath, "Field Notes")
+	if err != nil {
+		t.Fatalf("CreateWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.CloseWorkspace(); err != nil {
+			t.Fatalf("CloseWorkspace() cleanup error = %v", err)
+		}
+	})
+
+	note, err := app.CreateNote("Quiz", "Hi")
+	if err != nil {
+		t.Fatalf("CreateNote() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(createdWS.FilesPath, note.SourcePath), []byte("Cells store extra energy for later use."), 0o600); err != nil {
+		t.Fatalf("overwrite note file: %v", err)
+	}
+
+	started, err := app.StartQuiz(note.ID)
+	if err != nil {
+		t.Fatalf("StartQuiz() error = %v", err)
+	}
+	if len(started.Questions) != 1 || !strings.Contains(started.Questions[0].Prompt, "Cells") {
+		t.Fatalf("questions = %+v, want a cloze of the vault file", started.Questions)
 	}
 }
 
@@ -716,5 +785,58 @@ func TestAppExportAnkiApkgRejectsUnpickedPath(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "picker") {
 		t.Fatalf("ExportAnkiApkg() error = %v, want picker-approval rejection", err)
+	}
+}
+
+// Return another workspace on the next lookup, modeling a switch between read and write.
+type quizSwitchingWorkspaceProvider struct {
+	first, next *workspace.Workspace
+	calls       int
+}
+
+func (p *quizSwitchingWorkspaceProvider) Current() (*workspace.Workspace, error) {
+	p.calls++
+	if p.calls == 1 {
+		return p.first, nil
+	}
+	return p.next, nil
+}
+
+func TestStartQuizKeepsTheWorkspaceUsedForTheNote(t *testing.T) {
+	first, next := dbtest.NewWorkspace(t), dbtest.NewWorkspace(t)
+	original, err := notes.NewService(&quizSwitchingWorkspaceProvider{first: first.Workspace}).Create("Original", "Plants use photosynthesis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := notes.NewService(&quizSwitchingWorkspaceProvider{first: next.Workspace}).Create("Unrelated", "Cells store energy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.ID != other.ID {
+		t.Fatal("fixture needs overlapping note IDs")
+	}
+	provider := &quizSwitchingWorkspaceProvider{first: first.Workspace, next: next.Workspace}
+	app := &App{notes: notes.NewService(provider), quizzes: quizzes.NewService(provider)}
+	result, err := app.StartQuiz(original.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Questions) != 1 || result.Questions[0].Answer != "photosynthesis" {
+		t.Fatalf("quiz = %+v", result)
+	}
+	for _, check := range []struct {
+		ws   *workspace.Workspace
+		want int
+	}{{first.Workspace, 1}, {next.Workspace, 0}} {
+		var count int
+		if err := check.ws.DB().QueryRow("SELECT COUNT(*) FROM quiz_attempts").Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != check.want {
+			t.Fatalf("attempts = %d, want %d in workspace %p", count, check.want, check.ws)
+		}
+	}
+	if provider.calls != 1 {
+		t.Fatalf("resolved current workspace %d times, want once", provider.calls)
 	}
 }

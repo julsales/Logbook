@@ -67,7 +67,9 @@ export const chatModeRow = 'flex flex-wrap gap-2';
 
 export const chatInputRow = 'flex min-w-0 flex-wrap items-center gap-2';
 
-export const chatMessages = 'flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto';
+export const chatMessages = 'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
+
+export const generalChatMessages = `${chatMessages} chat-scrollbar pr-4 [scrollbar-gutter:stable]`;
 
 export const chatBubbleUser = 'self-end max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
 
@@ -75,7 +77,7 @@ export const chatBubbleAssistant = 'self-start max-w-[90%] rounded-[6px] border 
 
 export const generalChatPage = 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:overflow-x-hidden';
 
-export const generalChatColumn = 'mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-3 px-4 py-4 sm:px-8';
+export const generalChatColumn = 'mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-3 px-4 py-4 sm:px-8';
 
 export const citationList = 'mt-2 flex flex-wrap gap-1';
 
@@ -109,7 +111,7 @@ export const settingsHeaderTitle = 'm-0 text-[1.5rem] font-semibold text-[var(--
 
 export const settingsHeaderLead = 'm-0 text-[0.8125rem] italic leading-snug text-[var(--text-secondary)]';
 
-export const settingsNav = 'sticky top-0 z-[2] mb-6 flex flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
+export const settingsNav = 'sticky top-0 z-[2] mb-6 flex min-w-0 flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
 
 export const settingsNavItem = 'relative inline-flex min-h-9 shrink-0 items-center rounded-[4px] border-0 bg-transparent px-2.5 py-2 text-[0.8125rem] font-semibold transition hover:bg-[var(--surface)]';
 

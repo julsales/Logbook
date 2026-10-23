@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {GeneralChat} from '../components/GeneralChat';
 import {SideChat} from '../components/SideChat';
-import {chatInputRow, chatModeRow, generalChatPage} from '../components/classes';
+import {chatInputRow, chatModeRow, generalChatColumn, generalChatMessages, generalChatPage} from '../components/classes';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -217,60 +217,81 @@ describe('GeneralChat failed sends', () => {
     });
   });
 
-  it('removes only the failed send when overlapping general chat jobs error', async () => {
-    mocks.startGeneralChat
-      .mockResolvedValueOnce('job-1')
-      .mockResolvedValueOnce('job-2');
+  it('keeps a newer send active when an earlier StartGeneralChat promise resolves after its early error', async () => {
+    let resolveFirstStart: ((value: string) => void) | undefined;
+    mocks.startGeneralChat.mockImplementation(() => {
+      if (!resolveFirstStart) {
+        return new Promise((resolve) => {
+          resolveFirstStart = resolve;
+        });
+      }
+      return Promise.resolve('job-second');
+    });
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
 
     const input = await screen.findByPlaceholderText('Search across your library…');
+    const send = screen.getByRole('button', {name: 'Send'});
     await user.type(input, 'First question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
-    await user.type(input, 'Second question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.click(send);
 
+    expect(await screen.findByText('First question')).toBeInTheDocument();
+    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-first'});
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
+    });
+
+    await user.type(input, 'Second question');
+    expect(send).toBeEnabled();
+    await user.click(send);
     await waitFor(() => {
       expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Second question')).toBeInTheDocument();
+      expect(send).toBeDisabled();
     });
 
-    emitWailsEvent('generalchat:error', {message: 'first send failed', jobId: 'job-1'});
-
+    await user.type(input, 'Third question');
+    resolveFirstStart?.('job-first');
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('first send failed');
+      expect(screen.queryByText('First question')).not.toBeInTheDocument();
     });
-    expect(screen.queryByText('First question')).not.toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+    expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+    expect(input).toHaveValue('Third question');
     expect(screen.getByText('Second question')).toBeInTheDocument();
   });
+
 });
 
-describe('GeneralChat overlapping streams', () => {
-  it('does not reload history while a newer stream is still in flight', async () => {
+describe('GeneralChat single-flight sends', () => {
+  it('blocks another send until the active response finishes', async () => {
     mocks.startGeneralChat
       .mockResolvedValueOnce('job-1')
       .mockResolvedValueOnce('job-2');
-    mocks.listGeneralChatMessages.mockResolvedValue([]);
 
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
     const input = await screen.findByPlaceholderText('Search across your library…');
+    const send = screen.getByRole('button', {name: 'Send'});
 
     await user.type(input, 'First question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
-    await user.type(input, 'Second question');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await user.click(send);
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1);
+    });
 
+    await user.type(input, 'Second question');
+    expect(send).toBeDisabled();
+    await user.keyboard('{Enter}');
+    expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1);
+
+    emitWailsEvent('generalchat:done', {messageId: 2});
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
     await waitFor(() => {
       expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
     });
-
-    emitWailsEvent('generalchat:token', {messageId: 2, token: 'First '});
-    emitWailsEvent('generalchat:done', {messageId: 2});
-
-    emitWailsEvent('generalchat:token', {messageId: 3, token: 'Second answer'});
-    expect(await screen.findByText('Second answer')).toBeInTheDocument();
-    expect(document.querySelectorAll('[data-role="assistant"]')).toHaveLength(2);
-    expect(mocks.listGeneralChatMessages).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -362,5 +383,97 @@ describe('side chat remains distinct', () => {
     expect(await screen.findByText("Ask a question about the note you're reading.")).toBeInTheDocument();
     expect(mocks.listChatMessages).toHaveBeenCalledWith(41);
     expect(mocks.listGeneralChatMessages).not.toHaveBeenCalled();
+  });
+});
+
+describe('GeneralChat auto-scroll', () => {
+  it('auto-scrolls message container to bottom as tokens stream and messages are appended', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const container = screen.getByLabelText('General chat messages');
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 640,
+    });
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(640);
+    });
+
+    Object.defineProperty(container, 'scrollHeight', {
+      configurable: true,
+      get: () => 880,
+    });
+
+    emitWailsEvent('generalchat:token', {messageId: 9, token: 'ATP stores energy'});
+
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(880);
+    });
+  });
+
+  it('does not pull the view down when the reader has scrolled up', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const container = screen.getByLabelText('General chat messages');
+    Object.defineProperty(container, 'scrollHeight', {configurable: true, get: () => 1000});
+    Object.defineProperty(container, 'clientHeight', {configurable: true, get: () => 200});
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(1000);
+    });
+
+    container.scrollTop = 40;
+    container.dispatchEvent(new Event('scroll'));
+    emitWailsEvent('generalchat:token', {messageId: 9, token: 'ATP stores energy'});
+
+    await waitFor(() => {
+      expect(screen.getByText(/ATP stores energy/)).toBeInTheDocument();
+    });
+    expect(container.scrollTop).toBe(40);
+  });
+
+  it('returns to the newest message when the reader sends after scrolling up', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const container = screen.getByLabelText('General chat messages');
+    Object.defineProperty(container, 'scrollHeight', {configurable: true, get: () => 1000});
+    Object.defineProperty(container, 'clientHeight', {configurable: true, get: () => 200});
+
+    const input = await screen.findByPlaceholderText('Search across your library…');
+    await user.type(input, 'What is ATP?');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await waitFor(() => {
+      expect(container.scrollTop).toBe(1000);
+    });
+
+    emitWailsEvent('generalchat:done', {messageId: 2});
+    container.scrollTop = 40;
+    container.dispatchEvent(new Event('scroll'));
+    await user.type(input, 'And mitochondria?');
+    const send = screen.getByRole('button', {name: 'Send'});
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
+
+    await waitFor(() => {
+      expect(screen.getByText('And mitochondria?')).toBeInTheDocument();
+      expect(container.scrollTop).toBe(1000);
+    });
+  });
+});
+
+describe('GeneralChat width and scroll styling', () => {
+  it('uses expanded column width, chat scrollbar, and reserved right-side space', () => {
+    expect(generalChatColumn).toMatch(/max-w-5xl/);
+    expect(generalChatMessages).toMatch(/chat-scrollbar/);
+    expect(generalChatMessages).toMatch(/pr-4/);
   });
 });

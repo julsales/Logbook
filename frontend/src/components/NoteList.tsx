@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {List} from 'react-window';
 import {iconButton, scrollArea} from './classes';
 import type {NoteSummary} from './types';
@@ -28,7 +28,15 @@ const SOURCE_FILTERS = [
 
 export function NoteList({open, notes, searchText, sourceFilter, onClose, onCreateNote, onOpenNote, onSearchChange, onSourceFilterChange}: NoteListProps) {
   const [filterOpen, setFilterOpen] = useState(false);
+  const asideRef = useRef<HTMLElement>(null);
   const activeFilter = SOURCE_FILTERS.find((filter) => filter.value === sourceFilter) ?? SOURCE_FILTERS[0];
+
+  useEffect(() => {
+    const aside = asideRef.current;
+    if (!aside) return;
+    if (open) aside.removeAttribute('inert');
+    else aside.setAttribute('inert', '');
+  }, [open]);
 
   function selectSourceFilter(value: string) {
     onSourceFilterChange(value);
@@ -44,8 +52,10 @@ export function NoteList({open, notes, searchText, sourceFilter, onClose, onCrea
         onClick={onClose}
       />
       <aside
+        ref={asideRef}
         className={`absolute top-0 left-0 bottom-0 z-40 flex w-[260px] flex-col border-r border-[var(--border)] bg-[var(--bg)] shadow-[4px_0_24px_rgba(0,0,0,0.12),1px_0_4px_rgba(0,0,0,0.06)] transition-transform duration-300 ${open ? 'translate-x-0' : '-translate-x-full'}`}
         aria-label="Note list"
+        aria-hidden={open ? undefined : true}
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] p-4">
           <h2 className="m-0 text-[0.9375rem] font-semibold tracking-[0.01em] text-[var(--text-secondary)]">Notes</h2>

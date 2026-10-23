@@ -16,6 +16,10 @@ const defaultRequestTimeout = 2 * time.Minute
 // Run discovers installed models and evaluates each fixed case over both
 // transports. It performs work only when explicitly called by the opt-in CLI.
 func Run(ctx context.Context, config Config) (Report, error) {
+	return run(ctx, config, ai.ProbeHardware())
+}
+
+func run(ctx context.Context, config Config, hardware ai.Hardware) (Report, error) {
 	repetitions := config.Repetitions
 	if repetitions < 1 {
 		repetitions = DefaultRepetitions
@@ -28,7 +32,7 @@ func Run(ctx context.Context, config Config) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	discovery, err := DiscoverModels(ctx, ollamaHost, config.HTTPClient)
+	discovery, err := DiscoverModels(ctx, ollamaHost, config.HTTPClient, hardware)
 	if err != nil {
 		return Report{}, err
 	}
