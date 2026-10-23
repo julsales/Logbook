@@ -3497,5 +3497,12 @@
     "passed": 6,
     "runs": 6,
     "median_wall_ms": 889
+  },
+  "protocol_recommendation": {
+    "transport": "structured_schema",
+    "pass_rate": 0.9090909090909091,
+    "passed": 60,
+    "runs": 66,
+    "median_wall_ms": 1700
   }
 }

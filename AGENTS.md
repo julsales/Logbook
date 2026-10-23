@@ -40,6 +40,37 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
 - Do not create phase-shaped production folders.
 
+## Engineering workflow and maintainability
+
+### Test-driven development
+
+- Use **RED-GREEN-REFACTOR** for non-trivial behavior changes and testable bug fixes.
+- **RED:** first add the smallest test that fails for the missing behavior or reproduces the regression.
+- **GREEN:** implement the smallest correct change that makes the test pass; do not broaden scope while the behavior is still red.
+- **REFACTOR:** improve names, boundaries, duplication, and structure only while the relevant tests remain green.
+- A testable bug fix must include a regression test. Pure documentation, generated-file refreshes, or changes that genuinely cannot be exercised by an automated test are exceptions; keep those exceptions narrow and explain the validation used instead.
+- Tests should describe behavior, edge cases, and failure modes rather than mirror implementation details.
+
+### Module and responsibility boundaries
+
+- Organize code by stable domain/responsibility, not by implementation phase, screen, ticket, or arbitrary file size.
+- Keep packages, modules, services, and components focused and cohesive. Split code when responsibilities or reasons to change diverge; do not create tiny files merely to reduce line count.
+- Avoid god objects, catch-all managers, giant services, cyclic dependencies, cross-layer imports, and UI-to-database shortcuts.
+- UI components own presentation/interactions; application services coordinate use cases; repositories own persistence; adapters wrap external tools/OS IO; domain rules should remain testable without Wails, React, or the filesystem where practical.
+- Keep business rules out of React components, migrations, global state, and event handlers unless that layer is explicitly the contract owner.
+- Prefer small interfaces at real boundaries. Do not introduce an interface or abstraction only because it might be useful later.
+- Prefer explicit data flow, plain structs, clear functions, composition, and direct error handling over reflection-heavy helpers, hidden registries, implicit singletons, or framework-style indirection.
+
+### Complexity control
+
+- Keep cyclomatic complexity low. Do not let a function grow through repeated branching, deeply nested conditionals, or large switch trees when the behavior can be separated by responsibility.
+- Prefer guard clauses/early returns, focused helper functions, table-driven dispatch, explicit state machines, and domain-specific types over nested `if`/`else` pyramids.
+- If a function requires many independent branches to understand, test, or modify safely, refactor it before adding more branches.
+- Do not trade readability for an arbitrary complexity score. No numeric cyclomatic-complexity threshold is canonical unless the repository adopts tooling that enforces one.
+- Keep public APIs narrow and avoid leaking persistence, Wails, or external-tool details across domain boundaries.
+- Reuse shared UI primitives/utilities instead of duplicating behavior or long class/style literals across components.
+- Leave nearby code better than found: remove dead paths, stale TODOs, duplicated helpers, and misleading names when doing so is safe and covered by tests.
+
 ## Product and security invariants
 
 - Manual note creation and import are separate flows.
@@ -55,6 +86,8 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Managed Ollama is loopback-only.
 
 ## Testing baseline
+
+The commands below validate the repository; they do not replace the RED-GREEN-REFACTOR workflow above.
 
 For ordinary code changes:
 
