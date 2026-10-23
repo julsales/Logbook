@@ -193,28 +193,49 @@ describe('GeneralChat failed sends', () => {
     expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
   });
 
-  it('removes the optimistic user message when generalchat:error arrives before StartGeneralChat resolves', async () => {
-    let resolveStart: ((value: string) => void) | undefined;
-    mocks.startGeneralChat.mockImplementation(() => new Promise((resolve) => {
-      resolveStart = resolve;
-    }));
+  it('keeps a newer send active when an earlier StartGeneralChat promise resolves after its early error', async () => {
+    let resolveFirstStart: ((value: string) => void) | undefined;
+    mocks.startGeneralChat.mockImplementation(() => {
+      if (!resolveFirstStart) {
+        return new Promise((resolve) => {
+          resolveFirstStart = resolve;
+        });
+      }
+      return Promise.resolve('job-second');
+    });
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
 
     const input = await screen.findByPlaceholderText('Search across your library…');
-    await user.type(input, 'What is ATP?');
-    await user.click(screen.getByRole('button', {name: 'Send'}));
+    const send = screen.getByRole('button', {name: 'Send'});
+    await user.type(input, 'First question');
+    await user.click(send);
 
-    expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
-    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-late'});
+    expect(await screen.findByText('First question')).toBeInTheDocument();
+    emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-first'});
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
     });
 
-    resolveStart?.('job-late');
+    await user.type(input, 'Second question');
+    expect(send).toBeEnabled();
+    await user.click(send);
     await waitFor(() => {
-      expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
+      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Second question')).toBeInTheDocument();
+      expect(send).toBeDisabled();
     });
+
+    await user.type(input, 'Third question');
+    resolveFirstStart?.('job-first');
+    await waitFor(() => {
+      expect(screen.queryByText('First question')).not.toBeInTheDocument();
+    });
+
+    await user.keyboard('{Enter}');
+    expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
+    expect(input).toHaveValue('Third question');
+    expect(screen.getByText('Second question')).toBeInTheDocument();
   });
 
 });
