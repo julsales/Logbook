@@ -223,9 +223,14 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                 className={`${flashcardTileAction} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                 type="button"
                 aria-label={`Delete ${card.front}`}
+                title={`Delete ${card.front}`}
                 onClick={() => { void removeCard(card.id); }}
               >
-                Del
+                <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                </svg>
               </button>
             </div>
             <p className="pointer-events-none absolute top-2 left-3 m-0 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
@@ -288,11 +293,17 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
                     Down
                   </button>
                   <button
-                    className={`${ratingButton} hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                    className={`${ratingButton} inline-flex items-center gap-1 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
                     type="button"
+                    aria-label="Delete flashcard"
+                    title="Delete flashcard"
                     onClick={() => { void removeSelected(); }}
                   >
-                    Delete
+                    <svg aria-hidden="true" className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    </svg>
                   </button>
                 </>
               ) : null}
@@ -355,8 +366,10 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
       ) : null}
 
       {history.length > 0 ? (
-        <section aria-label="Review history" className="flex flex-col gap-2">
-          <h3 className="m-0 text-[0.8125rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">Review history</h3>
+        <details className="group flex flex-col gap-2" aria-label="Review history">
+          <summary className="cursor-pointer select-none text-[0.8125rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] transition hover:text-[var(--text)]">
+            Review history ({history.length})
+          </summary>
           <ul className={`${scrollArea} m-0 max-h-48 list-none overflow-y-auto rounded-[6px] border border-[var(--border)] p-0`}>
             {history.map((entry) => (
               <li className="border-b border-[var(--border)] px-3 py-2 text-[0.8125rem] last:border-b-0" key={entry.id}>
@@ -366,7 +379,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       ) : null}
     </div>
   );
