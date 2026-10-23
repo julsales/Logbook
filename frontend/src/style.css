@@ -182,6 +182,48 @@ body {
   margin: 0 0 0.25rem;
 }
 
+/* Assistant chat messages use the same readable scale as user chat text. */
+[data-role='assistant'] .markdown-body,
+[data-role='assistant'] .markdown-body p,
+[data-role='assistant'] .markdown-body ul,
+[data-role='assistant'] .markdown-body ol,
+[data-role='assistant'] .markdown-body li {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+[data-role='assistant'] .markdown-body h1 {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+[data-role='assistant'] .markdown-body h2 {
+  font-size: 1rem;
+  line-height: 1.3;
+  margin-top: 0.75rem;
+}
+
+[data-role='assistant'] .markdown-body h3 {
+  font-size: 0.875rem;
+  line-height: 1.35;
+  margin-top: 0.5rem;
+}
+
+[data-role='assistant'] .markdown-body p {
+  margin: 0 0 0.5rem;
+}
+
+[data-role='assistant'] .markdown-body code,
+[data-role='assistant'] .markdown-body pre.code-block {
+  font-size: 0.8125rem;
+}
+
+[data-role='assistant'] .markdown-body p:last-child,
+[data-role='assistant'] .markdown-body ul:last-child,
+[data-role='assistant'] .markdown-body ol:last-child {
+  margin-bottom: 0;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }
@@ -208,7 +250,55 @@ body {
   border-radius: 999px;
 }
 
+.chat-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: var(--warning) var(--surface);
+  scrollbar-gutter: stable;
+}
+
+.chat-scrollbar::-webkit-scrollbar {
+  width: 12px;
+}
+
+.chat-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--warning);
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
 .paper-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
+.chat-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: var(--warning) var(--surface);
+  scrollbar-gutter: stable;
+}
+
+.chat-scrollbar::-webkit-scrollbar {
+  width: 12px;
+}
+
+.chat-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--warning);
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb:hover {
   background: var(--primary);
 }
 

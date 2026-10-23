@@ -581,6 +581,53 @@ describe('Logbook app shell', () => {
     expect(await screen.findByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
   });
 
+  it('does not keep the previous note tags when switching notes from the workspace tabs', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: '2 Guerra mundial', preview: 'Allies and Axis.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {id: 42, title: 'Fotossintese', preview: 'Chlorophyll captures light.', updatedAt: '2026-07-06T12:01:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockImplementation((id: number) => Promise.resolve(id === 42 ? {
+      ID: 42,
+      Title: 'Fotossintese',
+      BodyMarkdown: 'Chlorophyll captures light.',
+      Source: 'manual',
+      SourcePath: '42-fotossintese.md',
+      CreatedAt: '2026-07-06T12:01:00Z',
+      UpdatedAt: '2026-07-06T12:01:00Z',
+    } : {
+      ID: 41,
+      Title: '2 Guerra mundial',
+      BodyMarkdown: 'Allies and Axis.',
+      Source: 'manual',
+      SourcePath: '41-2-guerra-mundial.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    }));
+    let resolveFotossinteseTags: (tags: unknown) => void = () => {};
+    mocks.listTagsForNote.mockImplementation((id: number) => (id === 42
+      ? new Promise((resolve) => { resolveFotossinteseTags = resolve; })
+      : Promise.resolve([{ID: 7, Name: 'historia', CreatedAt: '2026-07-06T12:00:00Z'}])));
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /2 Guerra mundial/i}));
+    expect(await screen.findByText('historia')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(await screen.findByRole('button', {name: /Fotossintese/i}));
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Fotossintese');
+
+    await user.click(screen.getByRole('tab', {name: '2 Guerra mundial'}));
+    expect(await screen.findByText('historia')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', {name: 'Fotossintese'}));
+    expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Fotossintese');
+    expect(screen.queryByText('historia')).not.toBeInTheDocument();
+
+    resolveFotossinteseTags([{ID: 9, Name: 'biologia', CreatedAt: '2026-07-06T12:01:00Z'}]);
+    expect(await screen.findByText('biologia')).toBeInTheDocument();
+  });
+
   it('shows a tags area with a plus button and creates a tag from typed input', async () => {
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
@@ -660,12 +707,15 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
 
     render(<App />);
+    const noteList = screen.getByRole('complementary', {name: 'Note list'});
+    expect(noteList).toHaveClass('translate-x-0');
     await user.click(screen.getByRole('button', {name: 'New note'}));
     await replaceMarkdownEditorText(user, 'Fresh **note**');
 
     await waitFor(() => {
       expect(mocks.updateNote).toHaveBeenCalledWith(99, 'Untitled', 'Fresh **note**', '');
     });
+    expect(noteList).toHaveClass('-translate-x-full');
   });
 
   it('autosaves note edits without showing a save button', async () => {
@@ -869,6 +919,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('unsaved draft');
     expect(mocks.syncBodyTags).not.toHaveBeenCalled();
 
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
     await user.click(screen.getByRole('button', {name: /Cell Membrane/i}));
 
     expect(mocks.updateNote).toHaveBeenCalledTimes(1);
@@ -1383,5 +1434,104 @@ describe('Logbook app shell', () => {
 
     expect(screen.getByRole('heading', {name: 'Ask AI about this note'})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
+  });
+
+  it('automatically collapses the note list when selecting or opening a note', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    const noteList = screen.getByRole('complementary', {name: 'Note list'});
+    expect(noteList).toHaveClass('translate-x-0');
+
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    expect(mocks.getNote).toHaveBeenCalledWith(41);
+    expect(noteList).toHaveClass('-translate-x-full');
+    await waitFor(() => {
+      expect(noteList).toHaveAttribute('aria-hidden', 'true');
+      expect(noteList).toHaveAttribute('inert');
+      expect(screen.getByRole('button', {name: 'Notes'})).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByLabelText('Note title')).toHaveFocus();
+    });
+  });
+
+  it('moves focus to the Notes control when the list is closed from inside', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: 'Close notes panel'}));
+    await waitFor(() => {
+      expect(screen.getByRole('button', {name: 'Notes'})).toHaveFocus();
+    });
+  });
+
+  it('focuses the open study tab when a note is created away from the editor', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    mocks.createNote.mockResolvedValue({
+      ID: 42,
+      Title: 'Untitled',
+      BodyMarkdown: '',
+      Source: 'manual',
+      SourcePath: '42-untitled.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(await screen.findByRole('tab', {name: 'Flashcards'}));
+    await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(await screen.findByRole('button', {name: 'New note'}));
+    await waitFor(() => {
+      expect(screen.getByRole('tab', {name: 'Flashcards', selected: true})).toHaveFocus();
+    });
+    expect(screen.queryByRole('textbox', {name: 'Note title'})).not.toBeInTheDocument();
+  });
+
+  it('renders an accessible trash icon for note deletion', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+      SourcePath: '41-mitochondria.md',
+      CreatedAt: '2026-07-06T12:00:00Z',
+      UpdatedAt: '2026-07-06T12:00:00Z',
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+
+    const deleteBtn = screen.getByRole('button', {name: 'Delete note'});
+    expect(deleteBtn.querySelector('svg')).toBeInTheDocument();
+    expect(deleteBtn).not.toHaveTextContent('Delete');
   });
 });

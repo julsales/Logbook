@@ -89,6 +89,61 @@ func TestStartPull_installsEngineThenPulls(t *testing.T) {
 	t.Fatal("StartPull() never emitted done")
 }
 
+func TestStartPull_waitsForSlowGPUDiscovery(t *testing.T) {
+	readyAt := time.Now().Add(6 * time.Second)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/tags":
+			timer := time.NewTimer(time.Until(readyAt))
+			defer timer.Stop()
+			select {
+			case <-r.Context().Done():
+				return
+			case <-timer.C:
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string][]any{"models": {}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/pull":
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte("{\"status\":\"success\"}\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	terminal := make(chan string, 1)
+	mgr := NewModelManager(slog.New(slog.NewTextHandler(io.Discard, nil)), func(event string, payload map[string]any) {
+		if event != "model:pull" {
+			return
+		}
+		status := payload["status"]
+		if status == "done" || status == "error" {
+			terminal <- status.(string)
+		}
+	})
+	rt := NewRuntime(RuntimeConfig{
+		Host:           "127.0.0.1:11434",
+		HealthCheckURL: srv.URL + "/api/tags",
+		HTTPClient:     srv.Client(),
+		Serve: func(context.Context, *Runtime) (ProcessHandle, error) {
+			return &noopProcessHandle{}, nil
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if _, err := mgr.StartPull(rt, "qwen3:4b"); err != nil {
+		t.Fatalf("StartPull() error = %v", err)
+	}
+	select {
+	case status := <-terminal:
+		if status != "done" {
+			t.Fatalf("terminal status = %q, want done", status)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("StartPull() did not finish after slow GPU discovery")
+	}
+}
+
 func TestStartPull_reportsEngineInstallFailure(t *testing.T) {
 	var mu sync.Mutex
 	var events []map[string]any

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {useStickToBottom} from '../lib/chatScroll';
 import {
   ConfirmChatStudyFlashcards,
   DismissChatStudyProposal,
@@ -140,6 +141,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const failedJobsRef = useRef(new Set<string>());
   const actionJobRef = useRef('');
   const actionOutcomeRef = useRef(new Map<string, ActionPayload>());
+  const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages, noteId);
   noteIdRef.current = noteId;
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
@@ -308,6 +310,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       else void handleStartQuiz();
       return;
     }
+    followNext();
     const sentFor = noteId;
     setInput('');
     setErrorText('');
@@ -528,7 +531,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         ))}
       </div>
 
-      <div className={chatMessages} aria-label="Chat messages">
+      <div ref={messagesContainerRef} className={chatMessages} aria-label="Chat messages" onScroll={onMessagesScroll}>
         {messages.length === 0 ? (
           <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">
             Ask a question about the note you're reading.

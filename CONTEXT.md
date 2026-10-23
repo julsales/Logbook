@@ -21,6 +21,12 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
+### CI artifact storage — 2026-10-20
+
+- Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.
+- New pushes cancel superseded CI runs for the same PR. Closing or merging a PR triggers cleanup of its CI artifacts, without deleting release assets or artifacts belonging to open PRs.
+- Version-tag releases retain their packaging uploads and publication flow.
+
 ### Documentation and agent context — 2026-09-15
 
 - The root `PLAN.md` is retired as an active source of truth. Its Phase 1 hardening snapshot is preserved under `specs/history/phase-1/hardening-plan.md` for regression/debugging context.
@@ -30,6 +36,14 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Dated changelogs remain part of the repository as decision/rationale history.
 - The Matt Pocock engineering-skill setup remains supported through `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`.
 - Agents must keep durable user decisions alive by updating this file and the affected focused spec in the same change.
+
+### Engineering workflow and maintainability — 2026-09-19
+
+- Non-trivial behavior changes and testable bug fixes follow strict **RED-GREEN-REFACTOR**. Testable bug fixes include a regression test that fails before the fix and passes after it.
+- Production code is organized into focused, cohesive modules/packages by stable domain and responsibility. Avoid god objects, catch-all managers, cyclic dependencies, cross-layer shortcuts, and phase-shaped production code.
+- Keep cyclomatic complexity low by refactoring excessive branching and nesting into clearer responsibilities, guard clauses, focused helpers, table-driven dispatch, domain types, or explicit state machines as appropriate.
+- There is no arbitrary numeric cyclomatic-complexity limit unless repository tooling later adopts and enforces one; readability and safe testability are the governing constraints.
+- Prefer simple, explicit, testable code and narrow boundaries over clever abstractions, speculative interfaces, hidden indirection, or framework-style magic.
 
 ### Data ownership and recovery
 
@@ -42,12 +56,36 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Selectable-text PDF import/export is supported; OCR for image-only PDFs remains expansion scope.
 - First-run import may create/restore the default workspace rather than requiring a separate manual setup step.
 
+### Quizzes are independent of flashcards — 2026-10-08
+
+- A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.
+- `propose_quiz` is its own typed tool. A quiz payload rejects flashcard fields, and a flashcard payload rejects quiz fields.
+- The note panel starts an offline quiz from the reconciled vault file by blanking one word. Chat quiz start uses the current selection when one is present, and otherwise that same reconciled note. The accepted answer is not readable from the prompt, fenced code is skipped, and this fallback is not the source of truth for model-generated quizzes. Model quizzes are confirmed `propose_quiz` proposals.
+
 ### Agent-generated study artifacts — 2026-09-17
 
-- Local chat models may propose flashcards or quiz questions through a typed, allowlisted study-tool contract. Tool calls and schema-constrained JSON are protocol adapters for the same validated domain payload, not separate product behaviors.
+- Local chat models may propose flashcards or quiz questions through a typed, allowlisted study-tool contract. Tool calls and schema-constrained JSON are protocol adapters. Quiz and flashcard payloads keep separate shapes and validators.
 - Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data. Dismissing a typed preview deletes that pending proposal. A missing proposal is not reported as already consumed. Eval rankings recommend a measured model/transport pair and do not replace the user's selected chat model.
 - The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
 - Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
+- Evaluation reports distinguish the global protocol recommendation across evaluated models from the best individual model/protocol pair. Installed models outside the catalog hardware budget are reported as hardware-incompatible and receive no evaluation requests (2026-10-20).
+
+### Generated Wails bindings — 2026-09-15
+
+- Generated bindings remain versioned under `frontend/wailsjs/` for frontend builds and typechecking from a clean clone.
+- Ordinary local build/install commands skip binding regeneration and `go.mod` syncing. Regenerate bindings explicitly only after exported Wails methods change.
+
+### Notes, chat, and flashcard presentation — 2026-10-08
+
+- Selecting or creating a note closes the notes list so the editor reclaims that space.
+- General chat and note chat keep the newest streamed content in view.
+- General chat uses the wider conversation column, and assistant Markdown uses the same body size as user messages.
+- Compact delete controls for notes and flashcards are icon buttons with accessible names. Confirmation dialogs stay text buttons.
+- Flashcard review history is a collapsed disclosure that shows the entry count.
+
+### Managed background processes — 2026-09-15
+
+- On Windows, Logbook-managed Ollama and hardware-probe subprocesses run without opening visible console windows.
 
 ## Shared terminology
 
@@ -57,7 +95,7 @@ Add only terminology that agents and contributors need to use consistently acros
 - **General chat:** cross-note RAG chat over indexed notes and approved supplemental knowledge-base documents, with citations.
 - **Historical task spec:** completed implementation instructions retained for debugging/rationale; not a current product contract.
 - **Focused spec:** a current, topic-specific contract linked by `specs/README.md`.
-- **Study-tool candidate:** the typed, untrusted flashcard-or-quiz payload produced by a local-model protocol adapter and accepted only after shared domain validation.
+- **Study-tool candidate:** the typed, untrusted payload from a local-model protocol adapter. Flashcards and quizzes each have their own shape and validator.
 
 ## Superseded decisions
 

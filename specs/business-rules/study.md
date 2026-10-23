@@ -4,6 +4,7 @@
 - Users may add, edit, delete, and reorder flashcards.
 - Current FSRS scheduling is card-level. Note/topic scheduling is a separate expansion layer, not an excuse to create hidden additional flashcards.
 - Quiz attempts are generated practice artifacts and are retaken/regenerated rather than edited as documents.
+- Quiz questions come from the note body, the current selection, or a confirmed model proposal. They are not copied from flashcards.
 - Chat may invoke flashcard generation, quiz start, summarization, and explanation from Ask/Explain/Socratic modes when scope is clear.
 - Chat-generated flashcards require user confirmation before persistence.
 - AI-generated quiz questions require a preview and explicit start action before an attempt is persisted.
