@@ -11,7 +11,7 @@ import {
   chatBubbleAssistant,
   chatBubbleUser,
   chatInputRow,
-  chatMessages,
+  generalChatMessages,
   chatModeRow,
   chip,
   citationList,
@@ -257,7 +257,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
           ))}
         </div>
 
-        <div ref={messagesContainerRef} className={chatMessages} aria-label="General chat messages" onScroll={onMessagesScroll}>
+        <div ref={messagesContainerRef} className={generalChatMessages} aria-label="General chat messages" onScroll={onMessagesScroll}>
           {messages.length === 0 && !errorText ? (
             <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
           ) : (

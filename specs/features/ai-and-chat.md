@@ -15,6 +15,7 @@
 - Chat may invoke study actions such as summarize/explain, draft flashcards, or start a quiz.
 - Study actions may be produced through native model tool calling or schema-constrained JSON, but both protocols feed one shared validator and preview flow.
 - Chat pre-prompts affect chat only.
+- Note chat and general chat follow the newest streamed content. Assistant Markdown uses the same body size as user messages, and general chat uses the wider column with a stable scroll gutter.
 
 ## General chat and retrieval
 

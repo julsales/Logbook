@@ -182,7 +182,7 @@ body {
   margin: 0 0 0.25rem;
 }
 
-/* Assistant chat messages use the same readable scale as user chat text */
+/* Assistant chat messages use the same readable scale as user chat text. */
 [data-role='assistant'] .markdown-body,
 [data-role='assistant'] .markdown-body p,
 [data-role='assistant'] .markdown-body ul,
@@ -211,6 +211,11 @@ body {
 
 [data-role='assistant'] .markdown-body p {
   margin: 0 0 0.5rem;
+}
+
+[data-role='assistant'] .markdown-body code,
+[data-role='assistant'] .markdown-body pre.code-block {
+  font-size: 0.8125rem;
 }
 
 [data-role='assistant'] .markdown-body p:last-child,
@@ -243,6 +248,30 @@ body {
 .paper-scrollbar::-webkit-scrollbar-thumb {
   background: var(--warning);
   border-radius: 999px;
+}
+
+.chat-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: var(--warning) var(--surface);
+  scrollbar-gutter: stable;
+}
+
+.chat-scrollbar::-webkit-scrollbar {
+  width: 12px;
+}
+
+.chat-scrollbar::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--warning);
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+}
+
+.chat-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
 }
 
 .paper-scrollbar::-webkit-scrollbar-thumb:hover {
