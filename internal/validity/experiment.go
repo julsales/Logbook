@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"sort"
 )
 
@@ -264,8 +265,8 @@ func LoadClassifier(data []byte) (Classifier, error) {
 	if c.model() == nil {
 		return Classifier{}, fmt.Errorf("classifier has no model")
 	}
-	if len(c.FeatureNames) != len(FeatureNames) {
-		return Classifier{}, fmt.Errorf("classifier expects %d features, this build computes %d", len(c.FeatureNames), len(FeatureNames))
+	if !slices.Equal(c.FeatureNames, FeatureNames) {
+		return Classifier{}, fmt.Errorf("classifier expects features %v, this build computes %v", c.FeatureNames, FeatureNames)
 	}
 	return c, nil
 }

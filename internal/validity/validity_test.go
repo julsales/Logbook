@@ -185,3 +185,23 @@ func TestFeaturesUseEmbeddingSimilarities(t *testing.T) {
 		t.Fatalf("length features = %v %v", f[6], f[7])
 	}
 }
+
+// answerKeyTree marks a pair invalid when its answer is far from the key (cos_answer_correct ≤ 0.5).
+func answerKeyTree() Classifier {
+	return Classifier{
+		Family: "decision_tree", Params: "depth=1", Threshold: 0.5, FeatureNames: FeatureNames,
+		Tree: &Tree{Root: &TreeNode{Feature: 1, Threshold: 0.5, Left: &TreeNode{Proba: 0.9}, Right: &TreeNode{Proba: 0.1}}},
+	}
+}
+
+func TestLoadClassifierRefusesADifferentFeatureList(t *testing.T) {
+	c := answerKeyTree()
+	c.FeatureNames = append([]string{"renamed"}, FeatureNames[1:]...)
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadClassifier(data); err == nil {
+		t.Fatal("LoadClassifier(renamed feature) error = nil")
+	}
+}
