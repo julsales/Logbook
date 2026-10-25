@@ -28,11 +28,6 @@ func init() {
 	register("classify-train", "compare baselines, Logistic Regression, KNN, Decision Tree (RF04)", runClassifyTrain)
 }
 
-// embedder is the slice of the Ollama client feature extraction needs.
-type embedder interface {
-	Embed(ctx context.Context, modelID string, texts []string) ([][]float32, error)
-}
-
 func runClassifyFeatures(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("classify-features", flag.ContinueOnError)
 	labelledPath := fs.String("labelled", defaultLabelledPath, "labelled dataset from label-merge")
@@ -62,69 +57,38 @@ func runClassifyFeatures(args []string, stdout io.Writer) error {
 	return nil
 }
 
-func buildExamples(ctx context.Context, client embedder, labelled []labeling.Labelled, bases []derived.BaseQuestion) ([]validity.Example, error) {
+// buildExamples scores each base question's labelled pairs in one batch,
+// through the same validity.PairFeatures the app filter uses.
+func buildExamples(ctx context.Context, client validity.Embedder, labelled []labeling.Labelled, bases []derived.BaseQuestion) ([]validity.Example, error) {
 	byID := make(map[string]enem.Question, len(bases))
 	for _, b := range bases {
 		byID[b.Question.ID] = b.Question
 	}
-	cache := map[string][]float32{}
-	embed := func(texts ...string) error {
-		var missing []string
-		for _, text := range texts {
-			if _, ok := cache[text]; !ok {
-				missing = append(missing, text)
-				cache[text] = nil
-			}
-		}
-		if len(missing) == 0 {
-			return nil
-		}
-		vectors, err := client.Embed(ctx, ai.EmbedModel, missing)
-		if err != nil {
-			return fmt.Errorf("embed: %w", err)
-		}
-		if len(vectors) != len(missing) {
-			return fmt.Errorf("embedder returned %d vectors, want %d", len(vectors), len(missing))
-		}
-		for i, text := range missing {
-			cache[text] = vectors[i]
-		}
-		return nil
-	}
-
-	examples := make([]validity.Example, 0, len(labelled))
-	for _, record := range labelled {
-		base, ok := byID[record.BaseID]
-		if !ok {
+	byBase := map[string][]int{}
+	for i, record := range labelled {
+		if _, ok := byID[record.BaseID]; !ok {
 			return nil, fmt.Errorf("labelled item %s references unknown base %s", record.ItemID, record.BaseID)
 		}
-		correct, err := base.CorrectAlternative()
+		byBase[record.BaseID] = append(byBase[record.BaseID], i)
+	}
+
+	examples := make([]validity.Example, len(labelled))
+	for baseID, index := range byBase {
+		pairs := make([]derived.Pair, len(index))
+		for j, i := range index {
+			pairs[j] = derived.Pair{Question: labelled[i].Question, Answer: labelled[i].Answer}
+		}
+		features, err := validity.PairFeatures(ctx, client, byID[baseID], pairs)
 		if err != nil {
 			return nil, err
 		}
-		var wrong []string
-		for i, alternative := range base.Alternatives {
-			if enem.AlternativeLetters[i] != base.AnswerKey {
-				wrong = append(wrong, alternative)
+		for j, i := range index {
+			record := labelled[i]
+			examples[i] = validity.Example{
+				ItemID: record.ItemID, BaseID: record.BaseID, Split: record.Split, Area: record.Area, Model: record.Model,
+				Features: features[j], Invalid: !record.Valid,
 			}
 		}
-		pair := record.Question + "\n" + record.Answer
-		basePair := base.Stem + "\n" + correct
-		if err := embed(append([]string{record.Question, record.Answer, pair, base.Stem, correct, basePair}, wrong...)...); err != nil {
-			return nil, err
-		}
-		texts := validity.Texts{
-			Question: cache[record.Question], Answer: cache[record.Answer], Pair: cache[pair],
-			Stem: cache[base.Stem], Correct: cache[correct], BasePair: cache[basePair],
-			QuestionText: record.Question, AnswerText: record.Answer,
-		}
-		for _, w := range wrong {
-			texts.Wrong = append(texts.Wrong, cache[w])
-		}
-		examples = append(examples, validity.Example{
-			ItemID: record.ItemID, BaseID: record.BaseID, Split: record.Split, Area: record.Area, Model: record.Model,
-			Features: validity.Features(texts), Invalid: !record.Valid,
-		})
 	}
 	return examples, nil
 }

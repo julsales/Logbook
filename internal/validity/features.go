@@ -6,11 +6,81 @@
 package validity
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"unicode"
 
+	"logbook/internal/ai"
+	"logbook/internal/derived"
 	"logbook/internal/embedding"
+	"logbook/internal/enem"
 )
+
+// Embedder is the slice of the Ollama client feature extraction needs.
+type Embedder interface {
+	Embed(ctx context.Context, model string, texts []string) ([][]float32, error)
+}
+
+// PairFeatures embeds every distinct text of base and its derived pairs in
+// one call and returns one feature vector per pair, in order. Training and
+// the app filter both score through it, so their features match.
+func PairFeatures(ctx context.Context, embedder Embedder, base enem.Question, pairs []derived.Pair) ([][]float64, error) {
+	correct, err := base.CorrectAlternative()
+	if err != nil {
+		return nil, err
+	}
+	var wrong []string
+	for i, alternative := range base.Alternatives {
+		if enem.AlternativeLetters[i] != base.AnswerKey {
+			wrong = append(wrong, alternative)
+		}
+	}
+	basePair := base.Stem + "\n" + correct
+	texts := append([]string{base.Stem, correct, basePair}, wrong...)
+	for _, p := range pairs {
+		texts = append(texts, p.Question, p.Answer, p.Question+"\n"+p.Answer)
+	}
+	vectors, err := embedUnique(ctx, embedder, texts)
+	if err != nil {
+		return nil, err
+	}
+	features := make([][]float64, len(pairs))
+	for i, p := range pairs {
+		t := Texts{
+			Question: vectors[p.Question], Answer: vectors[p.Answer], Pair: vectors[p.Question+"\n"+p.Answer],
+			Stem: vectors[base.Stem], Correct: vectors[correct], BasePair: vectors[basePair],
+			QuestionText: p.Question, AnswerText: p.Answer,
+		}
+		for _, w := range wrong {
+			t.Wrong = append(t.Wrong, vectors[w])
+		}
+		features[i] = Features(t)
+	}
+	return features, nil
+}
+
+func embedUnique(ctx context.Context, embedder Embedder, texts []string) (map[string][]float32, error) {
+	vectors := make(map[string][]float32, len(texts))
+	var unique []string
+	for _, text := range texts {
+		if _, seen := vectors[text]; !seen {
+			vectors[text] = nil
+			unique = append(unique, text)
+		}
+	}
+	embedded, err := embedder.Embed(ctx, ai.EmbedModel, unique)
+	if err != nil {
+		return nil, fmt.Errorf("embed: %w", err)
+	}
+	if len(embedded) != len(unique) {
+		return nil, fmt.Errorf("embedder returned %d vectors, want %d", len(embedded), len(unique))
+	}
+	for i, text := range unique {
+		vectors[text] = embedded[i]
+	}
+	return vectors, nil
+}
 
 // FeatureNames documents the feature vector order.
 var FeatureNames = []string{

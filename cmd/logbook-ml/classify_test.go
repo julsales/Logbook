@@ -27,7 +27,7 @@ func (e *lengthEmbedder) Embed(_ context.Context, _ string, texts []string) ([][
 	return out, nil
 }
 
-func TestBuildExamplesEmbedsEachTextOnceAndInvertsLabel(t *testing.T) {
+func TestBuildExamplesEmbedsEachBaseOnceAndInvertsLabel(t *testing.T) {
 	base := enem.Question{ID: "b1", Stem: "Enunciado", Alternatives: []string{"x", "certa", "y", "z", "w"}, AnswerKey: "B"}
 	labelled := []labeling.Labelled{
 		{Item: labeling.Item{ItemID: "i1", BaseID: "b1", Split: "dev", Question: "Q?", Answer: "certa"}, Valid: true},
@@ -41,8 +41,8 @@ func TestBuildExamplesEmbedsEachTextOnceAndInvertsLabel(t *testing.T) {
 	if len(examples) != 2 || examples[0].Invalid || !examples[1].Invalid || len(examples[0].Features) != len(validity.FeatureNames) {
 		t.Fatalf("examples = %+v", examples)
 	}
-	if client.calls != 2 {
-		t.Fatalf("embed calls = %d, want 2 (second item reuses cached texts)", client.calls)
+	if client.calls != 1 {
+		t.Fatalf("embed calls = %d, want 1 (both items share one base)", client.calls)
 	}
 	if _, err := buildExamples(context.Background(), client, labelled, nil); err == nil {
 		t.Fatal("unknown base error = nil")
