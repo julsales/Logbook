@@ -208,6 +208,15 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     await user.click(screen.getByRole('button', {name: 'Stop generating'}));
     await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(2));
   });
+  it('clears a cancellation failure when that run finishes', async () => {
+    api.cancel.mockRejectedValueOnce(new Error('IPC failed'));
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not stop generation');
+    done('job-1');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
   it('does not cancel an already completed job when early Stop is reconciled', async () => {
     let resolve!: (id: string) => void;
     api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));

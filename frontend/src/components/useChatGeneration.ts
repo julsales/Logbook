@@ -38,7 +38,7 @@ export function useChatGeneration(scope: string) {
     run.done = true;
     runs.current.delete(run.jobId);
     run.early.clear();
-    if (isCurrent) {current.current = null; setStatus('idle');}
+    if (isCurrent) {current.current = null; setStatus('idle'); setError('');}
     run.onTerminal({...terminal, current: isCurrent, stopped: run.stopping});
   }, []);
 
