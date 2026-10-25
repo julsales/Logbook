@@ -89,6 +89,15 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     expect(api.start).toHaveBeenCalledTimes(2);
     expect(screen.getByText('Generating response…')).toBeInTheDocument();
   });
+  it('does not reload over a new message when an old completion is repeated', async () => {
+    api.start.mockResolvedValueOnce('job-1').mockResolvedValueOnce('job-next');
+    const {input,user}=setup();
+    await user.type(input,'First{Enter}');done('job-1');
+    await waitFor(()=>expect(screen.queryByText('Generating response…')).not.toBeInTheDocument());
+    await user.type(input,'Second{Enter}');await act(async()=>done('job-1'));
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    await waitFor(()=>expect(screen.getByText('Second')).toBeInTheDocument());
+  });
   it('allows retry when cancellation fails', async () => {
     api.cancel.mockRejectedValueOnce(new Error('IPC failed'));
     const {input, user} = setup();

@@ -171,7 +171,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       )));
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
       finish(jobId);
-      finishSend(pendingByJobRef.current.get(jobId) ?? activeSendRef.current);
+      const owner = jobId ? pendingByJobRef.current.get(jobId) : activeSendRef.current;
+      if (owner) finishSend(owner);
+      else if (activeSendRef.current && !activeSendRef.current.jobId) finishSend(activeSendRef.current);
       if (!activeSendRef.current) void loadMessages();
     });
 
@@ -187,7 +189,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         return;
       }
       if (jobId) failedJobsRef.current.add(jobId);
-      finishSend(activeOwner);
+      if (!jobId || !activeOwner?.jobId || activeOwner.jobId === jobId) finishSend(activeOwner);
     });
 
     return () => {
