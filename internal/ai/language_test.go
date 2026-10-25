@@ -37,6 +37,25 @@ func TestLanguageSettingRoundTripAndRejectUnknown(t *testing.T) {
 	}
 }
 
+func TestEvaluationLanguageConfigurationPinsOneRun(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	if err := SaveLanguage(fixture.DB(), "pt"); err != nil {
+		t.Fatal(err)
+	}
+	client := &ChatClient{}
+	code, err := client.ConfigureOutputLanguage(fixture.DB())
+	if err != nil || code != "pt" {
+		t.Fatalf("configured=%q,%v", code, err)
+	}
+	if err := SaveLanguage(fixture.DB(), "es"); err != nil {
+		t.Fatal(err)
+	}
+	prompt, err := client.requestSystemPrompt()
+	if err != nil || prompt != systemPromptForLanguage("pt") {
+		t.Fatal("evaluation language changed mid-run")
+	}
+}
+
 type languageTestWorkspace struct{ current *workspace.Workspace }
 
 func (p *languageTestWorkspace) Current() (*workspace.Workspace, error) { return p.current, nil }

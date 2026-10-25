@@ -13,6 +13,18 @@ import (
 
 const LanguageSettingKey = "ai.language"
 
+// ConfigureOutputLanguage freezes an experiment's preference before requests
+// begin. The desktop app keeps using its workspace-aware per-request provider.
+func (c *ChatClient) ConfigureOutputLanguage(db *sql.DB) (string, error) {
+	code, err := LoadLanguage(db)
+	if err != nil {
+		return "", err
+	}
+	code = ResolveLanguage(code, platform.SystemLocale())
+	c.OutputLanguage = func() (string, error) { return code, nil }
+	return code, nil
+}
+
 type LanguageOption struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
