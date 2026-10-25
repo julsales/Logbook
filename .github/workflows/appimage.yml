@@ -54,16 +54,6 @@ jobs:
         run: scripts/smoke-linux-appimage.sh
       - name: Upload AppImage
         uses: actions/upload-artifact@v4
-        id: upload_appimage
-        continue-on-error: true
-        with:
-          name: Logbook-x86_64.AppImage
-          path: build/bin/Logbook-x86_64.AppImage
-          if-no-files-found: error
-          overwrite: true
-      - name: Retry AppImage upload
-        if: steps.upload_appimage.outcome == 'failure'
-        uses: actions/upload-artifact@v4
         with:
           name: Logbook-x86_64.AppImage
           path: build/bin/Logbook-x86_64.AppImage
