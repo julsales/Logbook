@@ -21,6 +21,17 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
+### RAG evaluation — 2026-10-25
+
+- RF08 evaluates ENEM and general-chat retrieval separately with 40 and 20 human-reviewed relevance queries. Hit@8 uses the first eight eligible results; MRR uses the full eligible production ranking, without the UI result cap.
+- Faithfulness, citation support, and answer relevance require two distinct human raters; no LLM judge or fabricated annotations. Query candidates are explicitly synthetic and unreviewed until the team supplies relevance judgments.
+- General chat currently exposes turn-level source references. Citation evaluation requires human alignment to verbatim answer sentences; unaligned references are unsupported. Reports name this protocol instead of claiming the app emits inline citations.
+- Experiment evidence stays in the ignored ML workspace. Aggregate reports omit note bodies, prompts, and generated answers and distinguish real/synthetic/mixed provenance.
+
+### Branch naming — 2026-10-25
+
+- Branch names must never contain `codex`; use descriptive names such as `feat/`, `fix/`, or `docs/`.
+
 ### Documentation and agent context — 2026-09-15
 
 - The root `PLAN.md` is retired as an active source of truth. Its Phase 1 hardening snapshot is preserved under `specs/history/phase-1/hardening-plan.md` for regression/debugging context.

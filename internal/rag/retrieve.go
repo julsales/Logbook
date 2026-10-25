@@ -36,6 +36,15 @@ func clampRetrieveLimit(limit int) int {
 }
 
 func (s *Service) Retrieve(ctx context.Context, query string, limit int) ([]Hit, error) {
+	return s.retrieve(ctx, query, clampRetrieveLimit(limit))
+}
+
+// RetrieveRanking reuses production scoring without the UI result cap.
+func (s *Service) RetrieveRanking(ctx context.Context, query string) ([]Hit, error) {
+	return s.retrieve(ctx, query, 0)
+}
+
+func (s *Service) retrieve(ctx context.Context, query string, limit int) ([]Hit, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -72,7 +81,6 @@ func (s *Service) Retrieve(ctx context.Context, query string, limit int) ([]Hit,
 		return nil, err
 	}
 
-	limit = clampRetrieveLimit(limit)
 	var hits []Hit
 	for _, chunk := range chunks {
 		score := embedding.Cosine(vectors[0], chunk.Vector)
@@ -95,7 +103,7 @@ func (s *Service) Retrieve(ctx context.Context, query string, limit int) ([]Hit,
 		}
 		return hits[i].Score > hits[j].Score
 	})
-	if len(hits) > limit {
+	if limit > 0 && len(hits) > limit {
 		hits = hits[:limit]
 	}
 
