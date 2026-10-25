@@ -21,6 +21,15 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
+### Branch naming — 2026-10-25
+
+- Branch names must never contain `codex`; use descriptive names such as `feat/`, `fix/`, or `docs/`.
+
+### Chat generation controls — 2026-10-25
+
+- Both chats show generation immediately and offer Stop. Accidental duplicate submissions are blocked while a start/steer call is pending; intentional follow-up messages retain the steering behavior of #136.
+- Stop targets the current job, including when its identifier arrives late. Canceling or leaving the note does not leave the composer stuck generating.
+
 ### CI artifact storage — 2026-10-20
 
 - Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.

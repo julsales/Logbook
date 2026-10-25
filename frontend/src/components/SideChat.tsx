@@ -29,6 +29,8 @@ import {
   studyTabBase,
 } from './classes';
 import {MarkdownView} from './MarkdownView';
+import {ChatGenerationStatus} from './ChatGenerationStatus';
+import {useChatGeneration} from './useChatGeneration';
 
 type ChatMode = 'ask' | 'explain' | 'socratic';
 
@@ -130,6 +132,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
+  const {status, error: stopError, blocked, begin, started, failed, finish, stop} = useChatGeneration(`${noteId}:${open}`);
   const [proposal, setProposal] = useState<ProposalState | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
@@ -236,7 +239,9 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       if (eventNoteId(payload) !== noteIdRef.current) return;
       const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
       if (!messageId) return;
-      pendingByJobRef.current.delete(String(payload?.jobId ?? payload?.JobID ?? ''));
+      const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      finish(jobId);
+      pendingByJobRef.current.delete(jobId);
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
@@ -244,8 +249,9 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('chat:error', (payload) => {
       if (eventNoteId(payload) !== noteIdRef.current) return;
-      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      const stopped = finish(jobId);
+      if (!stopped) setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
       const pendingUserId = jobId ? pendingByJobRef.current.get(jobId) : undefined;
       if (pendingUserId !== undefined) {
         removePendingUserMessage(pendingUserId);
@@ -294,10 +300,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       unsubscribeActionDone();
       unsubscribeActionError();
     };
-  }, [open, removePendingUserMessage]);
+  }, [open, finish, removePendingUserMessage]);
 
   const trimmedSelection = selection.trim();
-  const sendDisabled = !ollamaReady || !input.trim();
+  const sendDisabled = blocked || !ollamaReady || !input.trim();
   const actionDisabled = !ollamaReady || actionBusy;
 
   async function handleSend() {
@@ -311,9 +317,11 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       else void handleStartQuiz();
       return;
     }
+    const run = begin();
+    if (!run) return;
     followNext();
     const sentFor = noteId;
-    const steerJob = [...pendingByJobRef.current.keys()].at(-1);
+    const steerJob = run.previousJobId;
     setInput('');
     setErrorText('');
     loadEpochRef.current += 1;
@@ -323,6 +331,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       const jobId = String(await (steerJob
         ? SteerChat(sentFor, steerJob, modelID, mode, text, trimmedSelection)
         : StartChat(sentFor, modelID, mode, text, trimmedSelection)) ?? '');
+      started(run, jobId);
       if (jobId && failedJobsRef.current.has(jobId)) {
         failedJobsRef.current.delete(jobId);
         if (noteIdRef.current === sentFor) {
@@ -334,6 +343,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         pendingByJobRef.current.set(jobId, pendingUserId);
       }
     } catch (err) {
+      failed(run);
       if (noteIdRef.current !== sentFor) return;
       removePendingUserMessage(pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
@@ -486,8 +496,8 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         </p>
       ) : null}
 
-      {errorText ? (
-        <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
+      {errorText || stopError ? (
+        <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText || stopError}</p>
       ) : null}
 
       <div className={chatModeRow} role="group" aria-label="Chat mode">
@@ -505,7 +515,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         ))}
       </div>
 
-      <div ref={messagesContainerRef} className={chatMessages} aria-label="Chat messages" onScroll={onMessagesScroll}>
+      <div ref={messagesContainerRef} className={chatMessages} aria-label="Chat messages" aria-busy={status !== 'idle'} onScroll={onMessagesScroll}>
         {messages.length === 0 ? (
           <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">
             Ask a question about the note you're reading.
@@ -525,6 +535,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
             </div>
           ))
         )}
+        {status !== 'idle' ? <ChatGenerationStatus stopping={status === 'stopping'} onStop={stop} /> : null}
       </div>
 
       <section aria-label="Chat study actions" aria-busy={actionBusy}>
@@ -590,7 +601,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
           disabled={!ollamaReady}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' && !event.repeat && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void handleSend();
             }

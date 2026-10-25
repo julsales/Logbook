@@ -24,6 +24,8 @@ import {
 } from './classes';
 import {MarkdownView} from './MarkdownView';
 import {ModelPicker} from './ModelPicker';
+import {ChatGenerationStatus} from './ChatGenerationStatus';
+import {useChatGeneration} from './useChatGeneration';
 
 type ChatMode = 'ask' | 'explain' | 'socratic';
 
@@ -87,7 +89,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
-  const sendingRef = useRef(false);
+  const {status, error: stopError, blocked, begin, started, failed, finish, stop} = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
   const activeSendRef = useRef<SendOwner | null>(null);
   const pendingUserIdsRef = useRef<number[]>([]);
@@ -108,7 +110,6 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const finishSend = useCallback((owner: SendOwner | null) => {
     if (!owner || activeSendRef.current !== owner) return;
     activeSendRef.current = null;
-    sendingRef.current = false;
   }, []);
 
   const loadMessages = useCallback(async () => {
@@ -169,13 +170,15 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         message.id === messageId ? {...message, streaming: false} : message
       )));
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      finish(jobId);
       finishSend(pendingByJobRef.current.get(jobId) ?? activeSendRef.current);
       if (!activeSendRef.current) void loadMessages();
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
-      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      const stopped = finish(jobId);
+      if (!stopped) setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
       const activeOwner = activeSendRef.current;
       const owner = jobId ? pendingByJobRef.current.get(jobId) : undefined;
       if (owner) {
@@ -192,17 +195,18 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       unsubscribeDone();
       unsubscribeError();
     };
-  }, [finishSend, loadMessages, removePendingUserMessage]);
+  }, [finish, finishSend, loadMessages, removePendingUserMessage]);
 
-  const sendDisabled = !ollamaReady || !input.trim();
+  const sendDisabled = blocked || !ollamaReady || !input.trim();
 
   async function handleSend() {
     const text = input.trim();
-    const steerJob = activeSendRef.current?.jobId;
-    if (!text || !ollamaReady || (sendingRef.current && !steerJob)) return;
+    if (!text || !ollamaReady) return;
+    const run = begin();
+    if (!run) return;
+    const steerJob = run.previousJobId;
     const owner: SendOwner = {pendingUserId: -(++pendingSeqRef.current)};
     activeSendRef.current = owner;
-    sendingRef.current = true;
     followNext();
     setInput('');
     setErrorText('');
@@ -213,6 +217,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       const jobId = String(await (steerJob
         ? SteerGeneralChat(steerJob, modelID, mode, text)
         : StartGeneralChat(modelID, mode, text)) ?? '');
+      started(run, jobId);
       if (jobId && failedJobsRef.current.has(jobId)) {
         failedJobsRef.current.delete(jobId);
         finishSend(owner);
@@ -226,6 +231,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         finishSend(owner);
       }
     } catch (err) {
+      failed(run);
       finishSend(owner);
       removePendingUserMessage(owner.pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
@@ -244,8 +250,8 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
           </p>
         ) : null}
 
-        {errorText ? (
-          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
+        {errorText || stopError ? (
+          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText || stopError}</p>
         ) : null}
 
         <div className={chatModeRow} role="group" aria-label="Chat mode">
@@ -263,7 +269,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
           ))}
         </div>
 
-        <div ref={messagesContainerRef} className={generalChatMessages} aria-label="General chat messages" onScroll={onMessagesScroll}>
+        <div ref={messagesContainerRef} className={generalChatMessages} aria-label="General chat messages" aria-busy={status !== 'idle'} onScroll={onMessagesScroll}>
           {messages.length === 0 && !errorText ? (
             <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
           ) : (
@@ -290,6 +296,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
               </div>
             ))
           )}
+          {status !== 'idle' ? <ChatGenerationStatus stopping={status === 'stopping'} onStop={stop} /> : null}
         </div>
 
         <div className={chatInputRow}>
@@ -302,7 +309,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
             disabled={!ollamaReady}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (event.key === 'Enter' && !event.repeat && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 void handleSend();
               }
