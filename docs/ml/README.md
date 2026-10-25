@@ -33,3 +33,19 @@ go run ./cmd/logbook-ml derive-report
 ```
 
 The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three non-empty question/answer pairs (reasoning blocks and code fences are tolerated). A triple is diverse when no two of its questions reach word-set Jaccard 0.8 after case and accent folding. Every generation is marked synthetic, since its content is LLM-generated.
+
+## Local benchmark and demo plan B (LOG-24)
+
+```bash
+# 1. On the minimum-hardware machine, with Ollama running and qwen3:1.7b pulled:
+#    time three derived questions and a Socratic tutor reply for 10 base questions
+go run ./cmd/logbook-ml bench -model qwen3:1.7b -n 10 -out ml-experiments/bench.json
+
+# 2. Generate the plan B derivations (resumable) and keep the valid, diverse ones
+go run ./cmd/logbook-ml derive-generate -models qwen3:1.7b
+go run ./cmd/logbook-ml planb-pack -n 20 -out ml-experiments/plan-b
+```
+
+`bench` records OS, architecture, CPU count, RAM and VRAM next to the timings. The targets are a median of 30 s or less for three derived questions (from `derive-report`) and 10 s or less for a tutor reply. The tutor reply uses the side chat's Socratic instructions, with the base question as the note. Commit the JSON report under `docs/ml/bench/` together with the name of the machine model.
+
+`planb-pack` picks 20 base questions whose `qwen3:1.7b` triple has a valid format and is diverse, stratified by area with a fixed seed. It writes one Markdown note per question: the base question, its alternatives, the answer key, and the three `Q:`/`A:` pairs marked as synthetic. Import the folder through the app's folder picker, and the demo then shows ENEM questions and derived questions without live generation. The rehearsal steps are in [`sr2-rehearsal.md`](sr2-rehearsal.md).

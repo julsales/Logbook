@@ -60,8 +60,8 @@ func summarizeModel(model string, items []Generation) ModelReport {
 	}
 	report.FormatRate = ratio(report.FormatValid, report.Generations)
 	report.DiversityRate = ratio(report.DiverseTriples, report.FormatValid)
-	report.MedianSeconds = percentile(seconds, 0.5)
-	report.P90Seconds = percentile(seconds, 0.9)
+	report.MedianSeconds = Percentile(seconds, 0.5)
+	report.P90Seconds = Percentile(seconds, 0.9)
 	report.MeetsFormat = report.Generations > 0 && report.FormatRate >= FormatTarget
 	report.MeetsDiversity = report.FormatValid > 0 && report.DiversityRate >= DiversityTarget
 	report.MeetsLatency = report.Generations > 0 && report.MedianSeconds <= LatencyTargetSeconds
@@ -75,8 +75,8 @@ func ratio(n, d int) float64 {
 	return float64(n) / float64(d)
 }
 
-// percentile uses the nearest-rank method on a copy of values.
-func percentile(values []float64, p float64) float64 {
+// Percentile uses the nearest-rank method on a copy of values.
+func Percentile(values []float64, p float64) float64 {
 	if len(values) == 0 {
 		return 0
 	}

@@ -21,6 +21,10 @@ const (
 	defaultDerivedPath = "ml-experiments/derived.jsonl"
 )
 
+var newCompleter = func() derived.Completer {
+	return chat.ChatClientAdapter{Client: &ai.ChatClient{}}
+}
+
 func init() {
 	register("derive-sample", "draw the stratified dev (2022–2023) and test (2024) base questions (RF02)", runDeriveSample)
 	register("derive-generate", "generate three derived questions per base question and model (RF02)", runDeriveGenerate)
@@ -119,7 +123,7 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	generator := derived.Generator{Completer: chat.ChatClientAdapter{Client: &ai.ChatClient{}}}
+	generator := derived.Generator{Completer: newCompleter()}
 	created := 0
 	for _, model := range modelIDs {
 		for _, base := range bases {
