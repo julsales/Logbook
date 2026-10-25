@@ -65,3 +65,13 @@ go run ./cmd/logbook-ml classify-train
 The positive class is **invalid**, since the app uses the classifier to discard questions. Features (`internal/validity/features.go`) are embedding similarities of the derived question to the stem, of the answer to the correct and to the closest wrong alternative (and their margin), of the question+answer pair to stem+key, of the question to its own answer, plus log word counts.
 
 Compared families: two baselines (majority-class prior; a one-feature rule on answer-vs-key similarity) and Logistic Regression (L2 grid), KNN (k grid), and Decision Tree (depth grid). Folds group all derived questions of a base question together; each family keeps its best configuration by mean fold F1, its decision threshold is the best out-of-fold F1 that keeps invalid recall ≥ 0.80, and it is then refit on all development data and scored **once** on 2024. The exported model (`ml-experiments/validity-model.json`) is the non-baseline family with the best cross-validated F1, never chosen by the test score. Reported: invalid-class F1 (primary), precision, recall, PR-AUC, Brier, whether each model beats both baselines on 2024, and whether recall ≥ 0.80. The threshold is tuned on the same out-of-fold predictions the CV F1 summarizes, so CV F1 is slightly optimistic; the 2024 score is the unbiased one.
+
+## RF06 — Filter in the app
+
+```bash
+# Ship the classifier exported by classify-train with the app build
+cp ml-experiments/validity-model.json internal/validity/model/validity-model.json
+CGO_ENABLED=0 go test ./internal/validity   # refuses a model whose feature list differs from the build
+```
+
+`validity.Shipped()` loads the embedded model, and `validity.NewFilter(classifier, embedder).Check(ctx, base, pairs)` returns one verdict per derived pair, in order: `approved` or `rejected` with P(invalid) and the classifier id (`family params`), using the exported `Threshold`. Features come from `validity.PairFeatures`, the same code `classify-features` trains on, with the app's embedding model in one batch per base question. Without a shipped model or with embeddings unavailable, every pair is `unfiltered` and the call still succeeds, so the quiz is never blocked; only context cancellation returns an error. The quiz and flashcard flows (RF05/RF07) store the verdict with each derived question and never use `rejected` ones.
