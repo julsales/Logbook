@@ -32,6 +32,68 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   function done(jobId: string, messageId = 2) {
     act(() => emitWailsEvent(kind === 'side' ? 'chat:done' : 'generalchat:done', {noteId: 41, jobId, messageId}));
   }
+  function error(jobId: string, message = 'Late failure') {
+    act(() => emitWailsEvent(kind === 'side' ? 'chat:error' : 'generalchat:error', {noteId: 41, jobId, message}));
+  }
+  it('keeps an unknown old completion separate while the next start is pending', async () => {
+    let resolve!: (id: string) => void;
+    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    const {input, user} = setup();
+    await user.type(input, 'New question{Enter}');
+    done('unknown-old');
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    expect(screen.getByText('New question')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+    await act(async () => resolve('new-job'));
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('new-job');
+  });
+  it('ignores late errors from replaced and unknown runs', async () => {
+    let resolve!: (id: string) => void;
+    api.steer.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    await user.type(input, 'Second{Enter}');
+    error('job-1');
+    error('unknown-job');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    await act(async () => resolve('job-2'));
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    done('job-2');
+    done('job-1');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+  it('defers early errors until their job id is confirmed', async () => {
+    let resolve!: (id: string) => void;
+    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    error('job-fast');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    await act(async () => resolve('job-fast'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Late failure');
+    expect(screen.queryByText('First')).not.toBeInTheDocument();
+  });
+  it('does not associate id-less terminal events with an active job', async () => {
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    done(''); error('');
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+  it('ignores repeated Enter and IME composition, and sends cancellation only once', async () => {
+    const {input, user} = setup();
+    await user.type(input, 'First');
+    fireEvent.keyDown(input, {key: 'Enter', isComposing: true});
+    fireEvent.keyDown(input, {key: 'Enter', repeat: true});
+    expect(api.start).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, {key: 'Enter'});
+    await waitFor(() => expect(api.start).toHaveBeenCalledTimes(1));
+    const stop = screen.getByRole('button', {name: 'Stop generating'});
+    fireEvent.click(stop); fireEvent.click(stop);
+    await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(1));
+  });
   it('shows generation before the first token and stops the active job', async () => {
     const {input, user} = setup();
     await user.type(input, 'Explain ATP{Enter}');
@@ -68,6 +130,45 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     expect(screen.getByText('Generating response…')).toBeInTheDocument();
     done('job-2', 4);
     await waitFor(() => expect(screen.queryByText('Generating response…')).not.toBeInTheDocument());
+  });
+  it('does not let a repeated known completion end a pending start', async () => {
+    let resolve!: (id: string) => void;
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    done('job-1');
+    await waitFor(() => expect(screen.queryByText('Generating response…')).not.toBeInTheDocument());
+    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    await user.type(input, 'Second{Enter}');
+    done('job-1');
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    await act(async () => resolve('job-next'));
+    expect(screen.getByText('Second')).toBeInTheDocument();
+    done('job-next');
+    expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+  });
+  it('keeps three successive runs separate when their terminals arrive out of order', async () => {
+    api.steer.mockResolvedValueOnce('job-2').mockResolvedValueOnce('job-3');
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    await user.type(input, 'Second{Enter}');
+    await user.type(input, 'Third{Enter}');
+    done('job-2'); error('job-1');
+    expect(screen.getByText('Third')).toBeInTheDocument();
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('job-3');
+    done('job-3');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+  it('cancels a start resolved after unmount only once', async () => {
+    let resolve!: (id: string) => void;
+    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    const {input, user, unmount} = setup();
+    await user.type(input, 'First{Enter}');
+    await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+    unmount();
+    await act(async () => resolve('job-after-unmount'));
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('job-after-unmount');
   });
   it('does not revive generation when completion precedes the start response', async () => {
     let resolve!: (id: string) => void;
@@ -119,4 +220,19 @@ it('cancels a late-starting job after switching notes without reviving its indic
   await act(async () => resolve('job-old-note'));
   await waitFor(() => expect(api.cancel).toHaveBeenCalledWith('job-old-note'));
   expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+});
+
+it('ignores a rejected start after leaving and returning to the same note', async () => {
+  let reject!: (error: Error) => void;
+  api.start.mockReturnValueOnce(new Promise<string>((_, r) => {reject = r;}));
+  const user = userEvent.setup();
+  const {rerender} = render(<SideChat noteId={41} open ollamaReady />);
+  await user.type(screen.getByRole('textbox'), 'First{Enter}');
+  rerender(<SideChat noteId={42} open ollamaReady />);
+  rerender(<SideChat noteId={41} open ollamaReady />);
+  await user.type(screen.getByRole('textbox'), 'New question{Enter}');
+  await act(async () => reject(new Error('Old note failed')));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByText('New question')).toBeInTheDocument();
+  expect(screen.getByText('Generating response…')).toBeInTheDocument();
 });

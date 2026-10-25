@@ -137,11 +137,9 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const [selectionMessage, setSelectionMessage] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionStatus, setActionStatus] = useState('');
-  const pendingByJobRef = useRef(new Map<string, number>());
   const pendingSeqRef = useRef(0);
   const noteIdRef = useRef(noteId);
   const loadEpochRef = useRef(0);
-  const failedJobsRef = useRef(new Set<string>());
   const actionJobRef = useRef('');
   const actionOutcomeRef = useRef(new Map<string, ActionPayload>());
   const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages, noteId);
@@ -149,9 +147,6 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
     if (pendingUserId === undefined) return;
-    for (const [jobId, userId] of pendingByJobRef.current) {
-      if (userId === pendingUserId) pendingByJobRef.current.delete(jobId);
-    }
     setMessages((current) => current.filter((message) => message.id !== pendingUserId));
   }, []);
 
@@ -169,8 +164,6 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   }, [noteId, open]);
 
   useEffect(() => {
-    pendingByJobRef.current.clear();
-    failedJobsRef.current.clear();
     actionJobRef.current = '';
     actionOutcomeRef.current.clear();
     loadEpochRef.current += 1;
@@ -181,10 +174,12 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setActionBusy(false);
     setActionStatus('');
     if (!open) return;
+    let active = true;
     void SelectedChatModel().then((model) => {
-      if (model) setModelID(model);
+      if (active && model) setModelID(model);
     }).catch(() => {});
     void loadMessages();
+    return () => {active = false; loadEpochRef.current += 1;};
   }, [loadMessages, open, noteId]);
 
   useEffect(() => {
@@ -240,8 +235,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
       if (!messageId) return;
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
-      finish(jobId);
-      pendingByJobRef.current.delete(jobId);
+      finish(jobId, {kind: 'done'});
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
@@ -250,14 +244,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     const unsubscribeError = onWailsEvent<ErrorPayload>('chat:error', (payload) => {
       if (eventNoteId(payload) !== noteIdRef.current) return;
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
-      const stopped = finish(jobId);
-      if (!stopped) setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
-      const pendingUserId = jobId ? pendingByJobRef.current.get(jobId) : undefined;
-      if (pendingUserId !== undefined) {
-        removePendingUserMessage(pendingUserId);
-        return;
-      }
-      if (jobId) failedJobsRef.current.add(jobId);
+      finish(jobId, {kind: 'error', message: String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.'});
     });
 
     const applyActionDone = (payload: ActionPayload) => {
@@ -317,7 +304,12 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       else void handleStartQuiz();
       return;
     }
-    const run = begin();
+    const pendingUserId = -(++pendingSeqRef.current);
+    const run = begin((outcome) => {
+      if (outcome.kind !== 'error') return;
+      removePendingUserMessage(pendingUserId);
+      if (outcome.current && !outcome.stopped) setErrorText(outcome.message ?? 'Chat failed.');
+    });
     if (!run) return;
     followNext();
     const sentFor = noteId;
@@ -325,26 +317,14 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setInput('');
     setErrorText('');
     loadEpochRef.current += 1;
-    const pendingUserId = -(++pendingSeqRef.current);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
       const jobId = String(await (steerJob
         ? SteerChat(sentFor, steerJob, modelID, mode, text, trimmedSelection)
         : StartChat(sentFor, modelID, mode, text, trimmedSelection)) ?? '');
       started(run, jobId);
-      if (jobId && failedJobsRef.current.has(jobId)) {
-        failedJobsRef.current.delete(jobId);
-        if (noteIdRef.current === sentFor) {
-          removePendingUserMessage(pendingUserId);
-        }
-        return;
-      }
-      if (jobId && noteIdRef.current === sentFor) {
-        pendingByJobRef.current.set(jobId, pendingUserId);
-      }
     } catch (err) {
-      failed(run);
-      if (noteIdRef.current !== sentFor) return;
+      if (!failed(run)) return;
       removePendingUserMessage(pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }

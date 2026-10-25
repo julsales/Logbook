@@ -335,8 +335,9 @@ describe('SideChat streaming', () => {
     emitWailsEvent('chat:error', {noteId: 41, jobId: 'job-1', message: 'first send failed'});
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('first send failed');
+      expect(screen.queryByText('First question')).not.toBeInTheDocument();
     });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByText('First question')).not.toBeInTheDocument();
     expect(screen.getByText('Second question')).toBeInTheDocument();
   });
@@ -379,12 +380,12 @@ describe('SideChat streaming', () => {
 
     expect(await screen.findByText('Hello?')).toBeInTheDocument();
     emitWailsEvent('chat:error', {noteId: 41, jobId: 'job-late', message: 'chat send failed'});
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Hello?')).toBeInTheDocument();
+    resolveStart?.('job-late');
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('chat send failed');
     });
-    expect(screen.getByText('Hello?')).toBeInTheDocument();
-
-    resolveStart?.('job-late');
     await waitFor(() => {
       expect(screen.queryByText('Hello?')).not.toBeInTheDocument();
     });

@@ -210,17 +210,18 @@ describe('GeneralChat failed sends', () => {
 
     expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
     emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-late'});
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    resolveStart?.('job-late');
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
     });
 
-    resolveStart?.('job-late');
     await waitFor(() => {
       expect(screen.queryByText('What is ATP?')).not.toBeInTheDocument();
     });
   });
 
-  it('keeps a newer send active when an earlier StartGeneralChat promise resolves after its early error', async () => {
+  it('blocks a new send until an early error is reconciled with its start response', async () => {
     let resolveFirstStart: ((value: string) => void) | undefined;
     mocks.startGeneralChat.mockImplementation(() => {
       if (!resolveFirstStart) {
@@ -240,11 +241,14 @@ describe('GeneralChat failed sends', () => {
 
     expect(await screen.findByText('First question')).toBeInTheDocument();
     emitWailsEvent('generalchat:error', {message: 'general chat send failed', jobId: 'job-first'});
+    await user.type(input, 'Second question');
+    expect(send).toBeDisabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    resolveFirstStart?.('job-first');
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('general chat send failed');
     });
 
-    await user.type(input, 'Second question');
     expect(send).toBeEnabled();
     await user.click(send);
     await waitFor(() => {
@@ -253,7 +257,6 @@ describe('GeneralChat failed sends', () => {
     });
 
     await user.type(input, 'Third question');
-    resolveFirstStart?.('job-first');
     await waitFor(() => {
       expect(screen.queryByText('First question')).not.toBeInTheDocument();
     });
@@ -329,11 +332,11 @@ describe('GeneralChat reload failures', () => {
     await user.click(screen.getByRole('button', {name: 'Send'}));
 
     emitWailsEvent('generalchat:token', {messageId: 2, token: 'ATP stores energy.'});
-    emitWailsEvent('generalchat:done', {messageId: 2});
+    emitWailsEvent('generalchat:done', {messageId: 2, jobId: 'job-g1'});
 
     expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
     expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not load chat history.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load chat history.');
   });
 
   it('keeps a newer optimistic message when an earlier reload finishes late', async () => {
@@ -355,7 +358,7 @@ describe('GeneralChat reload failures', () => {
     await user.type(input, 'First question');
     await user.click(screen.getByRole('button', {name: 'Send'}));
     await waitFor(() => expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1));
-    emitWailsEvent('generalchat:done', {messageId: 2});
+    emitWailsEvent('generalchat:done', {messageId: 2, jobId: 'job-1'});
     await waitFor(() => expect(resolveFirstReload).toBeDefined());
 
     await user.type(input, 'Second question');

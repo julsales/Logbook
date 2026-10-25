@@ -66,11 +66,6 @@ type ErrorPayload = {
   JobID?: string;
 };
 
-type SendOwner = {
-  pendingUserId: number;
-  jobId?: string;
-};
-
 type GeneralChatProps = {
   ollamaReady: boolean;
 };
@@ -89,27 +84,14 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
-  const {status, error: stopError, blocked, begin, started, failed, finish, stop} = useChatGeneration('general');
+  const {status, error: stopError, blocked, begin, started, failed, finish, stop, idle} = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
-  const activeSendRef = useRef<SendOwner | null>(null);
-  const pendingUserIdsRef = useRef<number[]>([]);
-  const pendingByJobRef = useRef(new Map<string, SendOwner>());
-  const failedJobsRef = useRef(new Set<string>());
   const loadEpochRef = useRef(0);
   const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages);
 
   const removePendingUserMessage = useCallback((pendingUserId?: number) => {
     if (pendingUserId === undefined) return;
-    pendingUserIdsRef.current = pendingUserIdsRef.current.filter((id) => id !== pendingUserId);
-    for (const [jobId, owner] of pendingByJobRef.current) {
-      if (owner.pendingUserId === pendingUserId) pendingByJobRef.current.delete(jobId);
-    }
     setMessages((current) => current.filter((message) => message.id !== pendingUserId));
-  }, []);
-
-  const finishSend = useCallback((owner: SendOwner | null) => {
-    if (!owner || activeSendRef.current !== owner) return;
-    activeSendRef.current = null;
   }, []);
 
   const loadMessages = useCallback(async () => {
@@ -118,9 +100,6 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       const raw = await ListGeneralChatMessages();
       if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
-      pendingUserIdsRef.current = [];
-      pendingByJobRef.current.clear();
-      failedJobsRef.current.clear();
     } catch {
       if (loadEpochRef.current !== epoch) return;
       setErrorText('Could not load chat history.');
@@ -128,10 +107,12 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   }, []);
 
   useEffect(() => {
+    let active = true;
     void Promise.resolve(SelectedChatModel()).then((model) => {
-      if (model) setModelID(model);
+      if (active && model) setModelID(model);
     }).catch(() => {});
     void loadMessages();
+    return () => {active = false; loadEpochRef.current += 1;};
   }, [loadMessages]);
 
   useEffect(() => {
@@ -170,26 +151,13 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         message.id === messageId ? {...message, streaming: false} : message
       )));
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
-      finish(jobId);
-      const owner = jobId ? pendingByJobRef.current.get(jobId) : activeSendRef.current;
-      if (owner) finishSend(owner);
-      else if (activeSendRef.current && !activeSendRef.current.jobId) finishSend(activeSendRef.current);
-      if (!activeSendRef.current) void loadMessages();
+      finish(jobId, {kind: 'done'});
+      if (!jobId && idle()) void loadMessages();
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
-      const stopped = finish(jobId);
-      if (!stopped) setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.');
-      const activeOwner = activeSendRef.current;
-      const owner = jobId ? pendingByJobRef.current.get(jobId) : undefined;
-      if (owner) {
-        removePendingUserMessage(owner.pendingUserId);
-        finishSend(owner);
-        return;
-      }
-      if (jobId) failedJobsRef.current.add(jobId);
-      if (!jobId || !activeOwner?.jobId || activeOwner.jobId === jobId) finishSend(activeOwner);
+      finish(jobId, {kind: 'error', message: String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.'});
     });
 
     return () => {
@@ -197,45 +165,36 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       unsubscribeDone();
       unsubscribeError();
     };
-  }, [finish, finishSend, loadMessages, removePendingUserMessage]);
+  }, [finish, idle, loadMessages]);
 
   const sendDisabled = blocked || !ollamaReady || !input.trim();
 
   async function handleSend() {
     const text = input.trim();
     if (!text || !ollamaReady) return;
-    const run = begin();
+    const pendingUserId = -(++pendingSeqRef.current);
+    const run = begin((outcome) => {
+      if (outcome.kind === 'error') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current && !outcome.stopped) setErrorText(outcome.message ?? 'Chat failed.');
+      }
+      if (outcome.kind === 'done' && outcome.current) void loadMessages();
+    });
     if (!run) return;
     const steerJob = run.previousJobId;
-    const owner: SendOwner = {pendingUserId: -(++pendingSeqRef.current)};
-    activeSendRef.current = owner;
     followNext();
     setInput('');
     setErrorText('');
     loadEpochRef.current += 1;
-    pendingUserIdsRef.current.push(owner.pendingUserId);
-    setMessages((current) => [...current, {id: owner.pendingUserId, role: 'user', body: text}]);
+    setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
       const jobId = String(await (steerJob
         ? SteerGeneralChat(steerJob, modelID, mode, text)
         : StartGeneralChat(modelID, mode, text)) ?? '');
       started(run, jobId);
-      if (jobId && failedJobsRef.current.has(jobId)) {
-        failedJobsRef.current.delete(jobId);
-        finishSend(owner);
-        removePendingUserMessage(owner.pendingUserId);
-        return;
-      }
-      if (jobId) {
-        owner.jobId = jobId;
-        pendingByJobRef.current.set(jobId, owner);
-      } else {
-        finishSend(owner);
-      }
     } catch (err) {
-      failed(run);
-      finishSend(owner);
-      removePendingUserMessage(owner.pendingUserId);
+      if (!failed(run)) return;
+      removePendingUserMessage(pendingUserId);
       setErrorText(err instanceof Error ? err.message : 'Could not send message.');
     }
   }

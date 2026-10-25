@@ -29,6 +29,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 - Both chats show generation immediately and offer Stop. Accidental duplicate submissions are blocked while a start/steer call is pending; intentional follow-up messages retain the steering behavior of #136.
 - Stop targets the current job, including when its identifier arrives late. Canceling or leaving the note does not leave the composer stuck generating.
+- Generation events must be reconciled by the backend job identifier, including events arriving before the start response. An unknown or missing identifier cannot finish a pending UI run; late errors and cancellation failures must not replace feedback for a newer run.
 
 ### CI artifact storage — 2026-10-20
 
