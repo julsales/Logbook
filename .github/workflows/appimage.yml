@@ -59,6 +59,7 @@ jobs:
           path: build/bin/Logbook-x86_64.AppImage
           if-no-files-found: error
           overwrite: true
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 0 }}
 
   linux-appimage-noble:
     name: Linux AppImage on Ubuntu 24.04

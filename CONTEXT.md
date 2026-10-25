@@ -21,6 +21,12 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
+### CI artifact storage — 2026-10-20
+
+- Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.
+- New pushes cancel superseded CI runs for the same PR. Closing or merging a PR triggers cleanup of its CI artifacts, without deleting release assets or artifacts belonging to open PRs.
+- Version-tag releases retain their packaging uploads and publication flow.
+
 ### RAG evaluation — 2026-10-25
 
 - RF08 evaluates ENEM and general-chat retrieval separately with 40 and 20 human-reviewed relevance queries. Hit@8 uses the first eight eligible results; MRR uses the full eligible production ranking, without the UI result cap.
