@@ -15,7 +15,8 @@ func validateVaultPath(filesDir string, relativePath string) (string, error) {
 	if relativePath == "" {
 		return "", fmt.Errorf("source path is empty")
 	}
-	if filepath.IsAbs(relativePath) || filepath.VolumeName(relativePath) != "" {
+	// Windows treats "/outside.md" as relative (no volume), so reject rooted paths explicitly.
+	if filepath.IsAbs(relativePath) || filepath.VolumeName(relativePath) != "" || strings.HasPrefix(filepath.ToSlash(relativePath), "/") {
 		return "", fmt.Errorf("source path must be relative to vault folder")
 	}
 	cleanRelative := filepath.Clean(relativePath)
