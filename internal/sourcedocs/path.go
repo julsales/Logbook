@@ -71,7 +71,8 @@ func resolveManagedRel(filesDir, rel string) (string, error) {
 	if strings.TrimSpace(rel) == "" {
 		return "", fmt.Errorf("managed path is empty")
 	}
-	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+	// Windows treats "/etc/passwd" as relative (no volume), so reject rooted paths explicitly.
+	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" || strings.HasPrefix(filepath.ToSlash(rel), "/") {
 		return "", fmt.Errorf("managed path must be relative")
 	}
 	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
