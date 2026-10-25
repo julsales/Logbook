@@ -55,6 +55,8 @@ go run ./cmd/logbook-ml rag-score -run ml-experiments/rag-run-01/run.json -a ml-
 
 O agregador recusa planilhas incompletas, ids repetidos, avaliador duplicado, campos fora da escala, julgamentos de outra execução e evidência alterada. Exige julgamento de toda referência exibida. Fidelidade é conservadora: ambos precisam concordar com o apoio ao conteúdo. Relevância e precisão das referências usam os dois avaliadores; divergências de fidelidade aparecem no relatório.
 
+Após integrar #104, o avaliador usa o mesmo construtor de idioma do app, congela a preferência por execução e registra o código em `output_language`. Sobre a base RF01 anterior a #104, esse campo fica vazio e a execução usa o prompt dessa versão, sem declarar suporte à nova configuração de idioma.
+
 As metas são Hit@8 >= 0,80 e MRR >= 0,50 **em cada recuperador**, fidelidade >= 0,80, precisão das referências >= 0,80 e relevância média >= 4/5. O relatório agregado contém métricas, hashes, ids e procedência, sem conteúdo das notas ou respostas. Resultados abaixo da meta são resultados válidos: registre-os e investigue as falhas sem modificar gabaritos para melhorar a pontuação.
 
 **Estado inicial:** ferramenta e fixtures testáveis; corpus final, consultas aprovadas, execução local e dois julgamentos humanos pendentes. Nenhum resultado acadêmico é reivindicado por este PR.

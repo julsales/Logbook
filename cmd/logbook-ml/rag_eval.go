@@ -28,6 +28,7 @@ type ragEvalRun struct {
 	RanAt                string                  `json:"ran_at"`
 	EmbedModel           string                  `json:"embedding_model"`
 	ChatModel            string                  `json:"chat_model"`
+	OutputLanguage       string                  `json:"output_language"`
 	CorpusKind           string                  `json:"corpus_kind"`
 	Corpora              map[string]string       `json:"corpus_fingerprints"`
 	CorpusSizes          map[string]int          `json:"corpus_sizes"`
@@ -163,6 +164,14 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	run := ragEvalRun{Revision: *revision, RanAt: time.Now().UTC().Format(time.RFC3339), EmbedModel: ai.EmbedModel, ChatModel: *model, CorpusKind: *corpusKind, Corpora: corpora}
+	// RF01 can be evaluated before #104 merges. When the language-aware client
+	// is present, use its shared builder and freeze the preference for this run.
+	if configured, ok := any(client).(interface{ ConfigureOutputLanguage(*sql.DB) (string, error) }); ok {
+		run.OutputLanguage, err = configured.ConfigureOutputLanguage(ws.DB())
+		if err != nil {
+			return err
+		}
+	}
 	run.CorpusSizes = map[string]int{"enem": len(questions), "chat": len(chunks)}
 	raw, _ := json.Marshal(struct{ ENEM, Chat []rageval.Case }{enemCases, chatCases})
 	run.QueryFingerprint = rageval.Fingerprint([]string{string(raw)})
@@ -321,6 +330,7 @@ func runRAGScore(args []string, stdout io.Writer) error {
 		Revision         string                  `json:"revision"`
 		EmbeddingModel   string                  `json:"embedding_model"`
 		ChatModel        string                  `json:"chat_model"`
+		OutputLanguage   string                  `json:"output_language"`
 		CorpusKind       string                  `json:"corpus_kind"`
 		Corpora          map[string]string       `json:"corpus_fingerprints"`
 		CorpusSizes      map[string]int          `json:"corpus_sizes"`
@@ -331,7 +341,7 @@ func runRAGScore(args []string, stdout io.Writer) error {
 		Human            rageval.HumanReport     `json:"human"`
 		TargetsMet       bool                    `json:"targets_met"`
 		CitationProtocol string                  `json:"citation_protocol"`
-	}{run.ID, run.Revision, run.EmbedModel, run.ChatModel, run.CorpusKind, run.Corpora, run.CorpusSizes, run.QueryFingerprint, run.PrepromptFingerprint, run.ENEM, run.Chat, human, meets, "Human aligns each displayed source reference to a verbatim answer sentence; unaligned references are unsupported. These are turn-level source references, not emitted inline citation markers."}
+	}{run.ID, run.Revision, run.EmbedModel, run.ChatModel, run.OutputLanguage, run.CorpusKind, run.Corpora, run.CorpusSizes, run.QueryFingerprint, run.PrepromptFingerprint, run.ENEM, run.Chat, human, meets, "Human aligns each displayed source reference to a verbatim answer sentence; unaligned references are unsupported. These are turn-level source references, not emitted inline citation markers."}
 	if err := writeEvalJSON(*out, report); err != nil {
 		return err
 	}
