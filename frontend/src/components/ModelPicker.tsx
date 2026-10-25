@@ -50,18 +50,20 @@ export function ModelPicker() {
 
   useEffect(() => {
     let active = true;
+    let loadEpoch = 0;
 
     async function load() {
+      const epoch = ++loadEpoch;
       try {
         const [selected, rawChoices] = await Promise.all([
           SelectedChatModel(),
           ListChatModelChoices(),
         ]);
-        if (!active) return;
+        if (!active || epoch !== loadEpoch) return;
         setModelID(String(selected ?? ''));
         setChoices((rawChoices ?? []).map(normalizeChoice).filter((choice): choice is ChatModelChoice => choice !== null));
       } catch {
-        if (active) {
+        if (active && epoch === loadEpoch) {
           setModelID('');
           setChoices([]);
         }

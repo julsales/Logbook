@@ -76,6 +76,7 @@ export function useModelLibrary(active: boolean) {
   const [stopRequested, setStopRequested] = useState(false);
   const stopRequestedRef = useRef(false);
   const downloadRef = useRef<HTMLButtonElement>(null);
+  const loadEpochRef = useRef(0);
 
   const [removeId, setRemoveId] = useState('');
   const [progress, setProgress] = useState<PullProgress | null>(null);
@@ -88,23 +89,29 @@ export function useModelLibrary(active: boolean) {
   const [prepromptOpened, setPrepromptOpened] = useState(false);
 
   async function loadModels() {
+    const epoch = ++loadEpochRef.current;
     if (typeof ListDownloadableModels !== 'function') {
       setCatalogError(true);
       setModels([]);
     } else {
       try {
         const raw = await ListDownloadableModels();
+        if (epoch !== loadEpochRef.current) return;
         const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
         setModels(next);
         setCatalogError(false);
       } catch {
+        if (epoch !== loadEpochRef.current) return;
         setModels([]);
         setCatalogError(true);
       }
     }
     try {
-      setActiveModel(String(await safeCall(SelectedChatModel, '') ?? ''));
+      const selected = String(await safeCall(SelectedChatModel, '') ?? '');
+      if (epoch !== loadEpochRef.current) return;
+      setActiveModel(selected);
     } catch {
+      if (epoch !== loadEpochRef.current) return;
       setActiveModel('');
     }
   }
@@ -118,7 +125,7 @@ export function useModelLibrary(active: boolean) {
       setPreprompt(value);
       setSavedPreprompt(value);
     });
-    return () => window.removeEventListener(AI_LANGUAGE_EVENT, reload);
+    return () => {loadEpochRef.current++; window.removeEventListener(AI_LANGUAGE_EVENT, reload);};
   }, [active]);
 
   useEffect(() => {

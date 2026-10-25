@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModelPicker} from '../components/ModelPicker';
-import {CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
+import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
 import {emitWorkspaceOpened} from '../lib/workspaceEvents';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
@@ -47,6 +47,21 @@ mocks.listChatModelChoices.mockResolvedValue([
 ]);
 
 describe('ModelPicker', () => {
+  it('keeps the new language guidance when an older catalog request resolves late', async () => {
+    let resolve!: (rows: unknown[])=>void;
+    mocks.listChatModelChoices.mockReturnValueOnce(new Promise((r)=>{resolve=r;})).mockResolvedValueOnce([
+      {id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'Portuguese: documented support',languageSupported:true},
+    ]);
+    const user=userEvent.setup();render(<ModelPicker />);
+    await waitFor(()=>expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(1));
+    act(()=>window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
+    await waitFor(()=>expect(screen.getByRole('button',{name:/^Chat model/})).toHaveTextContent('qwen3:8b'));
+    await user.click(screen.getByRole('button',{name:/^Chat model/}));
+    expect(screen.getByText(/Portuguese: documented support/)).toBeInTheDocument();
+    await act(async()=>resolve([{id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'English: old guidance'}]));
+    expect(screen.getByText(/Portuguese: documented support/)).toBeInTheDocument();
+    expect(screen.queryByText(/English: old guidance/)).not.toBeInTheDocument();
+  });
   it('shows documented language fit and warns about an unverified active model', async () => {
     mocks.listChatModelChoices.mockResolvedValueOnce([
       {id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'Japanese: support not documented',languageSupported:false},
