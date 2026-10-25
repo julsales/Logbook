@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"logbook/internal/ai"
 	"logbook/internal/enem"
+	"logbook/internal/notes"
+	"logbook/internal/rag"
 	"logbook/internal/rageval"
+	"logbook/internal/testing/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +18,93 @@ import (
 	"strings"
 	"testing"
 )
+
+type identityEmbedder struct{}
+
+func (identityEmbedder) Embed(_ context.Context, _ string, texts []string) ([][]float32, error) {
+	vectors := make([][]float32, len(texts))
+	for i := range vectors {
+		vectors[i] = []float32{1, 0}
+	}
+	return vectors, nil
+}
+
+func TestChunkKeysDistinguishSourcesAndRepeatedOccurrencesAfterRebuild(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspace{fixture.Workspace}
+	service := rag.NewService(provider, nil)
+	service.SetEmbedder(identityEmbedder{})
+	noteService := notes.NewService(provider)
+	var documents []notes.Note
+	for i := 0; i < 2; i++ {
+		note, err := noteService.Create("Same title", "Identical paragraph.\n\nIdentical paragraph.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		documents = append(documents, note)
+	}
+	index := func() []rag.Hit {
+		t.Helper()
+		for _, note := range documents {
+			if err := service.IndexNote(note); err != nil {
+				t.Fatal(err)
+			}
+			if err := service.EmbedNote(context.Background(), note.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		corpus, err := service.EvaluationCorpus()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return corpus
+	}
+	first := index()
+	keys := chunkKeys(first)
+	seen := map[string]bool{}
+	if len(keys) != 4 {
+		t.Fatalf("chunks=%d, want 4", len(keys))
+	}
+	for _, key := range keys {
+		if key == "" || seen[key] {
+			t.Fatal("different sources or repeated chunks share an identity")
+		}
+		seen[key] = true
+	}
+	identities := map[int64]string{}
+	for _, chunk := range first {
+		identities[chunk.ChunkID] = chunkKey(chunk)
+	}
+	ranking, err := service.RetrieveRanking(context.Background(), "identical")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rankedKeys, err := retrievedChunkKeys(ranking, identities)
+	if err != nil || rageval.Fingerprint(rankedKeys) != rageval.Fingerprint(keys) {
+		t.Fatalf("retrieval/citation identities differ from inventory: %v", err)
+	}
+	if _, err := retrievedChunkKeys([]rag.Hit{{ChunkID: -1}}, identities); err == nil {
+		t.Fatal("retrieval outside frozen inventory accepted")
+	}
+	// Rebuild using different database source and chunk ids, preserving the files.
+	if _, err := fixture.DB().Exec(`DELETE FROM rag_chunks`); err != nil {
+		t.Fatal(err)
+	}
+	for i := range documents {
+		old := documents[i].ID
+		documents[i].ID += 100
+		if _, err := fixture.DB().Exec(`UPDATE notes SET id=? WHERE id=?`, documents[i].ID, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	second := index()
+	if first[0].ChunkID == second[0].ChunkID {
+		t.Fatal("fixture did not rebuild database ids")
+	}
+	if rageval.Fingerprint(keys) != rageval.Fingerprint(chunkKeys(second)) {
+		t.Fatal("equivalent index rebuild changed stable chunk identities")
+	}
+}
 
 func TestRAGEvalPipelineUsesRealServicesAndRequiresHumanSheets(t *testing.T) {
 	requests := 0
@@ -164,14 +254,21 @@ func TestRAGEvalPipelineUsesRealServicesAndRequiresHumanSheets(t *testing.T) {
 	if _, err := rageval.ScoreHuman(evidence.ID, evidence.Answers, a, b); err == nil {
 		t.Fatal("empty CSV accepted")
 	}
-	yes, five := true, 5
+	yes, no, five := true, false, 5
 	for _, sheet := range [][]rageval.Judgment{a, b} {
 		for i := range sheet {
 			sheet[i].Faithful = &yes
 			sheet[i].Relevance = &five
 			for j := range sheet[i].Citations {
-				sheet[i].Citations[j].Supported = &yes
-				sheet[i].Citations[j].Sentence = "ATP stores energy."
+				citation := &sheet[i].Citations[j]
+				citation.Supported = &no
+				for _, source := range evidence.Answers[i].Sources {
+					if source.ID == citation.SourceID && strings.Contains(source.Text, "ATP stores energy.") {
+						citation.Supported = &yes
+						citation.Sentence = "ATP stores energy."
+						citation.Evidence = "ATP stores energy."
+					}
+				}
 			}
 		}
 	}
@@ -190,8 +287,18 @@ func TestRAGEvalPipelineUsesRealServicesAndRequiresHumanSheets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(raw, []byte("ATP stores energy")) || !bytes.Contains(raw, []byte(`"targets_met": true`)) || !bytes.Contains(raw, []byte(`"corpus_kind": "synthetic"`)) {
+	if bytes.Contains(raw, []byte("ATP stores energy")) || !bytes.Contains(raw, []byte(`"targets_met": false`)) || !bytes.Contains(raw, []byte(`"citation_precision": 0.5`)) || !bytes.Contains(raw, []byte(`"corpus_kind": "synthetic"`)) {
 		t.Fatal("aggregate leaked content or omitted targets/provenance")
+	}
+	oldProtocol := evidence
+	oldProtocol.CitationProtocol = ""
+	oldProtocol.ID = oldProtocol.fingerprint()
+	oldPath := filepath.Join(dir, "old-protocol.json")
+	if err := writeEvalJSON(oldPath, oldProtocol); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"rag-score", "-run", oldPath, "-a", aFile, "-b", bFile, "-out", filepath.Join(dir, "old-report.json")}, &stdout); err == nil {
+		t.Fatal("obsolete citation protocol scored")
 	}
 	evidence.Answers[0].Body = "tampered evidence"
 	tampered := filepath.Join(dir, "tampered.json")

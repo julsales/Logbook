@@ -21,6 +21,7 @@ type Answer struct {
 type CitationJudgment struct {
 	SourceID  string `json:"source_id"`
 	Sentence  string `json:"sentence"`
+	Evidence  string `json:"source_excerpt"`
 	Supported *bool  `json:"supported"`
 }
 type Judgment struct {
@@ -37,6 +38,8 @@ type HumanReport struct {
 	CitationPrecision         float64 `json:"citation_precision"`
 	MeanRelevance             float64 `json:"mean_relevance"`
 	Citations                 int     `json:"cited_sources"`
+	RetrievedSources          int     `json:"retrieved_sources"`
+	AlignedReferences         int     `json:"human_aligned_reference_judgments"`
 	FaithfulnessDisagreements int     `json:"faithfulness_disagreements"`
 }
 
@@ -65,33 +68,57 @@ func validateSheet(runID string, answers []Answer, sheet []Judgment) (string, ma
 		if rater != j.Rater {
 			return "", nil, errors.New("sheet mixes raters")
 		}
-		expected := map[string]bool{}
-		for _, id := range a.Cited {
-			if id == "" || expected[id] {
-				return "", nil, errors.New("invalid cited source identities")
-			}
-			expected[id] = true
-		}
-		if len(j.Citations) != len(expected) {
-			return "", nil, errors.New("every cited source needs human judgment")
-		}
-		seen := map[string]bool{}
-		for _, c := range j.Citations {
-			if !expected[c.SourceID] || seen[c.SourceID] || c.Supported == nil {
-				return "", nil, errors.New("incomplete citation judgments")
-			}
-			sentence := strings.TrimSpace(c.Sentence)
-			if sentence != "" && !strings.Contains(a.Body, sentence) {
-				return "", nil, errors.New("citation sentence is absent from the answer")
-			}
-			if *c.Supported && sentence == "" {
-				return "", nil, errors.New("supported citation requires its verbatim answer sentence")
-			}
-			seen[c.SourceID] = true
+		if err := validateReferenceJudgments(a, j.Citations); err != nil {
+			return "", nil, err
 		}
 		judgments[j.AnswerID] = j
 	}
 	return rater, judgments, nil
+}
+
+func validateReferenceJudgments(answer Answer, citations []CitationJudgment) error {
+	sources := map[string]Source{}
+	for _, source := range answer.Sources {
+		if source.ID == "" || sources[source.ID].ID != "" {
+			return errors.New("invalid retrieved source identities")
+		}
+		sources[source.ID] = source
+	}
+	expected := map[string]bool{}
+	for _, id := range answer.Cited {
+		if id == "" || expected[id] || sources[id].ID == "" {
+			return errors.New("invalid cited source identities")
+		}
+		expected[id] = true
+	}
+	if len(citations) != len(expected) {
+		return errors.New("every cited source needs human judgment")
+	}
+	seen := map[string]bool{}
+	for _, citation := range citations {
+		if !expected[citation.SourceID] || seen[citation.SourceID] || citation.Supported == nil {
+			return errors.New("incomplete citation judgments")
+		}
+		if err := validateCitationEvidence(answer.Body, sources[citation.SourceID].Text, citation); err != nil {
+			return err
+		}
+		seen[citation.SourceID] = true
+	}
+	return nil
+}
+
+func validateCitationEvidence(body, source string, citation CitationJudgment) error {
+	sentence, evidence := strings.TrimSpace(citation.Sentence), strings.TrimSpace(citation.Evidence)
+	if sentence != "" && !strings.Contains(body, sentence) {
+		return errors.New("citation sentence is absent from the answer")
+	}
+	if evidence != "" && !strings.Contains(source, evidence) {
+		return errors.New("citation evidence is absent from the retrieved source")
+	}
+	if *citation.Supported && (sentence == "" || evidence == "") {
+		return errors.New("supported citation requires its verbatim answer claim and source excerpt")
+	}
+	return nil
 }
 
 func ScoreHuman(runID string, answers []Answer, a, b []Judgment) (HumanReport, error) {
@@ -118,8 +145,12 @@ func ScoreHuman(runID string, answers []Answer, a, b []Judgment) (HumanReport, e
 		}
 		report.MeanRelevance += float64(*x.Relevance + *y.Relevance)
 		report.Citations += len(answer.Cited)
+		report.RetrievedSources += len(answer.Sources)
 		for _, sheet := range []Judgment{x, y} {
 			for _, citation := range sheet.Citations {
+				if strings.TrimSpace(citation.Sentence) != "" {
+					report.AlignedReferences++
+				}
 				if *citation.Supported {
 					supported++
 				}

@@ -22,6 +22,8 @@ import (
 	"logbook/internal/rageval"
 )
 
+const citationProtocol = "turn-reference-human-alignment-v2"
+
 type ragEvalRun struct {
 	ID                   string                  `json:"run_id"`
 	Revision             string                  `json:"revision"`
@@ -30,6 +32,7 @@ type ragEvalRun struct {
 	ChatModel            string                  `json:"chat_model"`
 	OutputLanguage       string                  `json:"output_language"`
 	CorpusKind           string                  `json:"corpus_kind"`
+	CitationProtocol     string                  `json:"citation_protocol"`
 	Corpora              map[string]string       `json:"corpus_fingerprints"`
 	CorpusSizes          map[string]int          `json:"corpus_sizes"`
 	QueryFingerprint     string                  `json:"query_fingerprint"`
@@ -51,8 +54,7 @@ func init() {
 }
 
 func chunkKey(hit rag.Hit) string {
-	raw, _ := json.Marshal(struct{ Kind, Title, Text string }{hit.SourceKind, hit.Title, hit.Text})
-	return rageval.Fingerprint([]string{string(raw)})
+	return hit.EvaluationKey
 }
 func chunkKeys(hits []rag.Hit) []string {
 	ids := make([]string, 0, len(hits))
@@ -142,6 +144,10 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	if len(questions) == 0 || len(chunks) == 0 {
 		return errors.New("import, index and embed both experiment corpora before evaluation")
 	}
+	identities := map[int64]string{}
+	for _, chunk := range chunks {
+		identities[chunk.ChunkID] = chunkKey(chunk)
+	}
 	var questionContent []string
 	for _, q := range questions {
 		raw, _ := json.Marshal(q)
@@ -163,7 +169,7 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	run := ragEvalRun{Revision: *revision, RanAt: time.Now().UTC().Format(time.RFC3339), EmbedModel: ai.EmbedModel, ChatModel: *model, CorpusKind: *corpusKind, Corpora: corpora}
+	run := ragEvalRun{Revision: *revision, RanAt: time.Now().UTC().Format(time.RFC3339), EmbedModel: ai.EmbedModel, ChatModel: *model, CorpusKind: *corpusKind, CitationProtocol: citationProtocol, Corpora: corpora}
 	// RF01 can be evaluated before #104 merges. When the language-aware client
 	// is present, use its shared builder and freeze the preference for this run.
 	if configured, ok := any(client).(interface{ ConfigureOutputLanguage(*sql.DB) (string, error) }); ok {
@@ -193,12 +199,15 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	}
 	run.Chat, err = rageval.Evaluate(ctx, chatCases, chunkKeys(chunks), func(ctx context.Context, query string) ([]string, error) {
 		hits, err := ragService.RetrieveRanking(ctx, query)
-		return chunkKeys(hits), err
+		if err != nil {
+			return nil, err
+		}
+		return retrievedChunkKeys(hits, identities)
 	})
 	if err != nil {
 		return err
 	}
-	run.Answers, err = generateRAGAnswers(ctx, provider, ragService, client, *model, chatCases)
+	run.Answers, err = generateRAGAnswers(ctx, provider, ragService, client, *model, chatCases, identities)
 	if err != nil {
 		return err
 	}
@@ -218,7 +227,19 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	return err
 }
 
-func generateRAGAnswers(ctx context.Context, provider staticWorkspace, ragService *rag.Service, client *ai.ChatClient, model string, cases []rageval.Case) ([]rageval.Answer, error) {
+func retrievedChunkKeys(hits []rag.Hit, identities map[int64]string) ([]string, error) {
+	keys := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		key := identities[hit.ChunkID]
+		if key == "" {
+			return nil, errors.New("retrieved chunk is absent from the frozen corpus")
+		}
+		keys = append(keys, key)
+	}
+	return keys, nil
+}
+
+func generateRAGAnswers(ctx context.Context, provider staticWorkspace, ragService *rag.Service, client *ai.ChatClient, model string, cases []rageval.Case, identities map[int64]string) ([]rageval.Answer, error) {
 	answers := make([]rageval.Answer, 0, len(cases))
 	capture := &capturingRetriever{service: ragService}
 	service := generalchat.NewService(provider, capture, chat.ChatClientAdapter{Client: client}, nil)
@@ -231,8 +252,12 @@ func generateRAGAnswers(ctx context.Context, provider staticWorkspace, ragServic
 		}
 		answer := rageval.Answer{ID: c.ID, Query: c.Query, Body: message.Body, DataKind: "synthetic", Cited: []string{}, Sources: []rageval.Source{}}
 		byChunk := map[int64]string{}
-		for _, hit := range capture.hits {
-			id := chunkKey(hit)
+		keys, err := retrievedChunkKeys(capture.hits, identities)
+		if err != nil {
+			return nil, err
+		}
+		for i, hit := range capture.hits {
+			id := keys[i]
 			byChunk[hit.ChunkID] = id
 			answer.Sources = append(answer.Sources, rageval.Source{ID: id, Title: hit.Title, Text: hit.Text})
 		}
@@ -308,6 +333,9 @@ func runRAGScore(args []string, stdout io.Writer) error {
 	if run.ID == "" || run.ID != run.fingerprint() {
 		return errors.New("run evidence fingerprint differs")
 	}
+	if run.CitationProtocol != citationProtocol {
+		return errors.New("citation protocol changed; generate a new evaluation run")
+	}
 	if len(run.Answers) != 20 || run.ENEM.Queries != 40 || run.Chat.Queries != 20 {
 		return errors.New("incomplete RF08 experiment")
 	}
@@ -341,7 +369,7 @@ func runRAGScore(args []string, stdout io.Writer) error {
 		Human            rageval.HumanReport     `json:"human"`
 		TargetsMet       bool                    `json:"targets_met"`
 		CitationProtocol string                  `json:"citation_protocol"`
-	}{run.ID, run.Revision, run.EmbedModel, run.ChatModel, run.OutputLanguage, run.CorpusKind, run.Corpora, run.CorpusSizes, run.QueryFingerprint, run.PrepromptFingerprint, run.ENEM, run.Chat, human, meets, "Human aligns each displayed source reference to a verbatim answer sentence; unaligned references are unsupported. These are turn-level source references, not emitted inline citation markers."}
+	}{run.ID, run.Revision, run.EmbedModel, run.ChatModel, run.OutputLanguage, run.CorpusKind, run.Corpora, run.CorpusSizes, run.QueryFingerprint, run.PrepromptFingerprint, run.ENEM, run.Chat, human, meets, run.CitationProtocol + ": two humans independently align displayed turn-level references to verbatim answer claims and source excerpts. Precision measures reference support under human alignment, not model-produced inline citation accuracy or claim coverage. Unaligned references are unsupported; retrieved-only sources are excluded from the denominator."}
 	if err := writeEvalJSON(*out, report); err != nil {
 		return err
 	}

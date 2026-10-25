@@ -17,12 +17,15 @@ const (
 
 // Hit is a cited retrieved chunk for general chat RAG.
 type Hit struct {
-	ChunkID    int64
-	SourceKind string
-	SourceID   int64
-	Title      string
-	Text       string
-	Score      float64
+	// EvaluationKey is populated only by EvaluationCorpus; live retrieval uses
+	// ChunkID to associate results with that frozen inventory.
+	EvaluationKey string
+	ChunkID       int64
+	SourceKind    string
+	SourceID      int64
+	Title         string
+	Text          string
+	Score         float64
 }
 
 func clampRetrieveLimit(limit int) int {

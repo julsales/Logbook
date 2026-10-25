@@ -33,3 +33,40 @@ func TestEvaluationRankingPreservesProductionTopHitsWithoutResultCap(t *testing.
 		}
 	}
 }
+
+func TestEvaluationCorpusDistinguishesNoteAndKBWithTheSamePathAndText(t *testing.T) {
+	service, notes, fixture := newTestService(t)
+	service.embedder = &tokenEmbedder{}
+	note, err := notes.Create("Same title", "TOKEN_A_ONLY identical material")
+	if err != nil {
+		t.Fatal(err)
+	}
+	indexAndEmbed(t, service, note)
+	result, err := fixture.DB().Exec(`INSERT INTO ai_source_documents (title, rel_path) VALUES (?, ?)`, note.Title, note.SourcePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.IndexKB(id, note.Title, note.BodyMarkdown, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.EmbedKB(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	corpus, err := service.EvaluationCorpus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(corpus) != 2 || corpus[0].EvaluationKey == "" || corpus[0].EvaluationKey == corpus[1].EvaluationKey {
+		t.Fatal("note and KB sources share an evaluation identity")
+	}
+	if _, err := fixture.DB().Exec(`UPDATE notes SET source_path='' WHERE id=?`, note.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.EvaluationCorpus(); err == nil {
+		t.Fatal("missing persistent source identity accepted")
+	}
+}

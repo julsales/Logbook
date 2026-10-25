@@ -97,7 +97,7 @@ func writeEvalJSONL[T any](path string, rows []T) error {
 	})
 }
 
-var judgmentColumns = []string{"run_id", "answer_id", "rater", "kind", "source_id", "sentence", "faithful", "relevance", "supported"}
+var judgmentColumns = []string{"run_id", "answer_id", "rater", "kind", "source_id", "sentence", "faithful", "relevance", "supported", "source_excerpt"}
 
 func writeJudgmentCSV(path string, sheet []rageval.Judgment) error {
 	return writeEvalFile(path, func(w io.Writer) error {
@@ -113,7 +113,7 @@ func writeJudgmentCSV(path string, sheet []rageval.Judgment) error {
 			if j.Relevance != nil {
 				relevance = strconv.Itoa(*j.Relevance)
 			}
-			if err := csvWriter.Write([]string{j.RunID, j.AnswerID, j.Rater, "answer", "", "", faithful, relevance, ""}); err != nil {
+			if err := csvWriter.Write([]string{j.RunID, j.AnswerID, j.Rater, "answer", "", "", faithful, relevance, "", ""}); err != nil {
 				return err
 			}
 			for _, c := range j.Citations {
@@ -121,7 +121,7 @@ func writeJudgmentCSV(path string, sheet []rageval.Judgment) error {
 				if c.Supported != nil {
 					support = strconv.FormatBool(*c.Supported)
 				}
-				if err := csvWriter.Write([]string{j.RunID, j.AnswerID, j.Rater, "citation", c.SourceID, c.Sentence, "", "", support}); err != nil {
+				if err := csvWriter.Write([]string{j.RunID, j.AnswerID, j.Rater, "citation", c.SourceID, c.Sentence, "", "", support, c.Evidence}); err != nil {
 					return err
 				}
 			}
@@ -188,7 +188,7 @@ func readJudgments(path string) ([]rageval.Judgment, error) {
 		if err != nil {
 			return nil, err
 		}
-		sheet[index].Citations = append(sheet[index].Citations, rageval.CitationJudgment{SourceID: row[4], Sentence: row[5], Supported: supported})
+		sheet[index].Citations = append(sheet[index].Citations, rageval.CitationJudgment{SourceID: row[4], Sentence: row[5], Supported: supported, Evidence: row[9]})
 	}
 	return sheet, nil
 }

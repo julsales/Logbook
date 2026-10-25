@@ -26,7 +26,7 @@ Esse passo não chama o modelo nem calcula métricas. Exporta `enem-corpus.jsonl
 
 Sem consultar o ranking, a equipe revisa as consultas, lê o corpus e preenche todos os `relevant_ids`, `judged_by` (use um identificador de avaliador) e `reviewed: true`. Mantenha `data_kind: synthetic` quando a consulta continuar derivada do template. Consultas originalmente escritas pela equipe podem ser marcadas `real`. Versione apenas o conjunto revisado e autorizado, em arquivos próprios; não declare os templates aprovados sem fazer a revisão.
 
-Mudou o corpus, título ou texto de uma fonte? Refaça o inventário e a revisão dos ids/fingerprints afetados. Complete os embeddings antes de congelar esse inventário. Os arquivos de saída precisam ter nomes novos: a ferramenta nunca substitui evidência anterior.
+Mudou o corpus, caminho relativo, título ou texto de uma fonte? Refaça o inventário e a revisão dos ids/fingerprints afetados. A identidade inclui tipo de fonte, caminho relativo persistido, posição da ocorrência e conteúdo: arquivos diferentes e parágrafos repetidos não colidem. Reconstruir o mesmo inventário de arquivos com novos ids SQLite preserva a identidade; reimportar com outros nomes de arquivo cria outro inventário. Complete os embeddings antes de congelar esse inventário. Os arquivos de saída precisam ter nomes novos: a ferramenta nunca substitui evidência anterior.
 
 ## 3. Rodar recuperação e gerar as 20 respostas
 
@@ -44,8 +44,10 @@ Use `-corpus-kind synthetic` ou `mixed` se essa for a origem das fontes. Essa cl
 Cada pessoa lê as mesmas 20 perguntas, respostas e fontes em `run.json`, sem ver os julgamentos da outra. Não use um modelo para dar notas.
 
 - Linha `answer`: preencha `faithful` com `true/false`, `1/0` ou `sim/não` e `relevance` com inteiro de 1 a 5. Fidelidade exige que as afirmações sejam apoiadas pelo contexto; relevância mede quanto a resposta atende à pergunta.
-- Linha `citation`: preencha `supported` no mesmo formato booleano. Para apoio positivo, copie em `sentence` a frase exata da resposta que a fonte sustenta. Uma referência sem associação justificável recebe `false`.
+- Linha `citation`: preencha `supported` no mesmo formato booleano. Para apoio positivo, copie em `sentence` a afirmação exata da resposta e em `source_excerpt` o trecho literal da fonte capturada que a sustenta. O sistema verifica que cada trecho pertence ao texto correto; a decisão semântica continua sendo humana. Uma referência sem associação justificável recebe `false`.
 - Preserve os ids e o identificador do avaliador de cada planilha. O app hoje exibe fontes por turno: esse procedimento avalia apoio dessas referências mediante alinhamento humano, não marcadores inline emitidos pelo modelo.
+
+O protocolo `turn-reference-human-alignment-v2` distingue contexto recuperado, referências exibidas e alinhamentos humanos. A precisão usa apenas as referências exibidas, com os julgamentos dos dois avaliadores; não mede cobertura das afirmações nem precisão de citações inline produzidas pelo modelo. Referências duplicadas com o mesmo id e fontes ausentes do contexto são recusadas. Gere uma nova execução e novas planilhas para essa versão; não reaproveite as planilhas antigas como se já atendessem à exigência de evidência textual.
 
 ## 5. Agregar e verificar as metas
 
