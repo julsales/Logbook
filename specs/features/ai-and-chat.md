@@ -2,6 +2,9 @@
 
 ## Local AI
 
+- Settings exposes a bounded AI output language list plus Auto. The workspace SQLite `ai.language` key stores the override; Auto follows OS locale with English fallback. New requests resolve language once; existing edited artifacts are preserved.
+- The fixed system directive applies to text completions, native tool calls, and schema-constrained study proposals. It overrides conflicting chat pre-prompts without changing the note guard or translating protocol/schema fields.
+- Catalog and picker labels distinguish documented language support from unverified support. Recommendations prioritize documented support within the existing hardware budget; an explicit active model is retained.
 - Logbook uses a local Ollama runtime and recommends compatible chat models from detected hardware/catalog metadata.
 - Users can download, cancel, select, and remove supported models from the app.
 - First-time engine/model installation is user-triggered work, not an unconditional app-start download.

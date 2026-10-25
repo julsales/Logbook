@@ -8,7 +8,7 @@ import {
   SetChatPreprompt,
   StartModelPull,
 } from '../../wailsjs/go/main/App';
-import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 
 export type DownloadableModel = {
@@ -19,6 +19,8 @@ export type DownloadableModel = {
   embed: boolean;
   weightGB: number;
   summary: string;
+  languageFit?: string;
+  languageSupported?: boolean;
 };
 
 type PullPayload = {
@@ -48,6 +50,8 @@ function normalizeModel(raw: unknown): DownloadableModel | null {
     embed: Boolean(rec.embed ?? rec.Embed ?? false),
     weightGB: Number(rec.weightGB ?? rec.WeightGB ?? 0),
     summary: String(rec.summary ?? rec.Summary ?? ''),
+    languageFit: String(rec.languageFit ?? ''),
+    languageSupported: Boolean(rec.languageSupported),
   };
 }
 
@@ -108,10 +112,13 @@ export function useModelLibrary(active: boolean) {
   useEffect(() => {
     if (!active) return;
     void loadModels();
+    const reload = () => {void loadModels();};
+    window.addEventListener(AI_LANGUAGE_EVENT, reload);
     void safeCall(GetChatPreprompt, '').then((value) => {
       setPreprompt(value);
       setSavedPreprompt(value);
     });
+    return () => window.removeEventListener(AI_LANGUAGE_EVENT, reload);
   }, [active]);
 
   useEffect(() => {

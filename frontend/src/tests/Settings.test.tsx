@@ -25,6 +25,8 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  GetAILanguage: vi.fn().mockResolvedValue({selected: "", resolved: "en", options: [{code:"",name:"Auto (system language)"},{code:"en",name:"English"}]}),
+  SetAILanguage: vi.fn().mockResolvedValue(undefined),
   ListDownloadableModels: mocks.listDownloadableModels,
   StartModelPull: mocks.startModelPull,
   CancelModelPull: mocks.cancelModelPull,
@@ -95,7 +97,7 @@ describe('Settings wireframe', () => {
     expect(await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: /chat model/i})).not.toBeInTheDocument();
   });
 
   it('warns that installing from the library does not start chat', async () => {

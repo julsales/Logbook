@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
 import {modelPickerButton, modelPickerFooterButton, modelPickerGroupLabel, modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
-import {CHAT_MODEL_EVENT, emitChatModelChange, emitChatModelInstall, type ChatModelChoice} from '../lib/chatModel';
+import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT, emitChatModelChange, emitChatModelInstall, type ChatModelChoice} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 
@@ -17,6 +17,8 @@ function normalizeChoice(raw: unknown): ChatModelChoice | null {
     installed: Boolean(rec.installed ?? rec.Installed ?? false),
     summary: String(rec.summary ?? rec.Summary ?? ''),
     weightGB: Number(rec.weightGB ?? rec.WeightGB ?? 0),
+    languageFit: String(rec.languageFit ?? ''),
+    languageSupported: Boolean(rec.languageSupported),
   };
 }
 
@@ -88,11 +90,13 @@ export function ModelPicker() {
     });
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     window.addEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
+    window.addEventListener(AI_LANGUAGE_EVENT, onWorkspaceOpened);
     return () => {
       active = false;
       unsubscribePull();
       window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
       window.removeEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
+      window.removeEventListener(AI_LANGUAGE_EVENT, onWorkspaceOpened);
     };
   }, []);
 
@@ -174,6 +178,7 @@ export function ModelPicker() {
         </svg>
       </button>
       {missing ? <span className="sr-only" id="chat-model-state">Not on this machine yet</span> : null}
+      {selected?.languageFit && !selected.languageSupported ? <p className="m-0 text-[0.6875rem] text-[var(--text-secondary)]" role="status">{selected.languageFit}</p> : null}
       {open ? (
         <div className={modelPickerMenu}>
           <ul className={modelPickerList} role="listbox" aria-label="Chat models">
@@ -219,7 +224,7 @@ export function ModelPicker() {
                           <span className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
                             {choice.installed ? null : <span className={statusDotMissing} aria-hidden="true" />}
                             <span className="truncate">
-                              {[choice.summary, formatWeight(choice.weightGB), choice.installed ? 'On this machine' : 'Not on this machine yet']
+                              {[choice.summary, choice.languageFit, formatWeight(choice.weightGB), choice.installed ? 'On this machine' : 'Not on this machine yet']
                                 .filter(Boolean)
                                 .join(' · ')}
                             </span>

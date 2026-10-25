@@ -42,6 +42,10 @@ When an explicit current user decision conflicts with stale documentation, the u
 
 ## Engineering workflow and maintainability
 
+### Branch naming
+
+- Never use `codex` in branch names. Use descriptive names with prefixes such as `feat/`, `fix/`, or `docs/` when appropriate.
+
 ### Test-driven development
 
 - Use **RED-GREEN-REFACTOR** for non-trivial behavior changes and testable bug fixes.

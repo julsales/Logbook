@@ -106,6 +106,10 @@ export function GenerateNoteSummary(arg1, arg2) {
   return window['go']['main']['App']['GenerateNoteSummary'](arg1, arg2);
 }
 
+export function GetAILanguage() {
+  return window['go']['main']['App']['GetAILanguage']();
+}
+
 export function GetChatPreprompt() {
   return window['go']['main']['App']['GetChatPreprompt']();
 }
@@ -268,6 +272,10 @@ export function RestoreCachedCopy(arg1) {
 
 export function SelectedChatModel() {
   return window['go']['main']['App']['SelectedChatModel']();
+}
+
+export function SetAILanguage(arg1) {
+  return window['go']['main']['App']['SetAILanguage'](arg1);
 }
 
 export function SetChatPreprompt(arg1) {

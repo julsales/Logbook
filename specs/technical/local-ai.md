@@ -1,5 +1,7 @@
 # Technical Contract — Local AI / Ollama
 
+- AI language metadata is static and links official family sources. Qwen and Llama list an explicit documented subset; aggregate multilingual claims alone do not justify a per-language fluency claim. Missing metadata means unverified, not proven unsupported.
+- Native OS locale resolution lives in `internal/platform`; preference persistence and fixed system directives live in `internal/ai`. Chat and both study protocols share the same directive builder, and changes apply on the next request.
 - Managed Ollama is loopback-only (`127.0.0.1:11434`); never bind it to `0.0.0.0`.
 - A healthy compatible Ollama already running on loopback may be reused.
 - When the managed engine is absent, the pinned official Ollama release is installed into app-managed storage on a user-triggered model pull; ordinary startup must not trigger an engine download.

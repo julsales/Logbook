@@ -21,6 +21,16 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
+### AI output language — 2026-10-25
+
+- The bounded `ai.language` preference applies to newly generated chat replies, summaries, flashcards, and quizzes; it does not translate app UI or rewrite existing artifacts. Auto follows the OS locale, falling back to English for unavailable/unsupported locales.
+- The fixed system language directive takes precedence over conflicting chat pre-prompts. Pre-prompts remain chat-only, and note guards and structured-output schemas remain intact.
+- Language guidance uses documented family-level metadata, without fluency scores. Hardware fit remains a prerequisite; changing language never replaces an explicit model selection. Unverified support is labeled honestly.
+
+### Branch naming — 2026-10-25
+
+- Branch names must never contain `codex`; use descriptive names such as `feat/`, `fix/`, or `docs/`.
+
 ### CI artifact storage — 2026-10-20
 
 - Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.

@@ -42,6 +42,7 @@ import {
 } from './classes';
 import type {DownloadableModel, PullProgress} from './useModelLibrary';
 import {useModelLibrary} from './useModelLibrary';
+import {LanguageSettings} from './LanguageSettings';
 
 const saveShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd+S' : 'Ctrl+S';
 
@@ -107,6 +108,7 @@ function CatalogDownloadRow({
         <span className={modelDownloadName}>
           <span className={modelDownloadID}>{model.id}</span>
           <span className={modelDownloadSummary}>{model.summary}</span>
+          {model.languageFit ? <span className={modelDownloadSummary}>{model.languageFit}</span> : null}
         </span>
         <span className={modelDownloadMeta} aria-label={`${model.id} occupies ${formatDisk(model.weightGB)}`}>
           {formatDisk(model.weightGB)}
@@ -291,6 +293,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
   return (
     <section aria-labelledby="settings-ai">
       <h3 className={settingsSectionTitle} id="settings-ai">AI and Chat</h3>
+      <LanguageSettings />
 
       <div className={settingsCard}>
         <h4 className={settingsCardHeader}>Active Model</h4>
@@ -356,6 +359,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
             ) : null}
           </span>
         </div>
+        {activeEntry?.languageFit ? <p className={settingHint} role={activeEntry.languageSupported ? undefined : 'status'}>{activeEntry.languageFit}{!activeEntry.languageSupported ? '. Consider a model with documented support for this language.' : ''}</p> : null}
         {errorText && failedId === activeModel ? <PullAlert /> : null}
         {activePulling ? (
           <div className={modelProgressRow}>
@@ -437,6 +441,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                         <span className={modelDownloadName}>
                           <span className={modelDownloadID}>{model.id}</span>
                           <span className={modelDownloadSummary}>{model.summary}</span>
+          {model.languageFit ? <span className={modelDownloadSummary}>{model.languageFit}</span> : null}
                         </span>
                         <span className={modelDownloadMeta} aria-label={`${model.id} occupies ${formatDisk(model.weightGB)}`}>
                           {formatDisk(model.weightGB)}

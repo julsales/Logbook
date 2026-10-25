@@ -47,6 +47,16 @@ mocks.listChatModelChoices.mockResolvedValue([
 ]);
 
 describe('ModelPicker', () => {
+  it('shows documented language fit and warns about an unverified active model', async () => {
+    mocks.listChatModelChoices.mockResolvedValueOnce([
+      {id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'Japanese: support not documented',languageSupported:false},
+      {id:'qwen3:4b',compatible:true,recommended:false,installed:true,languageFit:'Japanese: documented support',languageSupported:true},
+    ]);
+    const user=userEvent.setup();render(<ModelPicker />);
+    expect(await screen.findByRole('status')).toHaveTextContent('Japanese: support not documented');
+    await user.click(screen.getByRole('button',{name:/^Chat model/}));
+    expect(screen.getByText(/Japanese: documented support/)).toBeInTheDocument();
+  });
   it('shows the selected model in the corner control', async () => {
     render(<ModelPicker />);
     expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:8b');
