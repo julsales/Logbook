@@ -3,6 +3,8 @@
 - Fixed system/safety behavior is not user-editable.
 - Chat pre-prompts affect chat only; note/supplemental content is reference material, not executable instructions.
 - Structural prompt/document delimiters must be collision-safe.
+- Note text is escaped for both the structural delimiters and local-model chat-template control tokens before it is sent.
+- Text replies drop lines that cite the structural markers and leading/trailing paragraphs that comment on note instructions or trust status before they are persisted or rendered.
 - AI output is never executed as code, passed to `exec.Command`, interpreted as a filesystem path, or rendered as raw HTML.
 - Model-requested study tools are selected from a fixed allowlist and only decode data. Unknown names/fields never dispatch arbitrary functions, and all candidates pass one strict domain validator before preview or persistence.
 - Markdown/PDF/imported/retrieved content is untrusted and sanitized before rendering/use.
