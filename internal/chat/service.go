@@ -11,6 +11,7 @@ import (
 	"logbook/internal/flashcards"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
+	"logbook/internal/steer"
 	"logbook/internal/studyactions"
 	"logbook/internal/studytools"
 	"logbook/internal/workspace"
@@ -38,6 +39,7 @@ type Service struct {
 	logger             *slog.Logger
 	emit               func(event string, payload any)
 	jobs               JobStarter
+	runs               steer.Registry
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {
@@ -68,10 +70,10 @@ func (s *Service) failSend(modelID string, noteID int64, jobID string, err error
 }
 
 func (s *Service) Send(ctx context.Context, noteID int64, modelID, mode, message, selection string) (Message, error) {
-	return s.send(ctx, noteID, modelID, mode, message, selection, "")
+	return s.send(ctx, noteID, modelID, mode, message, selection, "", "", nil)
 }
 
-func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message, selection, jobID string) (Message, error) {
+func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message, selection, jobID, prompt string, run *steer.Run) (Message, error) {
 	if _, ok := stylePrefix(mode); !ok {
 		if s.logger != nil {
 			s.logger.Warn("chat send rejected", "reason", "unknown mode", "note_id", noteID)
@@ -111,7 +113,10 @@ func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message
 		return s.failSend(modelID, noteID, jobID, err)
 	}
 
-	instructions, ok := buildInstructionsWithPreprompt(mode, trimmed, preprompt)
+	if prompt == "" {
+		prompt = trimmed
+	}
+	instructions, ok := buildInstructionsWithPreprompt(mode, prompt, preprompt)
 	if !ok {
 		return s.failSend(modelID, noteID, jobID, ErrUnknownMode)
 	}
@@ -128,14 +133,17 @@ func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message
 		s.logger.Info("chat send started", "model", modelID, "note_id", noteID)
 	}
 
-	reply, err := s.completer.Complete(ctx, modelID, instructions, chatCtx.Document)
+	reply, err := steer.Complete(ctx, s.completer, run, modelID, instructions, chatCtx.Document)
+	if run.Steered() {
+		reply, err = steer.Superseded(run.Partial()), nil
+	}
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("chat send failed", "model", modelID, "note_id", noteID, "err", err)
 		}
 		return s.failSend(modelID, noteID, jobID, fmt.Errorf("chat send: %w", err))
 	}
-	if err := ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil && !run.Steered() {
 		return s.failSend(modelID, noteID, jobID, err)
 	}
 
@@ -170,6 +178,19 @@ func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message
 }
 
 func (s *Service) StartSend(ctx context.Context, noteID int64, modelID, mode, message, selection string) (string, error) {
+	return s.startSend(ctx, noteID, modelID, mode, message, selection, "")
+}
+
+func (s *Service) StartSteer(ctx context.Context, noteID int64, jobID, modelID, mode, message, selection string) (string, error) {
+	trimmed := strings.TrimSpace(message)
+	if trimmed == "" {
+		return "", ErrEmptyMessage
+	}
+	prompt, _ := s.runs.Interrupt(jobID, trimmed)
+	return s.startSend(ctx, noteID, modelID, mode, message, selection, prompt)
+}
+
+func (s *Service) startSend(ctx context.Context, noteID int64, modelID, mode, message, selection, prompt string) (string, error) {
 	if s.jobs == nil {
 		return "", errors.New("chat job starter is not configured")
 	}
@@ -186,7 +207,11 @@ func (s *Service) StartSend(ctx context.Context, noteID int64, modelID, mode, me
 		case <-jobCtx.Done():
 			return "", errors.New("chat send failed")
 		}
-		_, err := s.send(jobCtx, noteID, modelID, mode, message, selection, jobID)
+		runCtx, cancel := context.WithCancel(jobCtx)
+		defer cancel()
+		run := s.runs.Begin(jobID, strings.TrimSpace(message), cancel)
+		defer s.runs.End(jobID)
+		_, err := s.send(runCtx, noteID, modelID, mode, message, selection, jobID, prompt, run)
 		if err != nil {
 			// Keep operation:done free of completer/note text; chat:error already emitted.
 			return "", errors.New("chat send failed")

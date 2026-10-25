@@ -4,6 +4,7 @@ import {
   ListGeneralChatMessages,
   SelectedChatModel,
   StartGeneralChat,
+  SteerGeneralChat,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
@@ -52,6 +53,8 @@ type TokenPayload = {
 type DonePayload = {
   messageId?: number;
   MessageID?: number;
+  jobId?: string;
+  JobID?: string;
 };
 
 type ErrorPayload = {
@@ -63,6 +66,7 @@ type ErrorPayload = {
 
 type SendOwner = {
   pendingUserId: number;
+  jobId?: string;
 };
 
 type GeneralChatProps = {
@@ -83,7 +87,6 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
-  const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
   const pendingSeqRef = useRef(0);
   const activeSendRef = useRef<SendOwner | null>(null);
@@ -106,7 +109,6 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     if (!owner || activeSendRef.current !== owner) return;
     activeSendRef.current = null;
     sendingRef.current = false;
-    setSending(false);
   }, []);
 
   const loadMessages = useCallback(async () => {
@@ -166,8 +168,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
-      finishSend(activeSendRef.current);
-      void loadMessages();
+      const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
+      finishSend(pendingByJobRef.current.get(jobId) ?? activeSendRef.current);
+      if (!activeSendRef.current) void loadMessages();
     });
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
@@ -191,15 +194,15 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     };
   }, [finishSend, loadMessages, removePendingUserMessage]);
 
-  const sendDisabled = sending || !ollamaReady || !input.trim();
+  const sendDisabled = !ollamaReady || !input.trim();
 
   async function handleSend() {
     const text = input.trim();
-    if (!text || !ollamaReady || sendingRef.current) return;
+    const steerJob = activeSendRef.current?.jobId;
+    if (!text || !ollamaReady || (sendingRef.current && !steerJob)) return;
     const owner: SendOwner = {pendingUserId: -(++pendingSeqRef.current)};
     activeSendRef.current = owner;
     sendingRef.current = true;
-    setSending(true);
     followNext();
     setInput('');
     setErrorText('');
@@ -207,7 +210,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     pendingUserIdsRef.current.push(owner.pendingUserId);
     setMessages((current) => [...current, {id: owner.pendingUserId, role: 'user', body: text}]);
     try {
-      const jobId = String(await StartGeneralChat(modelID, mode, text) ?? '');
+      const jobId = String(await (steerJob
+        ? SteerGeneralChat(steerJob, modelID, mode, text)
+        : StartGeneralChat(modelID, mode, text)) ?? '');
       if (jobId && failedJobsRef.current.has(jobId)) {
         failedJobsRef.current.delete(jobId);
         finishSend(owner);
@@ -215,6 +220,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         return;
       }
       if (jobId) {
+        owner.jobId = jobId;
         pendingByJobRef.current.set(jobId, owner);
       } else {
         finishSend(owner);

@@ -11,6 +11,7 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/rag"
+	"logbook/internal/steer"
 	"logbook/internal/workspace"
 )
 
@@ -36,6 +37,7 @@ type Service struct {
 	emit       func(event string, payload any)
 	jobs       JobStarter
 	running    atomic.Bool
+	runs       steer.Registry
 }
 
 func NewService(workspaces workspaceProvider, retriever Retriever, completer Completer, logger *slog.Logger) *Service {
@@ -56,7 +58,7 @@ func (s *Service) SetJobStarter(jobs JobStarter) {
 }
 
 func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Message, error) {
-	return s.send(ctx, "", modelID, mode, message)
+	return s.send(ctx, "", modelID, mode, message, "", nil)
 }
 
 func (s *Service) failSend(jobID, message string, err error) (Message, error) {
@@ -64,7 +66,7 @@ func (s *Service) failSend(jobID, message string, err error) (Message, error) {
 	return Message{}, err
 }
 
-func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string) (Message, error) {
+func (s *Service) send(ctx context.Context, jobID, modelID, mode, message, prompt string, run *steer.Run) (Message, error) {
 	if _, ok := stylePrefix(mode); !ok {
 		if s.logger != nil {
 			s.logger.Warn("general chat send rejected", "reason", "unknown mode")
@@ -97,7 +99,10 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	if err != nil {
 		return s.failSend(jobID, "general chat send failed", err)
 	}
-	instructions, ok := buildInstructions(mode, trimmed, strings.TrimSpace(preprompt))
+	if prompt == "" {
+		prompt = trimmed
+	}
+	instructions, ok := buildInstructions(mode, prompt, strings.TrimSpace(preprompt))
 	if !ok {
 		return s.failSend(jobID, "general chat send failed", ErrUnknownMode)
 	}
@@ -118,7 +123,11 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	if s.completer == nil {
 		return s.failSend(jobID, "general chat send failed", fmt.Errorf("completer not configured"))
 	}
-	reply, err := s.completer.Complete(ctx, modelID, instructions, document)
+	reply, err := steer.Complete(ctx, s.completer, run, modelID, instructions, document)
+	if run.Steered() {
+		ctx = context.WithoutCancel(ctx)
+		reply, err = steer.Superseded(run.Partial()), nil
+	}
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("general chat send failed", "model", modelID, "err", err)
@@ -146,17 +155,32 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 		s.emitEvent(EventToken, TokenPayload{
 			ThreadID:  assistant.ThreadID,
 			MessageID: assistant.ID,
+			JobID:     jobID,
 			Token:     token,
 		})
 	}
 	s.emitEvent(EventDone, DonePayload{
 		ThreadID:  assistant.ThreadID,
 		MessageID: assistant.ID,
+		JobID:     jobID,
 	})
 	return assistant, nil
 }
 
 func (s *Service) StartSend(ctx context.Context, modelID, mode, message string) (string, error) {
+	return s.startSend(ctx, modelID, mode, message, "")
+}
+
+func (s *Service) StartSteer(ctx context.Context, jobID, modelID, mode, message string) (string, error) {
+	trimmed := strings.TrimSpace(message)
+	if trimmed == "" {
+		return "", ErrEmptyMessage
+	}
+	prompt, _ := s.runs.Interrupt(jobID, trimmed)
+	return s.startSend(ctx, modelID, mode, message, prompt)
+}
+
+func (s *Service) startSend(ctx context.Context, modelID, mode, message, prompt string) (string, error) {
 	if s.jobs == nil {
 		return "", errors.New("general chat job starter is not configured")
 	}
@@ -170,15 +194,17 @@ func (s *Service) StartSend(ctx context.Context, modelID, mode, message string) 
 	_ = ctx
 	idCh := make(chan string, 1)
 	id, err := s.jobs.Start("chat", "general", func(jobCtx context.Context, _ func(int, int, string)) (string, error) {
-		defer s.running.Store(false)
 		jobID := <-idCh
+		requestCtx, cancel := context.WithTimeout(jobCtx, requestTimeout)
+		run := s.runs.Begin(jobID, strings.TrimSpace(message), cancel)
+		defer s.runs.End(jobID)
+		defer s.running.Store(false)
+		defer cancel()
 		if err := jobCtx.Err(); err != nil {
 			_, _ = s.failSend(jobID, "general chat send canceled", err)
 			return "", errors.New("general chat send failed")
 		}
-		requestCtx, cancel := context.WithTimeout(jobCtx, requestTimeout)
-		defer cancel()
-		if _, err := s.send(requestCtx, jobID, modelID, mode, message); err != nil {
+		if _, err := s.send(requestCtx, jobID, modelID, mode, message, prompt, run); err != nil {
 			return "", errors.New("general chat send failed")
 		}
 		return "", nil

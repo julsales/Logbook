@@ -171,6 +171,10 @@ export function StartQuiz(arg1:number):Promise<quizzes.StartResult>;
 
 export function StartSourceDocumentImport():Promise<string>;
 
+export function SteerChat(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string):Promise<string>;
+
+export function SteerGeneralChat(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
+
 export function SubmitQuizAnswer(arg1:number,arg2:number,arg3:string):Promise<quizzes.Question>;
 
 export function SummarizeSelection(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;

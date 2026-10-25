@@ -8,6 +8,7 @@ import {
   StartChatAction,
   StartChatQuiz,
   StartChat,
+  SteerChat,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
@@ -235,6 +236,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       if (eventNoteId(payload) !== noteIdRef.current) return;
       const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
       if (!messageId) return;
+      pendingByJobRef.current.delete(String(payload?.jobId ?? payload?.JobID ?? ''));
       setMessages((current) => current.map((message) => (
         message.id === messageId ? {...message, streaming: false} : message
       )));
@@ -311,13 +313,16 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     }
     followNext();
     const sentFor = noteId;
+    const steerJob = [...pendingByJobRef.current.keys()].at(-1);
     setInput('');
     setErrorText('');
     loadEpochRef.current += 1;
     const pendingUserId = -(++pendingSeqRef.current);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
-      const jobId = String(await StartChat(sentFor, modelID, mode, text, trimmedSelection) ?? '');
+      const jobId = String(await (steerJob
+        ? SteerChat(sentFor, steerJob, modelID, mode, text, trimmedSelection)
+        : StartChat(sentFor, modelID, mode, text, trimmedSelection)) ?? '');
       if (jobId && failedJobsRef.current.has(jobId)) {
         failedJobsRef.current.delete(jobId);
         if (noteIdRef.current === sentFor) {

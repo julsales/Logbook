@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   startChat: vi.fn(),
   startChatAction: vi.fn(),
   startChatQuiz: vi.fn(),
+  steerChat: vi.fn(),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
 }));
@@ -52,6 +53,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   StartChat: mocks.startChat,
   StartChatAction: mocks.startChatAction,
   StartChatQuiz: mocks.startChatQuiz,
+  SteerChat: mocks.steerChat,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
 }));
@@ -75,6 +77,7 @@ afterEach(() => {
   mocks.setSelectedChatModel.mockResolvedValue(undefined);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startChat.mockResolvedValue('job-1');
+  mocks.steerChat.mockResolvedValue('job-2');
   mocks.startChatAction.mockResolvedValue('action-1');
   mocks.startChatQuiz.mockResolvedValue({attempt: {id: 3}, questions: []});
   mocks.proposeChatAction.mockResolvedValue({id: 9, kind: 'draft_flashcards', markdown: 'Q: Term\nA: Def'});
@@ -287,10 +290,32 @@ describe('SideChat streaming', () => {
     expect(screen.getByText('Hello?')).toBeInTheDocument();
   });
 
+  it('steers the in-flight reply when sending during generation', async () => {
+    const user = userEvent.setup();
+    render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body text" />);
+
+    const input = await screen.findByPlaceholderText('Ask about this note…');
+    await user.type(input, 'Explain ATP');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+    await waitFor(() => expect(mocks.startChat).toHaveBeenCalledTimes(1));
+    await user.type(input, 'Shorter please');
+    await user.click(screen.getByRole('button', {name: 'Send'}));
+
+    await waitFor(() => {
+      expect(mocks.steerChat).toHaveBeenCalledWith(41, 'job-1', 'gemma3:4b', 'ask', 'Shorter please', 'ATP');
+    });
+    expect(mocks.startChat).toHaveBeenCalledTimes(1);
+
+    emitWailsEvent('chat:token', {noteId: 41, threadId: 1, messageId: 2, jobId: 'job-1', token: 'Partial _(interrupted)_'});
+    emitWailsEvent('chat:done', {noteId: 41, threadId: 1, messageId: 2, jobId: 'job-1'});
+    emitWailsEvent('chat:token', {noteId: 41, threadId: 1, messageId: 4, jobId: 'job-2', token: 'Short answer.'});
+
+    expect(await screen.findByText('Short answer.')).toBeInTheDocument();
+    expect(screen.getByText('Shorter please')).toBeInTheDocument();
+    emitWailsEvent('chat:done', {noteId: 41, threadId: 1, messageId: 4, jobId: 'job-2'});
+  });
+
   it('removes only the failed send when overlapping jobs error', async () => {
-    mocks.startChat
-      .mockResolvedValueOnce('job-1')
-      .mockResolvedValueOnce('job-2');
     const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
 
@@ -301,8 +326,9 @@ describe('SideChat streaming', () => {
     await user.click(screen.getByRole('button', {name: 'Send'}));
 
     await waitFor(() => {
-      expect(mocks.startChat).toHaveBeenCalledTimes(2);
+      expect(mocks.steerChat).toHaveBeenCalledWith(41, 'job-1', 'gemma3:4b', 'ask', 'Second question', '');
     });
+    expect(mocks.startChat).toHaveBeenCalledTimes(1);
     expect(screen.getByText('First question')).toBeInTheDocument();
     expect(screen.getByText('Second question')).toBeInTheDocument();
 

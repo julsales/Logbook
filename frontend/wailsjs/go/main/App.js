@@ -318,6 +318,14 @@ export function StartSourceDocumentImport() {
   return window['go']['main']['App']['StartSourceDocumentImport']();
 }
 
+export function SteerChat(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['SteerChat'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function SteerGeneralChat(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SteerGeneralChat'](arg1, arg2, arg3, arg4);
+}
+
 export function SubmitQuizAnswer(arg1, arg2, arg3) {
   return window['go']['main']['App']['SubmitQuizAnswer'](arg1, arg2, arg3);
 }

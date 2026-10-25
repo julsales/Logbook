@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   setSelectedChatModel: vi.fn(),
   startChat: vi.fn(),
   startGeneralChat: vi.fn(),
+  steerGeneralChat: vi.fn(),
   confirmChatFlashcards: vi.fn(),
   proposeChatAction: vi.fn(),
 }));
@@ -38,6 +39,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SetSelectedChatModel: mocks.setSelectedChatModel,
   StartChat: mocks.startChat,
   StartGeneralChat: mocks.startGeneralChat,
+  SteerGeneralChat: mocks.steerGeneralChat,
 }));
 
 beforeAll(() => {
@@ -59,6 +61,7 @@ afterEach(() => {
   mocks.listGeneralChatMessages.mockResolvedValue([]);
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.startGeneralChat.mockResolvedValue('job-g1');
+  mocks.steerGeneralChat.mockResolvedValue('job-g2');
   mocks.startChat.mockResolvedValue('job-1');
 });
 
@@ -247,7 +250,6 @@ describe('GeneralChat failed sends', () => {
     await waitFor(() => {
       expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
       expect(screen.getByText('Second question')).toBeInTheDocument();
-      expect(send).toBeDisabled();
     });
 
     await user.type(input, 'Third question');
@@ -257,19 +259,17 @@ describe('GeneralChat failed sends', () => {
     });
 
     await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(mocks.steerGeneralChat).toHaveBeenCalledWith('job-second', 'gemma3:4b', 'ask', 'Third question');
+    });
     expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
-    expect(input).toHaveValue('Third question');
     expect(screen.getByText('Second question')).toBeInTheDocument();
   });
 
 });
 
-describe('GeneralChat single-flight sends', () => {
-  it('blocks another send until the active response finishes', async () => {
-    mocks.startGeneralChat
-      .mockResolvedValueOnce('job-1')
-      .mockResolvedValueOnce('job-2');
-
+describe('GeneralChat steer', () => {
+  it('steers the active response instead of queueing a second send', async () => {
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
     const input = await screen.findByPlaceholderText('Search across your library…');
@@ -277,21 +277,41 @@ describe('GeneralChat single-flight sends', () => {
 
     await user.type(input, 'First question');
     await user.click(send);
-    await waitFor(() => {
-      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1);
-    });
+    await waitFor(() => expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1));
 
     await user.type(input, 'Second question');
-    expect(send).toBeDisabled();
     await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(mocks.steerGeneralChat).toHaveBeenCalledWith('job-g1', 'gemma3:4b', 'ask', 'Second question');
+    });
     expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1);
 
-    emitWailsEvent('generalchat:done', {messageId: 2});
-    await waitFor(() => expect(send).toBeEnabled());
-    await user.click(send);
-    await waitFor(() => {
-      expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
-    });
+    const loadsBefore = mocks.listGeneralChatMessages.mock.calls.length;
+    emitWailsEvent('generalchat:token', {messageId: 2, jobId: 'job-g1', token: 'Partial'});
+    emitWailsEvent('generalchat:done', {messageId: 2, jobId: 'job-g1'});
+    expect(await screen.findByText('Partial')).toBeInTheDocument();
+    expect(screen.getByText('Second question')).toBeInTheDocument();
+    expect(mocks.listGeneralChatMessages).toHaveBeenCalledTimes(loadsBefore);
+
+    emitWailsEvent('generalchat:done', {messageId: 4, jobId: 'job-g2'});
+    await waitFor(() => expect(mocks.listGeneralChatMessages).toHaveBeenCalledTimes(loadsBefore + 1));
+  });
+
+  it('waits for the active job id before steering', async () => {
+    let resolveStart: (jobId: string) => void = () => {};
+    mocks.startGeneralChat.mockReturnValueOnce(new Promise<string>((resolve) => { resolveStart = resolve; }));
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    const input = await screen.findByPlaceholderText('Search across your library…');
+
+    await user.type(input, 'First question');
+    await user.keyboard('{Enter}');
+    await user.type(input, 'Second question');
+    await user.keyboard('{Enter}');
+
+    expect(mocks.steerGeneralChat).not.toHaveBeenCalled();
+    expect(mocks.startGeneralChat).toHaveBeenCalledTimes(1);
+    resolveStart('job-g1');
   });
 });
 
