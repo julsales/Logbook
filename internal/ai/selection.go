@@ -48,10 +48,6 @@ func ListChatModelChoicesForLanguage(h Hardware, language string) []ChatModelCho
 	for _, id := range rec.Compatible {
 		compat[id] = struct{}{}
 	}
-	if len(compat) == 0 && rec.ChatModel != "" {
-		compat[rec.ChatModel] = struct{}{}
-	}
-
 	entries := ChatCatalog()
 	sortCatalogForLanguage(entries, language)
 
