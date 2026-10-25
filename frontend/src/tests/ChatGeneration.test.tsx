@@ -208,6 +208,29 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     await user.click(screen.getByRole('button', {name: 'Stop generating'}));
     await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(2));
   });
+  it('does not cancel an already completed job when early Stop is reconciled', async () => {
+    let resolve!: (id: string) => void;
+    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    done('job-fast');
+    await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+    await act(async () => resolve('job-fast'));
+    expect(api.cancel).not.toHaveBeenCalled();
+    expect(screen.queryByText('Stopping…')).not.toBeInTheDocument();
+  });
+  it('does not show a delayed cancellation failure in a newer run', async () => {
+    let reject!: (error: Error) => void;
+    api.cancel.mockReturnValueOnce(new Promise<void>((_, r) => {reject = r;}));
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+    done('job-1');
+    await user.type(input, 'Second{Enter}');
+    await act(async () => reject(new Error('Old cancellation failed')));
+    expect(screen.getByText('Generating response…')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
 
 it('cancels a late-starting job after switching notes without reviving its indicator', async () => {
