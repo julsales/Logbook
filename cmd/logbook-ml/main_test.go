@@ -79,3 +79,77 @@ func TestDeriveGenerateRejectsUnknownModel(t *testing.T) {
 		t.Fatal("derive-generate(bad model) error = nil")
 	}
 }
+
+func TestDeriveSampleRejectsNegativeCounts(t *testing.T) {
+	for _, flag := range []string{"-dev", "-test"} {
+		dir := t.TempDir()
+		err := run([]string{"derive-sample", "-workspace", filepath.Join(dir, "w.sqlite3"), flag, "-1"}, &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Fatalf("derive-sample %s -1 error = %v", flag, err)
+		}
+	}
+}
+
+func TestDeriveSampleFailsWithoutReplacingWhenASplitIsShort(t *testing.T) {
+	dir := t.TempDir()
+	data := filepath.Join(dir, "data")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"id":"questao_140","question":"Quanto é 2+2?","alternatives":["1","2","3","4","5"],"label":"D"}`
+	if err := os.WriteFile(filepath.Join(data, "2023.jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(dir, "ws", "w.sqlite3")
+	if err := run([]string{"enem-import", "-workspace", ws, "-dir", data, "-skip-embed"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "base.jsonl")
+	if err := os.WriteFile(out, []byte("previous complete sample\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"derive-sample", "-workspace", ws, "-out", out, "-dev", "1", "-test", "1"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "test") {
+		t.Fatalf("derive-sample with no 2024 questions error = %v", err)
+	}
+	if got, _ := os.ReadFile(out); string(got) != "previous complete sample\n" {
+		t.Fatalf("existing sample replaced: %q", got)
+	}
+}
+
+func TestParseModelsDropsRepeats(t *testing.T) {
+	got, err := parseModels("qwen3:4b, qwen3:4b,qwen3:1.7b")
+	if err != nil || strings.Join(got, ",") != "qwen3:4b,qwen3:1.7b" {
+		t.Fatalf("parseModels = %v, %v", got, err)
+	}
+}
+
+func TestTrimUnfinishedTailKeepsCompleteRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "derived.jsonl")
+	if err := os.WriteFile(path, []byte("{\"model\":\"a\"}\n{\"model\":\"b\""), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := trimUnfinishedTail(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readJSONL[struct{ Model string }](path, true)
+	if err != nil || len(got) != 1 || got[0].Model != "a" {
+		t.Fatalf("after trim = %+v, %v", got, err)
+	}
+	if err := trimUnfinishedTail(filepath.Join(t.TempDir(), "missing.jsonl")); err != nil {
+		t.Fatalf("trim(missing) = %v", err)
+	}
+}
+
+func TestReadJSONLStillRejectsMalformedMiddleRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "derived.jsonl")
+	if err := os.WriteFile(path, []byte("{\"model\":\"a\"\n{\"model\":\"b\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := trimUnfinishedTail(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readJSONL[struct{ Model string }](path, true); err == nil {
+		t.Fatal("readJSONL(malformed middle) error = nil")
+	}
+}
