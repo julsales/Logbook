@@ -3,6 +3,7 @@ import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wai
 import {BlockEditor} from './BlockEditor';
 import {FlashcardEditor} from './FlashcardEditor';
 import {QuizPanel} from './QuizPanel';
+import {TrashIcon} from './TrashIcon';
 import {noteEditorHeader, noteEditorToolbar, primaryButton, scrollArea, secondaryButton} from './classes';
 import {isWritableFileStatus, type Note, type Tag} from './types';
 
@@ -124,8 +125,14 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
               </div>
             ) : null}
           </div>
-          <button className={`${secondaryButton} !text-[var(--danger)]`} type="button" aria-label="Delete note" onClick={() => setConfirmDelete(true)}>
-            Delete
+          <button
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] text-[var(--danger)] transition hover:bg-[var(--border)] hover:text-[var(--danger)]"
+            type="button"
+            aria-label="Delete note"
+            title="Delete note"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <TrashIcon className="h-4 w-4" />
           </button>
         </div>
       </header>

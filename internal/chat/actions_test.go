@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/studyactions"
 	"logbook/internal/testing/dbtest"
+	"logbook/internal/workspace"
 
 	appinfra "logbook/internal/app"
 )
@@ -245,6 +247,67 @@ func TestProposeAction_startQuiz_returnsQuizWithoutFlashcards(t *testing.T) {
 	}
 	if count := countQuizAttempts(t, fixture.Workspace.DB(), note.ID); count != 1 {
 		t.Fatalf("quiz attempt count = %d, want 1", count)
+	}
+}
+
+func TestProposeAction_startQuizUsesSelection(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	rec := &callRecorder{}
+	studySvc := studyactions.NewService(provider, noteService, &studyCompleter{rec: rec, reply: "unused"}, nil)
+	reviewSvc := review.NewService(provider)
+	flashcardSvc := flashcards.NewService(provider, reviewSvc)
+	quizSvc := quizzes.NewService(provider)
+	chatSvc := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat"}, nil)
+	chatSvc.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, chatSvc, fixture.WorkspacePath)
+
+	note, err := noteService.Create("Quiz", "## Photosynthesis\nPlants convert light.")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	proposal, err := chatSvc.ProposeAction(context.Background(), note.ID, ActionStartQuiz, "Cells store extra energy for later use.")
+	if err != nil {
+		t.Fatalf("ProposeAction() error = %v", err)
+	}
+	if proposal.Quiz == nil || len(proposal.Quiz.Questions) != 1 {
+		t.Fatalf("quiz = %+v", proposal.Quiz)
+	}
+	prompt := proposal.Quiz.Questions[0].Prompt
+	if !strings.Contains(prompt, "Cells") || strings.Contains(prompt, "light") || strings.Contains(prompt, "Plants") {
+		t.Fatalf("prompt = %q, want the selection cloze", prompt)
+	}
+}
+
+func TestProposeAction_startQuizUsesReconciledFileBody(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	rec := &callRecorder{}
+	studySvc := studyactions.NewService(provider, noteService, &studyCompleter{rec: rec, reply: "unused"}, nil)
+	reviewSvc := review.NewService(provider)
+	flashcardSvc := flashcards.NewService(provider, reviewSvc)
+	quizSvc := quizzes.NewService(provider)
+	chatSvc := NewService(provider, noteService, &chatCompleter{rec: rec, reply: "chat"}, nil)
+	chatSvc.SetStudyTools(studySvc, flashcardSvc, quizSvc)
+	attachChatJobs(t, chatSvc, fixture.WorkspacePath)
+
+	note, err := noteService.Create("Quiz", "Hi")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(fixture.FilesDir, note.SourcePath), []byte("Cells store extra energy for later use."), 0o600); err != nil {
+		t.Fatalf("overwrite note file: %v", err)
+	}
+
+	proposal, err := chatSvc.ProposeAction(context.Background(), note.ID, ActionStartQuiz, "  ")
+	if err != nil {
+		t.Fatalf("ProposeAction() error = %v", err)
+	}
+	if proposal.Quiz == nil || len(proposal.Quiz.Questions) != 1 || !strings.Contains(proposal.Quiz.Questions[0].Prompt, "Cells") {
+		t.Fatalf("quiz = %+v, want a cloze of the vault file", proposal.Quiz)
 	}
 }
 
@@ -761,5 +824,48 @@ func TestStartProposeAction_cancelAllAndWaitStopsCompleterAndSkipsPersist(t *tes
 		if ev.name == EventActionDone {
 			t.Fatalf("unexpected %s after cancel: %+v", EventActionDone, rec.snapshot())
 		}
+	}
+}
+
+type quizWorkspaceSwitch struct {
+	first, next *workspace.Workspace
+	calls       int
+}
+
+func (p *quizWorkspaceSwitch) Current() (*workspace.Workspace, error) {
+	p.calls++
+	if p.calls == 1 {
+		return p.first, nil
+	}
+	return p.next, nil
+}
+
+func TestProposeStartQuizKeepsSourceWorkspace(t *testing.T) {
+	first, next := dbtest.NewWorkspace(t), dbtest.NewWorkspace(t)
+	original, err := notes.NewService(staticWorkspaceProvider{workspace: first.Workspace}).Create("Original", "Plants use photosynthesis")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := notes.NewService(staticWorkspaceProvider{workspace: next.Workspace}).Create("Unrelated", "Cells store energy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.ID != other.ID {
+		t.Fatal("fixture needs overlapping note IDs")
+	}
+	provider := &quizWorkspaceSwitch{first: first.Workspace, next: next.Workspace}
+	service := &Service{notes: notes.NewService(provider), quizzes: quizzes.NewService(provider)}
+	result, err := service.proposeStartQuiz(original.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Quiz == nil || len(result.Quiz.Questions) != 1 || result.Quiz.Questions[0].Answer != "photosynthesis" {
+		t.Fatalf("quiz = %+v", result.Quiz)
+	}
+	if got := countQuizAttempts(t, first.Workspace.DB(), original.ID); got != 1 {
+		t.Fatalf("source attempts = %d, want 1", got)
+	}
+	if got := countQuizAttempts(t, next.Workspace.DB(), other.ID); got != 0 {
+		t.Fatalf("unrelated attempts = %d, want 0", got)
 	}
 }

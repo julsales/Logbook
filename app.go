@@ -23,6 +23,7 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
+	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
 	"logbook/internal/workspace"
@@ -83,6 +84,7 @@ func newApp(logger *slog.Logger) *App {
 	sourcedocsService := sourcedocs.NewService(workspaces, logger)
 	sourcedocsService.SetKBIndexer(ragService)
 	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
+	studytoolsService := studytools.NewService(workspaces, flashcardService, quizService)
 	appDataRoot, err := platform.AppDataPath()
 	if err != nil {
 		appDataRoot = ""
@@ -107,6 +109,7 @@ func newApp(logger *slog.Logger) *App {
 		workspaces:   workspaces,
 	}
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
+	chatService.SetTypedStudyTools(completer, studytoolsService)
 	chatService.SetEmit(func(event string, payload any) {
 		app.emitEvent(event, payload)
 	})
@@ -117,6 +120,7 @@ func newApp(logger *slog.Logger) *App {
 		app.emitEvent(event, payload)
 	})
 	chatService.SetJobStarter(app.ops)
+	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
 	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocsService, app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {
@@ -755,6 +759,36 @@ func (a *App) ProposeChatAction(noteID int64, kind, selection string) (chat.Prop
 		return chat.Proposal{}, fmt.Errorf("chat service is not ready")
 	}
 	return a.chat.ProposeAction(context.Background(), noteID, kind, selection)
+}
+
+// StartChatAction starts a typed flashcard or quiz proposal asynchronously.
+// Results arrive through chat:action:done / chat:action:error.
+func (a *App) StartChatAction(noteID int64, modelID, kind, selection string) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.StartTypedAction(context.Background(), noteID, modelID, kind, selection)
+}
+
+func (a *App) DismissChatStudyProposal(noteID, proposalID int64) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.DismissTypedProposal(context.Background(), noteID, proposalID)
+}
+
+func (a *App) ConfirmChatStudyFlashcards(noteID, proposalID int64) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.ConfirmTypedFlashcards(context.Background(), noteID, proposalID)
+}
+
+func (a *App) StartChatQuiz(noteID, proposalID int64) (quizzes.StartResult, error) {
+	if a.chat == nil {
+		return quizzes.StartResult{}, fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.StartTypedQuiz(context.Background(), noteID, proposalID)
 }
 
 func (a *App) ConfirmChatFlashcards(noteID, proposalID int64) error {
