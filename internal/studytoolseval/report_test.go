@@ -81,6 +81,10 @@ func TestWriteReportRecommendsHighestPassRateThenLowestMedianLatency(t *testing.
 	if got.Recommendation.PassRate != 1 || got.Recommendation.MedianWallMS != 15 {
 		t.Fatalf("recommendation metrics = %+v, want rate 1 median 15", got.Recommendation)
 	}
+	markdown := markdownReport(got)
+	if !strings.Contains(markdown, "Best measured pair is `slow:1b` via `tool_calling`") || strings.Contains(markdown, "Use `slow:1b`") {
+		t.Fatalf("markdown recommendation = %s", markdown)
+	}
 	if len(got.Summaries) != 2 || got.Summaries[1].PassRate != 1 || got.Summaries[1].MedianWallMS != 15 {
 		t.Fatalf("summaries = %+v, want deterministic per-transport summary", got.Summaries)
 	}

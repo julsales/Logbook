@@ -19,5 +19,5 @@
 
 - Summaries and flashcards are editable artifacts.
 - Generated practice must not silently overwrite user-edited material or review history.
-- A local model may propose flashcards or quiz questions through separate typed tools. Neither proposal reads the other artifact.
-- The UI shows generated candidates as a typed preview. Confirming flashcards or starting a generated quiz consumes the proposal atomically; a repeated confirmation/start does not duplicate rows.
+- A local model may propose flashcards or quiz questions through separate typed tools within the shared study-tool contract. Neither proposal reads the other artifact.
+- The UI shows generated candidates as a typed preview. Confirming flashcards or starting a generated quiz consumes the proposal atomically; a repeated confirmation/start does not duplicate rows. Dismissing the preview deletes the pending proposal. A second confirmation or start clears the preview when the proposal is already gone.
