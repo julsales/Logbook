@@ -37,6 +37,18 @@ If this file conflicts with an old phase/task document, this file and the curren
 - The Matt Pocock engineering-skill setup remains supported through `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`.
 - Agents must keep durable user decisions alive by updating this file and the affected focused spec in the same change.
 
+### Issue tracking — 2026-09-26
+
+- Linear is the canonical place to plan and manage Logbook issues and PRDs. GitHub Issues remains connected for repository and pull request context through the configured sync; do not maintain a separate GitHub Projects planning board or duplicate unsynced issues.
+- `docs/agents/issue-tracker.md` defines the operational workflow and sync boundary.
+
+### Issue tracking — teams — 2026-09-29
+
+- Linear is the canonical tracker for this repository's issues and PRDs, in the `Engineering` team (`LOG`), the former `Logbook - G5` team renamed; existing `LOG-*` identifiers were preserved.
+- Repository work stays attached to the `Logbook` project inside `Engineering`, and the Linear–GitHub issue sync covers `Engineering (LOG)` ↔ `julsales/Logbook`.
+- The workspace also has a `Design` team for design work that is outside this repository's scope; its conventions are kept in Linear, not in these docs.
+- This split uses the workspace's full team allowance on the current Free plan; a third team needs a plan change, and sub-teams need Business or Enterprise.
+
 ### Engineering workflow and maintainability — 2026-09-19
 
 - Non-trivial behavior changes and testable bug fixes follow strict **RED-GREEN-REFACTOR**. Testable bug fixes include a regression test that fails before the fix and passes after it.
