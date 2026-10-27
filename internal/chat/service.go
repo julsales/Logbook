@@ -12,6 +12,7 @@ import (
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/studyactions"
+	"logbook/internal/studytools"
 	"logbook/internal/workspace"
 )
 
@@ -25,23 +26,27 @@ type JobStarter interface {
 }
 
 type Service struct {
-	workspaces   workspaceProvider
-	notes        *notes.Service
-	completer    Completer
-	studyactions *studyactions.Service
-	flashcards   *flashcards.Service
-	quizzes      *quizzes.Service
-	logger       *slog.Logger
-	emit         func(event string, payload any)
-	jobs         JobStarter
+	workspaces         workspaceProvider
+	notes              *notes.Service
+	completer          Completer
+	studyactions       *studyactions.Service
+	flashcards         *flashcards.Service
+	quizzes            *quizzes.Service
+	studyToolClient    StudyToolClient
+	studyTools         *studytools.Service
+	studyToolTransport StudyToolTransport
+	logger             *slog.Logger
+	emit               func(event string, payload any)
+	jobs               JobStarter
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {
 	return &Service{
-		workspaces: workspaces,
-		notes:      noteService,
-		completer:  completer,
-		logger:     logger,
+		workspaces:         workspaces,
+		notes:              noteService,
+		completer:          completer,
+		logger:             logger,
+		studyToolTransport: StudyToolTransportStructuredSchema,
 	}
 }
 

@@ -74,6 +74,8 @@ describe('Settings wireframe', () => {
     expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
     expect(screen.getByText('Preferences, workspace, sync, integrations, AI, and account controls.')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', {name: 'Settings sections'});
+    expect(nav.className).toContain('min-w-0');
+    expect(nav.className).toContain('overflow-x-auto');
     expect(within(nav).getByRole('button', {name: 'Personalization'})).toBeInTheDocument();
     expect(within(nav).getByRole('button', {name: 'Workspace'})).toBeInTheDocument();
     expect(within(nav).getByRole('button', {name: 'Sync'})).toBeInTheDocument();
