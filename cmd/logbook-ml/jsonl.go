@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +39,24 @@ func readJSONL[T any](path string, allowMissing bool) ([]T, error) {
 		out = append(out, item)
 	}
 	return out, scanner.Err()
+}
+
+// trimUnfinishedTail drops a final line left without its newline by an
+// interrupted append, so a resumed run neither rejects the file nor appends
+// onto the fragment. Every complete record ends in a newline, so earlier
+// malformed lines are left for readJSONL to reject.
+func trimUnfinishedTail(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if len(data) == 0 || data[len(data)-1] == '\n' {
+		return nil
+	}
+	return os.Truncate(path, int64(bytes.LastIndexByte(data, '\n')+1))
 }
 
 // writeJSONL replaces path with one JSON object per line.
