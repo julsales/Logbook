@@ -3,6 +3,7 @@ package studytoolseval
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -121,6 +122,7 @@ func TestCategorizeRequestErrorDistinguishesAdapterRejections(t *testing.T) {
 	}{
 		{err: ai.ErrStudyToolInvalidResponse, want: "invalid_response"},
 		{err: ai.ErrStudyToolResponseTooLarge, want: "response_too_large"},
+		{err: fmt.Errorf("%w: %w", ai.ErrStudyToolInvalidResponse, studytools.ErrInvalidItemCount), want: "domain_invalid"},
 	}
 	for _, test := range tests {
 		if got := categorizeRequestError(test.err); got != test.want {

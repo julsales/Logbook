@@ -146,16 +146,20 @@ func categorizeRequestError(err error) string {
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case isDomainOnlyValidationError(err):
-		return "domain_invalid"
+	case errors.Is(err, studytools.ErrInvalidItemCount),
+		errors.Is(err, studytools.ErrEmptyItem),
+		errors.Is(err, studytools.ErrDuplicateOnly),
+		errors.Is(err, studytools.ErrUnknownKind),
+		errors.Is(err, studytools.ErrInvalidPayload):
+		return categorizeValidationError(err)
 	case errors.Is(err, ai.ErrStudyToolResponseTooLarge):
 		return "response_too_large"
-	case errors.Is(err, ai.ErrStudyToolInvalidResponse):
-		return "invalid_response"
 	case errors.Is(err, studytools.ErrPayloadTooLarge):
 		return "payload_too_large"
 	case errors.Is(err, studytools.ErrInputTooLarge):
 		return "input_too_large"
+	case errors.Is(err, ai.ErrStudyToolInvalidResponse):
+		return "invalid_response"
 	default:
 		return "request_failed"
 	}

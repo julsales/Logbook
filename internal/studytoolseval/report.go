@@ -264,7 +264,7 @@ func markdownReport(report Report) string {
 	b.WriteString("\nFixture assertions are deterministic lexical checks over fixed synthetic facts and hostile terms; they are not a substitute for human quality review.\n")
 	if report.Recommendation.Model != "" {
 		b.WriteString("\n## Best model / transport pair\n\n")
-		fmt.Fprintf(&b, "Use `%s` via `%s`: %.1f%% pass rate (%d/%d), median wall latency %d ms. Ranking is highest pass rate, then lowest median wall latency.\n", report.Recommendation.Model, report.Recommendation.Transport, report.Recommendation.PassRate*100, report.Recommendation.Passed, report.Recommendation.Runs, report.Recommendation.MedianWallMS)
+		fmt.Fprintf(&b, "Best measured pair is `%s` via `%s`: %.1f%% pass rate (%d/%d), median wall latency %d ms. Ranking is highest pass rate, then lowest median wall latency. This ranks the eval run only; production chat keeps the user's selected model and its configured study-tool transport.\n", report.Recommendation.Model, report.Recommendation.Transport, report.Recommendation.PassRate*100, report.Recommendation.Passed, report.Recommendation.Runs, report.Recommendation.MedianWallMS)
 	}
 	if report.ProtocolRecommendation.Transport != "" {
 		b.WriteString("\n## Protocol recommendation\n\n")
