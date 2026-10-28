@@ -68,6 +68,13 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Selectable-text PDF import/export is supported; OCR for image-only PDFs remains expansion scope.
 - First-run import may create/restore the default workspace rather than requiring a separate manual setup step.
 
+### Machine Learning track scope (SR1 revision) — 2026-10-20
+
+- The revised proposal `docs/proposal/Logbook_Revisao_SR1.pdf` defines the ML scope; its contract lives in `specs/features/ml-track.md`.
+- Front A: ENEM questions (`maritaca-ai/enem`, 393 without images) are retrieved by the embedding submodel; a local LLM generates three derived questions per base question; a binary classifier over human `questao_valida` labels filters them before the quiz and flashcards.
+- Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode, falling back to the current instruction when the model is missing.
+- The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
+- Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
 ### Quizzes are independent of flashcards — 2026-10-08
 
 - A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.
@@ -107,6 +114,8 @@ Add only terminology that agents and contributors need to use consistently acros
 - **General chat:** cross-note RAG chat over indexed notes and approved supplemental knowledge-base documents, with citations.
 - **Historical task spec:** completed implementation instructions retained for debugging/rationale; not a current product contract.
 - **Focused spec:** a current, topic-specific contract linked by `specs/README.md`.
+- **Base question / derived question:** an ENEM question used as generation input, and one of the three question-answer pairs a local LLM generates from it.
+- **`questao_valida`:** the binary human label for a derived question (consistent with the answer key, same content, standalone, single correct answer).
 - **Study-tool candidate:** the typed, untrusted payload from a local-model protocol adapter. Flashcards and quizzes each have their own shape and validator.
 
 ## Superseded decisions
