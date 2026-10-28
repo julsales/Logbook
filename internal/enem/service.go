@@ -180,6 +180,15 @@ func (s *Service) Retrieve(ctx context.Context, query string, limit int, filter 
 	return rank(vectors[0], candidates, clampLimit(limit)), nil
 }
 
+// List returns stored questions matching filter, ordered by edition and number.
+func (s *Service) List(filter Filter) ([]Question, error) {
+	repo, err := s.repository()
+	if err != nil {
+		return nil, err
+	}
+	return repo.listQuestions(filter)
+}
+
 // Counts returns stored questions per edition and area.
 func (s *Service) Counts() ([]AreaCount, error) {
 	repo, err := s.repository()
