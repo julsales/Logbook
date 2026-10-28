@@ -155,7 +155,7 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   if (!attemptId || !current) {
     return (
       <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
-        <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text-secondary)]">Generate a quick practice quiz from this note&apos;s flashcards or headings.</p>
+        <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text-secondary)]">Generate a quick practice quiz from this note.</p>
         <div className="flex gap-2">
           <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin(); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
           {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Cancel</button> : null}

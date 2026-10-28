@@ -153,3 +153,18 @@ func TestReadJSONLStillRejectsMalformedMiddleRecords(t *testing.T) {
 		t.Fatal("readJSONL(malformed middle) error = nil")
 	}
 }
+
+func TestRetrieveDefaultsToDevelopmentEditions(t *testing.T) {
+	filter, err := parseFilter(defaultDevYears, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, year := range filter.Years {
+		if year == 2024 {
+			t.Fatalf("default retrieval years %v include the 2024 test edition", filter.Years)
+		}
+	}
+	if len(filter.Years) != 2 {
+		t.Fatalf("default retrieval years = %v, want 2022 and 2023", filter.Years)
+	}
+}

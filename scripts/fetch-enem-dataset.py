@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import pathlib
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -48,11 +49,15 @@ def fetch_split(config, split):
 
 def write_split(target, config, rows):
     """Write rows to target atomically: a failed download never truncates or
-    replaces a previous complete file, and the .part file is not *.jsonl."""
-    partial = target.with_name(target.name + ".part")
+    replaces a previous complete file. Each run writes its own uniquely named
+    .part file (not *.jsonl), so concurrent downloads never share one."""
+    handle = tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=target.parent, prefix=target.name + ".", suffix=".part", delete=False
+    )
+    partial = pathlib.Path(handle.name)
     count = 0
     try:
-        with partial.open("w", encoding="utf-8") as handle:
+        with handle:
             for row in rows:
                 row.setdefault("exam", config)
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
