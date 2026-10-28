@@ -41,10 +41,11 @@ func readJSONL[T any](path string, allowMissing bool) ([]T, error) {
 	return out, scanner.Err()
 }
 
-// trimUnfinishedTail drops a final line left without its newline by an
-// interrupted append, so a resumed run neither rejects the file nor appends
-// onto the fragment. Every complete record ends in a newline, so earlier
-// malformed lines are left for readJSONL to reject.
+// trimUnfinishedTail repairs a final line left without its newline, so a
+// resumed run neither rejects the file nor appends onto it: a complete JSON
+// record (say, saved by an editor) gets its newline back, while a fragment
+// from an interrupted append is dropped. Earlier malformed lines are left for
+// readJSONL to reject.
 func trimUnfinishedTail(path string) error {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -56,7 +57,19 @@ func trimUnfinishedTail(path string) error {
 	if len(data) == 0 || data[len(data)-1] == '\n' {
 		return nil
 	}
-	return os.Truncate(path, int64(bytes.LastIndexByte(data, '\n')+1))
+	cut := bytes.LastIndexByte(data, '\n') + 1
+	if json.Valid(data[cut:]) {
+		file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		if _, err := file.Write([]byte{'\n'}); err != nil {
+			_ = file.Close()
+			return err
+		}
+		return file.Close()
+	}
+	return os.Truncate(path, int64(cut))
 }
 
 // writeJSONL replaces path with one JSON object per line.

@@ -168,3 +168,17 @@ func TestRetrieveDefaultsToDevelopmentEditions(t *testing.T) {
 		t.Fatalf("default retrieval years = %v, want 2022 and 2023", filter.Years)
 	}
 }
+
+func TestTrimUnfinishedTailKeepsCompleteFinalRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "derived.jsonl")
+	if err := os.WriteFile(path, []byte("{\"model\":\"a\"}\n{\"model\":\"b\"}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := trimUnfinishedTail(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "{\"model\":\"a\"}\n{\"model\":\"b\"}\n" {
+		t.Fatalf("after trim = %q, %v", got, err)
+	}
+}
