@@ -138,22 +138,49 @@ type embeddedQuestion struct {
 	Vector   []float32
 }
 
-func (r *repository) embeddedQuestions(modelID string, filter Filter) ([]embeddedQuestion, error) {
-	query := `SELECT ` + questionColumns + `, e.vector
-		 FROM enem_questions q
-		 JOIN enem_embeddings e ON e.question_id = q.id
-		 WHERE e.model_id = ?`
-	args := []any{modelID}
+// filterClause renders filter as extra AND conditions on the q alias.
+func filterClause(filter Filter) (string, []any) {
+	var clause string
+	var args []any
 	if len(filter.Years) > 0 {
-		query += ` AND q.year IN (` + placeholders(len(filter.Years)) + `)`
+		clause += ` AND q.year IN (` + placeholders(len(filter.Years)) + `)`
 		for _, year := range filter.Years {
 			args = append(args, year)
 		}
 	}
 	if filter.Area != "" {
-		query += ` AND q.area = ?`
+		clause += ` AND q.area = ?`
 		args = append(args, string(filter.Area))
 	}
+	return clause, args
+}
+
+func (r *repository) listQuestions(filter Filter) ([]Question, error) {
+	clause, args := filterClause(filter)
+	rows, err := r.db.Query(`SELECT `+questionColumns+` FROM enem_questions q WHERE 1 = 1`+clause+` ORDER BY q.year, q.number, q.id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list enem questions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []Question
+	for rows.Next() {
+		q, err := scanQuestion(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan enem question: %w", err)
+		}
+		out = append(out, q)
+	}
+	return out, rows.Err()
+}
+
+func (r *repository) embeddedQuestions(modelID string, filter Filter) ([]embeddedQuestion, error) {
+	clause, filterArgs := filterClause(filter)
+	query := `SELECT ` + questionColumns + `, e.vector
+		 FROM enem_questions q
+		 JOIN enem_embeddings e ON e.question_id = q.id
+		 WHERE e.model_id = ?` + clause
+	args := append([]any{modelID}, filterArgs...)
 	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list embedded enem questions: %w", err)
