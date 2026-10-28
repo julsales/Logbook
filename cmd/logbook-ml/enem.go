@@ -75,12 +75,16 @@ func runENEMImport(args []string, stdout io.Writer) error {
 	return nil
 }
 
+// defaultDevYears keeps retrieval on the development editions unless the
+// held-out 2024 test edition is asked for by name.
+const defaultDevYears = "2022,2023"
+
 func runENEMRetrieve(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("enem-retrieve", flag.ContinueOnError)
 	wsPath := workspaceFlag(fs)
 	query := fs.String("query", "", "text to match (for example a note body)")
 	limit := fs.Int("k", enem.DefaultRetrieveLimit, "number of questions to return")
-	years := fs.String("years", "", "comma-separated editions to search (default all)")
+	years := fs.String("years", defaultDevYears, "comma-separated editions to search; the 2024 test edition must be named explicitly")
 	area := fs.String("area", "", "restrict to one area: linguagens, humanas, natureza, matematica")
 	if err := fs.Parse(args); err != nil {
 		return err

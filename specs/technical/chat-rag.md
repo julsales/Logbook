@@ -6,6 +6,8 @@
 - General chat is the cross-note retrieval surface and may include approved supplemental knowledge-base documents.
 - Ask/Explain/Socratic alter response style, not storage/context boundaries.
 - Chat-triggered flashcard creation uses preview/confirmation before persistence.
+- Chat-triggered generated quizzes use the same preview boundary and create an attempt only after explicit user start.
+- Study-tool protocol adapters do not change context scope: side-chat candidates use only the active note/selection and never silently invoke general RAG.
 
 ## Retrieval
 

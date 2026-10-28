@@ -23,6 +23,9 @@ type BaseQuestion struct {
 // area with too few questions leaves its share to the others. The same seed
 // always yields the same sample.
 func StratifiedSample(questions []enem.Question, n int, seed uint64) []enem.Question {
+	if n <= 0 {
+		return nil
+	}
 	byArea := map[enem.Area][]enem.Question{}
 	for _, q := range questions {
 		byArea[q.Area] = append(byArea[q.Area], q)

@@ -16,11 +16,15 @@ type Completer interface {
 type Generator struct {
 	Completer Completer
 	Now       func() time.Time
+	// Timeout bounds one generation (0 = none). A timed-out generation is
+	// recorded as a model failure so one stalled request cannot hold the batch.
+	Timeout time.Duration
 }
 
 // Generate runs one model on one base question. A model or format failure is
-// recorded in the Generation (it counts against the format metric); only
-// context cancellation and unusable base questions return an error.
+// recorded in the Generation (it counts against the format metric), and so is
+// hitting Timeout; only cancelling ctx and unusable base questions return an
+// error.
 func (g Generator) Generate(ctx context.Context, base enem.Question, split, model string) (Generation, error) {
 	document, err := Document(base)
 	if err != nil {
@@ -32,11 +36,21 @@ func (g Generator) Generate(ctx context.Context, base enem.Question, split, mode
 	}
 
 	result := Generation{BaseID: base.ID, Split: split, Area: string(base.Area), Model: model, Synthetic: true}
+	callCtx := ctx
+	if g.Timeout > 0 {
+		var cancel context.CancelFunc
+		callCtx, cancel = context.WithTimeout(ctx, g.Timeout)
+		defer cancel()
+	}
 	started := now()
-	reply, err := g.Completer.Complete(ctx, model, Instructions(), document)
+	reply, err := g.Completer.Complete(callCtx, model, Instructions(), document)
 	result.Seconds = now().Sub(started).Seconds()
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return Generation{}, ctxErr
+	}
+	if callCtx.Err() != nil {
+		result.FormatError = "timeout"
+		return result, nil
 	}
 	if err != nil {
 		result.FormatError = "model error"
