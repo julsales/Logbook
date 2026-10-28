@@ -17,3 +17,5 @@
 - Ask, Explain, and Socratic are interaction styles, not different storage/context systems.
 - Flashcard/quiz/summarize/explain are chat-invoked study actions, not chat modes.
 - Persisting chat-generated flashcards requires user confirmation.
+- Tool calling and schema-constrained output are interchangeable transport strategies for one allowlisted study-artifact contract; neither may bypass shared validation or confirmation.
+- The preferred transport is chosen from repeatable evaluations across installed compatible local chat models. Evaluation reports retain aggregate status/timing/token metrics, not private inputs or raw outputs.
