@@ -27,6 +27,9 @@ export function CompleteQuiz(arg1:number):Promise<quizzes.Attempt>;
 
 export function ConfirmChatFlashcards(arg1:number,arg2:number):Promise<void>;
 
+export function ConfirmChatStudyFlashcards(arg1:number,arg2:number):Promise<void>;
+export function DismissChatStudyProposal(arg1:number,arg2:number):Promise<void>;
+
 export function CreateDefaultWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 
 export function CreateDefaultWorkspaceWithFilesDir(arg1:string,arg2:string):Promise<workspace.WorkspaceMetadata>;
@@ -150,6 +153,10 @@ export function SetChatPreprompt(arg1:string):Promise<void>;
 export function SetSelectedChatModel(arg1:string):Promise<void>;
 
 export function StartChat(arg1:number,arg2:string,arg3:string,arg4:string,arg5:string):Promise<string>;
+
+export function StartChatAction(arg1:number,arg2:string,arg3:string,arg4:string):Promise<string>;
+
+export function StartChatQuiz(arg1:number,arg2:number):Promise<quizzes.StartResult>;
 
 export function StartExport(arg1:number,arg2:string):Promise<string>;
 

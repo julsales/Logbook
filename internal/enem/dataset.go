@@ -97,11 +97,23 @@ const (
 	skipInvalid
 )
 
+func hasImagePlaceholder(record rawRecord) bool {
+	if imagePlaceholder.MatchString(record.Question) {
+		return true
+	}
+	for _, alternative := range record.Alternatives {
+		if imagePlaceholder.MatchString(alternative) {
+			return true
+		}
+	}
+	return false
+}
+
 func classify(record rawRecord, defaultYear int) (Question, skipReason) {
 	if record.Ledor {
 		return Question{}, skipLedor
 	}
-	if record.IU || len(record.Figures) > 0 || imagePlaceholder.MatchString(record.Question) {
+	if record.IU || len(record.Figures) > 0 || hasImagePlaceholder(record) {
 		return Question{}, skipImage
 	}
 

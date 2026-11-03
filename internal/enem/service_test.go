@@ -204,3 +204,43 @@ func TestListAppliesFilterInExamOrder(t *testing.T) {
 		t.Fatalf("List(2023) = %+v", got)
 	}
 }
+
+// reimportingEmbedder re-imports corrected text while the first embed call is
+// in flight, like a second import overlapping a running EmbedMissing.
+type reimportingEmbedder struct {
+	bagOfWordsEmbedder
+	during func()
+}
+
+func (e *reimportingEmbedder) Embed(ctx context.Context, model string, texts []string) ([][]float32, error) {
+	if e.during != nil {
+		during := e.during
+		e.during = nil
+		during()
+	}
+	return e.bagOfWordsEmbedder.Embed(ctx, model, texts)
+}
+
+func TestEmbedMissingDropsVectorsForTextChangedMidEmbed(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	embedder := &reimportingEmbedder{}
+	service := NewService(staticWorkspace{fixture.Workspace}, embedder, nil)
+	dir := t.TempDir()
+	path := writeDataset(t, dir, "2023.jsonl", record("questao_10", "texto original", "A"))
+	if _, err := service.ImportFiles([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+	embedder.during = func() {
+		writeDataset(t, dir, "2023.jsonl", record("questao_10", "texto corrigido", "A"))
+		if _, err := service.ImportFiles([]string{path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n, err := service.EmbedMissing(context.Background()); err != nil || n != 0 {
+		t.Fatalf("EmbedMissing() during reimport = %d, %v; want 0 (stale vector dropped)", n, err)
+	}
+	if n, err := service.EmbedMissing(context.Background()); err != nil || n != 1 {
+		t.Fatalf("EmbedMissing() after reimport = %d, %v; want 1", n, err)
+	}
+}
