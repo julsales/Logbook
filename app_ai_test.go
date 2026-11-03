@@ -7,6 +7,7 @@ import (
 	"time"
 
 	appinfra "logbook/internal/app"
+	"logbook/internal/generalchat"
 	"logbook/internal/studyactions"
 	"logbook/internal/summaries"
 )
@@ -92,5 +93,59 @@ func TestAIBindingsDeadlineAndLifecycleCancellation(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestGeneralChatStopsWhenWorkspaceCloses(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := NewApp()
+	path := t.TempDir() + "/workspace.sqlite3"
+	a.rememberPickedPath(path)
+	if _, err := a.CreateWorkspace(path, "Test"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.CloseWorkspace() })
+
+	completer := &stalledCompleter{started: make(chan context.Context, 1), release: make(chan struct{})}
+	defer close(completer.release)
+	service := generalchat.NewService(a.workspaces, nil, completer, nil)
+	service.SetJobStarter(a.ops)
+	a.generalchat = service
+
+	if _, err := a.StartGeneralChat("gemma3:4b", generalchat.ModeAsk, "What is ATP?"); err != nil {
+		t.Fatal(err)
+	}
+
+	var requestCtx context.Context
+	select {
+	case requestCtx = <-completer.started:
+	case <-time.After(time.Second):
+		t.Fatal("general chat did not call completer")
+	}
+	if _, ok := requestCtx.Deadline(); !ok {
+		t.Fatal("general chat request has no deadline")
+	}
+
+	if err := a.CloseWorkspace(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-requestCtx.Done():
+		if !errors.Is(requestCtx.Err(), context.Canceled) {
+			t.Fatalf("request context error = %v, want context.Canceled", requestCtx.Err())
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("general chat request survived workspace close")
+	}
+
+	if _, err := a.OpenWorkspace(path); err != nil {
+		t.Fatal(err)
+	}
+	messages, err := a.ListGeneralChatMessages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 0 {
+		t.Fatalf("messages after canceled request = %d, want 0", len(messages))
 	}
 }
