@@ -28,6 +28,7 @@ export function CompleteQuiz(arg1:number):Promise<quizzes.Attempt>;
 export function ConfirmChatFlashcards(arg1:number,arg2:number):Promise<void>;
 
 export function ConfirmChatStudyFlashcards(arg1:number,arg2:number):Promise<void>;
+export function DismissChatStudyProposal(arg1:number,arg2:number):Promise<void>;
 
 export function CreateDefaultWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 

@@ -776,6 +776,13 @@ func (a *App) StartChatAction(noteID int64, modelID, kind, selection string) (st
 	return a.chat.StartTypedAction(context.Background(), noteID, modelID, kind, selection)
 }
 
+func (a *App) DismissChatStudyProposal(noteID, proposalID int64) error {
+	if a.chat == nil {
+		return fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.DismissTypedProposal(context.Background(), noteID, proposalID)
+}
+
 func (a *App) ConfirmChatStudyFlashcards(noteID, proposalID int64) error {
 	if a.chat == nil {
 		return fmt.Errorf("chat service is not ready")
