@@ -1,11 +1,14 @@
-package rag
+// Package embedding holds the vector encoding and similarity helpers shared by
+// every local-embedding consumer (note RAG, ENEM retrieval).
+package embedding
 
 import (
 	"encoding/binary"
 	"math"
 )
 
-func encodeVector(values []float32) []byte {
+// Encode packs a vector as little-endian float32 bytes for SQLite BLOB storage.
+func Encode(values []float32) []byte {
 	buf := make([]byte, 4*len(values))
 	for i, value := range values {
 		binary.LittleEndian.PutUint32(buf[i*4:], math.Float32bits(value))
@@ -13,7 +16,8 @@ func encodeVector(values []float32) []byte {
 	return buf
 }
 
-func decodeVector(blob []byte) []float32 {
+// Decode reverses Encode; a malformed blob decodes to nil.
+func Decode(blob []byte) []float32 {
 	if len(blob)%4 != 0 {
 		return nil
 	}
@@ -24,7 +28,8 @@ func decodeVector(blob []byte) []float32 {
 	return out
 }
 
-func cosineSimilarity(a, b []float32) float64 {
+// Cosine returns the cosine similarity of two equal-length vectors, or 0.
+func Cosine(a, b []float32) float64 {
 	if len(a) == 0 || len(a) != len(b) {
 		return 0
 	}
