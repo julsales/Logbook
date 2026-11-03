@@ -16,6 +16,7 @@ const (
 // ModelReport aggregates one model's generations.
 type ModelReport struct {
 	Model          string  `json:"model"`
+	Split          string  `json:"split"`
 	Generations    int     `json:"generations"`
 	FormatValid    int     `json:"formatValid"`
 	FormatRate     float64 `json:"formatRate"`
@@ -29,23 +30,31 @@ type ModelReport struct {
 	Synthetic      bool    `json:"synthetic"`
 }
 
-// Summarize groups generations by model. Diversity is measured over triples
-// with a valid format, since an invalid reply has no triple to compare.
+// Summarize groups generations by model and split, so the held-out test
+// result is never blended into development. Diversity is measured over
+// triples with a valid format, since an invalid reply has no triple to compare.
 func Summarize(generations []Generation) []ModelReport {
-	byModel := map[string][]Generation{}
+	type group struct{ model, split string }
+	groups := map[group][]Generation{}
 	for _, g := range generations {
-		byModel[g.Model] = append(byModel[g.Model], g)
+		key := group{g.Model, g.Split}
+		groups[key] = append(groups[key], g)
 	}
-	reports := make([]ModelReport, 0, len(byModel))
-	for model, items := range byModel {
-		reports = append(reports, summarizeModel(model, items))
+	reports := make([]ModelReport, 0, len(groups))
+	for key, items := range groups {
+		reports = append(reports, summarizeGroup(key.model, key.split, items))
 	}
-	sort.Slice(reports, func(i, j int) bool { return reports[i].Model < reports[j].Model })
+	sort.Slice(reports, func(i, j int) bool {
+		if reports[i].Model != reports[j].Model {
+			return reports[i].Model < reports[j].Model
+		}
+		return reports[i].Split < reports[j].Split
+	})
 	return reports
 }
 
-func summarizeModel(model string, items []Generation) ModelReport {
-	report := ModelReport{Model: model, Generations: len(items)}
+func summarizeGroup(model, split string, items []Generation) ModelReport {
+	report := ModelReport{Model: model, Split: split, Generations: len(items)}
 	seconds := make([]float64, 0, len(items))
 	for _, g := range items {
 		seconds = append(seconds, g.Seconds)

@@ -190,3 +190,37 @@ func TestBuildSplitsIsStratifiedDeterministicAndLeakFree(t *testing.T) {
 		t.Fatalf("test per area = %+v", perArea[SplitTest])
 	}
 }
+
+func TestSummarizeSeparatesDevelopmentFromTest(t *testing.T) {
+	reports := Summarize([]Generation{
+		{Model: "qwen3:4b", Split: SplitDev, FormatValid: true, Diverse: true},
+		{Model: "qwen3:4b", Split: SplitTest, FormatValid: false},
+	})
+	if len(reports) != 2 || reports[0].Split != SplitDev || reports[1].Split != SplitTest {
+		t.Fatalf("reports = %+v", reports)
+	}
+	if reports[0].FormatRate != 1 || reports[1].FormatRate != 0 {
+		t.Fatalf("held-out result blended into development: %+v", reports)
+	}
+}
+
+func TestGenerateRecordsTimeoutWithoutStoppingTheBatch(t *testing.T) {
+	g := Generator{Completer: blockingCompleter{}, Timeout: time.Millisecond}
+	got, err := g.Generate(context.Background(), baseQuestion("q", enem.AreaNatureza, 2023), SplitDev, "qwen3:4b")
+	if err != nil || got.FormatValid || got.FormatError != "timeout" {
+		t.Fatalf("Generate(stalled model) = %+v, %v", got, err)
+	}
+}
+
+func TestStratifiedSampleTreatsNonPositiveSizeAsEmpty(t *testing.T) {
+	if got := StratifiedSample([]enem.Question{baseQuestion("q", enem.AreaNatureza, 2023)}, -1, 1); len(got) != 0 {
+		t.Fatalf("StratifiedSample(-1) = %+v", got)
+	}
+}
+
+type blockingCompleter struct{}
+
+func (blockingCompleter) Complete(ctx context.Context, _, _, _ string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}

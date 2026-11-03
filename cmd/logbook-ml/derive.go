@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"time"
 
 	"logbook/internal/ai"
 	"logbook/internal/chat"
@@ -51,6 +52,9 @@ func runDeriveSample(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if *devN < 0 || *testN < 0 {
+		return fmt.Errorf("-dev and -test must not be negative")
+	}
 	if overlaps(dev, test) {
 		return fmt.Errorf("dev and test editions overlap; the test edition must be a separate later window")
 	}
@@ -65,15 +69,24 @@ func runDeriveSample(args []string, stdout io.Writer) error {
 		return err
 	}
 	splits := derived.BuildSplits(questions, dev, test, *devN, *testN, *seed)
-	if err := writeJSONL(*out, splits); err != nil {
-		return err
-	}
 	counts := map[string]map[enem.Area]int{}
+	totals := map[string]int{}
 	for _, item := range splits {
 		if counts[item.Split] == nil {
 			counts[item.Split] = map[enem.Area]int{}
 		}
 		counts[item.Split][item.Question.Area]++
+		totals[item.Split]++
+	}
+	// Check before writing so a short sample never replaces a complete one.
+	if totals[derived.SplitDev] < *devN {
+		return fmt.Errorf("dev split has %d questions for -dev %d; import more of %s", totals[derived.SplitDev], *devN, *devYears)
+	}
+	if totals[derived.SplitTest] < *testN {
+		return fmt.Errorf("test split has %d questions for -test %d; import more of %s", totals[derived.SplitTest], *testN, *testYears)
+	}
+	if err := writeJSONL(*out, splits); err != nil {
+		return err
 	}
 	for _, split := range []string{derived.SplitDev, derived.SplitTest} {
 		fmt.Fprintf(stdout, "%-4s", split)
@@ -92,18 +105,19 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 	out := fs.String("out", defaultDerivedPath, "generations JSONL (appended; existing pairs are skipped)")
 	models := fs.String("models", "qwen3:4b,qwen3:1.7b", "comma-separated Ollama models")
 	limit := fs.Int("limit", 0, "stop after this many new generations (0 = all)")
+	timeout := fs.Duration("timeout", 10*time.Minute, "per-generation limit; a timed-out generation counts as a model failure (0 = none)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	modelIDs := strings.Split(*models, ",")
-	for i, model := range modelIDs {
-		modelIDs[i] = strings.TrimSpace(model)
-		if err := ai.ValidateModelID(modelIDs[i]); err != nil {
-			return fmt.Errorf("model %q: %w", modelIDs[i], err)
-		}
+	modelIDs, err := parseModels(*models)
+	if err != nil {
+		return err
 	}
 	bases, err := readJSONL[derived.BaseQuestion](*in, false)
 	if err != nil {
+		return err
+	}
+	if err := trimUnfinishedTail(*out); err != nil {
 		return err
 	}
 	done, err := readJSONL[derived.Generation](*out, true)
@@ -123,7 +137,7 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	generator := derived.Generator{Completer: newCompleter()}
+	generator := derived.Generator{Completer: newCompleter(), Timeout: *timeout}
 	created := 0
 	for _, model := range modelIDs {
 		for _, base := range bases {
@@ -141,6 +155,7 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 			if err := appender.Append(generation); err != nil {
 				return err
 			}
+			seen[key] = true
 			created++
 			fmt.Fprintf(stdout, "%s %s format=%t diverse=%t %.1fs\n", model, base.Question.ID, generation.FormatValid, generation.Diverse, generation.Seconds)
 		}
@@ -166,13 +181,31 @@ func runDeriveReport(args []string, stdout io.Writer) error {
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(reports)
 	}
-	fmt.Fprintf(stdout, "%-12s %5s %13s %16s %9s %9s  data\n", "model", "n", "format(≥95%)", "diversity(≥90%)", "median s", "p90 s")
+	fmt.Fprintf(stdout, "%-12s %-5s %5s %13s %16s %9s %9s  data\n", "model", "split", "n", "format(≥95%)", "diversity(≥90%)", "median s", "p90 s")
 	for _, r := range reports {
-		fmt.Fprintf(stdout, "%-12s %5d %12.1f%%%s %15.1f%%%s %9.1f %9.1f  %s\n",
-			r.Model, r.Generations, 100*r.FormatRate, mark(r.MeetsFormat), 100*r.DiversityRate, mark(r.MeetsDiversity),
+		fmt.Fprintf(stdout, "%-12s %-5s %5d %12.1f%%%s %15.1f%%%s %9.1f %9.1f  %s\n",
+			r.Model, r.Split, r.Generations, 100*r.FormatRate, mark(r.MeetsFormat), 100*r.DiversityRate, mark(r.MeetsDiversity),
 			r.MedianSeconds, r.P90Seconds, dataKind(r.Synthetic))
 	}
 	return nil
+}
+
+// parseModels validates a comma-separated model list and drops repeats, so a
+// model named twice is not run twice.
+func parseModels(list string) ([]string, error) {
+	var models []string
+	seen := map[string]bool{}
+	for _, model := range strings.Split(list, ",") {
+		model = strings.TrimSpace(model)
+		if err := ai.ValidateModelID(model); err != nil {
+			return nil, fmt.Errorf("model %q: %w", model, err)
+		}
+		if !seen[model] {
+			seen[model] = true
+			models = append(models, model)
+		}
+	}
+	return models, nil
 }
 
 func overlaps(a, b []int) bool {
