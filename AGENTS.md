@@ -103,7 +103,7 @@ Packaging/model changes must also run the relevant scripts under `scripts/`. Aft
 
 This repository keeps the Matt Pocock engineering-skill integration as repository workflow configuration. The skills do not replace the project contracts above.
 
-- Issues/PRDs use GitHub Issues: `docs/agents/issue-tracker.md`.
+- Issues/PRDs use Linear, in the `Engineering` team: `docs/agents/issue-tracker.md`.
 - Canonical triage labels: `docs/agents/triage-labels.md`.
 - Domain/context workflow: `docs/agents/domain.md`.
 - `/wayfinder` conventions live in `docs/agents/issue-tracker.md`.
@@ -121,7 +121,7 @@ When a skill asks for project/domain context, use `CONTEXT.md` plus the smallest
 - `docs/`: contributor/agent workflows and operational guides.
 - `DESIGN.md`: design tokens and visual-system rules.
 
-Do not create a new root roadmap, active phase tree, or standalone executable/static wireframe. Planned work belongs in GitHub Issues/PRs; implementation history belongs in changelogs/history.
+Do not create a new root roadmap, active phase tree, or standalone executable/static wireframe. Planned work belongs in Linear work items and their synced GitHub issues/PRs; implementation history belongs in changelogs/history.
 
 ## Cursor Cloud notes
 

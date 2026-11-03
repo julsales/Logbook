@@ -12,6 +12,10 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 | [`../specs/README.md`](../specs/README.md) | Router to focused current product/business/technical specs. |
 | [`../DESIGN.md`](../DESIGN.md) | Design tokens and visual-system rules. |
 
+## Academic proposal
+
+[`proposal/Logbook_Revisao_SR1.pdf`](proposal/Logbook_Revisao_SR1.pdf) is the SR1-revised project proposal (CESAR School, Grupo 5). Its Machine Learning scope is summarized as a current contract in [`../specs/features/ml-track.md`](../specs/features/ml-track.md); [`ml/README.md`](ml/README.md) explains how to run each ML step.
+
 ## Current specs vs history
 
 Current contracts are intentionally split by topic under `specs/features/`, `specs/business-rules/`, and `specs/technical/`. Agents should load only the files selected by `specs/README.md` for the task at hand.
@@ -28,13 +32,13 @@ Dated files under `specs/**/changelog/` preserve decision/rationale history. Com
 
 `docs/agents/` is also the repository configuration surface for the Matt Pocock engineering skills:
 
-- [`agents/issue-tracker.md`](agents/issue-tracker.md) — GitHub issue/PRD and `/wayfinder` conventions.
+- [`agents/issue-tracker.md`](agents/issue-tracker.md) — Linear issue/PRD teams and `/wayfinder` conventions.
 - [`agents/triage-labels.md`](agents/triage-labels.md) — canonical issue/PR triage labels.
 - [`agents/domain.md`](agents/domain.md) — domain/context loading and decision-capture guidance.
 
 ## Documentation policy
 
-- Do not create another root roadmap or active phase plan; planned work belongs in GitHub Issues/PRs.
+- Do not create another root roadmap or active phase plan; planned work belongs in Linear and its synced GitHub issues/PRs.
 - Do not maintain a separate executable/static wireframe as a second UI source of truth.
 - Do not copy the same contract into multiple large files; link to the focused owner instead.
 - Preserve useful historical implementation context under `specs/history/` rather than treating it as active instructions.

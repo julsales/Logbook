@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"logbook/internal/embedding"
 )
 
 type repository struct {
@@ -104,7 +106,7 @@ func (r *repository) sourceChunksMissingEmbedding(sourceKind string, sourceID in
 
 func (r *repository) upsertEmbedding(chunkID int64, modelID string, vector []float32) error {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	blob := encodeVector(vector)
+	blob := embedding.Encode(vector)
 	if _, err := r.db.Exec(
 		`INSERT INTO rag_embeddings (chunk_id, model_id, vector, dims, updated_at)
 		 VALUES (?, ?, ?, ?, ?)
@@ -149,7 +151,7 @@ func (r *repository) listEmbeddedChunks(modelID string) ([]embeddedChunk, error)
 		if err := rows.Scan(&chunk.ChunkID, &chunk.SourceKind, &chunk.SourceID, &chunk.Index, &chunk.Text, &blob); err != nil {
 			return nil, fmt.Errorf("scan embedded chunk: %w", err)
 		}
-		chunk.Vector = decodeVector(blob)
+		chunk.Vector = embedding.Decode(blob)
 		chunks = append(chunks, chunk)
 	}
 	if err := rows.Err(); err != nil {

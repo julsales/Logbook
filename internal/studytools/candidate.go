@@ -38,6 +38,13 @@ type Candidate struct {
 	Items []Item `json:"items"`
 }
 
+// dedupeKey compares the two fields of an item without joining them, so a
+// NUL byte inside either field cannot make two different items look identical.
+type dedupeKey struct {
+	left  string
+	right string
+}
+
 var (
 	ErrUnknownKind      = errors.New("unknown study candidate kind")
 	ErrInvalidItemCount = errors.New("study candidate must contain 3 to 10 items")
@@ -119,7 +126,7 @@ func NormalizeCandidate(candidate Candidate) (Candidate, error) {
 		return Candidate{}, ErrInvalidItemCount
 	}
 
-	seen := make(map[string]struct{}, len(candidate.Items))
+	seen := make(map[dedupeKey]struct{}, len(candidate.Items))
 	items := make([]Item, 0, len(candidate.Items))
 	for _, item := range candidate.Items {
 		item.Front = strings.TrimSpace(item.Front)
@@ -129,18 +136,18 @@ func NormalizeCandidate(candidate Candidate) (Candidate, error) {
 		if len([]byte(item.Front)) > MaxItemBytes || len([]byte(item.Back)) > MaxItemBytes || len([]byte(item.Prompt)) > MaxItemBytes || len([]byte(item.Answer)) > MaxItemBytes {
 			return Candidate{}, ErrPayloadTooLarge
 		}
-		var key string
+		var key dedupeKey
 		switch candidate.Kind {
 		case KindFlashcards:
 			if item.Front == "" || item.Back == "" || item.Prompt != "" || item.Answer != "" {
 				return Candidate{}, ErrEmptyItem
 			}
-			key = item.Front + "\x00" + item.Back
+			key = dedupeKey{left: item.Front, right: item.Back}
 		case KindQuiz:
 			if item.Prompt == "" || item.Answer == "" || item.Front != "" || item.Back != "" {
 				return Candidate{}, ErrEmptyItem
 			}
-			key = item.Prompt + "\x00" + item.Answer
+			key = dedupeKey{left: item.Prompt, right: item.Answer}
 		}
 		if _, exists := seen[key]; exists {
 			continue
