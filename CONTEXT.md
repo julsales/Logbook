@@ -49,6 +49,18 @@ If this file conflicts with an old phase/task document, this file and the curren
 - The Matt Pocock engineering-skill setup remains supported through `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`.
 - Agents must keep durable user decisions alive by updating this file and the affected focused spec in the same change.
 
+### Issue tracking — 2026-09-26
+
+- Linear is the canonical place to plan and manage Logbook issues and PRDs. GitHub Issues remains connected for repository and pull request context through the configured sync; do not maintain a separate GitHub Projects planning board or duplicate unsynced issues.
+- `docs/agents/issue-tracker.md` defines the operational workflow and sync boundary.
+
+### Issue tracking — teams — 2026-09-29
+
+- Linear is the canonical tracker for this repository's issues and PRDs, in the `Engineering` team (`LOG`), the former `Logbook - G5` team renamed; existing `LOG-*` identifiers were preserved.
+- Repository work stays attached to the `Logbook` project inside `Engineering`, and the Linear–GitHub issue sync covers `Engineering (LOG)` ↔ `julsales/Logbook`.
+- The workspace also has a `Design` team for design work that is outside this repository's scope; its conventions are kept in Linear, not in these docs.
+- This split uses the workspace's full team allowance on the current Free plan; a third team needs a plan change, and sub-teams need Business or Enterprise.
+
 ### Engineering workflow and maintainability — 2026-09-19
 
 - Non-trivial behavior changes and testable bug fixes follow strict **RED-GREEN-REFACTOR**. Testable bug fixes include a regression test that fails before the fix and passes after it.
@@ -75,11 +87,32 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode, falling back to the current instruction when the model is missing.
 - The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
 - Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
+### Quizzes are independent of flashcards — 2026-10-08
+
+- A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.
+- `propose_quiz` is its own typed tool. A quiz payload rejects flashcard fields, and a flashcard payload rejects quiz fields.
+- The note panel starts an offline quiz from the reconciled vault file by blanking one word. Chat quiz start uses the current selection when one is present, and otherwise that same reconciled note. The accepted answer is not readable from the prompt, fenced code is skipped, and this fallback is not the source of truth for model-generated quizzes. Model quizzes are confirmed `propose_quiz` proposals.
+
+### Agent-generated study artifacts — 2026-09-17
+
+- Local chat models may propose flashcards or quiz questions through a typed, allowlisted study-tool contract. Tool calls and schema-constrained JSON are protocol adapters. Quiz and flashcard payloads keep separate shapes and validators.
+- Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data. Dismissing a typed preview deletes that pending proposal. A missing proposal is not reported as already consumed. Eval rankings recommend a measured model/transport pair and do not replace the user's selected chat model.
+- The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
+- Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
+- Evaluation reports distinguish the global protocol recommendation across evaluated models from the best individual model/protocol pair. Installed models outside the catalog hardware budget are reported as hardware-incompatible and receive no evaluation requests (2026-10-20).
 
 ### Generated Wails bindings — 2026-09-15
 
 - Generated bindings remain versioned under `frontend/wailsjs/` for frontend builds and typechecking from a clean clone.
 - Ordinary local build/install commands skip binding regeneration and `go.mod` syncing. Regenerate bindings explicitly only after exported Wails methods change.
+
+### Notes, chat, and flashcard presentation — 2026-10-08
+
+- Selecting or creating a note closes the notes list so the editor reclaims that space.
+- General chat and note chat keep the newest streamed content in view.
+- General chat uses the wider conversation column, and assistant Markdown uses the same body size as user messages.
+- Compact delete controls for notes and flashcards are icon buttons with accessible names. Confirmation dialogs stay text buttons.
+- Flashcard review history is a collapsed disclosure that shows the entry count.
 
 ### Managed background processes — 2026-09-15
 
@@ -95,6 +128,7 @@ Add only terminology that agents and contributors need to use consistently acros
 - **Focused spec:** a current, topic-specific contract linked by `specs/README.md`.
 - **Base question / derived question:** an ENEM question used as generation input, and one of the three question-answer pairs a local LLM generates from it.
 - **`questao_valida`:** the binary human label for a derived question (consistent with the answer key, same content, standalone, single correct answer).
+- **Study-tool candidate:** the typed, untrusted payload from a local-model protocol adapter. Flashcards and quizzes each have their own shape and validator.
 
 ## Superseded decisions
 

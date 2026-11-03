@@ -129,8 +129,8 @@ func (s *Service) EmbedMissing(ctx context.Context) (int, error) {
 		}
 		batch := pending[start:min(start+embedBatchSize, len(pending))]
 		texts := make([]string, len(batch))
-		for i, q := range batch {
-			texts[i] = q.EmbeddingText()
+		for i, pending := range batch {
+			texts[i] = pending.Question.EmbeddingText()
 		}
 		vectors, err := s.embedder.Embed(ctx, ai.EmbedModel, texts)
 		if err != nil {
@@ -139,11 +139,14 @@ func (s *Service) EmbedMissing(ctx context.Context) (int, error) {
 		if len(vectors) != len(batch) {
 			return embedded, fmt.Errorf("embedder returned %d vectors, want %d", len(vectors), len(batch))
 		}
-		for i, q := range batch {
-			if err := repo.upsertEmbedding(q.ID, ai.EmbedModel, vectors[i]); err != nil {
+		for i, pending := range batch {
+			written, err := repo.upsertEmbedding(pending, ai.EmbedModel, vectors[i])
+			if err != nil {
 				return embedded, err
 			}
-			embedded++
+			if written {
+				embedded++
+			}
 		}
 	}
 	s.log("enem embed finished", "embedded", embedded)
@@ -184,6 +187,15 @@ func (s *Service) retrieve(ctx context.Context, query string, limit int, filter 
 		return nil, err
 	}
 	return rank(vectors[0], candidates, limit), nil
+}
+
+// List returns stored questions matching filter, ordered by edition and number.
+func (s *Service) List(filter Filter) ([]Question, error) {
+	repo, err := s.repository()
+	if err != nil {
+		return nil, err
+	}
+	return repo.listQuestions(filter)
 }
 
 // Counts returns stored questions per edition and area.

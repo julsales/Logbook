@@ -203,7 +203,39 @@ function App() {
     }
   }
 
-  async function openNote(id: number) {
+  function focusAfterLeavingNoteList() {
+    const title = document.querySelector<HTMLElement>('[aria-label="Note title"]');
+    if (title) {
+      title.focus();
+      return;
+    }
+    const selectedTab = document.querySelector<HTMLElement>('[aria-label="Note views"] [role="tab"][aria-selected="true"]');
+    if (selectedTab) {
+      selectedTab.focus();
+      return;
+    }
+    document.querySelector<HTMLElement>('[aria-label="Notes"]')?.focus();
+  }
+
+  function moveFocusOutOfNoteList() {
+    const list = document.querySelector('[aria-label="Note list"]');
+    const active = document.activeElement;
+    if (!(list && active instanceof Node && list.contains(active))) return;
+    window.setTimeout(focusAfterLeavingNoteList, 0);
+  }
+
+  function closeNoteList() {
+    const list = document.querySelector('[aria-label="Note list"]');
+    const active = document.activeElement;
+    const insideList = !!(list && active instanceof Node && list.contains(active));
+    setNoteListOpen(false);
+    if (!insideList) return;
+    window.setTimeout(() => {
+      document.querySelector<HTMLElement>('[aria-label="Notes"]')?.focus();
+    }, 0);
+  }
+
+  async function openNote(id: number, options?: {collapseList?: boolean}) {
     if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current) {
       if (!isWritableFileStatus(selectedNote.fileStatus)) {
         setSaveState('error');
@@ -228,6 +260,10 @@ function App() {
       setOpenTabs((current) => upsertOpenTab(current, note));
       setSaveState(isWritableFileStatus(note.fileStatus) ? 'saved' : 'error');
       setLoadingNote(false);
+      if (options?.collapseList) {
+        moveFocusOutOfNoteList();
+        setNoteListOpen(false);
+      }
       setBannerError(isWritableFileStatus(note.fileStatus) ? null : `Note is ${note.fileStatus.replaceAll('_', ' ')}.`);
     } catch (err) {
       if (loadID !== noteLoadGen.current) return;
@@ -249,7 +285,7 @@ function App() {
 
     const fallback = remainingTabs[Math.max(0, closingIndex - 1)] ?? remainingTabs[0];
     if (fallback) {
-      await openNote(fallback.id);
+      await openNote(fallback.id, {collapseList: false});
       return;
     }
 
@@ -304,6 +340,8 @@ function App() {
       setOpenTabs((current) => upsertOpenTab(current, created));
       setSelectedTags([]);
       setSaveState('saved');
+      moveFocusOutOfNoteList();
+      setNoteListOpen(false);
       setBannerError(null);
       await refreshNotes();
     } catch (err) {
@@ -512,13 +550,14 @@ function App() {
           theme={theme}
           ollamaReady={ollamaReady}
           workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
-          onSelectTab={(id) => { void openNote(id); }}
+          onSelectTab={(id) => { void openNote(id, {collapseList: true}); }}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         />
 
         <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
           <Sidebar
             activeView={appView}
+            notesOpen={noteListOpen}
             onToggleNotes={() => {
               setAppView('notes');
               setNoteListOpen((open) => !open);
@@ -605,9 +644,9 @@ function App() {
               notes={filteredNotes}
               searchText={searchText}
               sourceFilter={sourceFilter}
-              onClose={() => setNoteListOpen(false)}
+              onClose={closeNoteList}
               onCreateNote={createNote}
-              onOpenNote={openNote}
+              onOpenNote={(id) => { void openNote(id, {collapseList: true}); }}
               onSearchChange={setSearchText}
               onSourceFilterChange={setSourceFilter}
             />

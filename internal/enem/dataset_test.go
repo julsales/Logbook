@@ -101,3 +101,16 @@ func TestParseAreaAcceptsOfficialLabels(t *testing.T) {
 		t.Fatal(`ParseArea("artes") ok = true`)
 	}
 }
+
+func TestParseJSONLSkipsImagePlaceholdersInAlternatives(t *testing.T) {
+	lines := `{"id":"questao_10","exam":"2023","question":"Qual gráfico?","alternatives":["![](graph.png)","b","c","d","e"],"label":"A"}
+{"id":"questao_11","exam":"2023","question":"Qual mapa?","alternatives":["a","[[placeholder]]","c","d","e"],"label":"B"}
+{"id":"questao_12","exam":"2023","question":"Texto puro","alternatives":["a","b","c","d","e"],"label":"C"}`
+	questions, stats, err := ParseJSONL(strings.NewReader(lines), 0)
+	if err != nil {
+		t.Fatalf("ParseJSONL() error = %v", err)
+	}
+	if stats.SkippedImage != 2 || len(questions) != 1 || questions[0].Number != 12 {
+		t.Fatalf("stats = %+v, questions = %+v; want only questao_12 kept", stats, questions)
+	}
+}

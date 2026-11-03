@@ -13,6 +13,7 @@ import (
 	"logbook/internal/flashcards"
 	"logbook/internal/quizzes"
 	"logbook/internal/studyactions"
+	"logbook/internal/studytools"
 )
 
 const (
@@ -41,6 +42,7 @@ type ActionDonePayload struct {
 	Kind     string               `json:"kind"`
 	Markdown string               `json:"markdown"`
 	Quiz     *quizzes.StartResult `json:"quiz,omitempty"`
+	Proposal *studytools.Proposal `json:"proposal,omitempty"`
 }
 
 // ActionErrorPayload is emitted on EventActionError. Message is generic and must not
@@ -88,7 +90,7 @@ func (s *Service) ProposeAction(ctx context.Context, noteID int64, kind, selecti
 	case ActionDraftFlashcards:
 		return s.proposeDraftFlashcards(ctx, noteID, modelID, selection)
 	default:
-		return s.proposeStartQuiz(noteID)
+		return s.proposeStartQuiz(noteID, selection)
 	}
 }
 
@@ -281,12 +283,20 @@ func (s *Service) proposeDraftFlashcards(ctx context.Context, noteID int64, mode
 	}, nil
 }
 
-func (s *Service) proposeStartQuiz(noteID int64) (Proposal, error) {
+func (s *Service) proposeStartQuiz(noteID int64, selection string) (Proposal, error) {
+	document := strings.TrimSpace(selection)
+
 	if s.logger != nil {
 		s.logger.Info("chat action started", "kind", ActionStartQuiz, "note_id", noteID)
 	}
 
-	result, err := s.quizzes.Start(noteID)
+	var result quizzes.StartResult
+	var err error
+	if document == "" {
+		result, err = s.quizzes.Start(noteID)
+	} else {
+		result, err = s.quizzes.StartFromBody(noteID, document)
+	}
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("chat action failed", "kind", ActionStartQuiz, "note_id", noteID)

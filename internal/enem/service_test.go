@@ -187,3 +187,60 @@ func TestImportRejectsSymlinkedDatasetFile(t *testing.T) {
 		t.Fatal("ImportFiles(symlink) error = nil, want rejection")
 	}
 }
+
+func TestListAppliesFilterInExamOrder(t *testing.T) {
+	service, _, _ := newService(t)
+	dir := t.TempDir()
+	writeDataset(t, dir, "2023.jsonl", record("questao_140", "b", "A"), record("questao_10", "a", "A"))
+	writeDataset(t, dir, "2024.jsonl", record("questao_11", "c", "A"))
+	if _, err := service.ImportDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := service.List(Filter{Years: []int{2023}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Number != 10 || got[1].Number != 140 {
+		t.Fatalf("List(2023) = %+v", got)
+	}
+}
+
+// reimportingEmbedder re-imports corrected text while the first embed call is
+// in flight, like a second import overlapping a running EmbedMissing.
+type reimportingEmbedder struct {
+	bagOfWordsEmbedder
+	during func()
+}
+
+func (e *reimportingEmbedder) Embed(ctx context.Context, model string, texts []string) ([][]float32, error) {
+	if e.during != nil {
+		during := e.during
+		e.during = nil
+		during()
+	}
+	return e.bagOfWordsEmbedder.Embed(ctx, model, texts)
+}
+
+func TestEmbedMissingDropsVectorsForTextChangedMidEmbed(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	embedder := &reimportingEmbedder{}
+	service := NewService(staticWorkspace{fixture.Workspace}, embedder, nil)
+	dir := t.TempDir()
+	path := writeDataset(t, dir, "2023.jsonl", record("questao_10", "texto original", "A"))
+	if _, err := service.ImportFiles([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+	embedder.during = func() {
+		writeDataset(t, dir, "2023.jsonl", record("questao_10", "texto corrigido", "A"))
+		if _, err := service.ImportFiles([]string{path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n, err := service.EmbedMissing(context.Background()); err != nil || n != 0 {
+		t.Fatalf("EmbedMissing() during reimport = %d, %v; want 0 (stale vector dropped)", n, err)
+	}
+	if n, err := service.EmbedMissing(context.Background()); err != nil || n != 1 {
+		t.Fatalf("EmbedMissing() after reimport = %d, %v; want 1", n, err)
+	}
+}

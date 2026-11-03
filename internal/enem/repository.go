@@ -76,9 +76,16 @@ func scanQuestion(scanner interface{ Scan(...any) error }, extra ...any) (Questi
 	return q, nil
 }
 
-func (r *repository) questionsMissingEmbedding(modelID string) ([]Question, error) {
+// pendingQuestion is a question to embed plus the updated_at it was read at,
+// so a vector computed from stale text is not saved over a newer import.
+type pendingQuestion struct {
+	Question Question
+	Version  string
+}
+
+func (r *repository) questionsMissingEmbedding(modelID string) ([]pendingQuestion, error) {
 	rows, err := r.db.Query(
-		`SELECT `+questionColumns+`
+		`SELECT `+questionColumns+`, q.updated_at
 		 FROM enem_questions q
 		 LEFT JOIN enem_embeddings e ON e.question_id = q.id AND e.model_id = ?
 		 WHERE e.question_id IS NULL
@@ -87,6 +94,72 @@ func (r *repository) questionsMissingEmbedding(modelID string) ([]Question, erro
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list enem questions missing embeddings: %w", err)
+	}
+	defer rows.Close()
+
+	var out []pendingQuestion
+	for rows.Next() {
+		var version string
+		q, err := scanQuestion(rows, &version)
+		if err != nil {
+			return nil, fmt.Errorf("scan enem question: %w", err)
+		}
+		out = append(out, pendingQuestion{Question: q, Version: version})
+	}
+	return out, rows.Err()
+}
+
+// upsertEmbedding stores vector only while the question still has the text it
+// was computed from (same updated_at); it reports whether the row was written.
+func (r *repository) upsertEmbedding(pending pendingQuestion, modelID string, vector []float32) (bool, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	result, err := r.db.Exec(
+		`INSERT INTO enem_embeddings (question_id, model_id, vector, dims, updated_at)
+		 SELECT ?, ?, ?, ?, ?
+		 WHERE EXISTS (SELECT 1 FROM enem_questions WHERE id = ? AND updated_at = ?)
+		 ON CONFLICT(question_id) DO UPDATE SET
+		   model_id = excluded.model_id, vector = excluded.vector,
+		   dims = excluded.dims, updated_at = excluded.updated_at`,
+		pending.Question.ID, modelID, embedding.Encode(vector), len(vector), now,
+		pending.Question.ID, pending.Version,
+	)
+	if err != nil {
+		return false, fmt.Errorf("upsert enem embedding: %w", err)
+	}
+	written, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("upsert enem embedding: %w", err)
+	}
+	return written > 0, nil
+}
+
+type embeddedQuestion struct {
+	Question Question
+	Vector   []float32
+}
+
+// filterClause renders filter as extra AND conditions on the q alias.
+func filterClause(filter Filter) (string, []any) {
+	var clause string
+	var args []any
+	if len(filter.Years) > 0 {
+		clause += ` AND q.year IN (` + placeholders(len(filter.Years)) + `)`
+		for _, year := range filter.Years {
+			args = append(args, year)
+		}
+	}
+	if filter.Area != "" {
+		clause += ` AND q.area = ?`
+		args = append(args, string(filter.Area))
+	}
+	return clause, args
+}
+
+func (r *repository) listQuestions(filter Filter) ([]Question, error) {
+	clause, args := filterClause(filter)
+	rows, err := r.db.Query(`SELECT `+questionColumns+` FROM enem_questions q WHERE 1 = 1`+clause+` ORDER BY q.year, q.number, q.id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list enem questions: %w", err)
 	}
 	defer rows.Close()
 
@@ -101,42 +174,13 @@ func (r *repository) questionsMissingEmbedding(modelID string) ([]Question, erro
 	return out, rows.Err()
 }
 
-func (r *repository) upsertEmbedding(questionID, modelID string, vector []float32) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if _, err := r.db.Exec(
-		`INSERT INTO enem_embeddings (question_id, model_id, vector, dims, updated_at)
-		 VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT(question_id) DO UPDATE SET
-		   model_id = excluded.model_id, vector = excluded.vector,
-		   dims = excluded.dims, updated_at = excluded.updated_at`,
-		questionID, modelID, embedding.Encode(vector), len(vector), now,
-	); err != nil {
-		return fmt.Errorf("upsert enem embedding: %w", err)
-	}
-	return nil
-}
-
-type embeddedQuestion struct {
-	Question Question
-	Vector   []float32
-}
-
 func (r *repository) embeddedQuestions(modelID string, filter Filter) ([]embeddedQuestion, error) {
+	clause, filterArgs := filterClause(filter)
 	query := `SELECT ` + questionColumns + `, e.vector
 		 FROM enem_questions q
 		 JOIN enem_embeddings e ON e.question_id = q.id
-		 WHERE e.model_id = ?`
-	args := []any{modelID}
-	if len(filter.Years) > 0 {
-		query += ` AND q.year IN (` + placeholders(len(filter.Years)) + `)`
-		for _, year := range filter.Years {
-			args = append(args, year)
-		}
-	}
-	if filter.Area != "" {
-		query += ` AND q.area = ?`
-		args = append(args, string(filter.Area))
-	}
+		 WHERE e.model_id = ?` + clause
+	args := append([]any{modelID}, filterArgs...)
 	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list embedded enem questions: %w", err)
