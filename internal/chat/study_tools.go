@@ -122,6 +122,14 @@ func (s *Service) StartTypedAction(ctx context.Context, noteID int64, modelID, k
 		select {
 		case id = <-idCh:
 		case <-jobCtx.Done():
+			select {
+			case id = <-idCh:
+			default:
+			}
+			if id != "" {
+				s.emitChatEvent(EventActionError, ActionErrorPayload{JobID: id, NoteID: noteID, Kind: kind, Message: "chat study tool failed"}, modelID, noteID)
+			}
+			emit(1, 1, "chat study tool failed")
 			return "", errors.New("chat study tool failed")
 		}
 		emit(0, 1, "chat study tool")
@@ -145,6 +153,14 @@ func (s *Service) StartTypedAction(ctx context.Context, noteID int64, modelID, k
 	}
 	idCh <- jobID
 	return jobID, nil
+}
+
+func (s *Service) DismissTypedProposal(ctx context.Context, noteID, proposalID int64) error {
+	_ = ctx
+	if s.studyTools == nil {
+		return ErrStudyToolsNotReady
+	}
+	return s.studyTools.Dismiss(noteID, proposalID)
 }
 
 func (s *Service) ConfirmTypedFlashcards(ctx context.Context, noteID, proposalID int64) error {

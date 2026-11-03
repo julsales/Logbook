@@ -55,6 +55,21 @@ func getProposal(db proposalDB, id int64) (pendingProposal, error) {
 	return proposal, nil
 }
 
+func deleteProposal(db proposalDB, id, noteID int64, kind string) error {
+	result, err := db.Exec(`DELETE FROM ai_study_artifacts WHERE id = ? AND note_id = ? AND kind = ?`, id, noteID, kind)
+	if err != nil {
+		return fmt.Errorf("dismiss study proposal: %w", err)
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("dismiss study proposal: %w", err)
+	}
+	if deleted == 0 {
+		return ErrProposalNotFound
+	}
+	return nil
+}
+
 func consumeProposal(tx *sql.Tx, id, noteID int64, kind string) error {
 	result, err := tx.Exec(`DELETE FROM ai_study_artifacts WHERE id = ? AND note_id = ? AND kind = ?`, id, noteID, kind)
 	if err != nil {

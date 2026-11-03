@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {useStickToBottom} from '../lib/chatScroll';
 import {
   ConfirmChatStudyFlashcards,
+  DismissChatStudyProposal,
   ListChatMessages,
   ProposeChatAction,
   SelectedChatModel,
@@ -140,6 +141,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const pendingSeqRef = useRef(0);
   const noteIdRef = useRef(noteId);
   const loadEpochRef = useRef(0);
+  const actionRequestRef = useRef(0);
   const actionJobRef = useRef('');
   const actionOutcomeRef = useRef(new Map<string, ActionPayload>());
   const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages, noteId);
@@ -164,6 +166,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   }, [noteId, open]);
 
   useEffect(() => {
+    actionRequestRef.current += 1;
     actionJobRef.current = '';
     actionOutcomeRef.current.clear();
     loadEpochRef.current += 1;
@@ -341,8 +344,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setErrorText('');
     setActionBusy(true);
     setActionStatus('Generating flashcards…');
+    const request = actionRequestRef.current;
     try {
       const jobID = String(await StartChatAction(noteId, modelID, 'draft_flashcards', draftSource) ?? '');
+      if (actionRequestRef.current !== request) return;
       if (!jobID) throw new Error('Could not draft flashcards.');
       actionJobRef.current = jobID;
       const outcome = actionOutcomeRef.current.get(jobID);
@@ -355,7 +360,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
       }
     } catch (err) {
-      if (noteIdRef.current === noteId) {
+      if (actionRequestRef.current === request) {
         actionJobRef.current = '';
         setActionBusy(false);
         setActionStatus('');
@@ -412,8 +417,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
     setErrorText('');
     setActionBusy(true);
     setActionStatus('Generating quiz…');
+    const request = actionRequestRef.current;
     try {
       const jobID = String(await StartChatAction(noteId, modelID, 'start_quiz', trimmedSelection) ?? '');
+      if (actionRequestRef.current !== request) return;
       if (!jobID) throw new Error('Could not start quiz.');
       actionJobRef.current = jobID;
       const outcome = actionOutcomeRef.current.get(jobID);
@@ -426,7 +433,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
       }
     } catch (err) {
-      if (noteIdRef.current === noteId) {
+      if (actionRequestRef.current === request) {
         actionJobRef.current = '';
         setActionBusy(false);
         setActionStatus('');
@@ -444,10 +451,37 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       await ConfirmChatStudyFlashcards(noteId, proposal.id);
       setProposal(null);
     } catch (err) {
+      if (isSettledProposalError(err)) {
+        setProposal(null);
+        return;
+      }
       setErrorText(err instanceof Error ? err.message : 'Could not confirm flashcards.');
     } finally {
       setActionBusy(false);
       setActionStatus('');
+    }
+  }
+
+  async function handleDismissProposal() {
+    if (actionBusy) return;
+    const current = proposal;
+    if (!current) return;
+    if (!current.candidate || current.id <= 0) {
+      setProposal(null);
+      return;
+    }
+    setActionBusy(true);
+    setErrorText('');
+    const request = actionRequestRef.current;
+    try {
+      await DismissChatStudyProposal(noteId, current.id);
+      if (actionRequestRef.current !== request) return;
+      setProposal(null);
+    } catch (err) {
+      if (actionRequestRef.current !== request) return;
+      setErrorText(err instanceof Error ? err.message : 'Could not dismiss proposal.');
+    } finally {
+      if (actionRequestRef.current === request) setActionBusy(false);
     }
   }
 
@@ -461,6 +495,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       setProposal(null);
       onQuizStarted?.(quiz);
     } catch (err) {
+      if (isSettledProposalError(err)) {
+        setProposal(null);
+        return;
+      }
       setErrorText(err instanceof Error ? err.message : 'Could not start quiz.');
     } finally {
       setActionBusy(false);
@@ -563,7 +601,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
                   Start generated quiz
                 </button>
               ) : null}
-              <button className={`${secondaryButton} ${chatTouchTarget}`} type="button" onClick={() => setProposal(null)}>
+              <button className={`${secondaryButton} ${chatTouchTarget}`} type="button" disabled={actionBusy} onClick={() => { void handleDismissProposal(); }}>
                 Dismiss
               </button>
             </div>
@@ -593,6 +631,11 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       </div>
     </div>
   );
+}
+
+function isSettledProposalError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return /already consumed|proposal not found/i.test(message);
 }
 
 function normalizeMessages(raw: unknown): ChatMessage[] {

@@ -34,6 +34,10 @@ export function ConfirmChatStudyFlashcards(arg1, arg2) {
   return window['go']['main']['App']['ConfirmChatStudyFlashcards'](arg1, arg2);
 }
 
+export function DismissChatStudyProposal(arg1, arg2) {
+  return window['go']['main']['App']['DismissChatStudyProposal'](arg1, arg2);
+}
+
 export function CreateDefaultWorkspace(arg1) {
   return window['go']['main']['App']['CreateDefaultWorkspace'](arg1);
 }

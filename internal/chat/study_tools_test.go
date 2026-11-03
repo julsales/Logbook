@@ -155,7 +155,7 @@ func TestTypedStudyToolConsumption_isAtomicAndNoteScoped(t *testing.T) {
 	if err := service.ConfirmTypedFlashcards(context.Background(), note.ID, proposal.ID); err != nil {
 		t.Fatalf("confirm error = %v", err)
 	}
-	if err := service.ConfirmTypedFlashcards(context.Background(), note.ID, proposal.ID); !errors.Is(err, studytools.ErrAlreadyConsumed) {
+	if err := service.ConfirmTypedFlashcards(context.Background(), note.ID, proposal.ID); !errors.Is(err, studytools.ErrProposalNotFound) {
 		t.Fatalf("second confirm error = %v", err)
 	}
 }
@@ -213,6 +213,57 @@ func TestProposeTypedAction_cancellationAfterGenerationDoesNotPersist(t *testing
 	}
 	if count != 0 {
 		t.Fatalf("artifacts after cancellation = %d, want 0", count)
+	}
+}
+
+type blockingStudyToolClient struct{}
+
+func (blockingStudyToolClient) ProposeWithToolCalling(ctx context.Context, _ string, _ studytools.Kind, _ string) (studytools.Candidate, ai.Metrics, error) {
+	<-ctx.Done()
+	return studytools.Candidate{}, ai.Metrics{}, ctx.Err()
+}
+
+func (blockingStudyToolClient) ProposeWithStructuredOutput(ctx context.Context, _ string, _ studytools.Kind, _ string) (studytools.Candidate, ai.Metrics, error) {
+	<-ctx.Done()
+	return studytools.Candidate{}, ai.Metrics{}, ctx.Err()
+}
+
+func TestStartTypedAction_cancelDoesNotPersistProposal(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	noteService := notes.NewService(provider)
+	reviewService := review.NewService(provider)
+	cardService := flashcards.NewService(provider, reviewService)
+	quizService := quizzes.NewService(provider)
+	tools := studytools.NewService(provider, cardService, quizService)
+	service := NewService(provider, noteService, &chatCompleter{}, nil)
+	service.SetTypedStudyTools(blockingStudyToolClient{}, tools)
+	ops := appinfra.NewOperations(nil)
+	ops.SetWorkspace(fixture.WorkspacePath)
+	t.Cleanup(ops.CancelAllAndWait)
+	service.SetJobStarter(ops)
+	rec := &recordingEmit{}
+	service.SetEmit(rec.record)
+	note, err := noteService.Create("Energy", "body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobID, err := service.StartTypedAction(context.Background(), note.ID, "qwen3:4b", ActionDraftFlashcards, "selection")
+	if err != nil {
+		t.Fatalf("StartTypedAction() error = %v", err)
+	}
+	ops.Cancel(jobID)
+	ev := waitForChatEvent(t, rec, EventActionError)
+	payload, ok := ev.payload.(ActionErrorPayload)
+	if !ok || payload.JobID != jobID || payload.NoteID != note.ID {
+		t.Fatalf("cancel payload = %#v", ev.payload)
+	}
+	var count int
+	if err := fixture.DB().QueryRow(`SELECT COUNT(*) FROM ai_study_artifacts`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("artifacts after cancel = %d, want 0", count)
 	}
 }
 

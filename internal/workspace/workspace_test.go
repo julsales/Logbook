@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"logbook/internal/platform"
+	sqlitemigrations "logbook/migrations/sqlite"
 )
 
 func TestOpenWorkspaceRejectsFutureSchemaWithoutMutation(t *testing.T) {
@@ -138,8 +139,8 @@ PRAGMA user_version = 1;
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 6 {
-		t.Fatalf("user_version = %d, want 6", version)
+	if want := sqlitemigrations.Migrations[len(sqlitemigrations.Migrations)-1].Version; version != want {
+		t.Fatalf("user_version = %d, want latest %d", version, want)
 	}
 }
 
@@ -177,8 +178,8 @@ func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T
 	if err := workspace.DB().QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 6 {
-		t.Fatalf("user_version = %d, want 6", version)
+	if want := sqlitemigrations.Migrations[len(sqlitemigrations.Migrations)-1].Version; version != want {
+		t.Fatalf("user_version = %d, want latest %d", version, want)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"logbook/internal/ai"
+	"logbook/internal/embedding"
 )
 
 const (
@@ -74,7 +75,7 @@ func (s *Service) Retrieve(ctx context.Context, query string, limit int) ([]Hit,
 	limit = clampRetrieveLimit(limit)
 	var hits []Hit
 	for _, chunk := range chunks {
-		score := cosineSimilarity(vectors[0], chunk.Vector)
+		score := embedding.Cosine(vectors[0], chunk.Vector)
 		if score <= 0 {
 			continue
 		}
