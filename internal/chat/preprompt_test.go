@@ -304,7 +304,7 @@ func TestSetPreprompt_quizStartStillWorks(t *testing.T) {
 	flashcardSvc := flashcards.NewService(provider, reviewSvc)
 	quizSvc := quizzes.NewService(provider)
 
-	note, err := noteService.Create("Quiz", "Body")
+	note, err := noteService.Create("Quiz", "## Body\nA short section.")
 	if err != nil {
 		t.Fatalf("Create() note error = %v", err)
 	}

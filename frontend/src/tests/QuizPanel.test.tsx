@@ -35,6 +35,8 @@ describe('QuizPanel note switches', () => {
     const user = userEvent.setup();
     const {rerender} = render(<QuizPanel noteId={41} />);
 
+    expect(screen.getByText('Generate a quick practice quiz from this note.')).toBeInTheDocument();
+    expect(screen.queryByText(/flashcards/i)).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', {name: 'Start quiz'}));
     expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
 

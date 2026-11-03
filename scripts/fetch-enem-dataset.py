@@ -10,7 +10,9 @@ Only the Python standard library is used.
 
 import argparse
 import json
+import os
 import pathlib
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -45,6 +47,28 @@ def fetch_split(config, split):
             return
 
 
+def write_split(target, config, rows):
+    """Write rows to target atomically: a failed download never truncates or
+    replaces a previous complete file. Each run writes its own uniquely named
+    .part file (not *.jsonl), so concurrent downloads never share one."""
+    handle = tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=target.parent, prefix=target.name + ".", suffix=".part", delete=False
+    )
+    partial = pathlib.Path(handle.name)
+    count = 0
+    try:
+        with handle:
+            for row in rows:
+                row.setdefault("exam", config)
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+                count += 1
+        os.replace(partial, target)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", default="ml-experiments/enem", help="output directory")
@@ -60,12 +84,7 @@ def main():
         config, split = entry["config"], entry["split"]
         name = config if split in ("train", "test") else f"{config}-{split}"
         target = out / f"{name}.jsonl"
-        count = 0
-        with target.open("w", encoding="utf-8") as handle:
-            for row in fetch_split(config, split):
-                row.setdefault("exam", config)
-                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-                count += 1
+        count = write_split(target, config, fetch_split(config, split))
         print(f"{target}: {count} rows")
 
 
