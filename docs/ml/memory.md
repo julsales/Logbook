@@ -1,6 +1,6 @@
 # Trilha de ML — memória do projeto
 
-Contexto acumulado para quem (pessoa ou agente) continuar a trilha de ML sem precisar perguntar de novo. Decisões de produto duráveis ficam no `CONTEXT.md`; este arquivo guarda o estado do trabalho e as convenções combinadas. Atualizado em 2026-10-20.
+Contexto acumulado para quem (pessoa ou agente) continuar a trilha de ML sem precisar perguntar de novo. Decisões de produto duráveis ficam no `CONTEXT.md`; este arquivo guarda o estado do trabalho e as convenções combinadas. Atualizado em 2026-11-08.
 
 ## Projeto
 - Logbook: app desktop local-first (Wails v2, Go, React/TS, SQLite, Ollama local). Dona: Julia (GitHub `julsales`). Grupo 5 – Projeto 6, CESAR School.
@@ -12,9 +12,10 @@ Contexto acumulado para quem (pessoa ou agente) continuar a trilha de ML sem pre
 - PRs e issues precisam aparecer no Linear.
 
 ## Estado
-- Feitos, em review, empilhados: #112 RF01 → #113 RF02 → #114 RF03 → #115 RF04 (Linear LOG-13 a LOG-16, GitHub #116 a #119).
+- Mesclados: #112 RF01 e #113 RF02 em 2026-10-28 (Linear LOG-13 e LOG-14, GitHub #116 e #117).
+- Em review, como rascunhos: #114 RF03, com base em `main`, e #115 RF04, empilhado sobre #114 (Linear LOG-15 e LOG-16, GitHub #118 e #119). Mesclar #114 antes de redirecionar #115 para `main`. O código disponível não comprova, por si só, as metas experimentais de rotulagem e classificação.
 - Planejados: LOG-17 a LOG-24 (GitHub #120 a #127), detalhados em `docs/ml/plan.md`.
-- Com outras threads donas, fora deste trabalho: #104 (idioma), #93 (proteção da nota contra injeção), #92 (steer mode). #109 desacopla o quiz e é pré-requisito do RF05.
+- Fora deste trabalho: issues #104 (idioma), #93 (proteção da nota contra injeção), #92 (steer mode), ainda abertas. O pré-requisito de desacoplamento do quiz (#109) foi mesclado em 2026-10-23.
 
 ## Convenções
 - Linear: workspace `logbook-g5`, projeto Logbook (P-LOG-1), time Engineering (`LOG`). O sync de issues é Linear → GitHub: criar a issue **só no Linear** (criar nos dois duplica). Um PR só aparece no Linear se citar a chave; todo PR leva `Closes LOG-n · Closes #gh` no corpo.
@@ -24,5 +25,5 @@ Contexto acumulado para quem (pessoa ou agente) continuar a trilha de ML sem pre
 - Classe positiva do classificador é "inválida" (o app usa para descartar).
 
 ## Limitações conhecidas
-- O ambiente de agente na nuvem não acessa o Hugging Face nem um Ollama; contagem real (393 questões), métricas reais e treino precisam rodar na máquina do grupo.
-- Os jobs de AppImage e NSIS do CI falham no upload de artefato quando a cota de armazenamento do Actions do repositório estoura; build e smoke passam. Não é erro do código; libera ao apagar artefatos antigos ou após o recálculo (6–12 h).
+- A contagem real (393 questões), as 888 rotulagens humanas, as métricas reais e o treino precisam ser executados e registrados pelo grupo. Testes automatizados com dados sintéticos não comprovam essas metas.
+- A revisão de 2026-11-08 encontrou os 12 checks de CI aprovados em cada PR aberto da trilha (#114, #115 e #128), nas execuções de 2026-11-03. A falha anterior por cota de artefatos é histórica; conferir as novas execuções após cada push.
