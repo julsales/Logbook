@@ -43,7 +43,9 @@ go run ./cmd/logbook-ml label-export -annotators a,b
 # 2. Each annotator fills the four 0/1 criteria in their sheet (sim/não also accepted)
 #    consistente_gabarito, mesmo_conteudo, independente, resposta_unica
 
-# 3. Agreement on questao_valida and per criterion (target κ ≥ 0.60; works on partly filled sheets)
+# 3. Agreement on questao_valida and per criterion (target κ ≥ 0.60; works on partly filled sheets).
+#    Kappa is undefined when chance agreement is 1 (for example, both raters use only one constant label);
+#    the report prints null/undefined and does not meet the target in that case.
 go run ./cmd/logbook-ml label-agreement -a ml-experiments/labeling/sheet-a.csv -b ml-experiments/labeling/sheet-b.csv
 
 # 4. Final dataset; disagreements go to disagreements.csv to adjudicate, then pass it back

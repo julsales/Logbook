@@ -9,9 +9,12 @@ import (
 // KappaTarget is the minimum acceptable inter-annotator agreement.
 const KappaTarget = 0.60
 
+// ErrKappaUndefined reports that chance agreement is one, so kappa has no
+// defined denominator. Two raters giving the same constant judgement is an
+// example: agreement is complete, but the result is uninformative.
+var ErrKappaUndefined = errors.New("Cohen's kappa is undefined: chance agreement is 1")
+
 // CohenKappa computes Cohen's kappa for two raters' binary judgements.
-// When both raters always give the same single category, chance agreement
-// is 1 and kappa is defined here as 1 (perfect, if uninformative, agreement).
 func CohenKappa(a, b []bool) (float64, error) {
 	if len(a) != len(b) {
 		return 0, fmt.Errorf("rater lengths differ: %d vs %d", len(a), len(b))
@@ -35,18 +38,18 @@ func CohenKappa(a, b []bool) (float64, error) {
 	observed := agree / n
 	expected := (aTrue/n)*(bTrue/n) + (1-aTrue/n)*(1-bTrue/n)
 	if expected == 1 {
-		return 1, nil
+		return 0, ErrKappaUndefined
 	}
 	return (observed - expected) / (1 - expected), nil
 }
 
 // Agreement summarizes two annotators on the items both labelled.
 type Agreement struct {
-	Paired        int                `json:"paired"`
-	Kappa         float64            `json:"kappa"`
-	CriteriaKappa map[string]float64 `json:"criteriaKappa"`
-	Disagreements []string           `json:"disagreements"`
-	MeetsTarget   bool               `json:"meetsTarget"`
+	Paired        int                 `json:"paired"`
+	Kappa         *float64            `json:"kappa"`
+	CriteriaKappa map[string]*float64 `json:"criteriaKappa"`
+	Disagreements []string            `json:"disagreements"`
+	MeetsTarget   bool                `json:"meetsTarget"`
 }
 
 // Compare pairs two annotators' labels by item id and measures agreement on
@@ -74,21 +77,31 @@ func Compare(a, b []Label) (Agreement, error) {
 			perCriterion[i][1] = append(perCriterion[i][1], lb.Criteria[i])
 		}
 	}
-	kappa, err := CohenKappa(validA, validB)
+	result.Paired = len(validA)
+	var err error
+	result.Kappa, err = kappaOrNil(validA, validB)
 	if err != nil {
 		return Agreement{}, err
 	}
-	result.Paired = len(validA)
-	result.Kappa = kappa
-	result.MeetsTarget = kappa >= KappaTarget
-	result.CriteriaKappa = map[string]float64{}
+	result.MeetsTarget = result.Kappa != nil && *result.Kappa >= KappaTarget
+	result.CriteriaKappa = map[string]*float64{}
 	for i, name := range Criteria {
-		k, err := CohenKappa(perCriterion[i][0], perCriterion[i][1])
+		result.CriteriaKappa[name], err = kappaOrNil(perCriterion[i][0], perCriterion[i][1])
 		if err != nil {
 			return Agreement{}, err
 		}
-		result.CriteriaKappa[name] = k
 	}
 	sort.Strings(result.Disagreements)
 	return result, nil
+}
+
+func kappaOrNil(a, b []bool) (*float64, error) {
+	k, err := CohenKappa(a, b)
+	if errors.Is(err, ErrKappaUndefined) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &k, nil
 }

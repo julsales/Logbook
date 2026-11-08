@@ -2,11 +2,65 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func writeAgreementSheet(t *testing.T, path string, rows, blankRows int) {
+	t.Helper()
+	lines := []string{"item_id,questao_base,gabarito,pergunta_derivada,resposta_derivada,consistente_gabarito,mesmo_conteudo,independente,resposta_unica"}
+	for i := 0; i < rows; i++ {
+		lines = append(lines, fmt.Sprintf("pilot-%02d,b,g,p,r,1,1,1,1", i))
+	}
+	for i := 0; i < blankRows; i++ {
+		lines = append(lines, fmt.Sprintf("blank-%02d,b,g,p,r,,,,", i))
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLabelAgreementReportsUndefinedKappaWithoutMeetingTarget(t *testing.T) {
+	dir := t.TempDir()
+	sheetA, sheetB := filepath.Join(dir, "a.csv"), filepath.Join(dir, "b.csv")
+	writeAgreementSheet(t, sheetA, 60, 0)
+	writeAgreementSheet(t, sheetB, 60, 3) // partly filled sheets remain usable
+	args := []string{"label-agreement", "-a", sheetA, "-b", sheetB}
+
+	var out bytes.Buffer
+	if err := run(args, &out); err != nil {
+		t.Fatalf("label-agreement: %v", err)
+	}
+	if !strings.Contains(out.String(), "paired items: 60") || !strings.Contains(out.String(), "kappa questao_valida: undefined ✗") {
+		t.Fatalf("agreement output = %q", out.String())
+	}
+
+	out.Reset()
+	if err := run(append(args, "-json"), &out); err != nil {
+		t.Fatalf("label-agreement -json: %v", err)
+	}
+	var report struct {
+		Paired        int                 `json:"paired"`
+		Kappa         *float64            `json:"kappa"`
+		CriteriaKappa map[string]*float64 `json:"criteriaKappa"`
+		MeetsTarget   bool                `json:"meetsTarget"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatalf("decode agreement JSON: %v\n%s", err, out.String())
+	}
+	if report.Paired != 60 || report.Kappa != nil || report.MeetsTarget {
+		t.Fatalf("agreement report = %+v", report)
+	}
+	for name, kappa := range report.CriteriaKappa {
+		if kappa != nil {
+			t.Fatalf("constant criterion %s kappa = %v, want null", name, kappa)
+		}
+	}
+}
 
 const testBase = `{"split":"dev","question":{"id":"2023-q1","year":2023,"number":95,"area":"natureza","stem":"Qual organela produz ATP?","alternatives":["a","Mitocôndria","c","d","e"],"answerKey":"B"}}
 `
