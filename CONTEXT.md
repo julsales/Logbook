@@ -75,6 +75,12 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode, falling back to the current instruction when the model is missing.
 - The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
 - Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
+### ENEM-derived questions in the quiz and as flashcards — 2026-11-08
+
+- The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker; the import and the per-note generation run as cancellable background jobs.
+- Derived questions are a quiz source of their own ("Questões do ENEM"), independent of flashcards and of the note-body quiz. They become flashcards only after explicit confirmation, keep their ENEM area and base question id, and ride the existing FSRS review so history can be read per area.
+- The app consumes the RF06 filter through the `Check` contract in `docs/ml/plan.md`; until the classifier lands every pair is `unfiltered` and still served. `rejected` pairs are never served.
+
 ### Quizzes are independent of flashcards — 2026-10-08
 
 - A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.

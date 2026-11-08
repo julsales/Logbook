@@ -114,6 +114,59 @@ export namespace chat {
 
 }
 
+export namespace enemstudy {
+	
+	export class DerivedQuestion {
+	    id: number;
+	    noteId: number;
+	    baseQuestionId: string;
+	    area: string;
+	    model: string;
+	    question: string;
+	    answer: string;
+	    pInvalid?: number;
+	    filterDecision: string;
+	    filterModel?: string;
+	    flashcardId?: number;
+	    synthetic: boolean;
+	    createdAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DerivedQuestion(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.noteId = source["noteId"];
+	        this.baseQuestionId = source["baseQuestionId"];
+	        this.area = source["area"];
+	        this.model = source["model"];
+	        this.question = source["question"];
+	        this.answer = source["answer"];
+	        this.pInvalid = source["pInvalid"];
+	        this.filterDecision = source["filterDecision"];
+	        this.filterModel = source["filterModel"];
+	        this.flashcardId = source["flashcardId"];
+	        this.synthetic = source["synthetic"];
+	        this.createdAt = source["createdAt"];
+	    }
+	}
+	export class Status {
+	    questions: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.questions = source["questions"];
+	    }
+	}
+
+}
+
 export namespace flashcards {
 	
 	export class Flashcard {
@@ -125,6 +178,8 @@ export namespace flashcards {
 	    created_at: string;
 	    updated_at: string;
 	    review_item_id?: number;
+	    enem_area?: string;
+	    enem_base_question_id?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Flashcard(source);
@@ -140,6 +195,8 @@ export namespace flashcards {
 	        this.created_at = source["created_at"];
 	        this.updated_at = source["updated_at"];
 	        this.review_item_id = source["review_item_id"];
+	        this.enem_area = source["enem_area"];
+	        this.enem_base_question_id = source["enem_base_question_id"];
 	    }
 	}
 
@@ -379,6 +436,7 @@ export namespace quizzes {
 	    userAnswer?: string;
 	    correct: boolean;
 	    sortOrder: number;
+	    area?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Question(source);
@@ -393,6 +451,7 @@ export namespace quizzes {
 	        this.userAnswer = source["userAnswer"];
 	        this.correct = source["correct"];
 	        this.sortOrder = source["sortOrder"];
+	        this.area = source["area"];
 	    }
 	}
 	export class Attempt {
@@ -504,6 +563,7 @@ export namespace review {
 	    front: string;
 	    result: string;
 	    reviewedAt: string;
+	    area?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new HistoryEntry(source);
@@ -517,6 +577,7 @@ export namespace review {
 	        this.front = source["front"];
 	        this.result = source["result"];
 	        this.reviewedAt = source["reviewedAt"];
+	        this.area = source["area"];
 	    }
 	}
 	export class RatingPreview {

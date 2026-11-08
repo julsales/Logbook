@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   getChatPreprompt: vi.fn(),
   setChatPreprompt: vi.fn(),
   logFilePath: vi.fn(),
+  enemDatasetStatus: vi.fn(),
+  startENEMDatasetImport: vi.fn(),
 }));
 
 vi.mock('../lib/wailsEvents', async () => {
@@ -33,6 +35,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   GetChatPreprompt: mocks.getChatPreprompt,
   SetChatPreprompt: mocks.setChatPreprompt,
   LogFilePath: mocks.logFilePath,
+  ENEMDatasetStatus: mocks.enemDatasetStatus,
+  StartENEMDatasetImport: mocks.startENEMDatasetImport,
 }));
 
 const catalog = [
@@ -60,12 +64,37 @@ afterEach(() => {
   mocks.getChatPreprompt.mockResolvedValue('You are a helpful study assistant.');
   mocks.setChatPreprompt.mockResolvedValue(undefined);
   mocks.logFilePath.mockResolvedValue('C:\\Users\\Ju\\AppData\\Roaming\\Logbook\\logs\\logbook.jsonl');
+  mocks.enemDatasetStatus.mockResolvedValue({questions: 0});
+  mocks.startENEMDatasetImport.mockResolvedValue('job-enem-import');
 });
 
 mocks.listDownloadableModels.mockResolvedValue(catalog);
 mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
 mocks.getChatPreprompt.mockResolvedValue('');
 mocks.logFilePath.mockResolvedValue('');
+mocks.enemDatasetStatus.mockResolvedValue({questions: 0});
+mocks.startENEMDatasetImport.mockResolvedValue('job-enem-import');
+
+describe('Settings ENEM dataset', () => {
+  it('imports the dataset through the native folder picker and reports the stored count', async () => {
+    const user = userEvent.setup();
+    render(<Settings ollamaReady />);
+    await user.click(screen.getByRole('button', {name: 'Workspace'}));
+
+    expect(await screen.findByText(/Pick the folder with the maritaca-ai\/enem JSONL files/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Import folder'}));
+    await waitFor(() => {
+      expect(mocks.startENEMDatasetImport).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByRole('button', {name: 'Importing…'})).toBeDisabled();
+
+    act(() => {
+      emitWailsEvent('enem:import:done', {questions: 393});
+    });
+    expect(await screen.findByText(/393 text-only questions imported/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import again'})).toBeEnabled();
+  });
+});
 
 describe('Settings wireframe', () => {
   it('opens on Personalization with the wireframe section nav', () => {
