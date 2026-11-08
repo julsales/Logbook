@@ -24,6 +24,15 @@ Contexto acumulado para quem (pessoa ou agente) continuar a trilha de ML sem pre
 - A questão base vai ao modelo como documento delimitado, nunca nas instruções (proteção contra injeção).
 - Classe positiva do classificador é "inválida" (o app usa para descartar).
 
+## Motivos dos ajustes da revisão — 2026-11-08
+
+- **#114 / RF03 — evitar uma aprovação falsa da concordância:** quando os dois avaliadores usavam a mesma categoria em todos os itens, o código retornava κ = 1 e aprovava a meta de κ ≥ 0,60. Nesse caso, a concordância esperada ao acaso é 1 e o denominador do Kappa é zero; a métrica é indefinida. Um piloto sintético de 60 itens reproduziu o problema. A correção (`0e30f23`) reporta `null`/`undefined`, mantém `meetsTarget: false` e preserva as métricas calculáveis dos demais critérios.
+- **#115 / RF04 — preservar a comparação com baselines reais:** o ajuste de limiar voltado a recall também era aplicado às baselines. Com 60% de questões válidas e 40% inválidas, a baseline chamada majoritária podia escolher limiar 0,4 e prever todas como inválidas, a classe minoritária; a regra de similaridade também podia ser reduzida a prever tudo como inválido. Isso alterava o significado das baselines e distorcia o critério de superá-las. A correção (`0d8d7f4`) mantém suas decisões em limiar 0,5 e ajusta o limiar apenas dos classificadores.
+- **#115 / RF04 — impedir relatórios de validação cruzada inválidos:** `-folds 0` causava divisão por zero; `-folds 1` e mais folds que questões base de desenvolvimento permitiam partições sem treino ou sem validação. O programa podia emitir métricas sem uma validação cruzada válida. A mesma correção rejeita essas entradas antes do treino e da gravação de modelo/relatório. O #115 recebeu também a correção do #114 para manter a dependência sincronizada (`e5c4bc2`).
+- **#128 — evitar planejamento e diagnóstico baseados em estado antigo:** os documentos ainda listavam #112 e #113 como abertos, #109 como pré-requisito pendente e a falha antiga de cota de artefatos como limitação atual. Também tratavam a biblioteca RF06, já presente no #115, como inteiramente futura. A atualização (`b4ae372`) distingue o código existente da integração restante e das metas experimentais ainda não comprovadas.
+
+As regressões do Kappa, das baselines e dos folds foram reproduzidas antes das correções e verificadas depois. A suíte Go completa, `go vet`, typecheck, 248 testes do frontend e build passaram localmente. Esses casos sintéticos validam as correções do software; não comprovam as 888 rotulagens humanas nem o desempenho no teste real de 2024.
+
 ## Limitações conhecidas
 - A contagem real (393 questões), as 888 rotulagens humanas, as métricas reais e o treino precisam ser executados e registrados pelo grupo. Testes automatizados com dados sintéticos não comprovam essas metas.
 - A revisão de 2026-11-08 encontrou os 12 checks de CI aprovados em cada PR aberto da trilha (#114, #115 e #128), nas execuções de 2026-11-03. A falha anterior por cota de artefatos é histórica; conferir as novas execuções após cada push.
