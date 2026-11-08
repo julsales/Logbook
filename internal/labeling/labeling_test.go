@@ -3,6 +3,7 @@ package labeling
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -112,8 +113,8 @@ func TestCohenKappaMatchesTextbookExample(t *testing.T) {
 	if err != nil || math.Abs(kappa-0.4) > 1e-9 {
 		t.Fatalf("CohenKappa = %v, %v; want 0.4", kappa, err)
 	}
-	if k, _ := CohenKappa([]bool{true, true}, []bool{true, true}); k != 1 {
-		t.Fatalf("constant agreement kappa = %v, want 1", k)
+	if _, err := CohenKappa([]bool{true, true}, []bool{true, true}); !errors.Is(err, ErrKappaUndefined) {
+		t.Fatalf("constant agreement error = %v, want ErrKappaUndefined", err)
 	}
 	if _, err := CohenKappa(nil, nil); err == nil {
 		t.Fatal("empty kappa error = nil")
@@ -132,10 +133,13 @@ func TestCompareAndMergeWithAdjudication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := Compare(a, []Label{{ItemID: "unmatched", Criteria: all(true)}}); err == nil {
+		t.Fatal("Compare(empty intersection) error = nil")
+	}
 	if agreement.Paired != 4 || len(agreement.Disagreements) != 1 || agreement.Disagreements[0] != "i3" || agreement.MeetsTarget {
 		t.Fatalf("agreement = %+v", agreement)
 	}
-	if agreement.CriteriaKappa["consistente_gabarito"] != 1 {
+	if k := agreement.CriteriaKappa["consistente_gabarito"]; k == nil || *k != 1 {
 		t.Fatalf("criteria kappa = %+v", agreement.CriteriaKappa)
 	}
 
@@ -152,5 +156,66 @@ func TestCompareAndMergeWithAdjudication(t *testing.T) {
 	}
 	if _, err := Merge(append(items, Item{ItemID: "i5"}), a, b, map[string]bool{"i3": false}); err == nil {
 		t.Fatal("Merge with unlabelled item error = nil")
+	}
+}
+
+func TestCompareKeepsUndefinedKappaOutOfTheTargetDecision(t *testing.T) {
+	for _, constant := range []bool{true, false} {
+		t.Run(fmt.Sprintf("all-%t", constant), func(t *testing.T) {
+			a := make([]Label, 60)
+			b := make([]Label, 60)
+			for i := range a {
+				a[i] = Label{ItemID: fmt.Sprintf("pilot-%02d", i), Criteria: all(constant)}
+				b[i] = a[i]
+			}
+			agreement, err := Compare(a, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if agreement.Paired != 60 || agreement.Kappa != nil || agreement.MeetsTarget {
+				t.Fatalf("agreement = %+v", agreement)
+			}
+			for _, name := range Criteria {
+				if agreement.CriteriaKappa[name] != nil {
+					t.Fatalf("constant criterion %s kappa = %v, want undefined", name, agreement.CriteriaKappa[name])
+				}
+			}
+		})
+	}
+}
+
+func TestCompareReportsDefinedMetricAlongsideUndefinedCriterion(t *testing.T) {
+	validFalse := []bool{true, true, true, false}
+	validTrue := all(true)
+	invalidFalse := []bool{true, true, false, false}
+	var a, b []Label
+	for i := 0; i < 20; i++ {
+		a = append(a, Label{ItemID: fmt.Sprintf("tt-%02d", i), Criteria: validTrue})
+		b = append(b, a[len(a)-1])
+	}
+	for i := 0; i < 5; i++ {
+		a = append(a, Label{ItemID: fmt.Sprintf("tf-%02d", i), Criteria: validTrue})
+		b = append(b, Label{ItemID: a[len(a)-1].ItemID, Criteria: validFalse})
+	}
+	for i := 0; i < 10; i++ {
+		a = append(a, Label{ItemID: fmt.Sprintf("ft-%02d", i), Criteria: validFalse})
+		b = append(b, Label{ItemID: a[len(a)-1].ItemID, Criteria: validTrue})
+	}
+	for i := 0; i < 15; i++ {
+		a = append(a, Label{ItemID: fmt.Sprintf("ff-%02d", i), Criteria: invalidFalse})
+		b = append(b, a[len(a)-1])
+	}
+	agreement, err := Compare(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if agreement.Kappa == nil || math.Abs(*agreement.Kappa-0.4) > 1e-9 || agreement.MeetsTarget {
+		t.Fatalf("overall kappa = %v, meets target %t; want 0.4, false", agreement.Kappa, agreement.MeetsTarget)
+	}
+	if agreement.CriteriaKappa["consistente_gabarito"] != nil {
+		t.Fatalf("constant criterion kappa = %v, want undefined", agreement.CriteriaKappa["consistente_gabarito"])
+	}
+	if k := agreement.CriteriaKappa["independente"]; k == nil || *k != 1 {
+		t.Fatalf("defined criterion kappa = %v, want 1", k)
 	}
 }

@@ -133,12 +133,19 @@ func runLabelAgreement(args []string, stdout io.Writer) error {
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(agreement)
 	}
-	fmt.Fprintf(stdout, "paired items: %d\nkappa questao_valida: %.3f %s (target ≥ %.2f)\n", agreement.Paired, agreement.Kappa, mark(agreement.MeetsTarget), labeling.KappaTarget)
+	fmt.Fprintf(stdout, "paired items: %d\nkappa questao_valida: %s %s (target ≥ %.2f)\n", agreement.Paired, formatKappa(agreement.Kappa), mark(agreement.MeetsTarget), labeling.KappaTarget)
 	for _, name := range labeling.Criteria {
-		fmt.Fprintf(stdout, "  kappa %-22s %.3f\n", name, agreement.CriteriaKappa[name])
+		fmt.Fprintf(stdout, "  kappa %-22s %s\n", name, formatKappa(agreement.CriteriaKappa[name]))
 	}
 	fmt.Fprintf(stdout, "disagreements: %d\n", len(agreement.Disagreements))
 	return nil
+}
+
+func formatKappa(kappa *float64) string {
+	if kappa == nil {
+		return "undefined"
+	}
+	return fmt.Sprintf("%.3f", *kappa)
 }
 
 func runLabelMerge(args []string, stdout io.Writer) error {
