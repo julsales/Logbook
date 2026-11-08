@@ -109,6 +109,13 @@ func Run(examples []Example, folds int, seed uint64) (Report, error) {
 	if len(dev) == 0 || len(test) == 0 {
 		return Report{}, fmt.Errorf("need dev and test examples, got %d and %d", len(dev), len(test))
 	}
+	groups := make(map[string]struct{}, len(dev))
+	for _, e := range dev {
+		groups[e.BaseID] = struct{}{}
+	}
+	if folds < 2 || folds > len(groups) {
+		return Report{}, fmt.Errorf("need 2..%d folds for %d dev BaseIDs, got %d", len(groups), len(groups), folds)
+	}
 	foldOf := GroupFolds(dev, folds, seed)
 	report := Report{DevExamples: len(dev), TestExamples: len(test), Folds: folds, Synthetic: true}
 	for _, family := range Families() {
@@ -125,7 +132,7 @@ func Run(examples []Example, folds int, seed uint64) (Report, error) {
 func runFamily(family Family, dev, test []Example, foldOf []int, folds int) (Result, error) {
 	var best Result
 	for i, config := range family.Configs {
-		result, err := crossValidate(config, dev, foldOf, folds)
+		result, err := crossValidate(config, dev, foldOf, folds, !family.Baseline)
 		if err != nil {
 			return Result{}, err
 		}
@@ -143,7 +150,7 @@ func runFamily(family Family, dev, test []Example, foldOf []int, folds int) (Res
 	return best, nil
 }
 
-func crossValidate(config Config, dev []Example, foldOf []int, folds int) (Result, error) {
+func crossValidate(config Config, dev []Example, foldOf []int, folds int, tune bool) (Result, error) {
 	oof := make([]float64, len(dev))
 	for fold := 0; fold < folds; fold++ {
 		var train, held []Example
@@ -167,7 +174,12 @@ func crossValidate(config Config, dev []Example, foldOf []int, folds int) (Resul
 		}
 	}
 	truth := ys(dev)
-	threshold := ChooseThreshold(truth, oof, RecallTarget)
+	// Baselines keep hard-label semantics (majority 0.5, similarity hard 0/1);
+	// recall-target tuning would collapse them to label-everything-invalid.
+	threshold := 0.5
+	if tune {
+		threshold = ChooseThreshold(truth, oof, RecallTarget)
+	}
 	var foldF1 []float64
 	for fold := 0; fold < folds; fold++ {
 		var t []bool

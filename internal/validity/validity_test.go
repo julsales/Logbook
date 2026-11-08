@@ -66,6 +66,109 @@ func syntheticExamples(n int, seed uint64) []Example {
 	return out
 }
 
+func priorMajorityExamples() []Example {
+	var out []Example
+	for base := 0; base < 10; base++ {
+		for item := 0; item < 5; item++ {
+			out = append(out, Example{
+				ItemID:   fmt.Sprintf("dev-%d-%d", base, item),
+				BaseID:   fmt.Sprintf("base-%02d", base),
+				Split:    SplitDev,
+				Features: make([]float64, len(FeatureNames)),
+				Invalid:  item < 2,
+			})
+		}
+	}
+	for i := 0; i < 5; i++ {
+		out = append(out, Example{
+			ItemID: fmt.Sprintf("test-%d", i), BaseID: fmt.Sprintf("test-base-%d", i), Split: SplitTest,
+			Features: make([]float64, len(FeatureNames)), Invalid: i < 2,
+		})
+	}
+	return out
+}
+
+func TestMajorityBaselineKeepsHardThreshold(t *testing.T) {
+	report, err := Run(priorMajorityExamples(), 5, 17)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, result := range report.Results {
+		if result.Family != "majority" {
+			continue
+		}
+		if result.Threshold != 0.5 {
+			t.Fatalf("majority threshold = %v, want 0.5", result.Threshold)
+		}
+		if result.CV.Precision != 0 || result.CV.Recall != 0 || result.Test.Precision != 0 || result.Test.Recall != 0 {
+			t.Fatalf("majority predicts invalid at 40%%: CV=%+v test=%+v", result.CV, result.Test)
+		}
+		return
+	}
+	t.Fatal("majority result missing")
+}
+
+func TestSimilarityBaselineKeepsHardLabels(t *testing.T) {
+	var examples []Example
+	for i := 0; i < 10; i++ {
+		features := make([]float64, len(FeatureNames))
+		features[1] = 0.9
+		invalid := i < 3 || i == 8
+		if i < 3 {
+			features[1] = 0.2
+		}
+		examples = append(examples, Example{
+			ItemID: fmt.Sprintf("dev-%d", i), BaseID: fmt.Sprintf("base-%d", i), Split: SplitDev, Features: features, Invalid: invalid,
+		})
+	}
+	examples = append(examples,
+		Example{ItemID: "test-valid", BaseID: "test-valid", Split: SplitTest, Features: make([]float64, len(FeatureNames)), Invalid: false},
+		Example{ItemID: "test-invalid", BaseID: "test-invalid", Split: SplitTest, Features: make([]float64, len(FeatureNames)), Invalid: true},
+	)
+	report, err := Run(examples, 5, 19)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, result := range report.Results {
+		if result.Family != "similarity_rule" {
+			continue
+		}
+		if result.Threshold != 0.5 {
+			t.Fatalf("similarity threshold = %v, want hard-label threshold 0.5", result.Threshold)
+		}
+		if math.Abs(result.CV.F1-6.0/7.0) > 1e-12 {
+			t.Fatalf("similarity CV F1 = %v, want %v", result.CV.F1, 6.0/7.0)
+		}
+		return
+	}
+	t.Fatal("similarity_rule result missing")
+}
+
+func foldValidationExamples(groups int) []Example {
+	var out []Example
+	for i := 0; i < groups; i++ {
+		out = append(out, Example{
+			ItemID: fmt.Sprintf("dev-%d", i), BaseID: fmt.Sprintf("base-%d", i), Split: SplitDev,
+			Features: make([]float64, len(FeatureNames)), Invalid: i%2 == 0,
+		})
+	}
+	return append(out, Example{
+		ItemID: "test", BaseID: "test-base", Split: SplitTest,
+		Features: make([]float64, len(FeatureNames)), Invalid: true,
+	})
+}
+
+func TestRunRejectsInvalidFoldCounts(t *testing.T) {
+	for _, folds := range []int{-1, 0, 1, 5} {
+		if _, err := Run(foldValidationExamples(4), folds, 1); err == nil {
+			t.Fatalf("Run(folds=%d) error = nil", folds)
+		}
+	}
+	if _, err := Run(foldValidationExamples(1), 5, 1); err == nil {
+		t.Fatal("Run(single group, folds=5) error = nil")
+	}
+}
+
 func TestModelsLearnSeparableData(t *testing.T) {
 	examples := syntheticExamples(240, 1)
 	train, test := bySplit(examples, SplitDev), bySplit(examples, SplitTest)

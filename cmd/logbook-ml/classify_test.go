@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -86,5 +87,28 @@ func TestClassifyTrainWritesReportAndModel(t *testing.T) {
 	}
 	if _, err := validity.LoadClassifier(data); err != nil {
 		t.Fatalf("exported model does not load: %v", err)
+	}
+}
+
+func TestClassifyTrainRejectsTooManyFoldsWithoutWritingArtifacts(t *testing.T) {
+	dir := t.TempDir()
+	examples := []validity.Example{
+		{ItemID: "dev-1", BaseID: "only-base", Split: "dev", Features: make([]float64, len(validity.FeatureNames)), Invalid: true},
+		{ItemID: "dev-2", BaseID: "only-base", Split: "dev", Features: make([]float64, len(validity.FeatureNames)), Invalid: false},
+		{ItemID: "test", BaseID: "test-base", Split: "test", Features: make([]float64, len(validity.FeatureNames)), Invalid: false},
+	}
+	features := filepath.Join(dir, "features.jsonl")
+	if err := writeJSONL(features, examples); err != nil {
+		t.Fatal(err)
+	}
+	model, report := filepath.Join(dir, "model.json"), filepath.Join(dir, "report.json")
+	err := run([]string{"classify-train", "-features", features, "-model", model, "-report", report}, io.Discard)
+	if err == nil {
+		t.Fatal("classify-train with five folds on one group error = nil")
+	}
+	for _, path := range []string{model, report} {
+		if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+			t.Fatalf("invalid run wrote %s: %v", path, statErr)
+		}
 	}
 }
