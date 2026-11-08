@@ -21,6 +21,11 @@
 - Rejected pairs never reach the quiz or the flashcard proposal. Approved and unfiltered pairs are the "Questões do ENEM" quiz source, independent of flashcards and of the note-body quiz; quiz questions keep their ENEM area.
 - Derived pairs become flashcards only after the user confirms them in the flashcards tab. Each card keeps its ENEM area and base question id, is scheduled by the existing FSRS review, and its review history entries carry the area. Confirming the same pair twice does not duplicate cards. Regenerating replaces a base question's unconfirmed pairs.
 
+## Study indicators (ML track, RF12)
+
+- The study view shows, per ENEM area with data, retention (share of reviews recalled), the mean FSRS retrievability of the area's cards right now, and accuracy on ENEM-derived quiz questions, each with its count. Areas follow exam order; cards and quiz questions without an area are not shown.
+- The same panel reports the FSRS log loss against a constant prediction: the review log is replayed in temporal order, FSRS predicts recall before each repeated review from the card state so far, and the constant predicts the recall rate of all earlier reviews. Every number is marked as real use; nothing is synthetic.
+
 ## Study artifacts
 
 - Summaries and flashcards are editable artifacts.

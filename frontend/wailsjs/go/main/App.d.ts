@@ -13,6 +13,7 @@ import {chat} from '../models';
 import {ai} from '../models';
 import {review} from '../models';
 import {generalchat} from '../models';
+import {studystats} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
 
@@ -185,6 +186,8 @@ export function StartObsidianImport(arg1:string):Promise<void>;
 export function StartQuiz(arg1:number):Promise<quizzes.StartResult>;
 
 export function StartSourceDocumentImport():Promise<string>;
+
+export function StudyIndicators():Promise<studystats.Report>;
 
 export function SubmitQuizAnswer(arg1:number,arg2:number,arg3:string):Promise<quizzes.Question>;
 
