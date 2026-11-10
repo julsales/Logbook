@@ -5,13 +5,41 @@ package main
 // production code lives under internal/ml/.
 
 import (
+	"log/slog"
+	"time"
+
+	"logbook/internal/ai"
+	"logbook/internal/chat"
 	"logbook/internal/flashcards"
+	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemmodel"
 	"logbook/internal/ml/enemstudy"
 	"logbook/internal/ml/studystats"
+	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
+	"logbook/internal/workspace"
 )
+
+// enemDeriveTimeout bounds one base question on the 30 s minimum-hardware target.
+const enemDeriveTimeout = 2 * time.Minute
+
+// newENEMStudy wires the ENEM features to the downloadable ENEM model, kept in
+// the app data folder so every workspace shares one download.
+func newENEMStudy(workspaces *workspace.Service, noteService *notes.Service, completer *ai.ChatClient, aiCompleter chat.ChatClientAdapter, cards *flashcards.Service, quizService *quizzes.Service, logger *slog.Logger) *enemstudy.Service {
+	dataset := enem.NewService(workspaces, completer, logger)
+	model := &enemmodel.Store{}
+	if path, err := platform.AppDataPath("ml", enemmodel.FileName); err == nil {
+		model.Path = path
+	} else {
+		logger.Error("ENEM model folder unavailable", "error", err)
+	}
+	filter := enemstudy.ModelFilter{Model: model, Embedder: completer, Logger: logger}
+	service := enemstudy.NewService(workspaces, noteService, dataset, derived.Generator{Completer: aiCompleter, Timeout: enemDeriveTimeout}, filter, cards, quizService, logger)
+	service.SetModel(model, enemmodel.Published)
+	return service
+}
 
 // StudyIndicators reports retention, retrievability and ENEM quiz accuracy per
 // area plus the FSRS log loss over the student's real reviews (RF12).
@@ -19,31 +47,22 @@ func (a *App) StudyIndicators() (studystats.Report, error) {
 	return a.studystats.Report()
 }
 
-func (a *App) ENEMDatasetStatus() (enemstudy.Status, error) {
-	return a.enemStudy.DatasetStatus()
+// ENEMModelStatus reports whether the ENEM predictive model is published and
+// downloaded. Every ENEM surface stays hidden until it is installed.
+func (a *App) ENEMModelStatus() (enemstudy.Status, error) {
+	return a.enemStudy.ModelStatus()
 }
 
-// StartENEMPackDownload installs the ENEM pack: it downloads maritaca-ai/enem
-// into the app data folder and imports/embeds it in one background job.
-// Progress arrives through operation:progress / operation:done and
-// enem:import:done.
-func (a *App) StartENEMPackDownload() (string, error) {
-	dir, err := platform.AppDataPath("ml", "enem")
-	if err != nil {
-		return "", err
-	}
-	return a.enemStudy.StartDownload(enem.Downloader{}, dir)
+// StartENEMModelDownload downloads the ENEM predictive model (classifier plus
+// the questions it needs) in a background job. Progress arrives through
+// operation:progress / operation:done and enem:model:installed.
+func (a *App) StartENEMModelDownload() (string, error) {
+	return a.enemStudy.StartModelDownload()
 }
 
-// StartENEMDatasetImport is the offline alternative to the download: it asks for the dataset folder with the native picker
-// and imports/embeds it in a background job. Progress arrives through
-// operation:progress / operation:done and enem:import:done.
-func (a *App) StartENEMDatasetImport() (string, error) {
-	dir, err := platform.PickENEMDatasetFolder(a.ctx)
-	if err != nil || dir == "" {
-		return "", err
-	}
-	return a.enemStudy.StartImport(dir)
+// RemoveENEMModel uninstalls the ENEM predictive model.
+func (a *App) RemoveENEMModel() error {
+	return a.enemStudy.RemoveModel()
 }
 
 // StartENEMGeneration derives ENEM questions for the note in a background job;

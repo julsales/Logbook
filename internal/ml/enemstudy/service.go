@@ -12,13 +12,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
+	"net/http"
 	"unicode/utf8"
 
 	"logbook/internal/ai"
 	"logbook/internal/flashcards"
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemmodel"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/workspace"
@@ -34,11 +35,13 @@ const (
 
 	EventGenerationDone  = "enem:generation:done"
 	EventGenerationError = "enem:generation:error"
-	EventImportDone      = "enem:import:done"
+	// EventModelInstalled carries the new Status once the ENEM model is ready.
+	EventModelInstalled = "enem:model:installed"
 )
 
 var (
 	ErrNoDataset   = errors.New("no ENEM questions imported yet")
+	ErrNoModel     = errors.New("download the ENEM model in Settings → AI and Chat first")
 	ErrNoQuestions = errors.New("no ENEM questions generated for this note yet")
 	ErrNoJobs      = errors.New("background jobs are not available")
 )
@@ -46,7 +49,7 @@ var (
 // Dataset is the slice of enem.Service this package uses.
 type Dataset interface {
 	Retrieve(ctx context.Context, query string, limit int, filter enem.Filter) ([]enem.Hit, error)
-	ImportDir(dir string) (enem.ImportResult, error)
+	ImportQuestions(questions []enem.Question) (int, error)
 	EmbedMissing(ctx context.Context) (int, error)
 	Counts() ([]enem.AreaCount, error)
 }
@@ -60,9 +63,21 @@ type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
 }
 
-// Status tells the UI whether the dataset is available.
+// Model is the downloadable ENEM predictive model (*enemmodel.Store).
+type Model interface {
+	Installed() bool
+	Load() (enemmodel.Bundle, error)
+	Download(ctx context.Context, client *http.Client, release enemmodel.Release) error
+	Remove() error
+}
+
+// Status tells the UI whether the ENEM model can be downloaded and is installed.
+// Every ENEM surface stays hidden until Installed.
 type Status struct {
-	Questions int `json:"questions"`
+	Published  bool   `json:"published"`
+	Installed  bool   `json:"installed"`
+	Questions  int    `json:"questions"`
+	Classifier string `json:"classifier"`
 }
 
 // GenerationDone is the payload of EventGenerationDone.
@@ -90,6 +105,8 @@ type Service struct {
 	flashcards *flashcards.Service
 	quizzes    *quizzes.Service
 	jobs       JobStarter
+	model      Model
+	release    enemmodel.Release
 	emit       func(event string, payload any)
 	logger     *slog.Logger
 }
@@ -104,72 +121,102 @@ func NewService(workspaces workspaceProvider, noteService *notes.Service, datase
 func (s *Service) SetJobStarter(jobs JobStarter)                { s.jobs = jobs }
 func (s *Service) SetEmit(emit func(event string, payload any)) { s.emit = emit }
 
-// DatasetStatus counts the stored ENEM questions.
-func (s *Service) DatasetStatus() (Status, error) {
-	counts, err := s.dataset.Counts()
+// SetModel connects the downloadable ENEM model and the release it comes from.
+func (s *Service) SetModel(model Model, release enemmodel.Release) {
+	s.model = model
+	s.release = release
+}
+
+// ModelStatus reports whether the ENEM model is published and installed.
+func (s *Service) ModelStatus() (Status, error) {
+	status := Status{Published: s.release.Available()}
+	if s.model == nil || !s.model.Installed() {
+		return status, nil
+	}
+	bundle, err := s.model.Load()
 	if err != nil {
-		return Status{}, err
+		// A corrupt or outdated file counts as not installed, so the user can download again.
+		s.log("ENEM model not usable", "error", err)
+		return status, nil
 	}
-	var status Status
-	for _, c := range counts {
-		status.Questions += c.Count
-	}
+	status.Installed = true
+	status.Questions = len(bundle.Questions)
+	status.Classifier = bundle.Classifier.ID()
 	return status, nil
 }
 
-// StartImport imports the maritaca-ai/enem JSONL files in dir and embeds them
-// in a background job. dir must come from the native folder picker.
-func (s *Service) StartImport(dir string) (string, error) {
+// StartModelDownload downloads the published ENEM model and prepares the
+// current workspace with its questions, in one background job.
+func (s *Service) StartModelDownload() (string, error) {
 	if s.jobs == nil {
 		return "", ErrNoJobs
 	}
-	if strings.TrimSpace(dir) == "" {
-		return "", errors.New("dataset folder is required")
+	if s.model == nil || !s.release.Available() {
+		return "", enemmodel.ErrNotPublished
 	}
-	return s.jobs.Start("enem", "import", func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		return s.importAndEmbed(ctx, dir, 0, 2, emit)
-	})
-}
-
-// Downloader fetches the ENEM dataset into a folder (enem.Downloader).
-type Downloader interface {
-	Download(ctx context.Context, dir string, progress func(done, total int)) error
-}
-
-// StartDownload installs the ENEM pack: it downloads the dataset into dir,
-// then imports and embeds it like StartImport, all in one background job.
-// dir is an app-managed folder, never one typed by the user.
-func (s *Service) StartDownload(downloader Downloader, dir string) (string, error) {
-	if s.jobs == nil {
-		return "", ErrNoJobs
-	}
-	if downloader == nil || strings.TrimSpace(dir) == "" {
-		return "", errors.New("ENEM pack folder is required")
-	}
-	return s.jobs.Start("enem", "download", func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		emit(0, 3, "downloading ENEM questions")
-		if err := downloader.Download(ctx, dir, nil); err != nil {
+	return s.jobs.Start("enem", "model", func(ctx context.Context, emit func(int, int, string)) (string, error) {
+		emit(0, 3, "downloading the ENEM model")
+		if err := s.model.Download(ctx, nil, s.release); err != nil {
 			return "", err
 		}
-		return s.importAndEmbed(ctx, dir, 1, 3, emit)
+		stored, err := s.prepareWorkspace(ctx, emit)
+		if err != nil {
+			return "", err
+		}
+		status, err := s.ModelStatus()
+		if err != nil {
+			return "", err
+		}
+		s.emitEvent(EventModelInstalled, status)
+		return fmt.Sprintf("ENEM model %s, %d questions", status.Classifier, stored), nil
 	})
 }
 
-// importAndEmbed runs the import and embedding steps, reported as steps
-// first and first+1 of total.
-func (s *Service) importAndEmbed(ctx context.Context, dir string, first, total int, emit func(int, int, string)) (string, error) {
-	emit(first, total, "importing ENEM questions")
-	result, err := s.dataset.ImportDir(dir)
-	if err != nil {
-		return "", err
+// RemoveModel uninstalls the ENEM model; ENEM features disappear with it.
+func (s *Service) RemoveModel() error {
+	if s.model == nil {
+		return nil
 	}
-	emit(first+1, total, "embedding ENEM questions")
-	embedded, err := s.dataset.EmbedMissing(ctx)
-	if err != nil {
-		return "", err
+	if err := s.model.Remove(); err != nil {
+		return err
 	}
-	s.emitEvent(EventImportDone, Status{Questions: result.Questions})
-	return fmt.Sprintf("%d questions, %d embedded", result.Questions, embedded), nil
+	s.emitEvent(EventModelInstalled, Status{Published: s.release.Available()})
+	return nil
+}
+
+// prepareWorkspace stores the model's questions in the current workspace and
+// embeds them, once per workspace.
+func (s *Service) prepareWorkspace(ctx context.Context, emit func(int, int, string)) (int, error) {
+	stored, err := s.storedQuestions()
+	if err != nil || stored > 0 {
+		return stored, err
+	}
+	bundle, err := s.model.Load()
+	if err != nil {
+		return 0, err
+	}
+	emit(1, 3, "storing ENEM questions")
+	stored, err = s.dataset.ImportQuestions(bundle.Questions)
+	if err != nil {
+		return 0, err
+	}
+	emit(2, 3, "embedding ENEM questions")
+	if _, err := s.dataset.EmbedMissing(ctx); err != nil {
+		return 0, err
+	}
+	return stored, nil
+}
+
+func (s *Service) storedQuestions() (int, error) {
+	counts, err := s.dataset.Counts()
+	if err != nil {
+		return 0, err
+	}
+	total := 0
+	for _, c := range counts {
+		total += c.Count
+	}
+	return total, nil
 }
 
 // StartGeneration derives questions for noteID with modelID in a background
@@ -189,12 +236,8 @@ func (s *Service) StartGeneration(noteID int64, modelID string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	status, err := s.DatasetStatus()
-	if err != nil {
-		return "", err
-	}
-	if status.Questions == 0 {
-		return "", ErrNoDataset
+	if s.model == nil || !s.model.Installed() {
+		return "", ErrNoModel
 	}
 	db := current.DB()
 	idCh := make(chan string, 1)
@@ -224,6 +267,10 @@ func (s *Service) StartGeneration(noteID int64, modelID string) (string, error) 
 func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, modelID string, emit func(int, int, string)) (GenerationDone, error) {
 	var done GenerationDone
 	done.NoteID = note.ID
+	// A workspace opened after the download gets the model's questions now.
+	if _, err := s.prepareWorkspace(ctx, func(int, int, string) {}); err != nil {
+		return done, err
+	}
 	hits, err := s.dataset.Retrieve(ctx, truncateRunes(note.BodyMarkdown, queryRunes), baseQuestionsPerNote, enem.Filter{})
 	if err != nil {
 		return done, err
@@ -377,6 +424,8 @@ func publicMessage(err error) string {
 	switch {
 	case errors.Is(err, ErrNoDataset):
 		return ErrNoDataset.Error()
+	case errors.Is(err, ErrNoModel):
+		return ErrNoModel.Error()
 	case errors.Is(err, context.Canceled):
 		return "canceled"
 	default:

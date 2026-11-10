@@ -244,3 +244,22 @@ func TestEmbedMissingDropsVectorsForTextChangedMidEmbed(t *testing.T) {
 		t.Fatalf("EmbedMissing() after reimport = %d, %v; want 1", n, err)
 	}
 }
+
+func TestImportQuestionsStoresParsedQuestionsForRetrieval(t *testing.T) {
+	service, _, _ := newService(t)
+	questions := []Question{
+		{ID: "2023-100", Year: 2023, Number: 100, Area: AreaNatureza, Stem: "fotossíntese nas plantas", Alternatives: []string{"a", "b", "c", "d", "e"}, AnswerKey: "A"},
+		{ID: "2024-140", Year: 2024, Number: 140, Area: AreaMatematica, Stem: "função quadrática", Alternatives: []string{"a", "b", "c", "d", "e"}, AnswerKey: "C"},
+	}
+	stored, err := service.ImportQuestions(questions)
+	if err != nil || stored != 2 {
+		t.Fatalf("ImportQuestions() = %d, %v", stored, err)
+	}
+	if _, err := service.EmbedMissing(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	hits, err := service.Retrieve(context.Background(), "fotossíntese", 1, Filter{Years: []int{2023}})
+	if err != nil || len(hits) != 1 || hits[0].Question.ID != "2023-100" {
+		t.Fatalf("Retrieve() = %+v, %v", hits, err)
+	}
+}

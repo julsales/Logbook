@@ -56,7 +56,7 @@ func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.
 		}
 		return verdicts, nil
 	}
-	model := f.classifier.Family + " " + f.classifier.Params
+	model := f.classifier.ID()
 	for i, x := range features {
 		invalid, p := f.classifier.Invalid(x)
 		verdicts[i] = Verdict{Decision: DecisionApproved, PInvalid: p, Model: model}

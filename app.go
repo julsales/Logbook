@@ -16,8 +16,6 @@ import (
 	"logbook/internal/flashcards"
 	"logbook/internal/generalchat"
 	"logbook/internal/ingest"
-	"logbook/internal/ml/derived"
-	"logbook/internal/ml/enem"
 	"logbook/internal/ml/enemstudy"
 	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
@@ -37,8 +35,6 @@ import (
 
 const (
 	runtimeStartupTimeout = 30 * time.Second
-	// enemDeriveTimeout bounds one base question on the 30 s minimum-hardware target.
-	enemDeriveTimeout = 2 * time.Minute
 )
 
 type App struct {
@@ -95,8 +91,7 @@ func newApp(logger *slog.Logger) *App {
 	sourcedocsService.SetKBIndexer(ragService)
 	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
 	studytoolsService := studytools.NewService(workspaces, flashcardService, quizService)
-	enemService := enem.NewService(workspaces, completer, logger)
-	enemStudy := enemstudy.NewService(workspaces, noteService, enemService, derived.Generator{Completer: aiCompleter, Timeout: enemDeriveTimeout}, enemstudy.ShippedFilter(completer, logger), flashcardService, quizService, logger)
+	enemStudy := newENEMStudy(workspaces, noteService, completer, aiCompleter, flashcardService, quizService, logger)
 	appDataRoot, err := platform.AppDataPath()
 	if err != nil {
 		appDataRoot = ""

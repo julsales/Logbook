@@ -86,11 +86,53 @@ func (s *Service) ImportFiles(paths []string) (ImportResult, error) {
 	return result, nil
 }
 
+// ImportQuestions stores already parsed questions, such as those inside the
+// downloaded ENEM model, and returns how many were stored.
+func (s *Service) ImportQuestions(questions []Question) (int, error) {
+	repo, err := s.repository()
+	if err != nil {
+		return 0, err
+	}
+	if err := repo.upsertQuestions(questions); err != nil {
+		return 0, err
+	}
+	s.log("enem questions stored", "questions", len(questions))
+	return len(questions), nil
+}
+
 // ImportDir imports every *.jsonl file directly inside dir.
 func (s *Service) ImportDir(dir string) (ImportResult, error) {
+	paths, err := datasetFiles(dir)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	return s.ImportFiles(paths)
+}
+
+// ParseDir parses every *.jsonl file directly inside dir without storing
+// anything, for packing the questions into the ENEM model.
+func ParseDir(dir string) ([]Question, ParseStats, error) {
+	paths, err := datasetFiles(dir)
+	if err != nil {
+		return nil, ParseStats{}, err
+	}
+	var all []Question
+	var stats ParseStats
+	for _, path := range paths {
+		questions, fileStats, err := parseFile(path)
+		if err != nil {
+			return nil, stats, err
+		}
+		all = append(all, questions...)
+		stats = addStats(stats, fileStats)
+	}
+	return all, stats, nil
+}
+
+func datasetFiles(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return ImportResult{}, fmt.Errorf("read dataset dir: %w", err)
+		return nil, fmt.Errorf("read dataset dir: %w", err)
 	}
 	var paths []string
 	for _, entry := range entries {
@@ -99,10 +141,10 @@ func (s *Service) ImportDir(dir string) (ImportResult, error) {
 		}
 	}
 	if len(paths) == 0 {
-		return ImportResult{}, fmt.Errorf("no .jsonl files in %s", dir)
+		return nil, fmt.Errorf("no .jsonl files in %s", dir)
 	}
 	sort.Strings(paths)
-	return s.ImportFiles(paths)
+	return paths, nil
 }
 
 // EmbedMissing embeds every stored question that has no vector for the

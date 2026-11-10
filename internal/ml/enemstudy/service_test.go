@@ -9,6 +9,7 @@ import (
 	"logbook/internal/flashcards"
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemmodel"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"
@@ -51,8 +52,8 @@ type fakeDataset struct{ hits []enem.Hit }
 func (f fakeDataset) Retrieve(context.Context, string, int, enem.Filter) ([]enem.Hit, error) {
 	return f.hits, nil
 }
-func (fakeDataset) ImportDir(string) (enem.ImportResult, error) { return enem.ImportResult{}, nil }
-func (fakeDataset) EmbedMissing(context.Context) (int, error)   { return 0, nil }
+func (fakeDataset) ImportQuestions(q []enem.Question) (int, error) { return len(q), nil }
+func (fakeDataset) EmbedMissing(context.Context) (int, error)      { return 0, nil }
 func (f fakeDataset) Counts() ([]enem.AreaCount, error) {
 	return []enem.AreaCount{{Year: 2023, Area: enem.AreaNatureza, Count: len(f.hits)}}, nil
 }
@@ -107,6 +108,7 @@ func newHarness(t *testing.T, reply string, filter Filter) *harness {
 	dataset := fakeDataset{hits: []enem.Hit{{Question: baseQuestion, Score: 0.9}}}
 	service := NewService(provider, noteService, dataset, derived.Generator{Completer: fakeCompleter{reply}}, filter, cards, quizService, nil)
 	service.SetJobStarter(jobs)
+	service.SetModel(&fakeModel{installed: true, bundle: modelBundle(nil)}, enemmodel.Release{})
 	h := &harness{fixture: fixture, service: service, jobs: jobs, review: reviewService, flashcards: cards, noteID: note.ID}
 	service.SetEmit(func(event string, _ any) { h.events = append(h.events, event) })
 	return h

@@ -286,6 +286,9 @@ func LoadClassifier(data []byte) (Classifier, error) {
 	return c, nil
 }
 
+// ID names the classifier as stored with each verdict ("family params").
+func (c Classifier) ID() string { return c.Family + " " + c.Params }
+
 func (c Classifier) model() Model {
 	switch {
 	case c.Logistic != nil:

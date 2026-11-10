@@ -89,19 +89,24 @@ func TestClassifierFilterKeepsRejectedQuestionsOutOfQuizAndFlashcards(t *testing
 	}
 }
 
-func TestShippedFilterLeavesPairsUnfilteredUntilAModelShips(t *testing.T) {
-	classifier, err := validity.Shipped()
-	if err != nil {
-		t.Fatalf("Shipped() error = %v", err)
-	}
-	if classifier != nil {
-		t.Skip("a classifier ships with this build")
-	}
-	verdicts, err := ShippedFilter(answerEmbedder{}, nil).Check(context.Background(), baseQuestion, []derived.Pair{{Question: "q", Answer: "a"}})
+func TestModelFilterIsUnfilteredWithoutTheModel(t *testing.T) {
+	filter := ModelFilter{Model: &fakeModel{}, Embedder: answerEmbedder{}}
+	verdicts, err := filter.Check(context.Background(), baseQuestion, []derived.Pair{{Question: "q", Answer: "a"}})
 	if err != nil {
 		t.Fatalf("Check() error = %v", err)
 	}
 	if len(verdicts) != 1 || verdicts[0].Decision != DecisionUnfiltered {
 		t.Fatalf("verdicts = %+v, want one unfiltered", verdicts)
+	}
+}
+
+func TestModelFilterUsesTheDownloadedClassifier(t *testing.T) {
+	filter := ModelFilter{Model: &fakeModel{installed: true, bundle: modelBundle(answerKeyClassifier())}, Embedder: answerEmbedder{}}
+	verdicts, err := filter.Check(context.Background(), baseQuestion, []derived.Pair{{Question: "q", Answer: "Fotossíntese"}, {Question: "q", Answer: "Osmose"}})
+	if err != nil {
+		t.Fatalf("Check() error = %v", err)
+	}
+	if verdicts[0].Decision != DecisionApproved || verdicts[1].Decision != DecisionRejected || verdicts[0].Model != "decision_tree test" {
+		t.Fatalf("verdicts = %+v, want the key answer approved and the other rejected by the model", verdicts)
 	}
 }
