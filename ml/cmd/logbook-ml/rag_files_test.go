@@ -12,7 +12,7 @@ func TestCommittedQueryCandidatesAreCompleteButNeverPrejudged(t *testing.T) {
 		name  string
 		count int
 	}{{"enem", 40}, {"chat", 20}} {
-		rows, err := readEvalJSONL[rageval.Case](filepath.Join("..", "..", "ml", "docs", "rag", tt.name+"-queries.template.jsonl"))
+		rows, err := readEvalJSONL[rageval.Case](filepath.Join("..", "..", "docs", "rag", tt.name+"-queries.template.jsonl"))
 		if err != nil {
 			t.Fatal(err)
 		}

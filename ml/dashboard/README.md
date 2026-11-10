@@ -15,8 +15,8 @@ Sem Docker: `pip install -r requirements.txt && streamlit run app.py` (lê `../.
 Dois comandos só imprimem o resultado; salve com `-json` para o dashboard ler:
 
 ```bash
-go run ./cmd/logbook-ml derive-report -json > ml/experiments/derive-report.json
-go run ./cmd/logbook-ml label-agreement -json -a ... -b ... > ml/experiments/label-agreement.json
+go run ./ml/cmd/logbook-ml derive-report -json > ml/experiments/derive-report.json
+go run ./ml/cmd/logbook-ml label-agreement -json -a ... -b ... > ml/experiments/label-agreement.json
 ```
 
 `metrics.py` lê os relatórios e define meta e situação de cada métrica (sem dependências, testado em `test_metrics.py`); `app.py` só desenha. Ao mudar o formato de um relatório, ajuste `metrics.py`, `make_sample.py` e os testes. Testes: `python3 -m unittest`.

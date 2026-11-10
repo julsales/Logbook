@@ -94,7 +94,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Downloading the Socratic model is what turns on Socratic mode: without it the Socratic button is disabled and explains where to download it; with it, Socratic turns in note chat and general chat always use the Socratic model (Ask and Explain keep the selected chat model). It is pulled through Ollama from `hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M`.
 - Each predictive model has an evaluation with and without it: `logbook-ml enem-eval` for the ENEM model; `logbook-ml socratic-eval` compares the Socratic model with the base model under the same current Socratic instruction (RF10).
 - A build pins the published release of each model (URL plus SHA-256); until a trained model is published, its download shows "Not published yet".
-- In code, ML-track production Go packages live under `internal/ml/` (`enem`, `enemmodel`, `enemstudy`, `derived`, `labeling`, `validity`, `rageval`, `studystats`), their Wails methods and wiring live in `app_ml.go`, and their frontend lives in `frontend/src/ml/`. Core packages never import `internal/ml/`; only the app wiring does. `internal/rag` stays core because note chat uses it. The offline experiments stay in `cmd/logbook-ml`.
+- In code, ML-track production Go packages live under `internal/ml/` (`enem`, `enemmodel`, `enemstudy`, `derived`, `labeling`, `validity`, `rageval`, `studystats`), their Wails methods and wiring live in `app_ml.go`, and their frontend lives in `frontend/src/ml/`. Core packages never import `internal/ml/`; only the app wiring does. `internal/rag` stays core because note chat uses it. The offline experiments stay in `ml/cmd/logbook-ml`.
 
 ### Study indicators per ENEM area — 2026-11-08
 

@@ -21,7 +21,7 @@ done
 ls "$ROOT"/enem/*.jsonl >/dev/null 2>&1 || { echo "erro: falta ml/experiments/enem; rode ml/install.sh" >&2; exit 1; }
 
 cd "$LOGBOOK_DIR"
-ml() { go run ./cmd/logbook-ml "$@"; }
+ml() { go run ./ml/cmd/logbook-ml "$@"; }
 
 commands="$(ml 2>&1 || true)"
 if ! grep -q "enem-model-pack" <<<"$commands"; then

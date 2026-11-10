@@ -4,9 +4,9 @@ Overview of the `ml/` folder (what is Go, what is Python, training and dashboard
 
 RF08 retrieval and human answer evaluation is documented in [`rag/README.md`](rag/README.md): corpus indexing, annotation preparation, `rag-eval`, and `rag-score`.
 
-Operational guide for the offline steps of the ML track. In the codebase, ML-track code lives in `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and `cmd/logbook-ml`. The contract (targets, splits, metrics) is [`specs/features/ml-track.md`](../../specs/features/ml-track.md); the source proposal is [`ml/docs/Logbook_Revisao_SR1.pdf`](Logbook_Revisao_SR1.pdf).
+Operational guide for the offline steps of the ML track. In the codebase, ML-track code lives in `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and `ml/cmd/logbook-ml`. The contract (targets, splits, metrics) is [`specs/features/ml-track.md`](../../specs/features/ml-track.md); the source proposal is [`ml/docs/Logbook_Revisao_SR1.pdf`](Logbook_Revisao_SR1.pdf).
 
-All steps run through `logbook-ml`, which reuses the app's internal packages and the local Ollama runtime. Experiments use their own workspace (`ml/experiments/workspace.sqlite3` by default, ignored by git), never the student's real workspace. Run `go run ./cmd/logbook-ml` to list commands.
+All steps run through `logbook-ml`, which reuses the app's internal packages and the local Ollama runtime. Experiments use their own workspace (`ml/experiments/workspace.sqlite3` by default, ignored by git), never the student's real workspace. Run `go run ./ml/cmd/logbook-ml` to list commands.
 
 ## RF01 — ENEM questions and the retrieval submodel
 
@@ -15,10 +15,10 @@ All steps run through `logbook-ml`, which reuses the app's internal packages and
 python3 scripts/fetch-enem-dataset.py --out ml/experiments/enem
 
 # 2. Import the text-only questions and embed them with the app's embedding model (needs Ollama running)
-go run ./cmd/logbook-ml enem-import -dir ml/experiments/enem
+go run ./ml/cmd/logbook-ml enem-import -dir ml/experiments/enem
 
 # 3. Retrieve the ENEM questions closest to some study content
-go run ./cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celular" -k 8
+go run ./ml/cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celular" -k 8
 ```
 
 `enem-import` prints the stored count per edition and area; the target is 393 text-only questions across 2022–2024. Records marked `IU` (image understanding), with figures or image placeholders, and screen-reader (`ledor`) duplicates are skipped. Area comes from an explicit `area` field when present, otherwise from the standard ENEM question numbering. Retrieval searches only the 2022–2023 development editions by default; pass `-years 2024` (or another list) to search the test edition explicitly, and `-area natureza` to restrict the area.
@@ -35,13 +35,13 @@ No CLI step. With the ENEM model downloaded, the Study view (sidebar → Study) 
 
 ```bash
 # 1. Draw the base questions: 100 from 2022–2023 (dev) and 48 from 2024 (test), stratified by area
-go run ./cmd/logbook-ml derive-sample
+go run ./ml/cmd/logbook-ml derive-sample
 
 # 2. Generate three derived questions per base question with each model (resumable; Ctrl-C keeps progress)
-go run ./cmd/logbook-ml derive-generate -models qwen3:4b,qwen3:1.7b
+go run ./ml/cmd/logbook-ml derive-generate -models qwen3:4b,qwen3:1.7b
 
 # 3. Format (≥95%), diversity (≥90%), and latency (median ≤30 s) per model
-go run ./cmd/logbook-ml derive-report
+go run ./ml/cmd/logbook-ml derive-report
 ```
 
 The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three non-empty question/answer pairs (reasoning blocks and code fences are tolerated). A triple is diverse when no two of its questions reach word-set Jaccard 0.8 after case and accent folding. Every generation is marked synthetic, since its content is LLM-generated.
@@ -51,7 +51,7 @@ The base question travels to the model as the delimited note document, never ins
 ```bash
 # 1. Blind sheets (one per annotator; no model, split, or area columns; rows shuffled). Add -pilot 60 for a pilot round:
 #    60 items drawn at random with the seed, the same ones in every annotator's pilot sheet.
-go run ./cmd/logbook-ml label-export -annotators a,b
+go run ./ml/cmd/logbook-ml label-export -annotators a,b
 
 # 2. Each annotator fills the four 0/1 criteria in their sheet (sim/não also accepted)
 #    consistente_gabarito, mesmo_conteudo, independente, resposta_unica
@@ -59,10 +59,10 @@ go run ./cmd/logbook-ml label-export -annotators a,b
 # 3. Agreement on questao_valida and per criterion (target κ ≥ 0.60; works on partly filled sheets).
 #    Kappa is undefined when chance agreement is 1 (for example, both raters use only one constant label);
 #    the report prints null/undefined and does not meet the target in that case.
-go run ./cmd/logbook-ml label-agreement -a ml/experiments/labeling/sheet-a.csv -b ml/experiments/labeling/sheet-b.csv
+go run ./ml/cmd/logbook-ml label-agreement -a ml/experiments/labeling/sheet-a.csv -b ml/experiments/labeling/sheet-b.csv
 
 # 4. Final dataset; disagreements go to disagreements.csv to adjudicate, then pass it back
-go run ./cmd/logbook-ml label-merge -a ...sheet-a.csv -b ...sheet-b.csv -adjudication ml/experiments/labeling/disagreements.csv
+go run ./ml/cmd/logbook-ml label-merge -a ...sheet-a.csv -b ...sheet-b.csv -adjudication ml/experiments/labeling/disagreements.csv
 ```
 
 `questao_valida` is 1 only when all four criteria are 1. The merged dataset (`ml/experiments/labelled.jsonl`) keeps split, area, model, and base id for the classifier, and marks every row synthetic because the questions are LLM-generated even though the labels are human.
@@ -71,10 +71,10 @@ go run ./cmd/logbook-ml label-merge -a ...sheet-a.csv -b ...sheet-b.csv -adjudic
 
 ```bash
 # 1. Embed each labelled question, its answer, the base stem, and the alternatives into 8 features (needs Ollama)
-go run ./cmd/logbook-ml classify-features
+go run ./ml/cmd/logbook-ml classify-features
 
 # 2. Grouped 5-fold CV on 2022–2023, one test on 2024, report + exported model
-go run ./cmd/logbook-ml classify-train
+go run ./ml/cmd/logbook-ml classify-train
 ```
 
 The positive class is **invalid**, since the app uses the classifier to discard questions. Features (`internal/ml/validity/features.go`) are embedding similarities of the derived question to the stem, of the answer to the correct and to the closest wrong alternative (and their margin), of the question+answer pair to stem+key, of the question to its own answer, plus log word counts.
@@ -85,11 +85,11 @@ Compared families: two baselines (majority-class prior; a one-feature rule on an
 
 ```bash
 # 1. Pack the classifier exported by classify-train with the ENEM questions into the downloadable model
-go run ./cmd/logbook-ml enem-model-pack -dir ml/experiments/enem
+go run ./ml/cmd/logbook-ml enem-model-pack -dir ml/experiments/enem
 # prints the file (ml/experiments/enem-model.json.gz) and its sha256
 
 # 2. With and without the model: questions a student would be served on 2024 (held out)
-go run ./cmd/logbook-ml enem-eval
+go run ./ml/cmd/logbook-ml enem-eval
 ```
 
 `enem-eval` compares serving every derived question (no model) with serving only those the classifier approves, against the human `questao_valida` labels of the chosen split: share of invalid questions among those served in each case, share of valid questions the model keeps, and share of invalid ones it blocks. The result is marked synthetic because the questions are LLM-generated, even though the labels are human.
@@ -107,7 +107,7 @@ The app downloads exactly what a build pins, so publishing is a release step plu
 
 ```bash
 # Needs Ollama with both models pulled and the ENEM questions imported (enem-import)
-go run ./cmd/logbook-ml socratic-eval            # 60 scenarios from 2024, stratified by area
+go run ./ml/cmd/logbook-ml socratic-eval            # 60 scenarios from 2024, stratified by area
 ```
 
 Each scenario is a real 2024 ENEM question given to the tutor as the note document (with its answer key) plus the same scripted student turn. Both conditions get the same current Socratic instruction: **with** is the Socratic model (`socratic.ModelID`), **without** is the base `qwen3:1.7b`. Every reply is scored automatically: it asks a question, it does not reveal the answer (the correct alternative's text or its letter), and it is in Portuguese; a valid Socratic turn meets all three (reasoning blocks are ignored). The report gives the valid-turn, question, leakage and Portuguese rates for each side, the discordant pairs, and the exact McNemar p-value; it is marked synthetic because the student turn is scripted. `socratic-blind.csv` holds both replies per scenario as A/B in a seeded random order with empty `nota_a`/`nota_b` columns for the blind 1–5 pedagogical rating, and `socratic-blind-key.csv` says which was which.
@@ -119,11 +119,11 @@ In the app, Socratic mode is disabled until the Socratic model is downloaded fro
 ```bash
 # 1. On the minimum-hardware machine, with Ollama running and qwen3:1.7b pulled:
 #    time three derived questions and a Socratic tutor reply for 10 base questions
-go run ./cmd/logbook-ml bench -model qwen3:1.7b -n 10 -out ml/experiments/bench.json
+go run ./ml/cmd/logbook-ml bench -model qwen3:1.7b -n 10 -out ml/experiments/bench.json
 
 # 2. Generate the plan B derivations (resumable) and keep the valid, diverse ones
-go run ./cmd/logbook-ml derive-generate -models qwen3:1.7b
-go run ./cmd/logbook-ml planb-pack -n 20 -out ml/experiments/plan-b
+go run ./ml/cmd/logbook-ml derive-generate -models qwen3:1.7b
+go run ./ml/cmd/logbook-ml planb-pack -n 20 -out ml/experiments/plan-b
 ```
 
 `bench` records OS, architecture, CPU count, RAM and VRAM next to the timings. The targets are a median of 30 s or less for three derived questions (from `derive-report`) and 10 s or less for a tutor reply. The tutor reply uses the side chat's Socratic instructions, with the base question as the note. Commit the JSON report under `ml/docs/bench/` together with the name of the machine model.

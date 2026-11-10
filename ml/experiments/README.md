@@ -1,6 +1,6 @@
 # ml/experiments
 
-Dados e resultados da trilha de ML. Os comandos `go run ./cmd/logbook-ml ...` e os scripts de `ml/` escrevem aqui por padrão, e o dashboard (`ml/dashboard`) lê daqui.
+Dados e resultados da trilha de ML. Os comandos `go run ./ml/cmd/logbook-ml ...` e os scripts de `ml/` escrevem aqui por padrão, e o dashboard (`ml/dashboard`) lê daqui.
 
 Entra no git: questões base e derivadas, planilhas dos anotadores (`labeling/`), `labelled.jsonl`, atributos, relatórios (`*-report.json`, `*-eval.json`, `bench.json`), as notas do plano B e as rodadas congeladas em `evals/<enem|socratic|rag|bench>/<AAAA-MM-DD>-<nome>/` (com um `NOTES.md` dizendo o commit, os modelos e as flags).
 

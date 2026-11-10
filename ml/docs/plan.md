@@ -55,7 +55,7 @@ func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.
 ```
 
 - Limiar: o `Threshold` do classificador exportado pelo RF04; não há limiar por chamada.
-- Textos e embeddings: `validity.PairFeatures`, já compartilhado pelo treino (`buildExamples` em `cmd/logbook-ml/classify.go`) e pelo filtro no #115, usa `ai.EmbedModel` em um lote por chamada.
+- Textos e embeddings: `validity.PairFeatures`, já compartilhado pelo treino (`buildExamples` em `ml/cmd/logbook-ml/classify.go`) e pelo filtro no #115, usa `ai.EmbedModel` em um lote por chamada.
 - Falhas: sem classificador ou com o embedding indisponível, todos os pares saem `Unfiltered` com `err == nil`, para nunca bloquear o quiz. Só o cancelamento do contexto devolve erro (`ctx.Err()`).
 - Uso no RF05: `Approved` e `Unfiltered` podem ir para o quiz e para a proposta de flashcards; `Rejected` nunca. O RF05 declara a interface no próprio pacote (`Check(...)`) e usa um fake até o RF06 entrar.
 - Persistência: a migração do RF05 cria em cada questão derivada `p_invalid REAL NULL`, `filter_decision TEXT NOT NULL CHECK (filter_decision IN ('approved','rejected','unfiltered'))` e `filter_model TEXT NULL`. O RF06 não cria tabela.
