@@ -6,9 +6,9 @@ Operational guide for the offline steps of the ML track. The contract (targets, 
 
 All steps run through `logbook-ml`, which reuses the app's internal packages and the local Ollama runtime. Experiments use their own workspace (`ml-experiments/workspace.sqlite3` by default, ignored by git), never the student's real workspace. Run `go run ./cmd/logbook-ml` to list commands.
 
-## Data, labelling sheets, and eval results
+## Training, data, eval results and dashboard
 
-The data the commands produce lives in a separate private repository, [`julsales/logbook-ml`](https://github.com/julsales/logbook-ml): derived questions, the annotators' sheets, `labelled.jsonl`, eval reports (with and without each auxiliary model), and the results dashboard. Clone it as `ml-experiments/`, which is the default path of every `logbook-ml` command and is ignored by this repository's git:
+A separate private repository, [`julsales/logbook-ml`](https://github.com/julsales/logbook-ml), is where both predictive models are trained from and where their data and results live: derived questions, the annotators' sheets, `labelled.jsonl`, eval reports (with and without each auxiliary model), and a Dockerised metrics dashboard. The Socratic model's QLoRA training is Python code in that repository. The ENEM classifier is still trained by the Go commands here, because the app computes its features with the same code; that repository's `training/enem/train.sh` only calls them. Clone it as `ml-experiments/`, which is the default path of every `logbook-ml` command and is ignored by this repository's git:
 
 ```bash
 git clone https://github.com/julsales/logbook-ml.git ml-experiments
