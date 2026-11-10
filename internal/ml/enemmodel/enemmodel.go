@@ -33,12 +33,28 @@ const (
 	maxDownloadBytes = 64 << 20
 )
 
+// The ENEM model is published on Hugging Face, next to the Socratic model,
+// because the app downloads it without signing in.
+const (
+	// HFRepo is the Hugging Face model repository that holds FileName.
+	HFRepo = "julsales/logbook-enem-model"
+	// HFRevision is the tag of the published version in HFRepo. A new model
+	// version gets a new tag and a new checksum.
+	HFRevision = "v1"
+)
+
 // Published is the release the app downloads. Its SHA256 stays empty until
 // the trained model is published (docs/ml/README.md, "Publishing the
 // predictive models"); while empty, the download is off.
-var Published = Release{
-	URL:    "https://github.com/julsales/Logbook/releases/download/enem-model-v1/" + FileName,
-	SHA256: "",
+var Published = HuggingFace(HFRepo, HFRevision, "")
+
+// HuggingFace locates FileName at a revision of a Hugging Face model
+// repository, pinned by its sha256.
+func HuggingFace(repo, revision, sha string) Release {
+	return Release{
+		URL:    "https://huggingface.co/" + repo + "/resolve/" + revision + "/" + FileName,
+		SHA256: sha,
+	}
 }
 
 // ErrNotPublished means the model has not been published for this build.

@@ -98,7 +98,7 @@ In the app, `enemstudy.ModelFilter` reads the classifier from the downloaded mod
 
 The app downloads exactly what a build pins, so publishing is a release step plus a one-line code change:
 
-1. **ENEM model.** Upload `ml-experiments/enem-model.json.gz` as the asset `enem-model.json.gz` of the GitHub release `enem-model-v1` of this repository, then set `enemmodel.Published.SHA256` (`internal/ml/enemmodel/enemmodel.go`) to the sha256 that `enem-model-pack` printed. Until that value is set, the app shows the ENEM model as "Not published yet". A new model version gets a new release tag and checksum.
+1. **ENEM model.** Both models are published on Hugging Face, because the app downloads them without signing in and this repository is private. Create the public model repository `julsales/logbook-enem-model` (`enemmodel.HFRepo`), upload `ml-experiments/enem-model.json.gz` as `enem-model.json.gz`, and tag that commit `v1` (`enemmodel.HFRevision`), for example with `huggingface-cli upload julsales/logbook-enem-model ml-experiments/enem-model.json.gz enem-model.json.gz` followed by `huggingface-cli tag julsales/logbook-enem-model v1`. Then pass the sha256 that `enem-model-pack` printed to `enemmodel.Published` (`internal/ml/enemmodel/enemmodel.go`). Until that value is set, the app shows the ENEM model as "Not published yet". A new model version gets a new tag and checksum.
 
 ## Local benchmark and demo plan B (LOG-24)
 
