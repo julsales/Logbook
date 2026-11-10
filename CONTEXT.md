@@ -27,6 +27,18 @@ If this file conflicts with an old phase/task document, this file and the curren
 - New pushes cancel superseded CI runs for the same PR. Closing or merging a PR triggers cleanup of its CI artifacts, without deleting release assets or artifacts belonging to open PRs.
 - Version-tag releases retain their packaging uploads and publication flow.
 
+### RAG evaluation — 2026-10-25
+
+- RF08 evaluates ENEM and general-chat retrieval separately with 40 and 20 human-reviewed relevance queries. Hit@8 uses the first eight eligible results; MRR uses the full eligible production ranking, without the UI result cap.
+- Faithfulness, citation support, and answer relevance require two distinct human raters; no LLM judge or fabricated annotations. Query candidates are explicitly synthetic and unreviewed until the team supplies relevance judgments.
+- General chat currently exposes turn-level source references. Citation evaluation requires human alignment to verbatim answer sentences; unaligned references are unsupported. Reports name this protocol instead of claiming the app emits inline citations.
+- RF08 chunk identities distinguish source files and repeated occurrences, remaining stable when the same source-file inventory is rebuilt with different SQLite ids. Positive reference-support judgments require both a verbatim answer claim and an excerpt of its captured source; this measures support under human alignment, not model-emitted inline citation accuracy.
+- Experiment evidence stays in the ignored ML workspace. Aggregate reports omit note bodies, prompts, and generated answers and distinguish real/synthetic/mixed provenance.
+
+### Branch naming — 2026-10-25, widened 2026-11-10
+
+- Branch names and pull request titles must never contain the name of an AI tool or coding agent (`codex`, `claude`, `cursor`, `copilot`, or any similar tool); use descriptive names such as `feat/`, `fix/`, or `docs/`. The 2026-10-25 wording covered only `codex` and is superseded by this one.
+
 ### Documentation and agent context — 2026-09-15
 
 - The root `PLAN.md` is retired as an active source of truth. Its Phase 1 hardening snapshot is preserved under `specs/history/phase-1/hardening-plan.md` for regression/debugging context.
