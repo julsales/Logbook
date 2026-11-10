@@ -80,3 +80,6 @@ storage/
 
 # ML track experiment data (datasets, workspaces, reports)
 ml-experiments/
+
+# Locally built CLI binaries
+/logbook-ml
