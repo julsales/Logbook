@@ -87,15 +87,24 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode, falling back to the current instruction when the model is missing.
 - The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
 - Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
+### ML features are downloadable predictive models — 2026-11-10
+
+- The ML track's contribution in the app is **two auxiliary predictive models the user downloads**: the **ENEM model** (questao_valida classifier, RF04/RF06) and the **Socratic model** (Qwen3-1.7B fine-tuned with QLoRA, RF09–RF11). Both are listed in Settings → AI and Chat → "Predictive models", next to the chat models, with the download icon and an "ML" badge.
+- The app ships **no dataset** and never downloads a dataset. The ENEM model is one file (`enem-model.json.gz`) holding the classifier and the text-only ENEM questions it checks against; downloading it is what turns on the ENEM features (quiz section, flashcard action, ENEM progress in reviews). Removing it hides them again.
+- Downloading the Socratic model is what turns on Socratic mode (separate change).
+- Each predictive model has an evaluation with and without it: `logbook-ml enem-eval` for the ENEM model; the Socratic evaluation compares the fine-tuned model with the base model and the current instruction.
+- Both models are published on **Hugging Face** (decided 2026-11-10), because the app downloads without signing in and this repository is private: the ENEM model as `enem-model.json.gz` in the public model repository `julsales/logbook-enem-model` at a tag, the Socratic model as the GGUF that Ollama pulls from `hf.co/julsales/logbook-socratic-qwen3-1.7b`. A build pins each published version (ENEM: repository, tag and SHA-256, checked after the download); until a trained model is published, its download shows "Not published yet".
+- In code, ML-track production Go packages live under `internal/ml/` (`enem`, `enemmodel`, `enemstudy`, `derived`, `labeling`, `validity`, `rageval`, `studystats`), their Wails methods and wiring live in `app_ml.go`, and their frontend lives in `frontend/src/ml/`. Core packages never import `internal/ml/`; only the app wiring does. `internal/rag` stays core because note chat uses it. The offline experiments stay in `cmd/logbook-ml`.
+
 ### Study indicators per ENEM area — 2026-11-08
 
 - The study view carries a small read-only panel: retention, mean FSRS retrievability, and ENEM quiz accuracy per area, plus FSRS log loss versus a constant prediction replayed over the real review log. It is descriptive, computed on demand from existing tables, and marked as real data; it never drives scheduling or quiz adaptation.
 
 ### ENEM-derived questions in the quiz and as flashcards — 2026-11-08
 
-- The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker; the import and the per-note generation run as cancellable background jobs.
+- ~~The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker~~ (superseded 2026-11-10: ENEM questions come inside the downloadable ENEM model, see above). The import and the per-note generation run as cancellable background jobs.
 - Derived questions are a quiz source of their own ("Questões do ENEM"), independent of flashcards and of the note-body quiz. They become flashcards only after explicit confirmation, keep their ENEM area and base question id, and ride the existing FSRS review so history can be read per area.
-- The app consumes the RF06 filter through the `Check` contract in `docs/ml/plan.md`. It runs the classifier bundled with the build (`internal/validity/model/validity-model.json`); while no trained model is bundled every pair is `unfiltered` and still served. `rejected` pairs are never served.
+- The app consumes the RF06 filter through the `Check` contract in `docs/ml/plan.md`, using the classifier inside the downloaded ENEM model. A model file that cannot be read leaves pairs `unfiltered` and still served. `rejected` pairs are never served.
 
 ### Quizzes are independent of flashcards — 2026-10-08
 
@@ -144,4 +153,5 @@ Add only terminology that agents and contributors need to use consistently acros
 
 Keep replaced decisions here when their history may explain existing code/tests. Include the replacement date and pointer to the new decision/spec.
 
-_None recorded yet._
+- **ENEM dataset import in Settings → Workspace (2026-11-08)** — replaced 2026-11-10: the app carries no dataset; the ENEM questions come inside the downloadable ENEM model. See "ML features are downloadable predictive models".
+- **Classifier embedded in the build (`internal/ml/validity/model`, 2026-11-10 morning, #149)** — replaced the same day by the downloadable ENEM model.

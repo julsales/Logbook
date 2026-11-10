@@ -8,7 +8,7 @@ import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 const mocks = vi.hoisted(() => ({
   cancelOperation: vi.fn(),
   completeQuiz: vi.fn(),
-  enemDatasetStatus: vi.fn(),
+  enemModelStatus: vi.fn(),
   listENEMDerivedQuestions: vi.fn(),
   selectedChatModel: vi.fn(),
   startENEMGeneration: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock('../lib/wailsEvents', async () => {
 vi.mock('../../wailsjs/go/main/App', () => ({
   CancelOperation: mocks.cancelOperation,
   CompleteQuiz: mocks.completeQuiz,
-  ENEMDatasetStatus: mocks.enemDatasetStatus,
+  ENEMModelStatus: mocks.enemModelStatus,
   ListENEMDerivedQuestions: mocks.listENEMDerivedQuestions,
   SelectedChatModel: mocks.selectedChatModel,
   StartENEMGeneration: mocks.startENEMGeneration,
@@ -39,7 +39,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
 const enemQuestion = {id: 7, noteId: 41, baseQuestionId: '2023-100', area: 'natureza', model: 'qwen3:1.7b', question: 'Qual processo produz O2?', answer: 'Fotossíntese', filterDecision: 'unfiltered', synthetic: true};
 
 function resetENEM(dataset: number, derived: unknown[]) {
-  mocks.enemDatasetStatus.mockResolvedValue({questions: dataset});
+  mocks.enemModelStatus.mockResolvedValue({published: true, installed: dataset > 0, questions: dataset, classifier: 'logistic C=1'});
   mocks.listENEMDerivedQuestions.mockResolvedValue(derived);
   mocks.selectedChatModel.mockResolvedValue('qwen3:1.7b');
   mocks.startENEMGeneration.mockResolvedValue('job-enem');
@@ -107,11 +107,15 @@ describe('QuizPanel note switches', () => {
 });
 
 describe('QuizPanel ENEM source', () => {
-  it('points to the dataset import when no ENEM questions are stored', async () => {
+  it('shows nothing about ENEM until the ENEM model is downloaded', async () => {
     render(<QuizPanel noteId={41} />);
 
-    expect(await screen.findByText(/Import the ENEM dataset in Settings/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Start quiz'})).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.enemModelStatus).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('region', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+    expect(screen.queryByText(/ENEM/)).not.toBeInTheDocument();
   });
 
   it('starts a quiz from the derived ENEM questions without touching the note quiz', async () => {
@@ -135,7 +139,7 @@ describe('QuizPanel ENEM source', () => {
 
     expect(await screen.findByText(/No ENEM-derived questions for this note yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Questões do ENEM'})).toBeDisabled();
-    await user.click(screen.getByRole('button', {name: 'Generate from this note'}));
+    await user.click(screen.getByRole('button', {name: 'Generate from ENEM questions'}));
 
     await waitFor(() => {
       expect(mocks.startENEMGeneration).toHaveBeenCalledWith(41, 'qwen3:1.7b');
@@ -147,5 +151,23 @@ describe('QuizPanel ENEM source', () => {
 
     expect(await screen.findByText(/1 question derived from ENEM/)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Questões do ENEM'})).toBeEnabled();
+  });
+
+  it('still reports a generation failure that arrives while an ENEM quiz is running', async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    resetENEM(393, [enemQuestion]);
+    render(<QuizPanel noteId={41} onError={onError} />);
+
+    await user.click(await screen.findByRole('button', {name: 'Generate from ENEM questions'}));
+    await waitFor(() => {
+      expect(mocks.startENEMGeneration).toHaveBeenCalledWith(41, 'qwen3:1.7b');
+    });
+    await user.click(screen.getByRole('button', {name: 'Questões do ENEM'}));
+    expect(await screen.findByText('Qual processo produz O2?')).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+
+    emitWailsEvent('enem:generation:error', {jobId: 'job-enem', noteId: 41, message: 'model reply was not valid JSON'});
+    expect(onError).toHaveBeenCalledWith('model reply was not valid JSON');
   });
 });

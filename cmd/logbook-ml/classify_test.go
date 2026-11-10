@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"logbook/internal/derived"
-	"logbook/internal/enem"
-	"logbook/internal/labeling"
-	"logbook/internal/validity"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/labeling"
+	"logbook/internal/ml/validity"
 )
 
 type lengthEmbedder struct{ calls int }

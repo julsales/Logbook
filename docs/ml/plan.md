@@ -15,7 +15,7 @@ Como rodar cada passo: `docs/ml/README.md`. #112 e #113 foram mesclados em 2026-
 
 ## Entregas restantes
 
-O #115 já contém a biblioteca do filtro RF06 (`PairFeatures`, `NewFilter`, `Check` e `Shipped`) e seus testes. A integração no app e a avaliação com o modelo real continuam pendentes.
+O #115 já contém a biblioteca do filtro RF06 (`PairFeatures`, `NewFilter` e `Check`) e seus testes. A integração no app e a avaliação com o modelo real continuam pendentes.
 
 ### 5. RF06 — filtro do classificador no app · LOG-17 / #120
 - Embarcar o modelo exportado pelo RF04 (`validity-model.json`) e carregá-lo com `validity.LoadClassifier`; recusar modelo com lista de features diferente da build.
@@ -26,7 +26,7 @@ O #115 já contém a biblioteca do filtro RF06 (`PairFeatures`, `NewFilter`, `Ch
 
 ### Contrato RF06 ↔ RF05 (LOG-17 entrega, LOG-18 consome)
 
-Definido de antemão para lfan (RF06) e tcq (RF05) trabalharem em paralelo sem combinar nada. Já está implementado na biblioteca incluída no #115, em `internal/validity/filter.go`:
+Definido de antemão para lfan (RF06) e tcq (RF05) trabalharem em paralelo sem combinar nada. Já está implementado na biblioteca incluída no #115, em `internal/ml/validity/filter.go`:
 
 ```go
 type Decision string

@@ -2,7 +2,7 @@
 
 RF08 retrieval and human answer evaluation is documented in [`rag/README.md`](rag/README.md): corpus indexing, annotation preparation, `rag-eval`, and `rag-score`.
 
-Operational guide for the offline steps of the ML track. The contract (targets, splits, metrics) is [`specs/features/ml-track.md`](../../specs/features/ml-track.md); the source proposal is [`docs/proposal/Logbook_Revisao_SR1.pdf`](../proposal/Logbook_Revisao_SR1.pdf).
+Operational guide for the offline steps of the ML track. In the codebase, ML-track code lives in `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and `cmd/logbook-ml`. The contract (targets, splits, metrics) is [`specs/features/ml-track.md`](../../specs/features/ml-track.md); the source proposal is [`docs/proposal/Logbook_Revisao_SR1.pdf`](../proposal/Logbook_Revisao_SR1.pdf).
 
 All steps run through `logbook-ml`, which reuses the app's internal packages and the local Ollama runtime. Experiments use their own workspace (`ml-experiments/workspace.sqlite3` by default, ignored by git), never the student's real workspace. Run `go run ./cmd/logbook-ml` to list commands.
 
@@ -23,11 +23,11 @@ go run ./cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celul
 
 ## RF05 + RF07 — ENEM questions in the app
 
-No CLI step. In the desktop app, Settings → Workspace → "Import folder" picks the directory with the `<year>.jsonl` files from `scripts/fetch-enem-dataset.py` and embeds them in the background. In a note's Quiz tab, "Generate from this note" derives questions with the selected chat model; "Questões do ENEM" starts a quiz from them. The Flashcards tab turns chosen pairs into FSRS cards after confirmation. Derived rows live in `enem_derived_questions` (migration 008) with the RF06 verdict columns `p_invalid`, `filter_decision`, `filter_model`; `internal/enemstudy.Filter` is the consumer side of the RF06 contract, implemented by `validity.Filter`.
+No CLI step. The app ships without any ENEM data. ENEM features appear only after the user downloads the **ENEM model** in Settings → AI and Chat → "Predictive models": one file with the questao_valida classifier (RF04/RF06) and the text-only ENEM questions it checks against, built with `enem-model-pack` below. Downloading verifies the published SHA-256, then stores the questions in the workspace and embeds them in a background job (a workspace opened later gets them on its first generation). In a note's Quiz tab, "Generate from ENEM questions" derives questions with the selected chat model; "Questões do ENEM" starts a quiz from them. The Flashcards tab turns chosen pairs into FSRS cards after confirmation. Every ENEM surface carries an "ML" badge. Derived rows live in `enem_derived_questions` (migration 008) with the RF06 verdict columns `p_invalid`, `filter_decision`, `filter_model`; `internal/ml/enemstudy.Filter` is the consumer side of the RF06 contract, implemented by `validity.Filter`.
 
 ## RF12 — Student indicators
 
-No CLI step. The Study view (sidebar → Study) shows retention, mean FSRS retrievability and ENEM quiz accuracy per area, and the FSRS log loss versus a constant prediction over the real review log, whenever there are no cards due or a session ends. `internal/studystats` computes it from `review_logs`, `review_items`, `flashcards.enem_area` and `quiz_questions.enem_area`.
+No CLI step. With the ENEM model downloaded, the Study view (sidebar → Study) shows retention, mean FSRS retrievability and ENEM quiz accuracy per area, and the FSRS log loss versus a constant prediction over the real review log, whenever there are no cards due or a session ends. `internal/ml/studystats` computes it from `review_logs`, `review_items`, `flashcards.enem_area` and `quiz_questions.enem_area`.
 
 ## RF02 — Derived questions
 
@@ -75,19 +75,30 @@ go run ./cmd/logbook-ml classify-features
 go run ./cmd/logbook-ml classify-train
 ```
 
-The positive class is **invalid**, since the app uses the classifier to discard questions. Features (`internal/validity/features.go`) are embedding similarities of the derived question to the stem, of the answer to the correct and to the closest wrong alternative (and their margin), of the question+answer pair to stem+key, of the question to its own answer, plus log word counts.
+The positive class is **invalid**, since the app uses the classifier to discard questions. Features (`internal/ml/validity/features.go`) are embedding similarities of the derived question to the stem, of the answer to the correct and to the closest wrong alternative (and their margin), of the question+answer pair to stem+key, of the question to its own answer, plus log word counts.
 
 Compared families: two baselines (majority-class prior; a one-feature rule on answer-vs-key similarity) and Logistic Regression (L2 grid), KNN (k grid), and Decision Tree (depth grid). Folds group all derived questions of a base question together; `-folds` must be at least 2 and no greater than the number of distinct development base questions. Each learner family keeps its best configuration by mean fold F1; its decision threshold is the best out-of-fold F1 that keeps invalid recall ≥ 0.80. Baselines keep their fixed label semantics: the prior predicts the training majority class at threshold 0.5, and the similarity rule uses its fitted cut without a second recall-driven threshold adjustment. Each family is then refit on all development data and scored **once** on 2024. The exported model (`ml-experiments/validity-model.json`) is the non-baseline family with the best cross-validated F1, never chosen by the test score. Reported: invalid-class F1 (primary), precision, recall, PR-AUC, Brier, whether each model beats both baselines on 2024, and whether recall ≥ 0.80. The threshold is tuned on the same out-of-fold predictions the CV F1 summarizes, so CV F1 is slightly optimistic; the 2024 score is the unbiased one.
 
-## RF06 — Filter in the app
+## RF06 — Filter in the app (the ENEM model)
 
 ```bash
-# Ship the classifier exported by classify-train with the app build
-cp ml-experiments/validity-model.json internal/validity/model/validity-model.json
-CGO_ENABLED=0 go test ./internal/validity   # refuses a model whose feature list differs from the build
+# 1. Pack the classifier exported by classify-train with the ENEM questions into the downloadable model
+go run ./cmd/logbook-ml enem-model-pack -dir ml-experiments/enem
+# prints the file (ml-experiments/enem-model.json.gz) and its sha256
+
+# 2. With and without the model: questions a student would be served on 2024 (held out)
+go run ./cmd/logbook-ml enem-eval
 ```
 
-`validity.Shipped()` loads the embedded model, and `validity.NewFilter(classifier, embedder).Check(ctx, base, pairs)` returns one verdict per derived pair, in order: `approved` or `rejected` with P(invalid) and the classifier id (`family params`), using the exported `Threshold`. Features come from `validity.PairFeatures`, the same code `classify-features` trains on, with the app's embedding model in one batch per base question. Without a shipped model or with embeddings unavailable, every pair is `unfiltered` and the call still succeeds, so the quiz is never blocked; only context cancellation returns an error. The quiz and flashcard flows (RF05/RF07) store the verdict with each derived question and never use `rejected` ones. The app builds that filter at startup with `enemstudy.ShippedFilter`, so committing the model file is the only step needed to turn filtering on; a bundled model that fails to load is logged and leaves pairs `unfiltered`.
+`enem-eval` compares serving every derived question (no model) with serving only those the classifier approves, against the human `questao_valida` labels of the chosen split: share of invalid questions among those served in each case, share of valid questions the model keeps, and share of invalid ones it blocks. The result is marked synthetic because the questions are LLM-generated, even though the labels are human.
+
+In the app, `enemstudy.ModelFilter` reads the classifier from the downloaded model at each check and runs `validity.NewFilter(classifier, embedder).Check(ctx, base, pairs)`, which returns one verdict per derived pair, in order: `approved` or `rejected` with P(invalid) and the classifier id (`family params`), using the exported `Threshold`. Features come from `validity.PairFeatures`, the same code `classify-features` trains on. With embeddings unavailable, or a model file that cannot be read, every pair is `unfiltered` and the call still succeeds, so the quiz is never blocked. The quiz and flashcard flows (RF05/RF07) store the verdict with each derived question and never use `rejected` ones.
+
+## Publishing the predictive models
+
+The app downloads exactly what a build pins, so publishing is a release step plus a one-line code change:
+
+1. **ENEM model.** Both models are published on Hugging Face, because the app downloads them without signing in and this repository is private. Create the public model repository `julsales/logbook-enem-model` (`enemmodel.HFRepo`), upload `ml-experiments/enem-model.json.gz` as `enem-model.json.gz`, and tag that commit `v1` (`enemmodel.HFRevision`), for example with `huggingface-cli upload julsales/logbook-enem-model ml-experiments/enem-model.json.gz enem-model.json.gz` followed by `huggingface-cli tag julsales/logbook-enem-model v1`. Then pass the sha256 that `enem-model-pack` printed to `enemmodel.Published` (`internal/ml/enemmodel/enemmodel.go`). Until that value is set, the app shows the ENEM model as "Not published yet". A new model version gets a new tag and checksum.
 
 ## Local benchmark and demo plan B (LOG-24)
 

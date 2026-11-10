@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ListDueCards, PreviewCardRatings, RateCard} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
-import {StudyIndicators} from './StudyIndicators';
+import {StudyIndicators} from '../ml/StudyIndicators';
 import {primaryButton, ratingAgain, ratingEasy, ratingGood, ratingHard, secondaryButton} from './classes';
 import type {DueCard, ReviewRating} from './types';
 

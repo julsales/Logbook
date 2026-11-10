@@ -13,8 +13,8 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/chat"
-	"logbook/internal/derived"
-	"logbook/internal/enem"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 )
 
 const (

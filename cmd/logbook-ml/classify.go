@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 
 	"logbook/internal/ai"
-	"logbook/internal/derived"
-	"logbook/internal/enem"
-	"logbook/internal/labeling"
-	"logbook/internal/validity"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/labeling"
+	"logbook/internal/ml/validity"
 )
 
 const (

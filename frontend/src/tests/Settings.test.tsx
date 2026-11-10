@@ -5,6 +5,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Settings} from '../components/Settings';
 import {emitChatModelChange} from '../lib/chatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
+import {resetENEMModelDownload} from '../ml/enemModelDownload';
 
 const mocks = vi.hoisted(() => ({
   listDownloadableModels: vi.fn(),
@@ -15,8 +16,10 @@ const mocks = vi.hoisted(() => ({
   getChatPreprompt: vi.fn(),
   setChatPreprompt: vi.fn(),
   logFilePath: vi.fn(),
-  enemDatasetStatus: vi.fn(),
-  startENEMDatasetImport: vi.fn(),
+  enemModelStatus: vi.fn(),
+  startENEMModelDownload: vi.fn(),
+  removeENEMModel: vi.fn(),
+  cancelOperation: vi.fn(),
 }));
 
 vi.mock('../lib/wailsEvents', async () => {
@@ -35,8 +38,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   GetChatPreprompt: mocks.getChatPreprompt,
   SetChatPreprompt: mocks.setChatPreprompt,
   LogFilePath: mocks.logFilePath,
-  ENEMDatasetStatus: mocks.enemDatasetStatus,
-  StartENEMDatasetImport: mocks.startENEMDatasetImport,
+  ENEMModelStatus: mocks.enemModelStatus,
+  StartENEMModelDownload: mocks.startENEMModelDownload,
+  RemoveENEMModel: mocks.removeENEMModel,
+  CancelOperation: mocks.cancelOperation,
 }));
 
 const catalog = [
@@ -56,6 +61,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
+  resetENEMModelDownload();
   mocks.listDownloadableModels.mockResolvedValue(catalog);
   mocks.startModelPull.mockResolvedValue('job-pull');
   mocks.cancelModelPull.mockResolvedValue(undefined);
@@ -64,54 +70,120 @@ afterEach(() => {
   mocks.getChatPreprompt.mockResolvedValue('You are a helpful study assistant.');
   mocks.setChatPreprompt.mockResolvedValue(undefined);
   mocks.logFilePath.mockResolvedValue('C:\\Users\\Ju\\AppData\\Roaming\\Logbook\\logs\\logbook.jsonl');
-  mocks.enemDatasetStatus.mockResolvedValue({questions: 0});
-  mocks.startENEMDatasetImport.mockResolvedValue('job-enem-import');
+  mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
+  mocks.startENEMModelDownload.mockResolvedValue('job-enem-model');
+  mocks.removeENEMModel.mockResolvedValue(undefined);
+  mocks.cancelOperation.mockResolvedValue(undefined);
 });
 
 mocks.listDownloadableModels.mockResolvedValue(catalog);
 mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
 mocks.getChatPreprompt.mockResolvedValue('');
 mocks.logFilePath.mockResolvedValue('');
-mocks.enemDatasetStatus.mockResolvedValue({questions: 0});
-mocks.startENEMDatasetImport.mockResolvedValue('job-enem-import');
+mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
+mocks.startENEMModelDownload.mockResolvedValue('job-enem-model');
+mocks.removeENEMModel.mockResolvedValue(undefined);
 
-describe('Settings ENEM dataset', () => {
-  it('imports the dataset through the native folder picker and reports the stored count', async () => {
+describe('Settings ENEM model', () => {
+  it('lists the ENEM model as a downloadable predictive model next to the chat models', async () => {
     const user = userEvent.setup();
     render(<Settings ollamaReady />);
     await user.click(screen.getByRole('button', {name: 'Workspace'}));
+    expect(screen.queryByText(/ENEM/)).not.toBeInTheDocument();
 
-    expect(await screen.findByText(/Pick the folder with the maritaca-ai\/enem JSONL files/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Import folder'}));
-    await waitFor(() => {
-      expect(mocks.startENEMDatasetImport).toHaveBeenCalledTimes(1);
-    });
-    expect(await screen.findByRole('button', {name: 'Importing…'})).toBeDisabled();
-
-    act(() => {
-      emitWailsEvent('enem:import:done', {questions: 393});
-    });
-    expect(await screen.findByText(/393 text-only questions imported/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Import again'})).toBeEnabled();
+    await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
+    expect(await screen.findByText('Predictive models')).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Download the ENEM model'})).toBeEnabled();
+    expect(screen.queryByText(/dataset|folder/i)).not.toBeInTheDocument();
   });
 
-  it('releases the import button and reports the failure when the import job fails', async () => {
+  it('keeps the download off until the model is published', async () => {
     const user = userEvent.setup();
-    render(<Settings ollamaReady />);
-    await user.click(screen.getByRole('button', {name: 'Workspace'}));
-    await user.click(await screen.findByRole('button', {name: 'Import folder'}));
-    expect(await screen.findByRole('button', {name: 'Importing…'})).toBeDisabled();
+    mocks.enemModelStatus.mockResolvedValue({published: false, installed: false, questions: 0, classifier: ''});
+    await openAI(user);
+    expect(await screen.findByText(/Not published yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Download the ENEM model'})).toBeDisabled();
+  });
+
+  it('downloads the model, shows its progress, and reports the installed classifier', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'Download the ENEM model'}));
+    await waitFor(() => {
+      expect(mocks.startENEMModelDownload).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByRole('progressbar', {name: 'Downloading the ENEM model'})).toBeInTheDocument();
+
+    act(() => {
+      emitWailsEvent('operation:progress', {JobID: 'job-enem-model', Current: 1, Total: 3, DisplayLabel: 'storing ENEM questions'});
+    });
+    expect(screen.getByRole('progressbar', {name: 'Downloading the ENEM model'})).toHaveAttribute('aria-valuenow', '33');
+
+    act(() => {
+      emitWailsEvent('enem:model:installed', {published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
+      emitWailsEvent('operation:done', {JobID: 'job-enem-model', Status: 'success'});
+    });
+    expect(await screen.findByText(/Installed \(logistic C=1, 393 ENEM questions\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Remove the ENEM model'})).toBeEnabled();
+  });
+
+  it('releases the download and reports the failure when the job fails', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'Download the ENEM model'}));
+    expect(await screen.findByRole('progressbar', {name: 'Downloading the ENEM model'})).toBeInTheDocument();
 
     act(() => {
       emitWailsEvent('operation:done', {JobID: 'another-job', Status: 'error', Message: 'unrelated'});
     });
-    expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+    expect(screen.getByRole('progressbar', {name: 'Downloading the ENEM model'})).toBeInTheDocument();
 
     act(() => {
-      emitWailsEvent('operation:done', {JobID: 'job-enem-import', Status: 'error', Message: 'no .jsonl files'});
+      emitWailsEvent('operation:done', {JobID: 'job-enem-model', Status: 'error', Message: 'offline'});
     });
-    expect(await screen.findByRole('button', {name: 'Import folder'})).toBeEnabled();
-    expect(screen.getByText('Could not import the ENEM dataset. Check the folder and that the local AI runtime is running.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Download the ENEM model'})).toBeEnabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not download the ENEM model.');
+  });
+
+  it('keeps a running download when the user leaves the section and comes back', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'Download the ENEM model'}));
+    expect(await screen.findByRole('progressbar', {name: 'Downloading the ENEM model'})).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Workspace'}));
+    act(() => {
+      emitWailsEvent('operation:progress', {JobID: 'job-enem-model', Current: 2, Total: 3, DisplayLabel: 'storing ENEM questions'});
+    });
+    await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
+
+    expect(await screen.findByRole('progressbar', {name: 'Downloading the ENEM model'})).toHaveAttribute('aria-valuenow', '67');
+    expect(screen.queryByRole('button', {name: 'Download the ENEM model'})).not.toBeInTheDocument();
+    expect(mocks.startENEMModelDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a running download', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'Download the ENEM model'}));
+    await user.click(await screen.findByRole('button', {name: 'Stop downloading the ENEM model'}));
+    expect(mocks.cancelOperation).toHaveBeenCalledWith('job-enem-model');
+
+    act(() => {
+      emitWailsEvent('operation:done', {JobID: 'job-enem-model', Status: 'canceled'});
+    });
+    expect(await screen.findByRole('button', {name: 'Download the ENEM model'})).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('removes an installed model', async () => {
+    const user = userEvent.setup();
+    mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
+    await openAI(user);
+    mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
+    await user.click(await screen.findByRole('button', {name: 'Remove the ENEM model'}));
+    expect(mocks.removeENEMModel).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', {name: 'Download the ENEM model'})).toBeEnabled();
   });
 });
 
