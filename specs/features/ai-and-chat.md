@@ -11,7 +11,7 @@
 ## Note-specific chat
 
 - Side chat answers from the active note/selection and must not silently retrieve unrelated notes.
-- Ask, Explain, and Socratic modes alter reply style without changing storage/context boundaries.
+- Ask, Explain, and Socratic modes alter reply style without changing storage/context boundaries. Socratic mode is available only once the downloadable Socratic model is installed, and its turns always use that model.
 - Chat may invoke study actions such as summarize/explain, draft flashcards, or start a quiz.
 - Study actions may be produced through native model tool calling or schema-constrained JSON, but both protocols feed one shared validator and preview flow.
 - Chat pre-prompts affect chat only.
