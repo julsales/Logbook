@@ -26,7 +26,7 @@ O #115 já contém a biblioteca do filtro RF06 (`PairFeatures`, `NewFilter`, `Ch
 
 ### Contrato RF06 ↔ RF05 (LOG-17 entrega, LOG-18 consome)
 
-Definido de antemão para lfan (RF06) e tcq (RF05) trabalharem em paralelo sem combinar nada. Já está implementado na biblioteca incluída no #115, em `internal/validity/filter.go`:
+Definido de antemão para lfan (RF06) e tcq (RF05) trabalharem em paralelo sem combinar nada. Já está implementado na biblioteca incluída no #115, em `internal/ml/validity/filter.go`:
 
 ```go
 type Decision string
