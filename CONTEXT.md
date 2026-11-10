@@ -95,7 +95,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 - The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker; the import and the per-note generation run as cancellable background jobs.
 - Derived questions are a quiz source of their own ("Questões do ENEM"), independent of flashcards and of the note-body quiz. They become flashcards only after explicit confirmation, keep their ENEM area and base question id, and ride the existing FSRS review so history can be read per area.
-- The app consumes the RF06 filter through the `Check` contract in `docs/ml/plan.md`; until the classifier lands every pair is `unfiltered` and still served. `rejected` pairs are never served.
+- The app consumes the RF06 filter through the `Check` contract in `docs/ml/plan.md`. It runs the classifier bundled with the build (`internal/validity/model/validity-model.json`); while no trained model is bundled every pair is `unfiltered` and still served. `rejected` pairs are never served.
 
 ### Quizzes are independent of flashcards — 2026-10-08
 
