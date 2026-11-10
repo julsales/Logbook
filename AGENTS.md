@@ -44,7 +44,7 @@ When an explicit current user decision conflicts with stale documentation, the u
 
 ### Branch naming
 
-- Never use `codex` in branch names. Use descriptive names with prefixes such as `feat/`, `fix/`, or `docs/` when appropriate.
+- Never use the name of an AI tool or coding agent in branch names or pull request titles: no `codex`, `claude`, `cursor`, `copilot`, or any similar tool name, as a prefix or anywhere else. Use descriptive names with prefixes such as `feat/`, `fix/`, or `docs/` when appropriate.
 
 ### Test-driven development
 

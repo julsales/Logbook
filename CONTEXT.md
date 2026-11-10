@@ -35,9 +35,9 @@ If this file conflicts with an old phase/task document, this file and the curren
 - RF08 chunk identities distinguish source files and repeated occurrences, remaining stable when the same source-file inventory is rebuilt with different SQLite ids. Positive reference-support judgments require both a verbatim answer claim and an excerpt of its captured source; this measures support under human alignment, not model-emitted inline citation accuracy.
 - Experiment evidence stays in the ignored ML workspace. Aggregate reports omit note bodies, prompts, and generated answers and distinguish real/synthetic/mixed provenance.
 
-### Branch naming — 2026-10-25
+### Branch naming — 2026-10-25, widened 2026-11-10
 
-- Branch names must never contain `codex`; use descriptive names such as `feat/`, `fix/`, or `docs/`.
+- Branch names and pull request titles must never contain the name of an AI tool or coding agent (`codex`, `claude`, `cursor`, `copilot`, or any similar tool); use descriptive names such as `feat/`, `fix/`, or `docs/`. The 2026-10-25 wording covered only `codex` and is superseded by this one.
 
 ### Documentation and agent context — 2026-09-15
 
