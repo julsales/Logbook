@@ -25,6 +25,6 @@ func stylePrefix(mode string) (string, bool) {
 	}
 }
 
-func buildInstructions(mode, message string) (string, bool) {
+func BuildInstructions(mode, message string) (string, bool) {
 	return buildInstructionsWithPreprompt(mode, message, "")
 }

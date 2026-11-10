@@ -88,3 +88,19 @@ CGO_ENABLED=0 go test ./internal/validity   # refuses a model whose feature list
 ```
 
 `validity.Shipped()` loads the embedded model, and `validity.NewFilter(classifier, embedder).Check(ctx, base, pairs)` returns one verdict per derived pair, in order: `approved` or `rejected` with P(invalid) and the classifier id (`family params`), using the exported `Threshold`. Features come from `validity.PairFeatures`, the same code `classify-features` trains on, with the app's embedding model in one batch per base question. Without a shipped model or with embeddings unavailable, every pair is `unfiltered` and the call still succeeds, so the quiz is never blocked; only context cancellation returns an error. The quiz and flashcard flows (RF05/RF07) store the verdict with each derived question and never use `rejected` ones.
+
+## Local benchmark and demo plan B (LOG-24)
+
+```bash
+# 1. On the minimum-hardware machine, with Ollama running and qwen3:1.7b pulled:
+#    time three derived questions and a Socratic tutor reply for 10 base questions
+go run ./cmd/logbook-ml bench -model qwen3:1.7b -n 10 -out ml-experiments/bench.json
+
+# 2. Generate the plan B derivations (resumable) and keep the valid, diverse ones
+go run ./cmd/logbook-ml derive-generate -models qwen3:1.7b
+go run ./cmd/logbook-ml planb-pack -n 20 -out ml-experiments/plan-b
+```
+
+`bench` records OS, architecture, CPU count, RAM and VRAM next to the timings. The targets are a median of 30 s or less for three derived questions (from `derive-report`) and 10 s or less for a tutor reply. The tutor reply uses the side chat's Socratic instructions, with the base question as the note. Commit the JSON report under `docs/ml/bench/` together with the name of the machine model.
+
+`planb-pack` picks 20 base questions whose `qwen3:1.7b` triple has a valid format and is diverse, stratified by area with a fixed seed. It writes one Markdown note per question: the base question, its alternatives, the answer key, and the three `Q:`/`A:` pairs marked as synthetic. Import the folder through the app's folder picker, and the demo then shows ENEM questions and derived questions without live generation. The rehearsal steps are in [`sr2-rehearsal.md`](sr2-rehearsal.md).
