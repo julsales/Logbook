@@ -308,3 +308,35 @@ func TestLoadClassifierRefusesADifferentFeatureList(t *testing.T) {
 		t.Fatal("LoadClassifier(renamed feature) error = nil")
 	}
 }
+
+func TestLoadClassifierRefusesModelsThatCannotScoreTheFeatureVector(t *testing.T) {
+	d := len(FeatureNames)
+	scaler := Scaler{Mean: make([]float64, d), Scale: make([]float64, d)}
+	for i := range scaler.Scale {
+		scaler.Scale[i] = 1
+	}
+	row := make([]float64, d)
+	leaf := func() *TreeNode { return &TreeNode{Proba: 0.5} }
+	cases := map[string]Classifier{
+		"logistic with too few weights":   {Logistic: &Logistic{Scaler: scaler, Weights: make([]float64, d-1)}},
+		"logistic with a short scaler":    {Logistic: &Logistic{Scaler: Scaler{Mean: []float64{0}, Scale: []float64{1}}, Weights: make([]float64, d)}},
+		"logistic with a zero scale":      {Logistic: &Logistic{Scaler: Scaler{Mean: make([]float64, d), Scale: make([]float64, d)}, Weights: make([]float64, d)}},
+		"knn without k":                   {KNN: &KNN{Scaler: scaler, Points: [][]float64{row}, Labels: []bool{true}}},
+		"knn without points":              {KNN: &KNN{K: 3, Scaler: scaler}},
+		"knn with mismatched labels":      {KNN: &KNN{K: 1, Scaler: scaler, Points: [][]float64{row}, Labels: nil}},
+		"knn with a short point":          {KNN: &KNN{K: 1, Scaler: scaler, Points: [][]float64{{0}}, Labels: []bool{true}}},
+		"tree without a root":             {Tree: &Tree{}},
+		"tree split on a missing feature": {Tree: &Tree{Root: &TreeNode{Feature: d, Left: leaf(), Right: leaf()}}},
+		"tree split with one child":       {Tree: &Tree{Root: &TreeNode{Feature: 0, Left: leaf()}}},
+	}
+	for name, classifier := range cases {
+		classifier.Family, classifier.FeatureNames = "x", FeatureNames
+		data, err := json.Marshal(classifier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadClassifier(data); err == nil {
+			t.Errorf("LoadClassifier(%s) error = nil", name)
+		}
+	}
+}

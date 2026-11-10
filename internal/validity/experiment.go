@@ -280,6 +280,9 @@ func LoadClassifier(data []byte) (Classifier, error) {
 	if !slices.Equal(c.FeatureNames, FeatureNames) {
 		return Classifier{}, fmt.Errorf("classifier expects features %v, this build computes %v", c.FeatureNames, FeatureNames)
 	}
+	if err := c.validate(len(FeatureNames)); err != nil {
+		return Classifier{}, err
+	}
 	return c, nil
 }
 
