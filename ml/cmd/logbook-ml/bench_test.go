@@ -21,7 +21,7 @@ type scriptedCompleter struct {
 func (c *scriptedCompleter) Complete(_ context.Context, _, instructions, _ string) (string, error) {
 	c.instructions = append(c.instructions, instructions)
 	if instructions == derived.Instructions() {
-		return `[{"pergunta":"Qual organela produz ATP?","resposta":"Mitocôndria"},{"pergunta":"Onde ocorre a fotossíntese?","resposta":"Cloroplasto"},{"pergunta":"Qual gás a planta libera?","resposta":"Oxigênio"}]`, nil
+		return `[{"pergunta":"Qual organela produz ATP?","alternativas":["Ribossomo", "Mitocôndria", "Lisossomo", "Núcleo", "Vacúolo"],"correta":"B"},{"pergunta":"Onde ocorre a fotossíntese?","alternativas":["Mitocôndria", "Núcleo", "Ribossomo", "Cloroplasto", "Vacúolo"],"correta":"D"},{"pergunta":"Qual gás a planta libera?","alternativas":["Oxigênio", "Metano", "Nitrogênio", "Hidrogênio", "Hélio"],"correta":"A"}]`, nil
 	}
 	return "O que a questão pede?", nil
 }

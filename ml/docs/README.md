@@ -44,7 +44,9 @@ go run ./ml/cmd/logbook-ml derive-generate -models qwen3:4b,qwen3:1.7b
 go run ./ml/cmd/logbook-ml derive-report
 ```
 
-The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three non-empty question/answer pairs (reasoning blocks and code fences are tolerated). A triple is diverse when no two of its questions, and no two of its answers, reach word-set Jaccard 0.8 after case and accent folding (a leading alternative letter such as `B)` is ignored in answers). The answer check catches triples that only rephrase one question. The instructions ask for self-contained questions that carry the context they need, cover different aspects with different answers, and never cite the base question or an alternative letter. Every generation is marked synthetic, since its content is LLM-generated.
+Derived questions are multiple choice, ENEM style: a self-contained question, five alternatives A–E with plausible distractors, and the letter of the one correct alternative. This is a deliberate decision by Julia on 2026-11-10, after reviewing a trial of open question/answer pairs: the proposal (`ml/docs/Logbook_Revisao_SR1.pdf`, Section 3) says each derived question has "pergunta e resposta", and the open pairs read as incomplete next to ENEM items. The answer is still recorded as the correct alternative's text, so features, the quiz and flashcards keep reading a question and its answer.
+
+The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three items, each with a non-empty question, five non-empty alternatives that do not repeat each other (after case, accent and punctuation folding), and one correct letter A–E (reasoning blocks, code fences and letter labels on the alternatives are tolerated). A triple is diverse when no two of its questions, and no two of its correct answers, reach word-set Jaccard 0.8 after case and accent folding. The answer check catches triples that only rephrase one question. The instructions ask for questions that carry the context they need, cover different aspects with different answers, vary the position of the correct alternative, and never cite the base question. Every generation is marked synthetic, since its content is LLM-generated.
 
 ## RF03 — Labelling and agreement
 
@@ -55,6 +57,8 @@ go run ./ml/cmd/logbook-ml label-export -annotators a,b
 
 # 2. Each annotator fills the four 0/1 criteria in their sheet (sim/não also accepted)
 #    consistente_gabarito, mesmo_conteudo, independente, resposta_unica
+#    The sheet shows the derived question, its alternatives A–E and the alternative the model marked as correct;
+#    resposta_unica = 1 only when exactly one alternative is correct and it is the marked one.
 
 # 3. Agreement on questao_valida and per criterion (target κ ≥ 0.60; works on partly filled sheets).
 #    Kappa is undefined when chance agreement is 1 (for example, both raters use only one constant label);

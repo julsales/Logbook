@@ -2,6 +2,7 @@ package derived
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -16,7 +17,8 @@ const NearDuplicateThreshold = 0.8
 
 // Diverse reports whether no two pairs in the triple are near-duplicates:
 // neither their questions nor their answers may reach NearDuplicateThreshold.
-// Repeated answers catch triples that only rephrase one question. An answer's
+// Answer is the correct alternative's text. Repeated answers catch triples
+// that only rephrase one question. An answer's
 // leading alternative letter ("B) ...") is ignored, and empty answers are not
 // compared.
 func Diverse(pairs []Pair) bool {
@@ -57,6 +59,18 @@ func Jaccard(a, b map[string]struct{}) float64 {
 }
 
 var foldAccents = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+
+// sortedWords returns the folded words of text in a stable order, so two
+// alternatives that differ only in case, accents or punctuation compare equal.
+func sortedWords(text string) []string {
+	set := wordSet(text)
+	words := make([]string, 0, len(set))
+	for word := range set {
+		words = append(words, word)
+	}
+	sort.Strings(words)
+	return words
+}
 
 func wordSet(text string) map[string]struct{} {
 	folded, _, err := transform.String(foldAccents, strings.ToLower(text))

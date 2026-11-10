@@ -19,7 +19,7 @@ var Criteria = []string{
 	"consistente_gabarito", // the answer does not contradict the base answer key
 	"mesmo_conteudo",       // it covers the same content as the base question
 	"independente",         // it is answerable without seeing the base question
-	"resposta_unica",       // it has a single correct answer
+	"resposta_unica",       // exactly one of its alternatives is correct, and it is the marked one
 }
 
 // Item is one derived question to label, with everything needed downstream.
@@ -34,7 +34,12 @@ type Item struct {
 	Base     string `json:"base"`
 	Key      string `json:"key"`
 	Question string `json:"question"`
-	Answer   string `json:"answer"`
+	// Alternatives and DerivedKey are the derived multiple-choice options
+	// (A–E) and the letter the model marked as correct; Answer is that
+	// option's text.
+	Alternatives []string `json:"alternatives,omitempty"`
+	DerivedKey   string   `json:"derivedKey,omitempty"`
+	Answer       string   `json:"answer"`
 }
 
 // BuildItems expands format-valid generations into labelable items. Item ids
@@ -59,17 +64,19 @@ func BuildItems(generations []derived.Generation, bases map[string]enem.Question
 		}
 		for i, pair := range g.Pairs {
 			items = append(items, Item{
-				ItemID:   opaqueID(g.Model, g.BaseID, i),
-				BaseID:   g.BaseID,
-				Split:    g.Split,
-				Area:     string(base.Area),
-				Year:     base.Year,
-				Model:    g.Model,
-				Index:    i,
-				Base:     document,
-				Key:      base.AnswerKey + ") " + correct,
-				Question: pair.Question,
-				Answer:   pair.Answer,
+				ItemID:       opaqueID(g.Model, g.BaseID, i),
+				BaseID:       g.BaseID,
+				Split:        g.Split,
+				Area:         string(base.Area),
+				Year:         base.Year,
+				Model:        g.Model,
+				Index:        i,
+				Base:         document,
+				Key:          base.AnswerKey + ") " + correct,
+				Question:     pair.Question,
+				Alternatives: pair.Alternatives,
+				DerivedKey:   pair.Key,
+				Answer:       pair.Answer,
 			})
 		}
 	}

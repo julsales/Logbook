@@ -97,6 +97,10 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Both models are published on **Hugging Face** (decided 2026-11-10), because the app downloads without signing in and this repository is private: the ENEM model as `enem-model.json.gz` in the public model repository `julsales/logbook-enem-model` at a tag, the Socratic model as the GGUF that Ollama pulls from `hf.co/julsales/logbook-socratic-qwen3-1.7b`. A build pins each published version (ENEM: repository, tag and SHA-256, checked after the download); until a trained model is published, its download shows "Not published yet".
 - In code, ML-track production Go packages live under `internal/ml/` (`enem`, `enemmodel`, `enemstudy`, `derived`, `labeling`, `validity`, `rageval`, `studystats`), their Wails methods and wiring live in `app_ml.go`, and their frontend lives in `frontend/src/ml/`. Core packages never import `internal/ml/`; only the app wiring does. `internal/rag` stays core because note chat uses it. The offline experiments stay in `ml/cmd/logbook-ml`.
 
+### Derived questions are multiple choice — 2026-11-10
+
+- Julia decided that derived questions carry five alternatives A–E with one correct letter and plausible distractors, ENEM style, instead of the open question/answer pairs the SR1 proposal describes ("pergunta e resposta"). She judged the open pairs incomplete after reviewing a 10-question trial. The correct alternative's text stays the answer, so `questao_valida` features, the quiz and flashcards keep working on question + answer; `resposta_unica` now means exactly one alternative is correct and it is the marked one.
+
 ### Study indicators per ENEM area — 2026-11-08
 
 - The study view carries a small read-only panel: retention, mean FSRS retrievability, and ENEM quiz accuracy per area, plus FSRS log loss versus a constant prediction replayed over the real review log. It is descriptive, computed on demand from existing tables, and marked as real data; it never drives scheduling or quiz adaptation.
@@ -146,8 +150,8 @@ Add only terminology that agents and contributors need to use consistently acros
 - **General chat:** cross-note RAG chat over indexed notes and approved supplemental knowledge-base documents, with citations.
 - **Historical task spec:** completed implementation instructions retained for debugging/rationale; not a current product contract.
 - **Focused spec:** a current, topic-specific contract linked by `specs/README.md`.
-- **Base question / derived question:** an ENEM question used as generation input, and one of the three question-answer pairs a local LLM generates from it.
-- **`questao_valida`:** the binary human label for a derived question (consistent with the answer key, same content, standalone, single correct answer).
+- **Base question / derived question:** an ENEM question used as generation input, and one of the three multiple-choice questions (question, five alternatives, one correct letter) a local LLM generates from it.
+- **`questao_valida`:** the binary human label for a derived question (consistent with the answer key, same content, standalone, exactly one correct alternative).
 - **Study-tool candidate:** the typed, untrusted payload from a local-model protocol adapter. Flashcards and quizzes each have their own shape and validator.
 
 ## Superseded decisions

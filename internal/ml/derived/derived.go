@@ -6,10 +6,18 @@ package derived
 // PerBase is how many derived questions each base question must produce.
 const PerBase = 3
 
-// Pair is one derived question and its answer.
+// Alternatives is how many options a derived multiple-choice question has, as in the ENEM.
+const Alternatives = 5
+
+// Pair is one derived multiple-choice question: the question, its five
+// alternatives (A–E, without letter labels), the letter of the correct one,
+// and Answer, the correct alternative's text. Downstream code that only needs
+// a question and its answer (features, quiz, flashcards) reads Answer.
 type Pair struct {
-	Question string `json:"question"`
-	Answer   string `json:"answer"`
+	Question     string   `json:"question"`
+	Alternatives []string `json:"alternatives,omitempty"`
+	Key          string   `json:"key,omitempty"`
+	Answer       string   `json:"answer"`
 }
 
 // Generation is one model's attempt at deriving questions from a base question.

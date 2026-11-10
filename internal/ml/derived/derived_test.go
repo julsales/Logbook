@@ -20,29 +20,51 @@ func baseQuestion(id string, area enem.Area, year int) enem.Question {
 
 const validReply = `<think>vou pensar</think>Aqui está:
 ` + "```json" + `
-[{"pergunta":"Onde ocorre a respiração celular aeróbica?","resposta":"Na mitocôndria"},
- {"pergunta":"Qual molécula energética a mitocôndria produz?","resposta":"ATP"},
- {"pergunta":"Que organela tem DNA próprio e cristas?","resposta":"A mitocôndria"}]
+[{"pergunta":"Em que organela ocorre a respiração celular aeróbica?","alternativas":["Ribossomo","Mitocôndria","Lisossomo","Complexo de Golgi","Núcleo"],"correta":"B"},
+ {"pergunta":"Qual molécula energética a mitocôndria produz?","alternativas":["A) Glicose","B) Amido","C) ATP","D) Ureia","E) Celulose"],"correta":"C"},
+ {"pergunta":"Que organela sintetiza proteínas a partir do RNA mensageiro?","alternativas":["Vacúolo","Centríolo","Peroxissomo","Lisossomo","Ribossomo"],"correta":"E) Ribossomo"}]
 ` + "```"
 
-func TestParseReplyAcceptsWrappedTriple(t *testing.T) {
+// mcReply builds a reply of three multiple-choice items from (question, correct letter) pairs.
+func mcReply(items ...[2]string) string {
+	parts := make([]string, len(items))
+	for i, item := range items {
+		parts[i] = fmt.Sprintf(`{"pergunta":%q,"alternativas":["a%d","b%d","c%d","d%d","e%d"],"correta":%q}`, item[0], i, i, i, i, i, item[1])
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+func TestParseReplyAcceptsWrappedMultipleChoiceTriple(t *testing.T) {
 	pairs, err := ParseReply(validReply)
 	if err != nil {
 		t.Fatalf("ParseReply() error = %v", err)
 	}
-	if len(pairs) != 3 || pairs[1].Answer != "ATP" {
-		t.Fatalf("pairs = %+v", pairs)
+	if len(pairs) != 3 {
+		t.Fatalf("len(pairs) = %d, want 3", len(pairs))
+	}
+	second := pairs[1]
+	if second.Key != "C" || second.Answer != "ATP" || second.Alternatives[0] != "Glicose" || len(second.Alternatives) != 5 {
+		t.Fatalf("pairs[1] = %+v, want key C, answer ATP and letters stripped", second)
+	}
+	if third := pairs[2]; third.Key != "E" || third.Answer != "Ribossomo" {
+		t.Fatalf("pairs[2] = %+v, want key E read from \"E) Ribossomo\"", third)
 	}
 }
 
 func TestParseReplyRejectsInvalidFormats(t *testing.T) {
+	ok := [2]string{"q?", "A"}
 	cases := map[string]string{
-		"no json":       "Desculpe, não consigo.",
-		"two pairs":     `[{"pergunta":"a?","resposta":"b"},{"pergunta":"c?","resposta":"d"}]`,
-		"empty answer":  `[{"pergunta":"a?","resposta":""},{"pergunta":"c?","resposta":"d"},{"pergunta":"e?","resposta":"f"}]`,
-		"broken json":   `[{"pergunta":"a?",}]`,
-		"too long":      `[{"pergunta":"` + strings.Repeat("x", maxQuestionRunes+1) + `","resposta":"b"},{"pergunta":"c?","resposta":"d"},{"pergunta":"e?","resposta":"f"}]`,
-		"think only []": `<think>[{"pergunta":"a","resposta":"b"}]</think>`,
+		"no json":              "Desculpe, não consigo.",
+		"two items":            mcReply(ok, ok),
+		"broken json":          `[{"pergunta":"a?",}]`,
+		"empty question":       mcReply([2]string{"", "A"}, ok, ok),
+		"no correct letter":    mcReply([2]string{"q?", ""}, ok, ok),
+		"letter out of A–E":    mcReply([2]string{"q?", "F"}, ok, ok),
+		"open answer only":     `[{"pergunta":"a?","resposta":"b"},{"pergunta":"c?","resposta":"d"},{"pergunta":"e?","resposta":"f"}]`,
+		"four alternatives":    `[{"pergunta":"a?","alternativas":["1","2","3","4"],"correta":"A"},` + strings.TrimPrefix(mcReply(ok, ok), "["),
+		"repeated alternative": `[{"pergunta":"a?","alternativas":["Sol","Lua","sol","Terra","Marte"],"correta":"B"},` + strings.TrimPrefix(mcReply(ok, ok), "["),
+		"too long":             mcReply([2]string{strings.Repeat("x", maxQuestionRunes+1), "A"}, ok, ok),
+		"think only []":        `<think>` + mcReply(ok, ok, ok) + `</think>`,
 	}
 	for name, reply := range cases {
 		if _, err := ParseReply(reply); err == nil {
@@ -52,9 +74,13 @@ func TestParseReplyRejectsInvalidFormats(t *testing.T) {
 }
 
 func TestParseReplyAcceptsEnglishKeys(t *testing.T) {
-	reply := `[{"question":"a?","answer":"b"},{"question":"c?","answer":"d"},{"question":"e?","answer":"f"}]`
-	if _, err := ParseReply(reply); err != nil {
+	reply := `[{"question":"a?","alternatives":["1","2","3","4","5"],"correct":"A"},{"question":"c?","alternatives":["1","2","3","4","5"],"correct":"b"},{"question":"e?","alternatives":["1","2","3","4","5"],"correct":"C"}]`
+	pairs, err := ParseReply(reply)
+	if err != nil {
 		t.Fatalf("ParseReply(english keys) error = %v", err)
+	}
+	if pairs[1].Key != "B" || pairs[1].Answer != "2" {
+		t.Fatalf("pairs[1] = %+v, want key B answer 2", pairs[1])
 	}
 }
 
@@ -96,9 +122,9 @@ func TestDiverseFlagsTriplesThatRepeatTheSameAnswer(t *testing.T) {
 	}
 }
 
-func TestInstructionsAskForSelfContainedQuestionsWithDistinctAnswers(t *testing.T) {
+func TestInstructionsAskForSelfContainedMultipleChoiceItems(t *testing.T) {
 	text := Instructions()
-	for _, want := range []string{"contexto", "respostas diferentes", "letra", "aspectos diferentes"} {
+	for _, want := range []string{"contexto", "respostas diferentes", "aspectos diferentes", "5 alternativas", "uma única alternativa correta", "distratores", `"correta"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("Instructions() missing %q", want)
 		}
