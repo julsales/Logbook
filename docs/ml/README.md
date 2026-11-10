@@ -6,6 +6,16 @@ Operational guide for the offline steps of the ML track. The contract (targets, 
 
 All steps run through `logbook-ml`, which reuses the app's internal packages and the local Ollama runtime. Experiments use their own workspace (`ml-experiments/workspace.sqlite3` by default, ignored by git), never the student's real workspace. Run `go run ./cmd/logbook-ml` to list commands.
 
+## Data, labelling sheets, and eval results
+
+The data the commands produce lives in a separate private repository, [`julsales/logbook-ml`](https://github.com/julsales/logbook-ml): derived questions, the annotators' sheets, `labelled.jsonl`, eval reports (with and without each auxiliary model), and the results dashboard. Clone it as `ml-experiments/`, which is the default path of every `logbook-ml` command and is ignored by this repository's git:
+
+```bash
+git clone https://github.com/julsales/logbook-ml.git ml-experiments
+```
+
+Commit each step's outputs there, with the Logbook commit used. The experiment workspace, the raw ENEM download, and the RAG evidence bundles stay local (see that repository's `.gitignore`). Trained models are published as Logbook release assets, not committed to either repository.
+
 ## RF01 — ENEM questions and the retrieval submodel
 
 ```bash
