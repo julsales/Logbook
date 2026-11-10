@@ -152,4 +152,22 @@ describe('QuizPanel ENEM source', () => {
     expect(await screen.findByText(/1 question derived from ENEM/)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Questões do ENEM'})).toBeEnabled();
   });
+
+  it('still reports a generation failure that arrives while an ENEM quiz is running', async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    resetENEM(393, [enemQuestion]);
+    render(<QuizPanel noteId={41} onError={onError} />);
+
+    await user.click(await screen.findByRole('button', {name: 'Generate from ENEM questions'}));
+    await waitFor(() => {
+      expect(mocks.startENEMGeneration).toHaveBeenCalledWith(41, 'qwen3:1.7b');
+    });
+    await user.click(screen.getByRole('button', {name: 'Questões do ENEM'}));
+    expect(await screen.findByText('Qual processo produz O2?')).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+
+    emitWailsEvent('enem:generation:error', {jobId: 'job-enem', noteId: 41, message: 'model reply was not valid JSON'});
+    expect(onError).toHaveBeenCalledWith('model reply was not valid JSON');
+  });
 });

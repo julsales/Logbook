@@ -4,6 +4,7 @@ import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
 import {escapeHtml} from './renderMarkdown';
 import {ENEMQuizSection} from '../ml/ENEMQuizSection';
+import {useENEMGeneration} from '../ml/useENEMGeneration';
 import type {QuizAttempt, QuizQuestion} from './types';
 
 type QuizPanelProps = {
@@ -63,6 +64,7 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
   const [source, setSource] = useState<QuizSource>('note');
+  const enemGeneration = useENEMGeneration(noteId, onError);
 
   useEffect(() => {
     setAttemptId(null);
@@ -168,7 +170,7 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
           <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin('note'); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
           {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Cancel</button> : null}
         </div>
-        <ENEMQuizSection noteId={noteId} loading={loading} onStartQuiz={() => { void begin('enem'); }} onError={onError} />
+        <ENEMQuizSection generation={enemGeneration} loading={loading} onStartQuiz={() => { void begin('enem'); }} />
       </div>
     );
   }

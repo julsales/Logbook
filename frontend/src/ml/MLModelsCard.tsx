@@ -1,6 +1,4 @@
-import {useEffect, useState} from 'react';
-import {RemoveENEMModel, StartENEMModelDownload} from '../../wailsjs/go/main/App';
-import {onWailsEvent} from '../lib/wailsEvents';
+import {RemoveENEMModel} from '../../wailsjs/go/main/App';
 import {DownloadIcon} from '../components/DownloadIcon';
 import {
   modelDownloadButton,
@@ -16,10 +14,8 @@ import {
   settingsInlineButton,
 } from '../components/classes';
 import {MLBadge} from './MLBadge';
-import {OPERATION_DONE_EVENT, OPERATION_PROGRESS_EVENT} from './enemQuestions';
+import {cancelENEMModelDownload, setENEMModelError, startENEMModelDownload, useENEMModelDownload} from './enemModelDownload';
 import {useENEMModel} from './useENEMModel';
-
-type OperationPayload = {JobID?: string; Current?: number; Total?: number; DisplayLabel?: string; Status?: string};
 
 /**
  * The downloadable predictive models of the ML track, next to the chat model
@@ -37,44 +33,15 @@ export function MLModelsCard() {
 
 function ENEMModelRow() {
   const model = useENEMModel();
-  const [job, setJob] = useState('');
-  const [step, setStep] = useState<{current: number; total: number; label: string} | null>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!job) return;
-    const offProgress = onWailsEvent<OperationPayload>(OPERATION_PROGRESS_EVENT, (payload) => {
-      if (payload?.JobID !== job) return;
-      setStep({current: Number(payload.Current ?? 0), total: Number(payload.Total ?? 0), label: String(payload.DisplayLabel ?? '')});
-    });
-    const offDone = onWailsEvent<OperationPayload>(OPERATION_DONE_EVENT, (payload) => {
-      if (payload?.JobID !== job) return;
-      setJob('');
-      setStep(null);
-      if (payload.Status === 'error') setError('Could not download the ENEM model. Check the internet connection and that the local AI runtime is running.');
-    });
-    return () => {
-      offProgress();
-      offDone();
-    };
-  }, [job]);
-
-  async function download() {
-    setError('');
-    try {
-      setJob((await StartENEMModelDownload()) || '');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not download the ENEM model.');
-    }
-  }
+  const {job, step, error} = useENEMModelDownload();
 
   async function remove() {
-    setError('');
+    setENEMModelError('');
     try {
       await RemoveENEMModel();
       await model.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove the ENEM model.');
+      setENEMModelError(err instanceof Error ? err.message : 'Could not remove the ENEM model.');
     }
   }
 
@@ -94,7 +61,10 @@ function ENEMModelRow() {
           {error ? <span className={`${settingDesc} text-[var(--danger)]`} role="alert">{error}</span> : null}
         </div>
         {busy ? (
-          <span className="text-[0.6875rem] text-[var(--text-secondary)]" aria-live="polite">Downloading…</span>
+          <span className="flex items-center gap-2">
+            <span className="text-[0.6875rem] text-[var(--text-secondary)]" aria-live="polite">Downloading…</span>
+            <button className={settingsInlineButton} type="button" aria-label="Stop downloading the ENEM model" onClick={cancelENEMModelDownload}>Stop</button>
+          </span>
         ) : model.installed ? (
           <button className={settingsInlineButton} type="button" aria-label="Remove the ENEM model" onClick={() => { void remove(); }}>Remove</button>
         ) : (
@@ -104,7 +74,7 @@ function ENEMModelRow() {
             aria-label="Download the ENEM model"
             disabled={!model.published}
             title={model.published ? 'Download the ENEM model' : 'Not published yet'}
-            onClick={() => { void download(); }}
+            onClick={() => { void startENEMModelDownload(); }}
           >
             <DownloadIcon />
             Download
