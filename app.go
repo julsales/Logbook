@@ -96,7 +96,7 @@ func newApp(logger *slog.Logger) *App {
 	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
 	studytoolsService := studytools.NewService(workspaces, flashcardService, quizService)
 	enemService := enem.NewService(workspaces, completer, logger)
-	enemStudy := enemstudy.NewService(workspaces, noteService, enemService, derived.Generator{Completer: aiCompleter, Timeout: enemDeriveTimeout}, enemstudy.Unfiltered{}, flashcardService, quizService, logger)
+	enemStudy := enemstudy.NewService(workspaces, noteService, enemService, derived.Generator{Completer: aiCompleter, Timeout: enemDeriveTimeout}, enemstudy.ShippedFilter(completer, logger), flashcardService, quizService, logger)
 	appDataRoot, err := platform.AppDataPath()
 	if err != nil {
 		appDataRoot = ""
