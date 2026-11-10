@@ -54,12 +54,38 @@ func TestClassifierFilterKeepsRejectedQuestionsOutOfQuizAndFlashcards(t *testing
 	if len(quiz.Questions) != 1 {
 		t.Fatalf("quiz serves %d questions, want 1", len(quiz.Questions))
 	}
-	var rejected int
-	if err := h.fixture.DB().QueryRow(`SELECT COUNT(*) FROM enem_derived_questions WHERE filter_decision = 'rejected'`).Scan(&rejected); err != nil {
+	rows, err := h.fixture.DB().Query(`SELECT id, filter_decision FROM enem_derived_questions ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var all []int64
+	rejected := 0
+	for rows.Next() {
+		var id int64
+		var decision string
+		if err := rows.Scan(&id, &decision); err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, id)
+		if decision == string(DecisionRejected) {
+			rejected++
+		}
+	}
+	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
 	if rejected != 2 {
 		t.Fatalf("stored %d rejected questions, want 2 kept for audit", rejected)
+	}
+	// Asking for every stored pair, rejected ones included, must still create
+	// a card only for the approved one.
+	cards, err := h.service.ConfirmFlashcards(h.noteID, all)
+	if err != nil {
+		t.Fatalf("ConfirmFlashcards() error = %v", err)
+	}
+	if len(cards) != 1 || cards[0].Back != "Fotossíntese" {
+		t.Fatalf("flashcards = %+v, want only the approved pair", cards)
 	}
 }
 
