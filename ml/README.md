@@ -23,7 +23,7 @@ O que tem nesta pasta:
 
 O contrato das métricas, que o código do app segue, continua junto das outras specs em [`specs/features/ml-track.md`](../specs/features/ml-track.md).
 
-Os dois modelos preditivos que o app baixa são o **modelo ENEM** (classificador `questao_valida` com as questões) e o **modelo socrático** (Qwen3-1.7B ajustado). Os arquivos treinados não entram no git: são publicados (release ou Hugging Face) e o app baixa de lá.
+Os dois modelos preditivos que o app baixa são o **modelo ENEM** (classificador `questao_valida` com as questões) e o **modelo socrático** (Qwen3-1.7B ajustado). Os arquivos treinados não entram no git: são publicados no Hugging Face e o app baixa de lá.
 
 ## Preparar a máquina
 
@@ -109,6 +109,6 @@ mlflow models serve -m "models:/logbook-enem-validade/Production" -p 5001 --env-
 
 **Notebook.** [`notebooks/registro-de-modelos.ipynb`](notebooks/registro-de-modelos.ipynb) segue as questões Q1 a Q8 da atividade. Enquanto não há treino real, ele roda em modo EXEMPLO, com um banco separado e dados fictícios. O CI (`.github/workflows/ml-python.yml`) executa o notebook e os testes Python.
 
-O app continua baixando o arquivo publicado (release ou Hugging Face). O que vai para publicação é a versão que está em Production. O MLflow guarda o histórico e as versões. O dashboard continua mostrando as métricas offline contra a meta da proposta e as planilhas de rotulagem.
+O app continua baixando o arquivo publicado no Hugging Face. O que vai para publicação é a versão que está em Production. O MLflow guarda o histórico e as versões. O dashboard continua mostrando as métricas offline contra a meta da proposta e as planilhas de rotulagem.
 
 Testes: `cd ml/mlflow && python3 -m unittest`.

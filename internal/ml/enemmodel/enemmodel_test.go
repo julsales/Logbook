@@ -113,3 +113,13 @@ func TestRemoveUninstalls(t *testing.T) {
 		t.Fatalf("Remove() = %v, installed = %v", err, store.Installed())
 	}
 }
+
+func TestPublishedModelComesFromHuggingFace(t *testing.T) {
+	got := HuggingFace("someone/enem", "v2", strings.Repeat("a", 64))
+	if got.URL != "https://huggingface.co/someone/enem/resolve/v2/enem-model.json.gz" || !got.Available() {
+		t.Fatalf("HuggingFace() = %+v", got)
+	}
+	if !strings.HasPrefix(Published.URL, "https://huggingface.co/"+HFRepo+"/resolve/"+HFRevision+"/") {
+		t.Fatalf("Published.URL = %q, want the Hugging Face repo %s", Published.URL, HFRepo)
+	}
+}

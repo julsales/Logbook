@@ -30,7 +30,8 @@ MODELS="${MODELS:-qwen3:4b qwen3:1.7b nomic-embed-text}"
 
 # Modelos preditivos. Enquanto não forem publicados, o download é pulado com aviso.
 SOCRATIC_MODEL="hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M"
-ENEM_MODEL_URL="https://github.com/julsales/Logbook/releases/download/enem-model-v1/enem-model.json.gz"
+# Mesmo endereço que o app usa (enemmodel.HFRepo e enemmodel.HFRevision no Logbook).
+ENEM_MODEL_URL="https://huggingface.co/julsales/logbook-enem-model/resolve/v1/enem-model.json.gz"
 
 # Porta só para os downloads, para não brigar com um Ollama que já esteja rodando na 11434.
 PULL_PORT="${PULL_PORT:-11435}"
@@ -143,13 +144,9 @@ download_enem_model() {
   say "Baixando o modelo ENEM"
   if curl -fsSL -o "$target.part" "$ENEM_MODEL_URL" 2>/dev/null; then
     mv "$target.part" "$target"
-  elif command -v gh >/dev/null 2>&1 &&
-    gh release download enem-model-v1 -R julsales/Logbook -p enem-model.json.gz -D "$EXP" 2>/dev/null; then
-    # O Logbook é privado: sem login o curl recebe 404, então tenta com o gh.
-    rm -f "$target.part"
   else
     rm -f "$target.part"
-    warn "o modelo ENEM ainda não está publicado (release enem-model-v1); pulei"
+    warn "o modelo ENEM ainda não está publicado (huggingface.co/julsales/logbook-enem-model, tag v1); pulei"
   fi
 }
 
