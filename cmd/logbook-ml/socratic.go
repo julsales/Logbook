@@ -19,9 +19,9 @@ import (
 )
 
 const (
-	defaultSocraticReport = "ml-experiments/socratic-eval.json"
-	defaultSocraticSheet  = "ml-experiments/socratic-blind.csv"
-	defaultSocraticKey    = "ml-experiments/socratic-blind-key.csv"
+	defaultSocraticReport = "ml/experiments/socratic-eval.json"
+	defaultSocraticSheet  = "ml/experiments/socratic-blind.csv"
+	defaultSocraticKey    = "ml/experiments/socratic-blind-key.csv"
 )
 
 func init() {

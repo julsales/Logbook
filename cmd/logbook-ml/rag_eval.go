@@ -85,9 +85,9 @@ func (r *capturingRetriever) Retrieve(ctx context.Context, query string, limit i
 func runRAGEval(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("rag-eval", flag.ContinueOnError)
 	wsPath := workspaceFlag(fs)
-	enemPath := fs.String("enem-queries", "docs/ml/rag/enem-queries.template.jsonl", "human relevance JSONL (40 queries)")
-	chatPath := fs.String("chat-queries", "docs/ml/rag/chat-queries.template.jsonl", "human relevance JSONL (20 queries)")
-	out := fs.String("out", "ml-experiments/rag-eval", "new output directory; never overwritten")
+	enemPath := fs.String("enem-queries", "ml/docs/rag/enem-queries.template.jsonl", "human relevance JSONL (40 queries)")
+	chatPath := fs.String("chat-queries", "ml/docs/rag/chat-queries.template.jsonl", "human relevance JSONL (20 queries)")
+	out := fs.String("out", "ml/experiments/rag-eval", "new output directory; never overwritten")
 	prepare := fs.Bool("prepare", false, "export corpus inventory and unjudged queries without calling the model")
 	model := fs.String("model", "qwen3:1.7b", "installed chat model; never downloaded")
 	revision := fs.String("revision", "", "tested Git commit for the experiment")
@@ -319,7 +319,7 @@ func runRAGScore(args []string, stdout io.Writer) error {
 	runPath := fs.String("run", "", "local run.json evidence bundle")
 	aPath := fs.String("a", "", "first human sheet CSV or JSONL")
 	bPath := fs.String("b", "", "second human sheet CSV or JSONL")
-	out := fs.String("out", "ml-experiments/rag-report.json", "new aggregate report file")
+	out := fs.String("out", "ml/experiments/rag-report.json", "new aggregate report file")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

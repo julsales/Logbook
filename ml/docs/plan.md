@@ -1,6 +1,6 @@
 # Trilha de ML — planejamento das tarefas restantes
 
-Plano das tarefas de Machine Learning da revisão SR1 ([`docs/proposal/Logbook_Revisao_SR1.pdf`](../proposal/Logbook_Revisao_SR1.pdf), contrato em [`specs/features/ml-track.md`](../../specs/features/ml-track.md), ambos no PR #112). O status vivo de cada tarefa fica nas issues (Linear ↔ GitHub); este arquivo descreve **o que cada uma deve ser** e em que ordem.
+Plano das tarefas de Machine Learning da revisão SR1 ([`ml/docs/Logbook_Revisao_SR1.pdf`](Logbook_Revisao_SR1.pdf), contrato em [`specs/features/ml-track.md`](../../specs/features/ml-track.md), ambos no PR #112). O status vivo de cada tarefa fica nas issues (Linear ↔ GitHub); este arquivo descreve **o que cada uma deve ser** e em que ordem.
 
 ## Estado do código em 2026-11-08
 
@@ -11,7 +11,7 @@ Plano das tarefas de Machine Learning da revisão SR1 ([`docs/proposal/Logbook_R
 | 3 | RF03 — rotulagem cega e Kappa de Cohen | LOG-15 | #118 | #114 — rascunho, base `main` |
 | 4 | RF04 — classificador vs baselines, CV agrupada, teste 2024 | LOG-16 | #119 | #115 — rascunho, sobre #114 |
 
-Como rodar cada passo: `docs/ml/README.md`. #112 e #113 foram mesclados em 2026-10-28. Mesclar #114 antes de redirecionar #115 para `main`. As metas experimentais (888 rótulos, κ ≥ 0,60 e desempenho no teste de 2024) precisam de evidência própria; a implementação dos comandos não comprova esses resultados.
+Como rodar cada passo: `ml/docs/README.md`. #112 e #113 foram mesclados em 2026-10-28. Mesclar #114 antes de redirecionar #115 para `main`. As metas experimentais (888 rótulos, κ ≥ 0,60 e desempenho no teste de 2024) precisam de evidência própria; a implementação dos comandos não comprova esses resultados.
 
 ## Entregas restantes
 

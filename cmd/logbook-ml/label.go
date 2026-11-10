@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	defaultItemsPath    = "ml-experiments/labeling/items.jsonl"
-	defaultLabelledPath = "ml-experiments/labelled.jsonl"
+	defaultItemsPath    = "ml/experiments/labeling/items.jsonl"
+	defaultLabelledPath = "ml/experiments/labelled.jsonl"
 )
 
 func init() {

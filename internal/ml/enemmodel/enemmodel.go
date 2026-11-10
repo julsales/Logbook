@@ -34,7 +34,7 @@ const (
 )
 
 // Published is the release the app downloads. Its SHA256 stays empty until
-// the trained model is published (docs/ml/README.md, "Publishing the
+// the trained model is published (ml/docs/README.md, "Publishing the
 // predictive models"); while empty, the download is off.
 var Published = Release{
 	URL:    "https://github.com/julsales/Logbook/releases/download/enem-model-v1/" + FileName,

@@ -78,8 +78,19 @@ workspaces/
 storage/
 
 
-# ML track experiment data (datasets, workspaces, reports)
-ml-experiments/
+# ML track: ml/experiments/ is versioned (labelling sheets, labelled data, reports,
+# frozen evals); only local, heavy or private parts stay out (see ml/README.md).
+/ml/experiments/workspace.sqlite3*
+/ml/experiments/files/
+/ml/experiments/data/
+/ml/experiments/model/
+/ml/experiments/enem/
+/ml/experiments/enem-model.json.gz
+/ml/experiments/rag-eval/
+/ml/experiments/rag-annotation/
+/ml/experiments/rag-run-*/
+__pycache__/
+*.pyc
 
 # Locally built CLI binaries
 /logbook-ml

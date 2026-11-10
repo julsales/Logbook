@@ -82,7 +82,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ### Machine Learning track scope (SR1 revision) — 2026-10-20
 
-- The revised proposal `docs/proposal/Logbook_Revisao_SR1.pdf` defines the ML scope; its contract lives in `specs/features/ml-track.md`.
+- The revised proposal `ml/docs/Logbook_Revisao_SR1.pdf` defines the ML scope; its contract lives in `specs/features/ml-track.md`.
 - Front A: ENEM questions (`maritaca-ai/enem`, 393 without images) are retrieved by the embedding submodel; a local LLM generates three derived questions per base question; a binary classifier over human `questao_valida` labels filters them before the quiz and flashcards.
 - Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode. ~~Falling back to the current instruction when the model is missing~~ (superseded 2026-11-10: Socratic mode exists only once the Socratic model is downloaded, see below).
 - The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
@@ -104,7 +104,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 - ~~The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker~~ (superseded 2026-11-10: ENEM questions come inside the downloadable ENEM model, see above). The import and the per-note generation run as cancellable background jobs.
 - Derived questions are a quiz source of their own ("Questões do ENEM"), independent of flashcards and of the note-body quiz. They become flashcards only after explicit confirmation, keep their ENEM area and base question id, and ride the existing FSRS review so history can be read per area.
-- The app consumes the RF06 filter through the `Check` contract in `docs/ml/plan.md`, using the classifier inside the downloaded ENEM model. A model file that cannot be read leaves pairs `unfiltered` and still served. `rejected` pairs are never served.
+- The app consumes the RF06 filter through the `Check` contract in `ml/docs/plan.md`, using the classifier inside the downloaded ENEM model. A model file that cannot be read leaves pairs `unfiltered` and still served. `rejected` pairs are never served.
 
 ### Quizzes are independent of flashcards — 2026-10-08
 

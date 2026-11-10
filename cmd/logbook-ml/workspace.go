@@ -10,7 +10,7 @@ import (
 	"logbook/internal/workspace"
 )
 
-const defaultExperimentWorkspace = "ml-experiments/workspace.sqlite3"
+const defaultExperimentWorkspace = "ml/experiments/workspace.sqlite3"
 
 // staticWorkspace adapts an opened workspace to the services' provider shape.
 type staticWorkspace struct{ ws *workspace.Workspace }

@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	defaultBasePath    = "ml-experiments/base-questions.jsonl"
-	defaultDerivedPath = "ml-experiments/derived.jsonl"
+	defaultBasePath    = "ml/experiments/base-questions.jsonl"
+	defaultDerivedPath = "ml/experiments/derived.jsonl"
 )
 
 var newCompleter = func() derived.Completer {

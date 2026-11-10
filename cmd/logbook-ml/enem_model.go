@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	defaultENEMDir        = "ml-experiments/enem"
-	defaultENEMModelPath  = "ml-experiments/" + enemmodel.FileName
-	defaultENEMEvalReport = "ml-experiments/enem-eval.json"
+	defaultENEMDir        = "ml/experiments/enem"
+	defaultENEMModelPath  = "ml/experiments/" + enemmodel.FileName
+	defaultENEMEvalReport = "ml/experiments/enem-eval.json"
 )
 
 func init() {

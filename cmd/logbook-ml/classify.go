@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	defaultFeaturesPath = "ml-experiments/features.jsonl"
-	defaultModelPath    = "ml-experiments/validity-model.json"
-	defaultReportPath   = "ml-experiments/validity-report.json"
+	defaultFeaturesPath = "ml/experiments/features.jsonl"
+	defaultModelPath    = "ml/experiments/validity-model.json"
+	defaultReportPath   = "ml/experiments/validity-report.json"
 )
 
 func init() {

@@ -1,19 +1,21 @@
 # ML track — how to run
 
+Overview of the `ml/` folder (what is Go, what is Python, training and dashboard): [`ml/README.md`](../README.md). Every `ml/experiments/...` path below is the default output folder of the commands.
+
 RF08 retrieval and human answer evaluation is documented in [`rag/README.md`](rag/README.md): corpus indexing, annotation preparation, `rag-eval`, and `rag-score`.
 
-Operational guide for the offline steps of the ML track. In the codebase, ML-track code lives in `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and `cmd/logbook-ml`. The contract (targets, splits, metrics) is [`specs/features/ml-track.md`](../../specs/features/ml-track.md); the source proposal is [`docs/proposal/Logbook_Revisao_SR1.pdf`](../proposal/Logbook_Revisao_SR1.pdf).
+Operational guide for the offline steps of the ML track. In the codebase, ML-track code lives in `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and `cmd/logbook-ml`. The contract (targets, splits, metrics) is [`specs/features/ml-track.md`](../../specs/features/ml-track.md); the source proposal is [`ml/docs/Logbook_Revisao_SR1.pdf`](Logbook_Revisao_SR1.pdf).
 
-All steps run through `logbook-ml`, which reuses the app's internal packages and the local Ollama runtime. Experiments use their own workspace (`ml-experiments/workspace.sqlite3` by default, ignored by git), never the student's real workspace. Run `go run ./cmd/logbook-ml` to list commands.
+All steps run through `logbook-ml`, which reuses the app's internal packages and the local Ollama runtime. Experiments use their own workspace (`ml/experiments/workspace.sqlite3` by default, ignored by git), never the student's real workspace. Run `go run ./cmd/logbook-ml` to list commands.
 
 ## RF01 — ENEM questions and the retrieval submodel
 
 ```bash
 # 1. Download maritaca-ai/enem (needs internet access to huggingface.co)
-python3 scripts/fetch-enem-dataset.py --out ml-experiments/enem
+python3 scripts/fetch-enem-dataset.py --out ml/experiments/enem
 
 # 2. Import the text-only questions and embed them with the app's embedding model (needs Ollama running)
-go run ./cmd/logbook-ml enem-import -dir ml-experiments/enem
+go run ./cmd/logbook-ml enem-import -dir ml/experiments/enem
 
 # 3. Retrieve the ENEM questions closest to some study content
 go run ./cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celular" -k 8
@@ -57,13 +59,13 @@ go run ./cmd/logbook-ml label-export -annotators a,b
 # 3. Agreement on questao_valida and per criterion (target κ ≥ 0.60; works on partly filled sheets).
 #    Kappa is undefined when chance agreement is 1 (for example, both raters use only one constant label);
 #    the report prints null/undefined and does not meet the target in that case.
-go run ./cmd/logbook-ml label-agreement -a ml-experiments/labeling/sheet-a.csv -b ml-experiments/labeling/sheet-b.csv
+go run ./cmd/logbook-ml label-agreement -a ml/experiments/labeling/sheet-a.csv -b ml/experiments/labeling/sheet-b.csv
 
 # 4. Final dataset; disagreements go to disagreements.csv to adjudicate, then pass it back
-go run ./cmd/logbook-ml label-merge -a ...sheet-a.csv -b ...sheet-b.csv -adjudication ml-experiments/labeling/disagreements.csv
+go run ./cmd/logbook-ml label-merge -a ...sheet-a.csv -b ...sheet-b.csv -adjudication ml/experiments/labeling/disagreements.csv
 ```
 
-`questao_valida` is 1 only when all four criteria are 1. The merged dataset (`ml-experiments/labelled.jsonl`) keeps split, area, model, and base id for the classifier, and marks every row synthetic because the questions are LLM-generated even though the labels are human.
+`questao_valida` is 1 only when all four criteria are 1. The merged dataset (`ml/experiments/labelled.jsonl`) keeps split, area, model, and base id for the classifier, and marks every row synthetic because the questions are LLM-generated even though the labels are human.
 
 ## RF04 — questao_valida classifier
 
@@ -77,14 +79,14 @@ go run ./cmd/logbook-ml classify-train
 
 The positive class is **invalid**, since the app uses the classifier to discard questions. Features (`internal/ml/validity/features.go`) are embedding similarities of the derived question to the stem, of the answer to the correct and to the closest wrong alternative (and their margin), of the question+answer pair to stem+key, of the question to its own answer, plus log word counts.
 
-Compared families: two baselines (majority-class prior; a one-feature rule on answer-vs-key similarity) and Logistic Regression (L2 grid), KNN (k grid), and Decision Tree (depth grid). Folds group all derived questions of a base question together; `-folds` must be at least 2 and no greater than the number of distinct development base questions. Each learner family keeps its best configuration by mean fold F1; its decision threshold is the best out-of-fold F1 that keeps invalid recall ≥ 0.80. Baselines keep their fixed label semantics: the prior predicts the training majority class at threshold 0.5, and the similarity rule uses its fitted cut without a second recall-driven threshold adjustment. Each family is then refit on all development data and scored **once** on 2024. The exported model (`ml-experiments/validity-model.json`) is the non-baseline family with the best cross-validated F1, never chosen by the test score. Reported: invalid-class F1 (primary), precision, recall, PR-AUC, Brier, whether each model beats both baselines on 2024, and whether recall ≥ 0.80. The threshold is tuned on the same out-of-fold predictions the CV F1 summarizes, so CV F1 is slightly optimistic; the 2024 score is the unbiased one.
+Compared families: two baselines (majority-class prior; a one-feature rule on answer-vs-key similarity) and Logistic Regression (L2 grid), KNN (k grid), and Decision Tree (depth grid). Folds group all derived questions of a base question together; `-folds` must be at least 2 and no greater than the number of distinct development base questions. Each learner family keeps its best configuration by mean fold F1; its decision threshold is the best out-of-fold F1 that keeps invalid recall ≥ 0.80. Baselines keep their fixed label semantics: the prior predicts the training majority class at threshold 0.5, and the similarity rule uses its fitted cut without a second recall-driven threshold adjustment. Each family is then refit on all development data and scored **once** on 2024. The exported model (`ml/experiments/validity-model.json`) is the non-baseline family with the best cross-validated F1, never chosen by the test score. Reported: invalid-class F1 (primary), precision, recall, PR-AUC, Brier, whether each model beats both baselines on 2024, and whether recall ≥ 0.80. The threshold is tuned on the same out-of-fold predictions the CV F1 summarizes, so CV F1 is slightly optimistic; the 2024 score is the unbiased one.
 
 ## RF06 — Filter in the app (the ENEM model)
 
 ```bash
 # 1. Pack the classifier exported by classify-train with the ENEM questions into the downloadable model
-go run ./cmd/logbook-ml enem-model-pack -dir ml-experiments/enem
-# prints the file (ml-experiments/enem-model.json.gz) and its sha256
+go run ./cmd/logbook-ml enem-model-pack -dir ml/experiments/enem
+# prints the file (ml/experiments/enem-model.json.gz) and its sha256
 
 # 2. With and without the model: questions a student would be served on 2024 (held out)
 go run ./cmd/logbook-ml enem-eval
@@ -98,7 +100,7 @@ In the app, `enemstudy.ModelFilter` reads the classifier from the downloaded mod
 
 The app downloads exactly what a build pins, so publishing is a release step plus a one-line code change:
 
-1. **ENEM model.** Upload `ml-experiments/enem-model.json.gz` as the asset `enem-model.json.gz` of the GitHub release `enem-model-v1` of this repository, then set `enemmodel.Published.SHA256` (`internal/ml/enemmodel/enemmodel.go`) to the sha256 that `enem-model-pack` printed. Until that value is set, the app shows the ENEM model as "Not published yet". A new model version gets a new release tag and checksum.
+1. **ENEM model.** Upload `ml/experiments/enem-model.json.gz` as the asset `enem-model.json.gz` of the GitHub release `enem-model-v1` of this repository, then set `enemmodel.Published.SHA256` (`internal/ml/enemmodel/enemmodel.go`) to the sha256 that `enem-model-pack` printed. Until that value is set, the app shows the ENEM model as "Not published yet". A new model version gets a new release tag and checksum.
 2. **Socratic model.** Export the QLoRA-merged model as a Q4_K_M GGUF (RF09) and upload it to the Hugging Face repository `julsales/logbook-socratic-qwen3-1.7b`, so Ollama can pull `hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M`, then set `socratic.Published = true` (`internal/ml/socratic/socratic.go`). Until then the app shows the Socratic model as "Not published yet" and Socratic mode stays off.
 
 ## RF10 + RF11 — The Socratic model, with and without
@@ -117,13 +119,13 @@ In the app, Socratic mode is disabled until the Socratic model is downloaded fro
 ```bash
 # 1. On the minimum-hardware machine, with Ollama running and qwen3:1.7b pulled:
 #    time three derived questions and a Socratic tutor reply for 10 base questions
-go run ./cmd/logbook-ml bench -model qwen3:1.7b -n 10 -out ml-experiments/bench.json
+go run ./cmd/logbook-ml bench -model qwen3:1.7b -n 10 -out ml/experiments/bench.json
 
 # 2. Generate the plan B derivations (resumable) and keep the valid, diverse ones
 go run ./cmd/logbook-ml derive-generate -models qwen3:1.7b
-go run ./cmd/logbook-ml planb-pack -n 20 -out ml-experiments/plan-b
+go run ./cmd/logbook-ml planb-pack -n 20 -out ml/experiments/plan-b
 ```
 
-`bench` records OS, architecture, CPU count, RAM and VRAM next to the timings. The targets are a median of 30 s or less for three derived questions (from `derive-report`) and 10 s or less for a tutor reply. The tutor reply uses the side chat's Socratic instructions, with the base question as the note. Commit the JSON report under `docs/ml/bench/` together with the name of the machine model.
+`bench` records OS, architecture, CPU count, RAM and VRAM next to the timings. The targets are a median of 30 s or less for three derived questions (from `derive-report`) and 10 s or less for a tutor reply. The tutor reply uses the side chat's Socratic instructions, with the base question as the note. Commit the JSON report under `ml/docs/bench/` together with the name of the machine model.
 
 `planb-pack` picks 20 base questions whose `qwen3:1.7b` triple has a valid format and is diverse, stratified by area with a fixed seed. It writes one Markdown note per question: the base question, its alternatives, the answer key, and the three `Q:`/`A:` pairs marked as synthetic. Import the folder through the app's folder picker, and the demo then shows ENEM questions and derived questions without live generation. The rehearsal steps are in [`sr2-rehearsal.md`](sr2-rehearsal.md).

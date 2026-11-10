@@ -4,7 +4,7 @@
 Writes one <config>.jsonl per dataset config (one per ENEM edition) into the
 output directory, ready for `logbook-ml enem-import -dir <out>`.
 
-Usage: python3 scripts/fetch-enem-dataset.py [--out ml-experiments/enem]
+Usage: python3 scripts/fetch-enem-dataset.py [--out ml/experiments/enem]
 Only the Python standard library is used.
 """
 
@@ -71,7 +71,7 @@ def write_split(target, config, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", default="ml-experiments/enem", help="output directory")
+    parser.add_argument("--out", default="ml/experiments/enem", help="output directory")
     args = parser.parse_args()
 
     out = pathlib.Path(args.out)

@@ -62,7 +62,7 @@ func runBench(args []string, stdout io.Writer) error {
 	in := fs.String("base", defaultBasePath, "base questions from derive-sample")
 	model := fs.String("model", planBModel, "Ollama model to time")
 	n := fs.Int("n", 10, "base questions to time")
-	out := fs.String("out", "ml-experiments/bench.json", "JSON report")
+	out := fs.String("out", "ml/experiments/bench.json", "JSON report")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -142,7 +142,7 @@ func runPlanBPack(args []string, stdout io.Writer) error {
 	model := fs.String("model", planBModel, "model whose generations go into the pack")
 	n := fs.Int("n", 20, "base questions in the pack")
 	seed := fs.Uint64("seed", 20261020, "selection seed")
-	out := fs.String("out", "ml-experiments/plan-b", "output folder of Markdown notes")
+	out := fs.String("out", "ml/experiments/plan-b", "output folder of Markdown notes")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
