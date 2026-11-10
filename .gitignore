@@ -90,6 +90,8 @@ storage/
 /ml/experiments/rag-annotation/
 /ml/experiments/rag-run-*/
 /ml/experiments/mlflow/
+/ml/experiments/mlflow-exemplo/
+/ml/.venv/
 __pycache__/
 *.pyc
 

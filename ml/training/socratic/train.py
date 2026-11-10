@@ -9,6 +9,7 @@ as métricas de validação para ml/experiments/socratic-train.json (entra no gi
 """
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
@@ -54,9 +55,15 @@ def main():
             raise SystemExit("plausibilidade ainda não aprovada (socratic-plausibility.json); "
                              "rode plausibility.py ou use --skip-plausibility-gate")
 
-    use_mlflow = bool(os.environ.get("MLFLOW_TRACKING_URI"))
+    # Com o MLflow instalado (ml/mlflow/setup.sh), o treino vai para o banco da trilha.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mlflow"))
+    use_mlflow = importlib.util.find_spec("mlflow") is not None
     if use_mlflow:
-        os.environ.setdefault("MLFLOW_EXPERIMENT_NAME", "logbook-modelo-socratico")
+        from common import setup
+        setup("logbook-modelo-socratico")
+        import mlflow
+        os.environ["MLFLOW_TRACKING_URI"] = mlflow.get_tracking_uri()
+        os.environ["MLFLOW_EXPERIMENT_NAME"] = "logbook-modelo-socratico"
 
     import torch
     from datasets import load_dataset
@@ -84,7 +91,7 @@ def main():
         gradient_accumulation_steps=args.grad_accum, gradient_checkpointing=True,
         max_length=args.max_len, completion_only_loss=True,
         bf16=True, eval_strategy="epoch", save_strategy="epoch", logging_steps=20,
-        # Com MLFLOW_TRACKING_URI definido, as curvas de perda vão para o MLflow.
+        # As curvas de perda vão para o MLflow quando ele está instalado.
         seed=args.seed, report_to=["mlflow"] if use_mlflow else [],
         model_init_kwargs={"quantization_config": quant, "torch_dtype": torch.bfloat16},
     )
@@ -106,8 +113,7 @@ def main():
     print(json.dumps(report, indent=2))
 
     if use_mlflow:
-        # Resumo do treino + adaptador como artefato (ml/mlflow/log_run.py).
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mlflow"))
+        # Resumo do treino, adaptador e modelo pyfunc (ml/mlflow/log_run.py).
         from log_run import main as log_run
         log_run(["socratic-train", "--dir", str(Path(args.report).parent), "--artifact", args.out])
 
