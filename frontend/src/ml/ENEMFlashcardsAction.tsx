@@ -4,6 +4,7 @@ import {Dialog} from '../components/Dialog';
 import {primaryButton, scrollArea, secondaryButton} from '../components/classes';
 import {areaLabel, loadDerivedQuestions, type ENEMDerivedQuestion} from './enemQuestions';
 import {MLBadge} from './MLBadge';
+import {useENEMModel} from './useENEMModel';
 
 type ENEMFlashcardsActionProps = {
   noteId: number;
@@ -15,10 +16,11 @@ type ENEMFlashcardsActionProps = {
 
 /**
  * Turns ENEM-derived questions into flashcards after explicit confirmation
- * (RF07). Shows nothing unless the optional ENEM pack produced questions for
+ * (RF07). Shows nothing unless the downloaded ENEM model produced questions for
  * this note that are not cards yet.
  */
 export function ENEMFlashcardsAction({noteId, refreshKey, onCreated, onError}: ENEMFlashcardsActionProps) {
+  const {installed} = useENEMModel();
   const [pending, setPending] = useState<ENEMDerivedQuestion[]>([]);
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<Set<number>>(new Set());
@@ -74,7 +76,7 @@ export function ENEMFlashcardsAction({noteId, refreshKey, onCreated, onError}: E
     }
   }
 
-  if (pending.length === 0) return null;
+  if (!installed || pending.length === 0) return null;
   const label = `From ENEM questions (${pending.length})`;
   return (
     <>

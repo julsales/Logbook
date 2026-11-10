@@ -3,7 +3,7 @@ import {StudyIndicators as fetchStudyIndicators} from '../../wailsjs/go/main/App
 import {areaLabel} from './enemQuestions';
 import {flashcardSurface} from '../components/studyClasses';
 import {MLBadge} from './MLBadge';
-import {useENEMPack} from './useENEMPack';
+import {useENEMModel} from './useENEMModel';
 
 export type AreaIndicator = {
   area: string;
@@ -55,9 +55,9 @@ export function percent(value: number, count: number): string {
 const cell = 'px-3 py-2 text-[0.8125rem] text-[var(--text)] tabular-nums';
 const head = 'px-3 py-2 text-left text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]';
 
-/** RF12: learner indicators per ENEM area over the student's real use. Hidden until the ENEM pack is installed. */
+/** RF12: learner indicators per ENEM area over the student's real use. Hidden until the ENEM model is downloaded. */
 export function StudyIndicators() {
-  const {installed} = useENEMPack();
+  const {installed} = useENEMModel();
   const [report, setReport] = useState<StudyReport | null>(null);
 
   useEffect(() => {

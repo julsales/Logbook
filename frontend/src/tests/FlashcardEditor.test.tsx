@@ -7,6 +7,7 @@ import {FlashcardEditor, previewFontSize} from '../components/FlashcardEditor';
 const mocks = vi.hoisted(() => ({
   confirmENEMFlashcards: vi.fn(),
   listENEMDerivedQuestions: vi.fn(),
+  enemModelStatus: vi.fn(),
   listFlashcards: vi.fn(),
   listReviewHistory: vi.fn(),
   createFlashcard: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../wailsjs/go/main/App', () => ({
   ConfirmENEMFlashcards: mocks.confirmENEMFlashcards,
   ListENEMDerivedQuestions: mocks.listENEMDerivedQuestions,
+  ENEMModelStatus: mocks.enemModelStatus,
   CreateFlashcard: mocks.createFlashcard,
   DeleteFlashcard: mocks.deleteFlashcard,
   ListFlashcards: mocks.listFlashcards,
@@ -40,12 +42,14 @@ afterEach(() => {
   mocks.listFlashcards.mockResolvedValue([]);
   mocks.listReviewHistory.mockResolvedValue([]);
   mocks.listENEMDerivedQuestions.mockResolvedValue([]);
+  mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
   mocks.confirmENEMFlashcards.mockResolvedValue([]);
 });
 
 mocks.listFlashcards.mockResolvedValue([]);
 mocks.listReviewHistory.mockResolvedValue([]);
 mocks.listENEMDerivedQuestions.mockResolvedValue([]);
+mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
 mocks.confirmENEMFlashcards.mockResolvedValue([]);
 
 describe('FlashcardEditor', () => {
@@ -241,5 +245,19 @@ describe('FlashcardEditor', () => {
       expect(mocks.confirmENEMFlashcards).toHaveBeenCalledWith(7, [1]);
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('FlashcardEditor ENEM model gate', () => {
+  it('hides ENEM flashcards when the ENEM model is not downloaded', async () => {
+    mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
+    mocks.listENEMDerivedQuestions.mockResolvedValue([
+      {id: 1, noteId: 7, baseQuestionId: '2023-100', area: 'natureza', model: 'qwen3:1.7b', question: 'Q1?', answer: 'A1', filterDecision: 'approved', flashcardId: 0},
+    ]);
+    render(<FlashcardEditor noteId={7} />);
+    await waitFor(() => {
+      expect(mocks.enemModelStatus).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('button', {name: /From ENEM questions/})).not.toBeInTheDocument();
   });
 });

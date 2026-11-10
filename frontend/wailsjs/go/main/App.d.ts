@@ -57,7 +57,7 @@ export function DismissChatStudyProposal(arg1:number,arg2:number):Promise<void>;
 
 export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
 
-export function ENEMDatasetStatus():Promise<enemstudy.Status>;
+export function ENEMModelStatus():Promise<enemstudy.Status>;
 
 export function ExplainSelection(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
 
@@ -147,6 +147,8 @@ export function ReconcileNote(arg1:number):Promise<notes.Note>;
 
 export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
 
+export function RemoveENEMModel():Promise<void>;
+
 export function RemoveModel(arg1:string):Promise<void>;
 
 export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
@@ -167,9 +169,7 @@ export function StartChatAction(arg1:number,arg2:string,arg3:string,arg4:string)
 
 export function StartChatQuiz(arg1:number,arg2:number):Promise<quizzes.StartResult>;
 
-export function StartENEMDatasetImport():Promise<string>;
-
-export function StartENEMPackDownload():Promise<string>;
+export function StartENEMModelDownload():Promise<string>;
 
 export function StartENEMGeneration(arg1:number,arg2:string):Promise<string>;
 

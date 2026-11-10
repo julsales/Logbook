@@ -43,7 +43,7 @@ import {
 import type {DownloadableModel, PullProgress} from './useModelLibrary';
 import {useModelLibrary} from './useModelLibrary';
 import {DownloadIcon} from './DownloadIcon';
-import {ENEMPackCard} from '../ml/ENEMPackCard';
+import {MLModelsCard} from '../ml/MLModelsCard';
 
 const saveShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd+S' : 'Ctrl+S';
 
@@ -573,7 +573,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
         )}
       </div>
 
-      <ENEMPackCard />
+      <MLModelsCard />
 
       <div className={settingsCard}>
         <h4 className={prepromptOpen ? settingsCardHeader : settingsCardHeaderQuiet}>Chat Pre-Prompt</h4>

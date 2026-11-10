@@ -153,7 +153,10 @@ export namespace enemstudy {
 	    }
 	}
 	export class Status {
+	    published: boolean;
+	    installed: boolean;
 	    questions: number;
+	    classifier: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Status(source);
@@ -161,7 +164,10 @@ export namespace enemstudy {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.published = source["published"];
+	        this.installed = source["installed"];
 	        this.questions = source["questions"];
+	        this.classifier = source["classifier"];
 	    }
 	}
 

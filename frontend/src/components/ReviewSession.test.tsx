@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   rateCard: vi.fn(),
   previewCardRatings: vi.fn(),
   studyIndicators: vi.fn(),
-  enemDatasetStatus: vi.fn(),
+  enemModelStatus: vi.fn(),
 }));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
@@ -17,14 +17,14 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   RateCard: mocks.rateCard,
   PreviewCardRatings: mocks.previewCardRatings,
   StudyIndicators: mocks.studyIndicators,
-  ENEMDatasetStatus: mocks.enemDatasetStatus,
+  ENEMModelStatus: mocks.enemModelStatus,
 }));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.studyIndicators.mockResolvedValue({areas: [], fsrs: {reviews: 0, logLoss: 0, constantLogLoss: 0, real: true}, real: true});
-  mocks.enemDatasetStatus.mockResolvedValue({questions: 393});
+  mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
   mocks.listDueCards.mockResolvedValue([]);
   mocks.rateCard.mockResolvedValue({});
   mocks.previewCardRatings.mockResolvedValue([
@@ -35,7 +35,7 @@ afterEach(() => {
   ]);
 });
 
-mocks.enemDatasetStatus.mockResolvedValue({questions: 393});
+mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
 mocks.listDueCards.mockResolvedValue([]);
 mocks.rateCard.mockResolvedValue({});
 mocks.previewCardRatings.mockResolvedValue([]);

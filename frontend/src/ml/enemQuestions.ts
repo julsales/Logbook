@@ -1,4 +1,4 @@
-import {ENEMDatasetStatus, ListENEMDerivedQuestions} from '../../wailsjs/go/main/App';
+import {ENEMModelStatus, ListENEMDerivedQuestions} from '../../wailsjs/go/main/App';
 
 /** One LLM-derived ENEM question served to the quiz and the flashcard proposal. */
 export type ENEMDerivedQuestion = {
@@ -15,7 +15,8 @@ export type ENEMDerivedQuestion = {
 
 export const ENEM_GENERATION_DONE_EVENT = 'enem:generation:done';
 export const ENEM_GENERATION_ERROR_EVENT = 'enem:generation:error';
-export const ENEM_IMPORT_DONE_EVENT = 'enem:import:done';
+/** Carries the new ENEMModelState after a download or removal. */
+export const ENEM_MODEL_INSTALLED_EVENT = 'enem:model:installed';
 /** Progress and terminal events of every background job (internal/app.Operations). */
 export const OPERATION_PROGRESS_EVENT = 'operation:progress';
 export const OPERATION_DONE_EVENT = 'operation:done';
@@ -55,11 +56,26 @@ export async function loadDerivedQuestions(noteId: number): Promise<ENEMDerivedQ
   }
 }
 
-export async function loadDatasetCount(): Promise<number> {
+/** The downloadable ENEM predictive model (classifier plus the questions it checks against). */
+export type ENEMModelState = {published: boolean; installed: boolean; questions: number; classifier: string};
+
+export const NO_ENEM_MODEL: ENEMModelState = {published: false, installed: false, questions: 0, classifier: ''};
+
+export function normalizeModelState(raw: unknown): ENEMModelState {
+  if (!raw || typeof raw !== 'object') return NO_ENEM_MODEL;
+  const rec = raw as Record<string, unknown>;
+  return {
+    published: Boolean(rec.published),
+    installed: Boolean(rec.installed),
+    questions: Number(rec.questions ?? 0),
+    classifier: String(rec.classifier ?? ''),
+  };
+}
+
+export async function loadENEMModel(): Promise<ENEMModelState> {
   try {
-    const status = (await ENEMDatasetStatus()) as unknown as {questions?: number} | null;
-    return Number(status?.questions ?? 0);
+    return normalizeModelState(await ENEMModelStatus());
   } catch {
-    return 0;
+    return NO_ENEM_MODEL;
   }
 }

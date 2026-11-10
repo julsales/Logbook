@@ -8,7 +8,7 @@ import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 const mocks = vi.hoisted(() => ({
   cancelOperation: vi.fn(),
   completeQuiz: vi.fn(),
-  enemDatasetStatus: vi.fn(),
+  enemModelStatus: vi.fn(),
   listENEMDerivedQuestions: vi.fn(),
   selectedChatModel: vi.fn(),
   startENEMGeneration: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock('../lib/wailsEvents', async () => {
 vi.mock('../../wailsjs/go/main/App', () => ({
   CancelOperation: mocks.cancelOperation,
   CompleteQuiz: mocks.completeQuiz,
-  ENEMDatasetStatus: mocks.enemDatasetStatus,
+  ENEMModelStatus: mocks.enemModelStatus,
   ListENEMDerivedQuestions: mocks.listENEMDerivedQuestions,
   SelectedChatModel: mocks.selectedChatModel,
   StartENEMGeneration: mocks.startENEMGeneration,
@@ -39,7 +39,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
 const enemQuestion = {id: 7, noteId: 41, baseQuestionId: '2023-100', area: 'natureza', model: 'qwen3:1.7b', question: 'Qual processo produz O2?', answer: 'Fotossíntese', filterDecision: 'unfiltered', synthetic: true};
 
 function resetENEM(dataset: number, derived: unknown[]) {
-  mocks.enemDatasetStatus.mockResolvedValue({questions: dataset});
+  mocks.enemModelStatus.mockResolvedValue({published: true, installed: dataset > 0, questions: dataset, classifier: 'logistic C=1'});
   mocks.listENEMDerivedQuestions.mockResolvedValue(derived);
   mocks.selectedChatModel.mockResolvedValue('qwen3:1.7b');
   mocks.startENEMGeneration.mockResolvedValue('job-enem');
@@ -107,12 +107,12 @@ describe('QuizPanel note switches', () => {
 });
 
 describe('QuizPanel ENEM source', () => {
-  it('shows nothing about ENEM until the optional pack is installed', async () => {
+  it('shows nothing about ENEM until the ENEM model is downloaded', async () => {
     render(<QuizPanel noteId={41} />);
 
     expect(await screen.findByRole('button', {name: 'Start quiz'})).toBeInTheDocument();
     await waitFor(() => {
-      expect(mocks.enemDatasetStatus).toHaveBeenCalled();
+      expect(mocks.enemModelStatus).toHaveBeenCalled();
     });
     expect(screen.queryByRole('region', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
     expect(screen.queryByText(/ENEM/)).not.toBeInTheDocument();

@@ -86,8 +86,8 @@ export function DraftFlashcards(arg1, arg2, arg3) {
   return window['go']['main']['App']['DraftFlashcards'](arg1, arg2, arg3);
 }
 
-export function ENEMDatasetStatus() {
-  return window['go']['main']['App']['ENEMDatasetStatus']();
+export function ENEMModelStatus() {
+  return window['go']['main']['App']['ENEMModelStatus']();
 }
 
 export function ExplainSelection(arg1, arg2, arg3) {
@@ -266,6 +266,10 @@ export function RelinkNoteFromPath(arg1, arg2) {
   return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
 }
 
+export function RemoveENEMModel() {
+  return window['go']['main']['App']['RemoveENEMModel']();
+}
+
 export function RemoveModel(arg1) {
   return window['go']['main']['App']['RemoveModel'](arg1);
 }
@@ -306,12 +310,8 @@ export function StartChatQuiz(arg1, arg2) {
   return window['go']['main']['App']['StartChatQuiz'](arg1, arg2);
 }
 
-export function StartENEMDatasetImport() {
-  return window['go']['main']['App']['StartENEMDatasetImport']();
-}
-
-export function StartENEMPackDownload() {
-  return window['go']['main']['App']['StartENEMPackDownload']();
+export function StartENEMModelDownload() {
+  return window['go']['main']['App']['StartENEMModelDownload']();
 }
 
 export function StartENEMGeneration(arg1, arg2) {

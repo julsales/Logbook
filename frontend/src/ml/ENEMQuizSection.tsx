@@ -4,7 +4,7 @@ import {primaryButton, secondaryButton} from '../components/classes';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {ENEM_GENERATION_DONE_EVENT, ENEM_GENERATION_ERROR_EVENT, loadDerivedQuestions} from './enemQuestions';
 import {MLBadge} from './MLBadge';
-import {useENEMPack} from './useENEMPack';
+import {useENEMModel} from './useENEMModel';
 
 type ENEMQuizSectionProps = {
   noteId: number;
@@ -15,10 +15,10 @@ type ENEMQuizSectionProps = {
 
 /**
  * The ENEM quiz source on a note's Quiz tab (RF05). Renders nothing until the
- * optional ENEM pack is installed.
+ * ENEM predictive model is downloaded.
  */
 export function ENEMQuizSection({noteId, loading, onStartQuiz, onError}: ENEMQuizSectionProps) {
-  const {installed} = useENEMPack();
+  const {installed} = useENEMModel();
   const [derivedCount, setDerivedCount] = useState(0);
   const [generationJob, setGenerationJob] = useState<string | null>(null);
 
