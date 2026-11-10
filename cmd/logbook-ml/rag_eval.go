@@ -85,8 +85,8 @@ func (r *capturingRetriever) Retrieve(ctx context.Context, query string, limit i
 func runRAGEval(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("rag-eval", flag.ContinueOnError)
 	wsPath := workspaceFlag(fs)
-	enemPath := fs.String("enem-queries", "docs/ml/rag/enem-queries.template.jsonl", "human relevance JSONL (40 queries)")
-	chatPath := fs.String("chat-queries", "docs/ml/rag/chat-queries.template.jsonl", "human relevance JSONL (20 queries)")
+	enemPath := fs.String("enem-queries", "ml-experiments/rag/enem-queries.template.jsonl", "human relevance JSONL (40 queries)")
+	chatPath := fs.String("chat-queries", "ml-experiments/rag/chat-queries.template.jsonl", "human relevance JSONL (20 queries)")
 	out := fs.String("out", "ml-experiments/rag-eval", "new output directory; never overwritten")
 	prepare := fs.Bool("prepare", false, "export corpus inventory and unjudged queries without calling the model")
 	model := fs.String("model", "qwen3:1.7b", "installed chat model; never downloaded")

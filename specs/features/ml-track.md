@@ -69,4 +69,4 @@ LLM-as-judge is not used for RAG metrics; human judgement replaces it.
 
 **Out of scope:** the student simulator, bootstrap dataset, mastery estimation, Smart Review with a custom model, automatic quiz adaptation, Airflow, MQTT, local API, and the technical dashboard.
 
-**Demo plan B:** `qwen3:1.7b` as the minimum model plus 20 base questions with pre-generated derived questions and answers. `logbook-ml bench` records the local-execution timings together with the machine specs. `logbook-ml planb-pack` writes the pack as Markdown notes for the app's folder import, so the demo runs without live generation (`docs/ml/README.md`, `docs/ml/sr2-rehearsal.md`).
+**Demo plan B:** `qwen3:1.7b` as the minimum model plus 20 base questions with pre-generated derived questions and answers. `logbook-ml bench` records the local-execution timings together with the machine specs. `logbook-ml planb-pack` writes the pack as Markdown notes for the app's folder import, so the demo runs without live generation (`docs/README.md` and `docs/sr2-rehearsal.md` in [`julsales/logbook-ml`](https://github.com/julsales/logbook-ml)).

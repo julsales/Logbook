@@ -24,8 +24,8 @@ Issue #122 / LOG-19 evaluates the ENEM question retriever and General Chat separ
 ## Evidence and execution
 
 - A run records revision, model ids, corpus sizes/fingerprints, query and pre-prompt fingerprints, rankings and provenance. Generated answers are synthetic even when the sources are real.
-- The local evidence bundle contains the exact contexts captured from production General Chat and generated answers, plus two CSV judgment sheets. Keep these files under ignored `ml-experiments/`; never put their content in logs or aggregate reports.
+- The local evidence bundle contains the exact contexts captured from production General Chat and generated answers, plus two CSV judgment sheets. Keep these files under `ml-experiments/` (the `logbook-ml` clone), in its git-ignored `rag-run-*/` folders; never put their content in logs or aggregate reports.
 - Fingerprints detect changed/replayed evidence; they do not authenticate human reviewers or certify truthful labels. Two distinct people must independently fill the sheets.
 - Runs freeze the citation protocol version. Earlier protocol bundles/CSV layouts cannot be scored as the current protocol; generate new evidence and fresh independent sheets. Older artifacts remain untouched.
 - Incomplete/stale labels, duplicate ids, unknown corpus ids, missing citation judgments, invalid ratings and failed retrieval/generation withhold the aggregate. Output files are never overwritten.
-- Tooling/tests can be complete while the academic benchmark remains pending. Only actual Ollama execution and completed human judgments support target-achievement claims. See `docs/ml/rag/README.md`.
+- Tooling/tests can be complete while the academic benchmark remains pending. Only actual Ollama execution and completed human judgments support target-achievement claims. See `docs/rag/README.md` in [`julsales/logbook-ml`](https://github.com/julsales/logbook-ml).
