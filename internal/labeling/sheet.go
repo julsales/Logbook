@@ -34,6 +34,17 @@ func WriteSheet(w io.Writer, items []Item, seed uint64) error {
 	return writer.Error()
 }
 
+// PilotSample draws n items at random for a pilot round, without reordering
+// items. The draw depends only on seed, so every annotator's pilot sheet
+// covers the same items and their agreement can be measured.
+func PilotSample(items []Item, n int, seed uint64) []Item {
+	order := make([]Item, len(items))
+	copy(order, items)
+	rng := rand.New(rand.NewPCG(seed, ^seed))
+	rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+	return order[:max(0, min(n, len(order)))]
+}
+
 // Label is one annotator's judgement of one item.
 type Label struct {
 	ItemID   string

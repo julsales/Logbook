@@ -37,7 +37,8 @@ The base question travels to the model as the delimited note document, never ins
 ## RF03 — Labelling and agreement
 
 ```bash
-# 1. Blind sheets (one per annotator; no model, split, or area columns; rows shuffled). Add -pilot 60 for a pilot round.
+# 1. Blind sheets (one per annotator; no model, split, or area columns; rows shuffled). Add -pilot 60 for a pilot round:
+#    60 items drawn at random with the seed, the same ones in every annotator's pilot sheet.
 go run ./cmd/logbook-ml label-export -annotators a,b
 
 # 2. Each annotator fills the four 0/1 criteria in their sheet (sim/não also accepted)
