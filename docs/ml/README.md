@@ -12,6 +12,7 @@ The data the commands produce lives in a separate private repository, [`julsales
 
 ```bash
 git clone https://github.com/julsales/logbook-ml.git ml-experiments
+cd ml-experiments && ./install.sh   # Ollama, models into model/, ENEM dataset into data/enem
 ```
 
 Commit each step's outputs there, with the Logbook commit used. The experiment workspace, the raw ENEM download, and the RAG evidence bundles stay local (see that repository's `.gitignore`). Trained models are published as Logbook release assets, not committed to either repository.
