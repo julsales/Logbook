@@ -12,6 +12,9 @@ import (
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
+	"logbook/internal/derived"
+	"logbook/internal/enem"
+	"logbook/internal/enemstudy"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/generalchat"
@@ -23,6 +26,7 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
+	"logbook/internal/studystats"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -31,11 +35,16 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const runtimeStartupTimeout = 30 * time.Second
+const (
+	runtimeStartupTimeout = 30 * time.Second
+	// enemDeriveTimeout bounds one base question on the 30 s minimum-hardware target.
+	enemDeriveTimeout = 2 * time.Minute
+)
 
 type App struct {
 	ctx           context.Context
 	chat          *chat.Service
+	enemStudy     *enemstudy.Service
 	export        *export.Service
 	flashcards    *flashcards.Service
 	generalchat   *generalchat.Service
@@ -54,6 +63,7 @@ type App struct {
 	sourcedocs    *sourcedocs.Service
 	aiStudy       *appinfra.AIStudy
 	studyactions  *studyactions.Service
+	studystats    *studystats.Service
 	summaries     *summaries.Service
 	tags          *tags.Service
 	watcher       *notes.Watcher
@@ -85,12 +95,15 @@ func newApp(logger *slog.Logger) *App {
 	sourcedocsService.SetKBIndexer(ragService)
 	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
 	studytoolsService := studytools.NewService(workspaces, flashcardService, quizService)
+	enemService := enem.NewService(workspaces, completer, logger)
+	enemStudy := enemstudy.NewService(workspaces, noteService, enemService, derived.Generator{Completer: aiCompleter, Timeout: enemDeriveTimeout}, enemstudy.Unfiltered{}, flashcardService, quizService, logger)
 	appDataRoot, err := platform.AppDataPath()
 	if err != nil {
 		appDataRoot = ""
 	}
 	app := &App{
 		chat:         chatService,
+		enemStudy:    enemStudy,
 		export:       export.NewService(noteService, workspaces, flashcardService),
 		flashcards:   flashcardService,
 		generalchat:  generalChatService,
@@ -104,6 +117,7 @@ func newApp(logger *slog.Logger) *App {
 		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
 		sourcedocs:   sourcedocsService,
 		studyactions: studyactionsService,
+		studystats:   studystats.NewService(workspaces),
 		summaries:    summaries.NewService(workspaces, noteService, aiCompleter, logger),
 		tags:         tags.NewService(workspaces),
 		workspaces:   workspaces,
@@ -120,6 +134,8 @@ func newApp(logger *slog.Logger) *App {
 		app.emitEvent(event, payload)
 	})
 	chatService.SetJobStarter(app.ops)
+	enemStudy.SetJobStarter(app.ops)
+	enemStudy.SetEmit(app.emitEvent)
 	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
 	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocsService, app.ensureWorkspaceForImport, platform.PickPDFImportFile)
@@ -633,6 +649,45 @@ func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
 
 func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
 	return a.quizzes.ListAttempts(noteID)
+}
+
+// StudyIndicators reports retention, retrievability and ENEM quiz accuracy per
+// area plus the FSRS log loss over the student's real reviews (RF12).
+func (a *App) StudyIndicators() (studystats.Report, error) {
+	return a.studystats.Report()
+}
+
+func (a *App) ENEMDatasetStatus() (enemstudy.Status, error) {
+	return a.enemStudy.DatasetStatus()
+}
+
+// StartENEMDatasetImport asks for the dataset folder with the native picker
+// and imports/embeds it in a background job. Progress arrives through
+// operation:progress / operation:done and enem:import:done.
+func (a *App) StartENEMDatasetImport() (string, error) {
+	dir, err := platform.PickENEMDatasetFolder(a.ctx)
+	if err != nil || dir == "" {
+		return "", err
+	}
+	return a.enemStudy.StartImport(dir)
+}
+
+// StartENEMGeneration derives ENEM questions for the note in a background job;
+// results arrive through enem:generation:done / enem:generation:error.
+func (a *App) StartENEMGeneration(noteID int64, modelID string) (string, error) {
+	return a.enemStudy.StartGeneration(noteID, modelID)
+}
+
+func (a *App) ListENEMDerivedQuestions(noteID int64) ([]enemstudy.DerivedQuestion, error) {
+	return a.enemStudy.ListUsable(noteID)
+}
+
+func (a *App) StartENEMQuiz(noteID int64) (quizzes.StartResult, error) {
+	return a.enemStudy.StartQuiz(noteID)
+}
+
+func (a *App) ConfirmENEMFlashcards(noteID int64, derivedIDs []int64) ([]flashcards.Flashcard, error) {
+	return a.enemStudy.ConfirmFlashcards(noteID, derivedIDs)
 }
 
 func (a *App) OllamaReady() bool {

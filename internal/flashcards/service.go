@@ -33,6 +33,9 @@ func (s *Service) ListByNote(noteID int64) ([]Flashcard, error) {
 type CardDraft struct {
 	Front string
 	Back  string
+	// ENEM origin, kept so review history can be grouped by area.
+	ENEMArea           string
+	ENEMBaseQuestionID string
 }
 
 func (s *Service) Create(noteID int64, front, back string) (Flashcard, error) {
@@ -59,10 +62,23 @@ func (s *Service) CreateManyThen(noteID int64, drafts []CardDraft, then func(*sq
 
 // CreateManyThenOn inserts drafts on the provided database in one transaction.
 func (s *Service) CreateManyThenOn(db *sql.DB, noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
+	return s.CreateManyThenCardsOn(db, noteID, drafts, withoutCards(then))
+}
+
+// CreateManyThenCardsOn is CreateManyThenOn for callers that must link the
+// created cards to their source rows before commit.
+func (s *Service) CreateManyThenCardsOn(db *sql.DB, noteID int64, drafts []CardDraft, then func(*sql.Tx, []Flashcard) error) ([]Flashcard, error) {
 	if db == nil {
 		return nil, fmt.Errorf("workspace not open")
 	}
 	return s.createManyOn(db, noteID, drafts, then)
+}
+
+func withoutCards(then func(*sql.Tx) error) func(*sql.Tx, []Flashcard) error {
+	if then == nil {
+		return nil
+	}
+	return func(tx *sql.Tx, _ []Flashcard) error { return then(tx) }
 }
 
 func (s *Service) createMany(noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
@@ -70,10 +86,10 @@ func (s *Service) createMany(noteID int64, drafts []CardDraft, then func(*sql.Tx
 	if err != nil {
 		return nil, err
 	}
-	return s.createManyOn(current.DB(), noteID, drafts, then)
+	return s.createManyOn(current.DB(), noteID, drafts, withoutCards(then))
 }
 
-func (s *Service) createManyOn(db *sql.DB, noteID int64, drafts []CardDraft, then func(*sql.Tx) error) ([]Flashcard, error) {
+func (s *Service) createManyOn(db *sql.DB, noteID int64, drafts []CardDraft, then func(*sql.Tx, []Flashcard) error) ([]Flashcard, error) {
 	if len(drafts) == 0 {
 		return nil, fmt.Errorf("flashcard drafts are required")
 	}
@@ -84,7 +100,7 @@ func (s *Service) createManyOn(db *sql.DB, noteID int64, drafts []CardDraft, the
 		if front == "" || back == "" {
 			return nil, fmt.Errorf("flashcard front and back are required")
 		}
-		normalized = append(normalized, CardDraft{Front: front, Back: back})
+		normalized = append(normalized, CardDraft{Front: front, Back: back, ENEMArea: draft.ENEMArea, ENEMBaseQuestionID: draft.ENEMBaseQuestionID})
 	}
 
 	tx, err := db.Begin()
@@ -101,7 +117,7 @@ func (s *Service) createManyOn(db *sql.DB, noteID int64, drafts []CardDraft, the
 
 	cards := make([]Flashcard, 0, len(normalized))
 	for i, draft := range normalized {
-		card, err := repo.create(noteID, draft.Front, draft.Back, sortOrder+i)
+		card, err := repo.create(noteID, draft, sortOrder+i)
 		if err != nil {
 			return nil, err
 		}
@@ -113,7 +129,7 @@ func (s *Service) createManyOn(db *sql.DB, noteID int64, drafts []CardDraft, the
 		cards = append(cards, card)
 	}
 	if then != nil {
-		if err := then(tx); err != nil {
+		if err := then(tx, cards); err != nil {
 			return nil, err
 		}
 	}

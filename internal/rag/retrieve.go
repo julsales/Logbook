@@ -17,12 +17,15 @@ const (
 
 // Hit is a cited retrieved chunk for general chat RAG.
 type Hit struct {
-	ChunkID    int64
-	SourceKind string
-	SourceID   int64
-	Title      string
-	Text       string
-	Score      float64
+	// EvaluationKey is populated only by EvaluationCorpus; live retrieval uses
+	// ChunkID to associate results with that frozen inventory.
+	EvaluationKey string
+	ChunkID       int64
+	SourceKind    string
+	SourceID      int64
+	Title         string
+	Text          string
+	Score         float64
 }
 
 func clampRetrieveLimit(limit int) int {
@@ -36,6 +39,15 @@ func clampRetrieveLimit(limit int) int {
 }
 
 func (s *Service) Retrieve(ctx context.Context, query string, limit int) ([]Hit, error) {
+	return s.retrieve(ctx, query, clampRetrieveLimit(limit))
+}
+
+// RetrieveRanking reuses production scoring without the UI result cap.
+func (s *Service) RetrieveRanking(ctx context.Context, query string) ([]Hit, error) {
+	return s.retrieve(ctx, query, 0)
+}
+
+func (s *Service) retrieve(ctx context.Context, query string, limit int) ([]Hit, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -72,7 +84,6 @@ func (s *Service) Retrieve(ctx context.Context, query string, limit int) ([]Hit,
 		return nil, err
 	}
 
-	limit = clampRetrieveLimit(limit)
 	var hits []Hit
 	for _, chunk := range chunks {
 		score := embedding.Cosine(vectors[0], chunk.Vector)
@@ -95,7 +106,7 @@ func (s *Service) Retrieve(ctx context.Context, query string, limit int) ([]Hit,
 		}
 		return hits[i].Score > hits[j].Score
 	})
-	if len(hits) > limit {
+	if limit > 0 && len(hits) > limit {
 		hits = hits[:limit]
 	}
 

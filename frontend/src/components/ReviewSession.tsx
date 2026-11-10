@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ListDueCards, PreviewCardRatings, RateCard} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
+import {StudyIndicators} from './StudyIndicators';
 import {primaryButton, ratingAgain, ratingEasy, ratingGood, ratingHard, secondaryButton} from './classes';
 import type {DueCard, ReviewRating} from './types';
 
@@ -186,6 +187,7 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
           <button className={secondaryButton} type="button" onClick={() => { void loadQueue(); }}>Refresh queue</button>
           {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Back to notes</button> : null}
         </div>
+        <StudyIndicators />
       </div>
     );
   }
@@ -196,6 +198,7 @@ export function ReviewSession({onError, onExit}: ReviewSessionProps) {
         <p className="m-0 font-serif text-[1.5rem] font-semibold text-[var(--text)]">Session complete</p>
         <p className="m-0 text-[0.8125rem] text-[var(--text-secondary)]">Reviewed {reviewed} card{reviewed === 1 ? '' : 's'}</p>
         {onExit ? <button className={primaryButton} type="button" onClick={onExit}>Done</button> : null}
+        <StudyIndicators />
       </div>
     );
   }

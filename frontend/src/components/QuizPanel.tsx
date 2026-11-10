@@ -1,8 +1,10 @@
-import {useEffect, useState} from 'react';
-import {CompleteQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
+import {useCallback, useEffect, useState} from 'react';
+import {CancelOperation, CompleteQuiz, SelectedChatModel, StartENEMGeneration, StartENEMQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
 import {escapeHtml} from './renderMarkdown';
+import {ENEM_GENERATION_DONE_EVENT, ENEM_GENERATION_ERROR_EVENT, loadDatasetCount, loadDerivedQuestions} from './enemQuestions';
+import {onWailsEvent} from '../lib/wailsEvents';
 import type {QuizAttempt, QuizQuestion} from './types';
 
 type QuizPanelProps = {
@@ -21,6 +23,7 @@ function normalizeQuestion(raw: Record<string, unknown>): QuizQuestion {
     userAnswer: String(raw.userAnswer ?? raw.UserAnswer ?? ''),
     correct: Boolean(raw.correct ?? raw.Correct ?? false),
     sortOrder: Number(raw.sortOrder ?? raw.SortOrder ?? 0),
+    area: String(raw.area ?? raw.Area ?? '') || undefined,
   };
 }
 
@@ -49,6 +52,8 @@ function normalizeQuizStart(raw: unknown): {attempt: QuizAttempt; questions: Qui
   };
 }
 
+type QuizSource = 'note' | 'enem';
+
 export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps) {
   const [attemptId, setAttemptId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -58,6 +63,16 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
+  const [source, setSource] = useState<QuizSource>('note');
+  const [datasetCount, setDatasetCount] = useState(0);
+  const [enemCount, setEnemCount] = useState(0);
+  const [generationJob, setGenerationJob] = useState<string | null>(null);
+
+  const refreshENEM = useCallback(async () => {
+    const [count, derived] = await Promise.all([loadDatasetCount(), loadDerivedQuestions(noteId)]);
+    setDatasetCount(count);
+    setEnemCount(derived.length);
+  }, [noteId]);
 
   useEffect(() => {
     setAttemptId(null);
@@ -68,19 +83,41 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
     setResult(null);
     setLoading(false);
     setAwaitingFinish(false);
+    setSource('note');
+    setGenerationJob(null);
+    void refreshENEM();
     const started = normalizeQuizStart(initialQuiz);
     if (!started) return;
     setAttemptId(started.attempt.id);
     setQuestions(started.questions);
-  }, [noteId, initialQuiz]);
+  }, [noteId, initialQuiz, refreshENEM]);
 
-  async function begin() {
+  useEffect(() => {
+    const offDone = onWailsEvent<{noteId?: number; stored?: number}>(ENEM_GENERATION_DONE_EVENT, (payload) => {
+      if (Number(payload?.noteId) !== noteId) return;
+      setGenerationJob(null);
+      void refreshENEM();
+    });
+    const offError = onWailsEvent<{noteId?: number; message?: string}>(ENEM_GENERATION_ERROR_EVENT, (payload) => {
+      if (Number(payload?.noteId) !== noteId) return;
+      setGenerationJob(null);
+      if (payload?.message !== 'canceled') onError?.(payload?.message || 'ENEM question generation failed.');
+    });
+    return () => {
+      offDone();
+      offError();
+    };
+  }, [noteId, onError, refreshENEM]);
+
+  async function begin(from: QuizSource = source) {
     setLoading(true);
     setResult(null);
     setFeedback(null);
     setAwaitingFinish(false);
+    setSource(from);
     try {
-      const started = await StartQuiz(noteId) as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
+      const start = from === 'enem' ? StartENEMQuiz(noteId) : StartQuiz(noteId);
+      const started = await start as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
       const attempt = normalizeAttempt((started.attempt ?? started.Attempt ?? {}) as Record<string, unknown>);
       const qs = (started.questions ?? started.Questions ?? []).map((item) => normalizeQuestion(item as Record<string, unknown>));
       setAttemptId(attempt.id);
@@ -92,6 +129,22 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
     } finally {
       setLoading(false);
     }
+  }
+
+  async function generateENEM() {
+    try {
+      const model = await SelectedChatModel();
+      const jobId = await StartENEMGeneration(noteId, model);
+      setGenerationJob(jobId);
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Could not generate ENEM questions.');
+    }
+  }
+
+  function cancelGeneration() {
+    if (!generationJob) return;
+    void Promise.resolve(CancelOperation(generationJob)).catch(() => {});
+    setGenerationJob(null);
   }
 
   async function submitCurrent() {
@@ -153,13 +206,33 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   }
 
   if (!attemptId || !current) {
+    const generating = generationJob != null;
     return (
       <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
         <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text-secondary)]">Generate a quick practice quiz from this note.</p>
         <div className="flex gap-2">
-          <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin(); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
+          <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin('note'); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
           {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Cancel</button> : null}
         </div>
+        <section className="mt-6 border-t border-[var(--border)] pt-4" aria-label="Questões do ENEM">
+          <p className="m-0 mb-2 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Questões do ENEM</p>
+          {datasetCount === 0 ? (
+            <p className="m-0 text-[0.8125rem] text-[var(--text-secondary)]">Import the ENEM dataset in Settings → Workspace to practice with questions derived from the exam.</p>
+          ) : (
+            <>
+              <p className="m-0 mb-3 text-[0.8125rem] text-[var(--text-secondary)]">
+                {enemCount > 0
+                  ? `${enemCount} question${enemCount === 1 ? '' : 's'} derived from ENEM for this note by the selected local model (synthetic).`
+                  : 'No ENEM-derived questions for this note yet. Generate them with the selected local model.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button className={primaryButton} disabled={loading || enemCount === 0} type="button" onClick={() => { void begin('enem'); }}>Questões do ENEM</button>
+                <button className={secondaryButton} disabled={generating} type="button" onClick={() => { void generateENEM(); }}>{generating ? 'Generating…' : 'Generate from this note'}</button>
+                {generating ? <button className={secondaryButton} type="button" onClick={cancelGeneration}>Cancel generation</button> : null}
+              </div>
+            </>
+          )}
+        </section>
       </div>
     );
   }
@@ -167,7 +240,9 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   return (
     <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
       <div className="mb-3 flex items-center justify-between">
-        <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Question {index + 1} of {questions.length}</p>
+        <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+          Question {index + 1} of {questions.length}{current.area ? ` · ENEM ${current.area}` : ''}
+        </p>
         {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Exit</button> : null}
       </div>
       <p

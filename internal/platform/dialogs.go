@@ -85,3 +85,13 @@ func ExportFileFilters(kind string) []runtime.FileFilter {
 		return nil
 	}
 }
+
+func PickENEMDatasetFolder(ctx context.Context) (string, error) {
+	if ctx == nil {
+		return "", fmt.Errorf("app is not ready")
+	}
+
+	return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{
+		Title: "Select ENEM Dataset Folder",
+	})
+}

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -198,15 +197,4 @@ func planBNote(question enem.Question, generation derived.Generation) (string, e
 		fmt.Fprintf(&b, "\nQ: %s\nA: %s\n", strings.TrimSpace(pair.Question), strings.TrimSpace(pair.Answer))
 	}
 	return b.String(), nil
-}
-
-func writeJSONFile(path string, value any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o600)
 }

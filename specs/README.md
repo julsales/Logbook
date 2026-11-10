@@ -10,6 +10,7 @@ Always read root `CONTEXT.md` first for current human-confirmed decisions.
 | Flashcards, FSRS, quizzes, study artifacts | `features/study.md`, `business-rules/study.md` |
 | Ollama, model management, summaries | `features/ai-and-chat.md`, `business-rules/ai.md`, `technical/local-ai.md`, `technical/security.md` |
 | Side chat, general chat, embeddings/RAG/KB | `features/ai-and-chat.md`, `business-rules/ai.md`, `technical/chat-rag.md`, `technical/security.md` |
+| RF08 retrieval and human answer evaluation | `technical/rag-evaluation.md`, `technical/chat-rag.md`, `features/ml-track.md` |
 | ML track: ENEM-derived questions, classifier, Socratic model, ML/RAG evaluation | `features/ml-track.md`, plus `features/study.md` or `technical/chat-rag.md` for the affected surface |
 | Cross-cutting architecture/repository structure | `technical/architecture.md`; add `technical/security.md` when trust boundaries change |
 | Linux/Windows packaging and releases | `features/distribution.md`, `technical/packaging.md` |

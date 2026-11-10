@@ -17,6 +17,8 @@ type Question struct {
 	UserAnswer string `json:"userAnswer,omitempty"`
 	Correct    bool   `json:"correct"`
 	SortOrder  int    `json:"sortOrder"`
+	// Area is the ENEM area of a derived question; empty for note quizzes.
+	Area string `json:"area,omitempty"`
 }
 
 type StartResult struct {

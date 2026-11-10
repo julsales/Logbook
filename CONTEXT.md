@@ -27,6 +27,18 @@ If this file conflicts with an old phase/task document, this file and the curren
 - New pushes cancel superseded CI runs for the same PR. Closing or merging a PR triggers cleanup of its CI artifacts, without deleting release assets or artifacts belonging to open PRs.
 - Version-tag releases retain their packaging uploads and publication flow.
 
+### RAG evaluation — 2026-10-25
+
+- RF08 evaluates ENEM and general-chat retrieval separately with 40 and 20 human-reviewed relevance queries. Hit@8 uses the first eight eligible results; MRR uses the full eligible production ranking, without the UI result cap.
+- Faithfulness, citation support, and answer relevance require two distinct human raters; no LLM judge or fabricated annotations. Query candidates are explicitly synthetic and unreviewed until the team supplies relevance judgments.
+- General chat currently exposes turn-level source references. Citation evaluation requires human alignment to verbatim answer sentences; unaligned references are unsupported. Reports name this protocol instead of claiming the app emits inline citations.
+- RF08 chunk identities distinguish source files and repeated occurrences, remaining stable when the same source-file inventory is rebuilt with different SQLite ids. Positive reference-support judgments require both a verbatim answer claim and an excerpt of its captured source; this measures support under human alignment, not model-emitted inline citation accuracy.
+- Experiment evidence stays in the ignored ML workspace. Aggregate reports omit note bodies, prompts, and generated answers and distinguish real/synthetic/mixed provenance.
+
+### Branch naming — 2026-10-25, widened 2026-11-10
+
+- Branch names and pull request titles must never contain the name of an AI tool or coding agent (`codex`, `claude`, `cursor`, `copilot`, or any similar tool); use descriptive names such as `feat/`, `fix/`, or `docs/`. The 2026-10-25 wording covered only `codex` and is superseded by this one.
+
 ### Documentation and agent context — 2026-09-15
 
 - The root `PLAN.md` is retired as an active source of truth. Its Phase 1 hardening snapshot is preserved under `specs/history/phase-1/hardening-plan.md` for regression/debugging context.
@@ -75,6 +87,16 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode, falling back to the current instruction when the model is missing.
 - The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
 - Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
+### Study indicators per ENEM area — 2026-11-08
+
+- The study view carries a small read-only panel: retention, mean FSRS retrievability, and ENEM quiz accuracy per area, plus FSRS log loss versus a constant prediction replayed over the real review log. It is descriptive, computed on demand from existing tables, and marked as real data; it never drives scheduling or quiz adaptation.
+
+### ENEM-derived questions in the quiz and as flashcards — 2026-11-08
+
+- The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker; the import and the per-note generation run as cancellable background jobs.
+- Derived questions are a quiz source of their own ("Questões do ENEM"), independent of flashcards and of the note-body quiz. They become flashcards only after explicit confirmation, keep their ENEM area and base question id, and ride the existing FSRS review so history can be read per area.
+- The app consumes the RF06 filter through the `Check` contract in `docs/ml/plan.md`; until the classifier lands every pair is `unfiltered` and still served. `rejected` pairs are never served.
+
 ### Quizzes are independent of flashcards — 2026-10-08
 
 - A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.

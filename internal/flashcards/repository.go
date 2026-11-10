@@ -21,11 +21,11 @@ func newRepository(db flashcardDatabase) *repository {
 	return &repository{db: db}
 }
 
-func (r *repository) create(noteID int64, front string, back string, sortOrder int) (Flashcard, error) {
+func (r *repository) create(noteID int64, draft CardDraft, sortOrder int) (Flashcard, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := r.db.Exec(
-		`INSERT INTO flashcards (note_id, front, back, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		noteID, front, back, sortOrder, now, now,
+		`INSERT INTO flashcards (note_id, front, back, sort_order, created_at, updated_at, enem_area, enem_base_question_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		noteID, draft.Front, draft.Back, sortOrder, now, now, draft.ENEMArea, draft.ENEMBaseQuestionID,
 	)
 	if err != nil {
 		return Flashcard{}, fmt.Errorf("insert flashcard: %w", err)
@@ -35,13 +35,15 @@ func (r *repository) create(noteID int64, front string, back string, sortOrder i
 		return Flashcard{}, fmt.Errorf("resolve flashcard id: %w", err)
 	}
 	return Flashcard{
-		ID:        id,
-		NoteID:    noteID,
-		Front:     front,
-		Back:      back,
-		SortOrder: sortOrder,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:                 id,
+		NoteID:             noteID,
+		Front:              draft.Front,
+		Back:               draft.Back,
+		SortOrder:          sortOrder,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+		ENEMArea:           draft.ENEMArea,
+		ENEMBaseQuestionID: draft.ENEMBaseQuestionID,
 	}, nil
 }
 
@@ -66,9 +68,9 @@ func (r *repository) delete(id int64) error {
 func (r *repository) get(id int64) (Flashcard, error) {
 	var card Flashcard
 	err := r.db.QueryRow(
-		`SELECT id, note_id, front, back, sort_order, created_at, updated_at FROM flashcards WHERE id = ?`,
+		`SELECT id, note_id, front, back, sort_order, created_at, updated_at, enem_area, enem_base_question_id FROM flashcards WHERE id = ?`,
 		id,
-	).Scan(&card.ID, &card.NoteID, &card.Front, &card.Back, &card.SortOrder, &card.CreatedAt, &card.UpdatedAt)
+	).Scan(&card.ID, &card.NoteID, &card.Front, &card.Back, &card.SortOrder, &card.CreatedAt, &card.UpdatedAt, &card.ENEMArea, &card.ENEMBaseQuestionID)
 	if err == sql.ErrNoRows {
 		return Flashcard{}, fmt.Errorf("flashcard not found")
 	}
@@ -80,7 +82,7 @@ func (r *repository) get(id int64) (Flashcard, error) {
 
 func (r *repository) listByNote(noteID int64) ([]Flashcard, error) {
 	rows, err := r.db.Query(
-		`SELECT id, note_id, front, back, sort_order, created_at, updated_at FROM flashcards WHERE note_id = ? ORDER BY sort_order ASC, id ASC`,
+		`SELECT id, note_id, front, back, sort_order, created_at, updated_at, enem_area, enem_base_question_id FROM flashcards WHERE note_id = ? ORDER BY sort_order ASC, id ASC`,
 		noteID,
 	)
 	if err != nil {
@@ -91,7 +93,7 @@ func (r *repository) listByNote(noteID int64) ([]Flashcard, error) {
 	cards := make([]Flashcard, 0)
 	for rows.Next() {
 		var card Flashcard
-		if err := rows.Scan(&card.ID, &card.NoteID, &card.Front, &card.Back, &card.SortOrder, &card.CreatedAt, &card.UpdatedAt); err != nil {
+		if err := rows.Scan(&card.ID, &card.NoteID, &card.Front, &card.Back, &card.SortOrder, &card.CreatedAt, &card.UpdatedAt, &card.ENEMArea, &card.ENEMBaseQuestionID); err != nil {
 			return nil, fmt.Errorf("scan flashcard: %w", err)
 		}
 		cards = append(cards, card)

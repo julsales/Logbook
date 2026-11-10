@@ -155,6 +155,15 @@ func (s *Service) EmbedMissing(ctx context.Context) (int, error) {
 
 // Retrieve returns the ENEM questions most similar to query, best first.
 func (s *Service) Retrieve(ctx context.Context, query string, limit int, filter Filter) ([]Hit, error) {
+	return s.retrieve(ctx, query, clampLimit(limit), filter)
+}
+
+// RetrieveRanking shares production scoring, without the UI result cap.
+func (s *Service) RetrieveRanking(ctx context.Context, query string, filter Filter) ([]Hit, error) {
+	return s.retrieve(ctx, query, 0, filter)
+}
+
+func (s *Service) retrieve(ctx context.Context, query string, limit int, filter Filter) ([]Hit, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return []Hit{}, nil
@@ -177,7 +186,7 @@ func (s *Service) Retrieve(ctx context.Context, query string, limit int, filter 
 	if err != nil {
 		return nil, err
 	}
-	return rank(vectors[0], candidates, clampLimit(limit)), nil
+	return rank(vectors[0], candidates, limit), nil
 }
 
 // List returns stored questions matching filter, ordered by edition and number.
@@ -209,7 +218,7 @@ func rank(queryVector []float32, candidates []embeddedQuestion, limit int) []Hit
 		}
 		return hits[i].Score > hits[j].Score
 	})
-	if len(hits) > limit {
+	if limit > 0 && len(hits) > limit {
 		hits = hits[:limit]
 	}
 	return hits
