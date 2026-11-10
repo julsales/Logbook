@@ -1,6 +1,7 @@
 package derived
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -10,24 +11,36 @@ import (
 )
 
 // NearDuplicateThreshold is the word-set Jaccard similarity at or above which
-// two derived questions count as near-duplicates.
+// two derived questions, or two of their answers, count as near-duplicates.
 const NearDuplicateThreshold = 0.8
 
-// Diverse reports whether no two questions in the triple are near-duplicates.
+// Diverse reports whether no two pairs in the triple are near-duplicates:
+// neither their questions nor their answers may reach NearDuplicateThreshold.
+// Repeated answers catch triples that only rephrase one question. An answer's
+// leading alternative letter ("B) ...") is ignored, and empty answers are not
+// compared.
 func Diverse(pairs []Pair) bool {
-	sets := make([]map[string]struct{}, len(pairs))
+	questions := make([]map[string]struct{}, len(pairs))
+	answers := make([]map[string]struct{}, len(pairs))
 	for i, pair := range pairs {
-		sets[i] = wordSet(pair.Question)
+		questions[i] = wordSet(pair.Question)
+		answers[i] = wordSet(alternativeLetter.ReplaceAllString(pair.Answer, ""))
 	}
-	for i := 0; i < len(sets); i++ {
-		for j := i + 1; j < len(sets); j++ {
-			if Jaccard(sets[i], sets[j]) >= NearDuplicateThreshold {
+	for i := 0; i < len(pairs); i++ {
+		for j := i + 1; j < len(pairs); j++ {
+			if Jaccard(questions[i], questions[j]) >= NearDuplicateThreshold {
+				return false
+			}
+			if len(answers[i]) > 0 && len(answers[j]) > 0 && Jaccard(answers[i], answers[j]) >= NearDuplicateThreshold {
 				return false
 			}
 		}
 	}
 	return true
 }
+
+// alternativeLetter matches an ENEM alternative label at the start of an answer.
+var alternativeLetter = regexp.MustCompile(`^\s*[A-Ea-e]\s*[).:-]\s+`)
 
 // Jaccard is |a∩b| / |a∪b|; two empty sets are identical.
 func Jaccard(a, b map[string]struct{}) float64 {

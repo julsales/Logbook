@@ -41,7 +41,7 @@ The app ships no ML dataset and never downloads one. Each front reaches the app 
 | RAG | Answer relevance 1–5, two raters | mean ≥ 4 |
 | Generation | Valid derived-question rate per model | compared between models |
 | Generation | Valid format (question + answer) | ≥ 95% of generations |
-| Generation | Diversity: triples without near-duplicates | ≥ 90% of triples |
+| Generation | Diversity: triples without near-duplicate questions or answers | ≥ 90% of triples |
 | Labelling | Cohen's kappa between raters | κ ≥ 0.60 |
 | Classifier | F1 of the invalid class (primary) | beats both baselines on 2024 test |
 | Classifier | Precision, recall, PR-AUC, Brier score | invalid-class recall ≥ 0.80 |

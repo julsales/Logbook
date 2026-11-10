@@ -69,6 +69,42 @@ func TestDiverseFlagsNearDuplicatesIgnoringCaseAndAccents(t *testing.T) {
 	}
 }
 
+func TestDiverseFlagsTriplesThatRepeatTheSameAnswer(t *testing.T) {
+	sameAnswer := []Pair{
+		{Question: "Qual é o principal fator que impede a recuperação do solo degradado?", Answer: "diminuição da fertilidade"},
+		{Question: "O que torna difícil recuperar um solo após desmatamento e despejos sem tratamento?", Answer: "Diminuição da fertilidade."},
+		{Question: "Que atividade costuma iniciar a degradação do solo?", Answer: "o desmatamento"},
+	}
+	if Diverse(sameAnswer) {
+		t.Fatal("Diverse(same answer twice) = true")
+	}
+	letterPrefixed := []Pair{
+		{Question: "Que processo geológico formou o Himalaia?", Answer: "B) Encontro de placas tectônicas"},
+		{Question: "Por que o Everest ainda cresce alguns milímetros por ano?", Answer: "encontro de placas tectonicas"},
+		{Question: "Em que continente fica a cordilheira do Himalaia?", Answer: "Ásia"},
+	}
+	if Diverse(letterPrefixed) {
+		t.Fatal("Diverse(same answer with an alternative letter) = true")
+	}
+	distinct := []Pair{
+		{Question: "Que processo geológico formou o Himalaia?", Answer: "Encontro de placas tectônicas"},
+		{Question: "Qual é a altitude aproximada do Everest?", Answer: "8 848 metros"},
+		{Question: "Em que continente fica a cordilheira do Himalaia?", Answer: "Ásia"},
+	}
+	if !Diverse(distinct) {
+		t.Fatal("Diverse(distinct questions and answers) = false")
+	}
+}
+
+func TestInstructionsAskForSelfContainedQuestionsWithDistinctAnswers(t *testing.T) {
+	text := Instructions()
+	for _, want := range []string{"contexto", "respostas diferentes", "letra", "aspectos diferentes"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Instructions() missing %q", want)
+		}
+	}
+}
+
 type scriptedCompleter struct {
 	reply string
 	err   error

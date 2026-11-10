@@ -44,7 +44,7 @@ go run ./ml/cmd/logbook-ml derive-generate -models qwen3:4b,qwen3:1.7b
 go run ./ml/cmd/logbook-ml derive-report
 ```
 
-The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three non-empty question/answer pairs (reasoning blocks and code fences are tolerated). A triple is diverse when no two of its questions reach word-set Jaccard 0.8 after case and accent folding. Every generation is marked synthetic, since its content is LLM-generated.
+The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three non-empty question/answer pairs (reasoning blocks and code fences are tolerated). A triple is diverse when no two of its questions, and no two of its answers, reach word-set Jaccard 0.8 after case and accent folding (a leading alternative letter such as `B)` is ignored in answers). The answer check catches triples that only rephrase one question. The instructions ask for self-contained questions that carry the context they need, cover different aspects with different answers, and never cite the base question or an alternative letter. Every generation is marked synthetic, since its content is LLM-generated.
 
 ## RF03 — Labelling and agreement
 
