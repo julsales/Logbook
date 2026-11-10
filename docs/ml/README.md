@@ -19,6 +19,10 @@ go run ./cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celul
 
 `enem-import` prints the stored count per edition and area; the target is 393 text-only questions across 2022–2024. Records marked `IU` (image understanding), with figures or image placeholders, and screen-reader (`ledor`) duplicates are skipped. Area comes from an explicit `area` field when present, otherwise from the standard ENEM question numbering. Retrieval searches only the 2022–2023 development editions by default; pass `-years 2024` (or another list) to search the test edition explicitly, and `-area natureza` to restrict the area.
 
+## RF05 + RF07 — ENEM questions in the app
+
+No CLI step. In the desktop app, Settings → Workspace → "Import folder" picks the directory with the `<year>.jsonl` files from `scripts/fetch-enem-dataset.py` and embeds them in the background. In a note's Quiz tab, "Generate from this note" derives questions with the selected chat model; "Questões do ENEM" starts a quiz from them. The Flashcards tab turns chosen pairs into FSRS cards after confirmation. Derived rows live in `enem_derived_questions` (migration 008) with the RF06 verdict columns `p_invalid`, `filter_decision`, `filter_model`; `internal/enemstudy.Filter` is the consumer side of the RF06 contract.
+
 ## RF02 — Derived questions
 
 ```bash

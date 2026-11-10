@@ -61,6 +61,8 @@ export type ReviewHistoryEntry = {
   front: string;
   result: string;
   reviewedAt: string;
+  /** ENEM area when the card came from a derived question. */
+  area?: string;
 };
 
 export type QuizQuestion = {
@@ -71,6 +73,7 @@ export type QuizQuestion = {
   userAnswer?: string;
   correct: boolean;
   sortOrder: number;
+  area?: string;
 };
 
 export type QuizAttempt = {

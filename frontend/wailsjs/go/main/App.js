@@ -34,8 +34,8 @@ export function ConfirmChatStudyFlashcards(arg1, arg2) {
   return window['go']['main']['App']['ConfirmChatStudyFlashcards'](arg1, arg2);
 }
 
-export function DismissChatStudyProposal(arg1, arg2) {
-  return window['go']['main']['App']['DismissChatStudyProposal'](arg1, arg2);
+export function ConfirmENEMFlashcards(arg1, arg2) {
+  return window['go']['main']['App']['ConfirmENEMFlashcards'](arg1, arg2);
 }
 
 export function CreateDefaultWorkspace(arg1) {
@@ -78,8 +78,16 @@ export function DetachTag(arg1, arg2) {
   return window['go']['main']['App']['DetachTag'](arg1, arg2);
 }
 
+export function DismissChatStudyProposal(arg1, arg2) {
+  return window['go']['main']['App']['DismissChatStudyProposal'](arg1, arg2);
+}
+
 export function DraftFlashcards(arg1, arg2, arg3) {
   return window['go']['main']['App']['DraftFlashcards'](arg1, arg2, arg3);
+}
+
+export function ENEMDatasetStatus() {
+  return window['go']['main']['App']['ENEMDatasetStatus']();
 }
 
 export function ExplainSelection(arg1, arg2, arg3) {
@@ -156,6 +164,10 @@ export function ListDownloadableModels() {
 
 export function ListDueCards(arg1) {
   return window['go']['main']['App']['ListDueCards'](arg1);
+}
+
+export function ListENEMDerivedQuestions(arg1) {
+  return window['go']['main']['App']['ListENEMDerivedQuestions'](arg1);
 }
 
 export function ListFlashcards(arg1) {
@@ -292,6 +304,18 @@ export function StartChatAction(arg1, arg2, arg3, arg4) {
 
 export function StartChatQuiz(arg1, arg2) {
   return window['go']['main']['App']['StartChatQuiz'](arg1, arg2);
+}
+
+export function StartENEMDatasetImport() {
+  return window['go']['main']['App']['StartENEMDatasetImport']();
+}
+
+export function StartENEMGeneration(arg1, arg2) {
+  return window['go']['main']['App']['StartENEMGeneration'](arg1, arg2);
+}
+
+export function StartENEMQuiz(arg1) {
+  return window['go']['main']['App']['StartENEMQuiz'](arg1);
 }
 
 export function StartExport(arg1, arg2) {

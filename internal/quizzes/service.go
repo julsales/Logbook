@@ -12,6 +12,7 @@ import (
 type QuestionDraft struct {
 	Prompt string
 	Answer string
+	Area   string
 }
 
 func usableQuizQuestions(questions []generatedQuestion) []generatedQuestion {
@@ -80,7 +81,7 @@ func (s *Service) StartFromQuestionsThenOn(db *sql.DB, noteID int64, drafts []Qu
 	}
 	questions := make([]generatedQuestion, 0, len(drafts))
 	for _, draft := range drafts {
-		questions = append(questions, generatedQuestion{Prompt: strings.TrimSpace(draft.Prompt), Answer: strings.TrimSpace(draft.Answer)})
+		questions = append(questions, generatedQuestion{Prompt: strings.TrimSpace(draft.Prompt), Answer: strings.TrimSpace(draft.Answer), Area: draft.Area})
 	}
 	return s.startQuestionsOn(db, noteID, questions, then)
 }
@@ -104,7 +105,7 @@ func (s *Service) startQuestionsOn(db *sql.DB, noteID int64, questions []generat
 
 	stored := make([]Question, 0, len(questions))
 	for index, generated := range questions {
-		question, err := txRepo.insertQuestion(attempt.ID, generated.Prompt, generated.Answer, index)
+		question, err := txRepo.insertQuestion(attempt.ID, generated.Prompt, generated.Answer, generated.Area, index)
 		if err != nil {
 			return StartResult{}, err
 		}

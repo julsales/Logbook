@@ -128,7 +128,7 @@ LIMIT ?
 
 func (r *repository) listHistoryForNote(noteID int64) ([]HistoryEntry, error) {
 	rows, err := r.db.Query(`
-SELECT rl.id, rl.review_item_id, f.id, f.front, rl.result, rl.reviewed_at
+SELECT rl.id, rl.review_item_id, f.id, f.front, rl.result, rl.reviewed_at, f.enem_area
 FROM review_logs rl
 INNER JOIN review_items ri ON ri.id = rl.review_item_id
 INNER JOIN flashcards f ON f.id = json_extract(ri.payload_json, '$.flashcard_id')
@@ -143,7 +143,7 @@ ORDER BY rl.reviewed_at DESC, rl.id DESC
 	entries := make([]HistoryEntry, 0)
 	for rows.Next() {
 		var entry HistoryEntry
-		if err := rows.Scan(&entry.ID, &entry.ReviewItemID, &entry.FlashcardID, &entry.Front, &entry.Result, &entry.ReviewedAt); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.ReviewItemID, &entry.FlashcardID, &entry.Front, &entry.Result, &entry.ReviewedAt, &entry.Area); err != nil {
 			return nil, fmt.Errorf("scan review history: %w", err)
 		}
 		entries = append(entries, entry)

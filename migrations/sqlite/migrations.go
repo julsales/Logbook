@@ -28,6 +28,9 @@ var migration006 string
 //go:embed 007_enem_questions.sql
 var migration007 string
 
+//go:embed 008_enem_derived_questions.sql
+var migration008 string
+
 var Migrations = []Migration{
 	{Version: 1, SQL: migration001},
 	{Version: 2, SQL: migration002},
@@ -36,4 +39,5 @@ var Migrations = []Migration{
 	{Version: 5, SQL: migration005},
 	{Version: 6, SQL: migration006},
 	{Version: 7, SQL: migration007},
+	{Version: 8, SQL: migration008},
 }
