@@ -34,7 +34,7 @@ func runLabelExport(args []string, stdout io.Writer) error {
 	derivedPath := fs.String("derived", defaultDerivedPath, "generations from derive-generate")
 	outDir := fs.String("out", filepath.Dir(defaultItemsPath), "output directory")
 	annotators := fs.String("annotators", "a,b", "comma-separated annotator names, one sheet each")
-	pilot := fs.Int("pilot", 0, "also write pilot sheets with the first N items (0 = none)")
+	pilot := fs.Int("pilot", 0, "also write pilot sheets with N randomly drawn items, the same for every annotator (0 = none)")
 	seed := fs.Uint64("seed", 20261020, "row shuffling seed")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -58,6 +58,7 @@ func runLabelExport(args []string, stdout io.Writer) error {
 	if err := writeJSONL(filepath.Join(*outDir, "items.jsonl"), items); err != nil {
 		return err
 	}
+	pilotItems := labeling.PilotSample(items, *pilot, *seed)
 	names := strings.Split(*annotators, ",")
 	for i, name := range names {
 		name = strings.TrimSpace(name)
@@ -65,7 +66,7 @@ func runLabelExport(args []string, stdout io.Writer) error {
 			return err
 		}
 		if *pilot > 0 {
-			if err := writeSheetFile(filepath.Join(*outDir, "pilot-"+name+".csv"), items[:min(*pilot, len(items))], *seed+uint64(i)); err != nil {
+			if err := writeSheetFile(filepath.Join(*outDir, "pilot-"+name+".csv"), pilotItems, *seed+uint64(i)); err != nil {
 				return err
 			}
 		}

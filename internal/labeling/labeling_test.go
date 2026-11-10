@@ -219,3 +219,40 @@ func TestCompareReportsDefinedMetricAlongsideUndefinedCriterion(t *testing.T) {
 		t.Fatalf("defined criterion kappa = %v, want 1", k)
 	}
 }
+
+func TestPilotSampleDrawsAcrossTheWholeItemList(t *testing.T) {
+	items := make([]Item, 100)
+	for i := range items {
+		items[i] = Item{ItemID: fmt.Sprintf("item-%03d", i), Index: i}
+	}
+	pilot := PilotSample(items, 20, 7)
+	if len(pilot) != 20 {
+		t.Fatalf("pilot size = %d, want 20", len(pilot))
+	}
+	seen := map[string]bool{}
+	beyondPrefix := false
+	for _, item := range pilot {
+		if seen[item.ItemID] {
+			t.Fatalf("pilot repeats %s", item.ItemID)
+		}
+		seen[item.ItemID] = true
+		if item.Index >= 20 {
+			beyondPrefix = true
+		}
+	}
+	if !beyondPrefix {
+		t.Fatal("pilot is just the first items, so it covers a single model and the first base questions")
+	}
+	again := PilotSample(items, 20, 7)
+	for i := range pilot {
+		if pilot[i].ItemID != again[i].ItemID {
+			t.Fatal("same seed must give both annotators the same pilot items")
+		}
+	}
+	if got := PilotSample(items[:5], 20, 7); len(got) != 5 {
+		t.Fatalf("pilot larger than the list = %d items, want 5", len(got))
+	}
+	if items[0].ItemID != "item-000" || items[99].ItemID != "item-099" {
+		t.Fatal("PilotSample must not reorder its input")
+	}
+}
