@@ -42,6 +42,8 @@ import {
 } from './classes';
 import type {DownloadableModel, PullProgress} from './useModelLibrary';
 import {useModelLibrary} from './useModelLibrary';
+import {DownloadIcon} from './DownloadIcon';
+import {ENEMPackCard} from '../ml/ENEMPackCard';
 
 const saveShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd+S' : 'Ctrl+S';
 
@@ -181,16 +183,6 @@ function CatalogDownloadRow({
         </div>
       ) : null}
     </>
-  );
-}
-
-function DownloadIcon() {
-  return (
-    <svg aria-hidden="true" className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3v12" />
-      <path d="m8 11 4 4 4-4" />
-      <path d="M5 21h14" />
-    </svg>
   );
 }
 
@@ -580,6 +572,8 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
           </>
         )}
       </div>
+
+      <ENEMPackCard />
 
       <div className={settingsCard}>
         <h4 className={prepromptOpen ? settingsCardHeader : settingsCardHeaderQuiet}>Chat Pre-Prompt</h4>

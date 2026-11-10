@@ -107,11 +107,15 @@ describe('QuizPanel note switches', () => {
 });
 
 describe('QuizPanel ENEM source', () => {
-  it('points to the dataset import when no ENEM questions are stored', async () => {
+  it('shows nothing about ENEM until the optional pack is installed', async () => {
     render(<QuizPanel noteId={41} />);
 
-    expect(await screen.findByText(/Import the ENEM dataset in Settings/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Start quiz'})).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mocks.enemDatasetStatus).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('region', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+    expect(screen.queryByText(/ENEM/)).not.toBeInTheDocument();
   });
 
   it('starts a quiz from the derived ENEM questions without touching the note quiz', async () => {
@@ -135,7 +139,7 @@ describe('QuizPanel ENEM source', () => {
 
     expect(await screen.findByText(/No ENEM-derived questions for this note yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Questões do ENEM'})).toBeDisabled();
-    await user.click(screen.getByRole('button', {name: 'Generate from this note'}));
+    await user.click(screen.getByRole('button', {name: 'Generate from ENEM questions'}));
 
     await waitFor(() => {
       expect(mocks.startENEMGeneration).toHaveBeenCalledWith(41, 'qwen3:1.7b');

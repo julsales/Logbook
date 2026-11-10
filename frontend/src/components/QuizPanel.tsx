@@ -1,10 +1,9 @@
-import {useCallback, useEffect, useState} from 'react';
-import {CancelOperation, CompleteQuiz, SelectedChatModel, StartENEMGeneration, StartENEMQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
+import {useEffect, useState} from 'react';
+import {CompleteQuiz, StartENEMQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
 import {escapeHtml} from './renderMarkdown';
-import {ENEM_GENERATION_DONE_EVENT, ENEM_GENERATION_ERROR_EVENT, loadDatasetCount, loadDerivedQuestions} from './enemQuestions';
-import {onWailsEvent} from '../lib/wailsEvents';
+import {ENEMQuizSection} from '../ml/ENEMQuizSection';
 import type {QuizAttempt, QuizQuestion} from './types';
 
 type QuizPanelProps = {
@@ -64,15 +63,6 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
   const [source, setSource] = useState<QuizSource>('note');
-  const [datasetCount, setDatasetCount] = useState(0);
-  const [enemCount, setEnemCount] = useState(0);
-  const [generationJob, setGenerationJob] = useState<string | null>(null);
-
-  const refreshENEM = useCallback(async () => {
-    const [count, derived] = await Promise.all([loadDatasetCount(), loadDerivedQuestions(noteId)]);
-    setDatasetCount(count);
-    setEnemCount(derived.length);
-  }, [noteId]);
 
   useEffect(() => {
     setAttemptId(null);
@@ -84,30 +74,11 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
     setLoading(false);
     setAwaitingFinish(false);
     setSource('note');
-    setGenerationJob(null);
-    void refreshENEM();
     const started = normalizeQuizStart(initialQuiz);
     if (!started) return;
     setAttemptId(started.attempt.id);
     setQuestions(started.questions);
-  }, [noteId, initialQuiz, refreshENEM]);
-
-  useEffect(() => {
-    const offDone = onWailsEvent<{noteId?: number; stored?: number}>(ENEM_GENERATION_DONE_EVENT, (payload) => {
-      if (Number(payload?.noteId) !== noteId) return;
-      setGenerationJob(null);
-      void refreshENEM();
-    });
-    const offError = onWailsEvent<{noteId?: number; message?: string}>(ENEM_GENERATION_ERROR_EVENT, (payload) => {
-      if (Number(payload?.noteId) !== noteId) return;
-      setGenerationJob(null);
-      if (payload?.message !== 'canceled') onError?.(payload?.message || 'ENEM question generation failed.');
-    });
-    return () => {
-      offDone();
-      offError();
-    };
-  }, [noteId, onError, refreshENEM]);
+  }, [noteId, initialQuiz]);
 
   async function begin(from: QuizSource = source) {
     setLoading(true);
@@ -129,22 +100,6 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
     } finally {
       setLoading(false);
     }
-  }
-
-  async function generateENEM() {
-    try {
-      const model = await SelectedChatModel();
-      const jobId = await StartENEMGeneration(noteId, model);
-      setGenerationJob(jobId);
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not generate ENEM questions.');
-    }
-  }
-
-  function cancelGeneration() {
-    if (!generationJob) return;
-    void Promise.resolve(CancelOperation(generationJob)).catch(() => {});
-    setGenerationJob(null);
   }
 
   async function submitCurrent() {
@@ -206,7 +161,6 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   }
 
   if (!attemptId || !current) {
-    const generating = generationJob != null;
     return (
       <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
         <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text-secondary)]">Generate a quick practice quiz from this note.</p>
@@ -214,25 +168,7 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
           <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin('note'); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
           {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Cancel</button> : null}
         </div>
-        <section className="mt-6 border-t border-[var(--border)] pt-4" aria-label="Questões do ENEM">
-          <p className="m-0 mb-2 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Questões do ENEM</p>
-          {datasetCount === 0 ? (
-            <p className="m-0 text-[0.8125rem] text-[var(--text-secondary)]">Import the ENEM dataset in Settings → Workspace to practice with questions derived from the exam.</p>
-          ) : (
-            <>
-              <p className="m-0 mb-3 text-[0.8125rem] text-[var(--text-secondary)]">
-                {enemCount > 0
-                  ? `${enemCount} question${enemCount === 1 ? '' : 's'} derived from ENEM for this note by the selected local model (synthetic).`
-                  : 'No ENEM-derived questions for this note yet. Generate them with the selected local model.'}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button className={primaryButton} disabled={loading || enemCount === 0} type="button" onClick={() => { void begin('enem'); }}>Questões do ENEM</button>
-                <button className={secondaryButton} disabled={generating} type="button" onClick={() => { void generateENEM(); }}>{generating ? 'Generating…' : 'Generate from this note'}</button>
-                {generating ? <button className={secondaryButton} type="button" onClick={cancelGeneration}>Cancel generation</button> : null}
-              </div>
-            </>
-          )}
-        </section>
+        <ENEMQuizSection noteId={noteId} loading={loading} onStartQuiz={() => { void begin('enem'); }} onError={onError} />
       </div>
     );
   }

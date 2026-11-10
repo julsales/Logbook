@@ -16,7 +16,8 @@ export type ENEMDerivedQuestion = {
 export const ENEM_GENERATION_DONE_EVENT = 'enem:generation:done';
 export const ENEM_GENERATION_ERROR_EVENT = 'enem:generation:error';
 export const ENEM_IMPORT_DONE_EVENT = 'enem:import:done';
-/** Terminal event of every background job (internal/app.Operations). */
+/** Progress and terminal events of every background job (internal/app.Operations). */
+export const OPERATION_PROGRESS_EVENT = 'operation:progress';
 export const OPERATION_DONE_EVENT = 'operation:done';
 
 export const AREA_LABELS: Record<string, string> = {

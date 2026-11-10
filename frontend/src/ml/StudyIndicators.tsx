@@ -1,7 +1,9 @@
 import {useEffect, useState} from 'react';
 import {StudyIndicators as fetchStudyIndicators} from '../../wailsjs/go/main/App';
 import {areaLabel} from './enemQuestions';
-import {flashcardSurface} from './studyClasses';
+import {flashcardSurface} from '../components/studyClasses';
+import {MLBadge} from './MLBadge';
+import {useENEMPack} from './useENEMPack';
 
 export type AreaIndicator = {
   area: string;
@@ -53,8 +55,9 @@ export function percent(value: number, count: number): string {
 const cell = 'px-3 py-2 text-[0.8125rem] text-[var(--text)] tabular-nums';
 const head = 'px-3 py-2 text-left text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]';
 
-/** RF12: learner indicators per ENEM area over the student's real use. */
+/** RF12: learner indicators per ENEM area over the student's real use. Hidden until the ENEM pack is installed. */
 export function StudyIndicators() {
+  const {installed} = useENEMPack();
   const [report, setReport] = useState<StudyReport | null>(null);
 
   useEffect(() => {
@@ -73,12 +76,12 @@ export function StudyIndicators() {
     };
   }, []);
 
-  if (!report || (report.areas.length === 0 && report.fsrs.reviews === 0)) return null;
+  if (!installed || !report || (report.areas.length === 0 && report.fsrs.reviews === 0)) return null;
 
   const {fsrs} = report;
   return (
     <section className={`${flashcardSurface} w-full max-w-[640px]`} aria-label="Study indicators">
-      <p className="m-0 mb-3 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">ENEM progress · real use</p>
+      <p className="m-0 mb-3 flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">ENEM progress · real use <MLBadge /></p>
       {report.areas.length > 0 ? (
         <table className="w-full border-collapse">
           <thead>

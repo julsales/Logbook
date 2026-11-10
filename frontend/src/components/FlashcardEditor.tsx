@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {ConfirmENEMFlashcards, CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
-import {Dialog} from './Dialog';
-import {areaLabel, loadDerivedQuestions, type ENEMDerivedQuestion} from './enemQuestions';
+import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
+import {areaLabel} from '../ml/enemQuestions';
+import {ENEMFlashcardsAction} from '../ml/ENEMFlashcardsAction';
 import {TrashIcon} from './TrashIcon';
 import {flashcardAddTile, flashcardDeckGrid, flashcardTile, flashcardTileAction, ratingButton} from './studyClasses';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
@@ -67,10 +67,6 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
   const [selection, setSelection] = useState<EditSelection>(null);
   const [draftFront, setDraftFront] = useState('');
   const [draftBack, setDraftBack] = useState('');
-  const [enemPending, setEnemPending] = useState<ENEMDerivedQuestion[]>([]);
-  const [enemDialogOpen, setEnemDialogOpen] = useState(false);
-  const [enemChosen, setEnemChosen] = useState<Set<number>>(new Set());
-  const [enemSaving, setEnemSaving] = useState(false);
   const noteIdRef = useRef(noteId);
   noteIdRef.current = noteId;
 
@@ -78,16 +74,13 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
     const requestedNoteId = noteId;
     setLoading(true);
     try {
-      const [listed, reviewHistory, derived] = await Promise.all([
+      const [listed, reviewHistory] = await Promise.all([
         ListFlashcards(requestedNoteId),
         ListReviewHistory(requestedNoteId),
-        loadDerivedQuestions(requestedNoteId),
       ]);
       if (noteIdRef.current !== requestedNoteId) return;
       setCards(((listed ?? []) as unknown as Record<string, unknown>[]).map(normalizeFlashcard));
       setHistory(((reviewHistory ?? []) as unknown as Record<string, unknown>[]).map(normalizeHistory));
-      // AI-generated cards need confirmation: only questions not yet turned into cards are offered.
-      setEnemPending(derived.filter((question) => !question.flashcardId));
     } catch (err) {
       if (noteIdRef.current !== requestedNoteId) return;
       onError?.(err instanceof Error ? err.message : 'Could not load flashcards.');
@@ -103,40 +96,8 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
     setSelection(null);
     setDraftFront('');
     setDraftBack('');
-    setEnemPending([]);
-    setEnemDialogOpen(false);
-    setEnemChosen(new Set());
     void refresh();
   }, [refresh]);
-
-  function openENEMDialog() {
-    setEnemChosen(new Set(enemPending.map((question) => question.id)));
-    setEnemDialogOpen(true);
-  }
-
-  function toggleENEM(id: number) {
-    setEnemChosen((chosen) => {
-      const next = new Set(chosen);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  async function confirmENEMFlashcards() {
-    const ids = enemPending.map((question) => question.id).filter((id) => enemChosen.has(id));
-    if (ids.length === 0) return;
-    setEnemSaving(true);
-    try {
-      await ConfirmENEMFlashcards(noteId, ids);
-      setEnemDialogOpen(false);
-      await refresh();
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not create flashcards.');
-    } finally {
-      setEnemSaving(false);
-    }
-  }
 
   function openEditPanel(next: EditSelection) {
     setEditOpen(true);
@@ -229,7 +190,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
         <div className="flex flex-wrap items-center gap-2">
           {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
           {onStartQuiz ? <button className={secondaryButton} type="button" onClick={onStartQuiz}>Start quiz</button> : null}
-          {enemPending.length > 0 ? <button className={secondaryButton} type="button" onClick={openENEMDialog}>From ENEM questions ({enemPending.length})</button> : null}
+          <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
         </div>
         <button
           className={editOpen ? primaryButton : secondaryButton}
@@ -419,29 +380,6 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
         </details>
       ) : null}
 
-      <Dialog title="Create flashcards from ENEM questions" open={enemDialogOpen} onClose={() => setEnemDialogOpen(false)}>
-        <p className="m-0 mb-3 text-[0.8125rem] text-[var(--text-secondary)]">These questions were derived from ENEM by a local model. Cards are only saved after you confirm, and each keeps its ENEM area for review history.</p>
-        <ul className={`${scrollArea} m-0 mb-4 max-h-72 list-none overflow-y-auto p-0`}>
-          {enemPending.map((question) => (
-            <li className="border-b border-[var(--border)] py-2 last:border-b-0" key={question.id}>
-              <label className="flex cursor-pointer items-start gap-2 text-[0.8125rem]">
-                <input className="mt-1" type="checkbox" checked={enemChosen.has(question.id)} onChange={() => toggleENEM(question.id)} />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[var(--text)]">{question.question}</span>
-                  <span className="text-[var(--text-secondary)]">{question.answer}</span>
-                  <span className="text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">ENEM {areaLabel(question.area)}</span>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-        <div className="flex justify-end gap-2">
-          <button className={secondaryButton} type="button" onClick={() => setEnemDialogOpen(false)}>Cancel</button>
-          <button className={primaryButton} type="button" disabled={enemSaving || enemChosen.size === 0} onClick={() => { void confirmENEMFlashcards(); }}>
-            {enemSaving ? 'Creating…' : `Create ${enemChosen.size} flashcard${enemChosen.size === 1 ? '' : 's'}`}
-          </button>
-        </div>
-      </Dialog>
     </div>
   );
 }

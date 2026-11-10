@@ -310,6 +310,10 @@ export function StartENEMDatasetImport() {
   return window['go']['main']['App']['StartENEMDatasetImport']();
 }
 
+export function StartENEMPackDownload() {
+  return window['go']['main']['App']['StartENEMPackDownload']();
+}
+
 export function StartENEMGeneration(arg1, arg2) {
   return window['go']['main']['App']['StartENEMGeneration'](arg1, arg2);
 }

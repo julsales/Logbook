@@ -169,6 +169,8 @@ export function StartChatQuiz(arg1:number,arg2:number):Promise<quizzes.StartResu
 
 export function StartENEMDatasetImport():Promise<string>;
 
+export function StartENEMPackDownload():Promise<string>;
+
 export function StartENEMGeneration(arg1:number,arg2:string):Promise<string>;
 
 export function StartENEMQuiz(arg1:number):Promise<quizzes.StartResult>;
