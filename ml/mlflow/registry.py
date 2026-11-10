@@ -7,6 +7,8 @@ Segue o fluxo da atividade de versionamento da disciplina:
   promover   leva uma versão a Staging ou Production, só se passar na regra
   versoes    lista as versões com estágio, rodada e métricas
   prever     carrega models:/<nome>/Production e prevê (o cliente nunca muda)
+  release    prepara a release do Hugging Face a partir da versão em Production
+             (não envia nada: imprime os comandos para você rodar com a sua conta)
 
 Regras de promoção (metas de specs/features/ml-track.md):
   ENEM      Staging:    supera os baselines no teste 2024 e recall da classe inválida ≥ 0,80
@@ -18,13 +20,28 @@ Uso:
   python3 ml/mlflow/registry.py registrar enem
   python3 ml/mlflow/registry.py promover enem 1 Production
   python3 ml/mlflow/registry.py prever enem ml/experiments/features.jsonl
+  python3 ml/mlflow/registry.py release enem
+
+Da versão em Production até o app:
+  Registry (Production, versão N, rodada R)
+    -> release.py grava ml/experiments/releases/<modelo>-<tag>/release.json
+       (tag, sha256, versão do Registry, rodada, commit) e marca a versão com a tag
+    -> você envia ao Hugging Face com os comandos impressos
+    -> o app fixa a tag e o sha256 (enemmodel.HFRevision e enemmodel.Published)
 """
 
 import argparse
+import hashlib
 import json
+import re
+import shutil
 import sys
+from pathlib import Path
 
-from common import ENEM_MODEL, SOCRATIC_MODEL, setup
+from common import ENEM_MODEL, EXPERIMENTS, SOCRATIC_MODEL, setup
+
+RELEASES = EXPERIMENTS / "releases"
+HF_REPOS = {"enem": "julsales/logbook-enem-model", "socratico": "julsales/logbook-socratic-qwen3-1.7b"}
 
 MODELS = {
     "enem": {"name": ENEM_MODEL, "experiment": "logbook-modelo-enem", "kind": "enem-train", "metric": "teste_f1"},
@@ -82,6 +99,73 @@ def run_metrics(client, model, run_id):
     return metrics
 
 
+def next_tag(model, releases=RELEASES):
+    """v1, v2, ...: uma a mais que a maior release já preparada deste modelo."""
+    used = [int(m.group(1)) for d in releases.glob(f"{model}-v*")
+            if (m := re.fullmatch(rf"{model}-v(\d+)", d.name))]
+    return f"v{max(used, default=0) + 1}"
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def prepare_release(mlflow, client, model, tag=None):
+    spec = MODELS[model]
+    prod = client.get_latest_versions(spec["name"], stages=["Production"])
+    if not prod:
+        sys.exit(f"erro: {spec['name']} não tem versão em Production; promova uma antes")
+    version = prod[0]
+    run = client.get_run(version.run_id)
+    tag = tag or next_tag(model)
+    out = RELEASES / f"{model}-{tag}"
+    if out.exists():
+        sys.exit(f"erro: {out} já existe; uma tag publicada não muda")
+    out.mkdir(parents=True)
+    repo = HF_REPOS[model]
+    info = {"model": spec["name"], "tag": tag, "huggingFace": repo,
+            "registryVersion": version.version, "runId": version.run_id,
+            "logbookCommit": run.data.tags.get("logbook.commit", ""),
+            "dados": run.data.tags.get("logbook.dados", "")}
+    if model == "enem":
+        local = mlflow.artifacts.download_artifacts(run_id=version.run_id, artifact_path="anexos/enem-model.json.gz",
+                                                    dst_path=str(out / ".download"))
+        target = out / "enem-model.json.gz"
+        shutil.move(local, target)
+        shutil.rmtree(out / ".download", ignore_errors=True)
+        info["file"] = target.name
+        info["sha256"] = sha256(target)
+        info["url"] = f"https://huggingface.co/{repo}/resolve/{tag}/{target.name}"
+        rel = target.relative_to(EXPERIMENTS.parent.parent)  # da raiz do Logbook
+        commands = [
+            f"huggingface-cli upload {repo} {rel} {target.name}",
+            f"huggingface-cli tag {repo} {tag}",
+            f'# no Logbook: enemmodel.HFRevision = "{tag}" e '
+            f'enemmodel.Published = HuggingFace(HFRepo, HFRevision, "{info["sha256"]}")',
+        ]
+    else:
+        info["ollama"] = f"hf.co/{repo}:Q4_K_M"
+        commands = [
+            "ml/training/socratic/export.sh --publish   # GGUF desta rodada (adaptador em ml/experiments/model/socratic)",
+            f"huggingface-cli tag {repo} {tag}",
+            "# no Logbook: socratic.Published = true",
+        ]
+    info["commands"] = commands
+    (out / "release.json").write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    client.set_model_version_tag(spec["name"], version.version, "release", f"{repo}@{tag}")
+    if info.get("sha256"):
+        client.set_model_version_tag(spec["name"], version.version, "release_sha256", info["sha256"])
+    print(f"release {tag} preparada em {out} (versão {version.version}, rodada {version.run_id})")
+    print("Nada foi enviado. Para publicar com a sua conta do Hugging Face:")
+    for c in commands:
+        print("  " + c)
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -95,6 +179,9 @@ def main(argv=None):
     pv.add_argument("modelo", choices=MODELS)
     pv.add_argument("entrada", help="features.jsonl (enem) ou CSV com enunciado,aluno (socrático)")
     pv.add_argument("--estagio", default="Production")
+    rl = sub.add_parser("release")
+    rl.add_argument("modelo", choices=MODELS)
+    rl.add_argument("--tag", help="padrão: a próxima (v1, v2, ...)")
     args = p.parse_args(argv)
 
     mlflow = setup()
@@ -123,6 +210,8 @@ def main(argv=None):
         for v in sorted(client.search_model_versions(f"name='{spec['name']}'"), key=lambda v: int(v.version)):
             m = client.get_run(v.run_id).data.metrics
             print(f"v{v.version}  {v.current_stage:<10}  rodada {v.run_id}  {spec['metric']}={m.get(spec['metric'])}")
+    elif args.cmd == "release":
+        prepare_release(mlflow, client, args.modelo, args.tag)
     elif args.cmd == "prever":
         import pandas as pd
 

@@ -20,5 +20,21 @@ class ParityTest(unittest.TestCase):
                 self.assertEqual(got_inv, inv)
 
 
+class NextTagTest(unittest.TestCase):
+    def test_counts_existing_releases(self):
+        import tempfile
+
+        from registry import next_tag
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertEqual(next_tag("enem", root), "v1")
+            (root / "enem-v1").mkdir()
+            (root / "enem-v3").mkdir()
+            (root / "socratico-v7").mkdir()
+            self.assertEqual(next_tag("enem", root), "v4")
+            self.assertEqual(next_tag("socratico", root), "v8")
+
+
 if __name__ == "__main__":
     unittest.main()

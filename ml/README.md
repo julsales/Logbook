@@ -109,6 +109,12 @@ mlflow models serve -m "models:/logbook-enem-validade/Production" -p 5001 --env-
 
 **Notebook.** [`notebooks/registro-de-modelos.ipynb`](notebooks/registro-de-modelos.ipynb) segue as questões Q1 a Q8 da atividade. Enquanto não há treino real, ele roda em modo EXEMPLO, com um banco separado e dados fictícios. O CI (`.github/workflows/ml-python.yml`) executa o notebook e os testes Python.
 
-O app continua baixando o arquivo publicado no Hugging Face. O que vai para publicação é a versão que está em Production. O MLflow guarda o histórico e as versões. O dashboard continua mostrando as métricas offline contra a meta da proposta e as planilhas de rotulagem.
+**Do Registry para a release.** O app baixa os modelos do Hugging Face, sempre fixado numa tag (`v1`, `v2`, ...). O que vira release é sempre a versão em Production:
+
+```bash
+python3 ml/mlflow/registry.py release enem
+```
+
+O comando pega o modelo da versão em Production e grava `ml/experiments/releases/enem-<tag>/release.json`, que é versionado no git. O arquivo junta a tag, o sha256, a versão do Registry, a rodada do MLflow e o commit do Logbook. O comando também marca a versão no Registry com a tag. Ele **não envia nada**: só imprime os comandos `huggingface-cli upload` e `huggingface-cli tag`, para você rodar com a sua conta, e a linha a mudar em `internal/ml/enemmodel/enemmodel.go`, onde ficam `HFRevision` e o sha256. Uma tag já preparada não é refeita. Para o socrático, o mesmo comando registra a versão e indica o `export.sh --publish`. O MLflow guarda o histórico e as versões. O dashboard continua mostrando as métricas offline contra a meta da proposta e as planilhas de rotulagem.
 
 Testes: `cd ml/mlflow && python3 -m unittest`.

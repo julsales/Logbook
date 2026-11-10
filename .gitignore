@@ -94,6 +94,7 @@ storage/
 /ml/experiments/rag-run-*/
 /ml/experiments/mlflow/
 /ml/experiments/mlflow-exemplo/
+/ml/experiments/releases/*/*.gz
 /ml/.venv/
 __pycache__/
 *.pyc
