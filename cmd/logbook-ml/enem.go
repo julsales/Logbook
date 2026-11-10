@@ -10,7 +10,7 @@ import (
 	"os/signal"
 
 	"logbook/internal/ai"
-	"logbook/internal/enem"
+	"logbook/internal/ml/enem"
 )
 
 func init() {

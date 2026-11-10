@@ -4,7 +4,7 @@ import (
 	"math/rand/v2"
 	"sort"
 
-	"logbook/internal/enem"
+	"logbook/internal/ml/enem"
 )
 
 const (

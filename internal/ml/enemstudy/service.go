@@ -16,9 +16,9 @@ import (
 	"unicode/utf8"
 
 	"logbook/internal/ai"
-	"logbook/internal/derived"
-	"logbook/internal/enem"
 	"logbook/internal/flashcards"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/workspace"
@@ -127,19 +127,49 @@ func (s *Service) StartImport(dir string) (string, error) {
 		return "", errors.New("dataset folder is required")
 	}
 	return s.jobs.Start("enem", "import", func(ctx context.Context, emit func(int, int, string)) (string, error) {
-		emit(0, 2, "importing ENEM questions")
-		result, err := s.dataset.ImportDir(dir)
-		if err != nil {
-			return "", err
-		}
-		emit(1, 2, "embedding ENEM questions")
-		embedded, err := s.dataset.EmbedMissing(ctx)
-		if err != nil {
-			return "", err
-		}
-		s.emitEvent(EventImportDone, Status{Questions: result.Questions})
-		return fmt.Sprintf("%d questions, %d embedded", result.Questions, embedded), nil
+		return s.importAndEmbed(ctx, dir, 0, 2, emit)
 	})
+}
+
+// Downloader fetches the ENEM dataset into a folder (enem.Downloader).
+type Downloader interface {
+	Download(ctx context.Context, dir string, progress func(done, total int)) error
+}
+
+// StartDownload installs the ENEM pack: it downloads the dataset into dir,
+// then imports and embeds it like StartImport, all in one background job.
+// dir is an app-managed folder, never one typed by the user.
+func (s *Service) StartDownload(downloader Downloader, dir string) (string, error) {
+	if s.jobs == nil {
+		return "", ErrNoJobs
+	}
+	if downloader == nil || strings.TrimSpace(dir) == "" {
+		return "", errors.New("ENEM pack folder is required")
+	}
+	return s.jobs.Start("enem", "download", func(ctx context.Context, emit func(int, int, string)) (string, error) {
+		emit(0, 3, "downloading ENEM questions")
+		if err := downloader.Download(ctx, dir, nil); err != nil {
+			return "", err
+		}
+		return s.importAndEmbed(ctx, dir, 1, 3, emit)
+	})
+}
+
+// importAndEmbed runs the import and embedding steps, reported as steps
+// first and first+1 of total.
+func (s *Service) importAndEmbed(ctx context.Context, dir string, first, total int, emit func(int, int, string)) (string, error) {
+	emit(first, total, "importing ENEM questions")
+	result, err := s.dataset.ImportDir(dir)
+	if err != nil {
+		return "", err
+	}
+	emit(first+1, total, "embedding ENEM questions")
+	embedded, err := s.dataset.EmbedMissing(ctx)
+	if err != nil {
+		return "", err
+	}
+	s.emitEvent(EventImportDone, Status{Questions: result.Questions})
+	return fmt.Sprintf("%d questions, %d embedded", result.Questions, embedded), nil
 }
 
 // StartGeneration derives questions for noteID with modelID in a background

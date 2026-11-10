@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"logbook/internal/rageval"
+	"logbook/internal/ml/rageval"
 	"os"
 	"path/filepath"
 	"strconv"

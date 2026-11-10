@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"logbook/internal/enem"
+	"logbook/internal/ml/enem"
 )
 
 // Completer sends trusted instructions plus a delimited document to a local model.

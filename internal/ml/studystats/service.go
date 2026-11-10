@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"logbook/internal/enem"
+	"logbook/internal/ml/enem"
 	"logbook/internal/review"
 	"logbook/internal/workspace"
 )

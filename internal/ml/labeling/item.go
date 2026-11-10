@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strconv"
 
-	"logbook/internal/derived"
-	"logbook/internal/enem"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 )
 
 // Criteria are the four closed questions behind questao_valida; a derived

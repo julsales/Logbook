@@ -12,13 +12,14 @@ import (
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
-	"logbook/internal/derived"
-	"logbook/internal/enem"
-	"logbook/internal/enemstudy"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/generalchat"
 	"logbook/internal/ingest"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemstudy"
+	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
@@ -26,7 +27,6 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
-	"logbook/internal/studystats"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -649,45 +649,6 @@ func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
 
 func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
 	return a.quizzes.ListAttempts(noteID)
-}
-
-// StudyIndicators reports retention, retrievability and ENEM quiz accuracy per
-// area plus the FSRS log loss over the student's real reviews (RF12).
-func (a *App) StudyIndicators() (studystats.Report, error) {
-	return a.studystats.Report()
-}
-
-func (a *App) ENEMDatasetStatus() (enemstudy.Status, error) {
-	return a.enemStudy.DatasetStatus()
-}
-
-// StartENEMDatasetImport asks for the dataset folder with the native picker
-// and imports/embeds it in a background job. Progress arrives through
-// operation:progress / operation:done and enem:import:done.
-func (a *App) StartENEMDatasetImport() (string, error) {
-	dir, err := platform.PickENEMDatasetFolder(a.ctx)
-	if err != nil || dir == "" {
-		return "", err
-	}
-	return a.enemStudy.StartImport(dir)
-}
-
-// StartENEMGeneration derives ENEM questions for the note in a background job;
-// results arrive through enem:generation:done / enem:generation:error.
-func (a *App) StartENEMGeneration(noteID int64, modelID string) (string, error) {
-	return a.enemStudy.StartGeneration(noteID, modelID)
-}
-
-func (a *App) ListENEMDerivedQuestions(noteID int64) ([]enemstudy.DerivedQuestion, error) {
-	return a.enemStudy.ListUsable(noteID)
-}
-
-func (a *App) StartENEMQuiz(noteID int64) (quizzes.StartResult, error) {
-	return a.enemStudy.StartQuiz(noteID)
-}
-
-func (a *App) ConfirmENEMFlashcards(noteID int64, derivedIDs []int64) ([]flashcards.Flashcard, error) {
-	return a.enemStudy.ConfirmFlashcards(noteID, derivedIDs)
 }
 
 func (a *App) OllamaReady() bool {

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"logbook/internal/rageval"
+	"logbook/internal/ml/rageval"
 	"os"
 	"path/filepath"
 	"testing"

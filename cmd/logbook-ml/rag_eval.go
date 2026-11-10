@@ -16,10 +16,10 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/chat"
-	"logbook/internal/enem"
 	"logbook/internal/generalchat"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/rageval"
 	"logbook/internal/rag"
-	"logbook/internal/rageval"
 )
 
 const citationProtocol = "turn-reference-human-alignment-v2"

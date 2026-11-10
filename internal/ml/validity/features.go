@@ -12,9 +12,9 @@ import (
 	"unicode"
 
 	"logbook/internal/ai"
-	"logbook/internal/derived"
 	"logbook/internal/embedding"
-	"logbook/internal/enem"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 )
 
 // Embedder is the slice of the Ollama client feature extraction needs.

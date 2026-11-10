@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"logbook/internal/derived"
-	"logbook/internal/enem"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 )
 
 func fixtureItems(t *testing.T) []Item {

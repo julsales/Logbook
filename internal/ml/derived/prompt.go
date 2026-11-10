@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"logbook/internal/enem"
+	"logbook/internal/ml/enem"
 )
 
 // instructions are trusted task text; the base question travels separately as

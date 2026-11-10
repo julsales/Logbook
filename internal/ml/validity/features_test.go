@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"logbook/internal/ai"
-	"logbook/internal/derived"
-	"logbook/internal/enem"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 )
 
 // vectorEmbedder returns a fixed vector per text, [1 1] for unknown texts.

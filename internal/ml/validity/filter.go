@@ -3,8 +3,8 @@ package validity
 import (
 	"context"
 
-	"logbook/internal/derived"
-	"logbook/internal/enem"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 )
 
 // Decision is the RF06 filter outcome stored with each derived question.

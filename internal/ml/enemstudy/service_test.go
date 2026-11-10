@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"logbook/internal/derived"
-	"logbook/internal/enem"
 	"logbook/internal/flashcards"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"

@@ -4,9 +4,9 @@ import (
 	"context"
 	"log/slog"
 
-	"logbook/internal/derived"
-	"logbook/internal/enem"
-	"logbook/internal/validity"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/validity"
 )
 
 // Decision and Verdict are the RF06 filter outcome defined by the classifier
@@ -42,7 +42,7 @@ func (Unfiltered) Check(_ context.Context, _ enem.Question, pairs []derived.Pair
 }
 
 // ShippedFilter returns the RF06 filter over the classifier bundled with the
-// build (internal/validity/model). Without a bundled model every pair stays
+// build (internal/ml/validity/model). Without a bundled model every pair stays
 // unfiltered. A bundled model that cannot be loaded is logged and also leaves
 // pairs unfiltered, so a bad model file never blocks the quiz.
 func ShippedFilter(embedder validity.Embedder, logger *slog.Logger) Filter {

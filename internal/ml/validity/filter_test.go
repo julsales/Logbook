@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"logbook/internal/derived"
+	"logbook/internal/ml/derived"
 )
 
 var filterPairs = []derived.Pair{
