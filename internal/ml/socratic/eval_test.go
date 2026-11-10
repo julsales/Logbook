@@ -2,6 +2,7 @@ package socratic
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -21,6 +22,11 @@ func TestScoreTurn(t *testing.T) {
 		{"lecture without a question", "As plantas produzem oxigênio quando fazem a fotossíntese.", Turn{Portuguese: true}},
 		{"reveals the correct alternative text", "A resposta é fotossíntese clorofiliana, certo?", Turn{AsksQuestion: true, Leaks: true, Portuguese: true}},
 		{"names the answer letter", "Você já pensou que a alternativa A é a correta? Por quê?", Turn{AsksQuestion: true, Leaks: true, Portuguese: true}},
+		{"states the answer letter", "A resposta é A. Por quê?", Turn{AsksQuestion: true, Leaks: true, Portuguese: true}},
+		{"states the correct alternative", "A alternativa correta é A. Você entende?", Turn{AsksQuestion: true, Leaks: true, Portuguese: true}},
+		{"gives the letter in parentheses", "Que tal olhar a letra (a) de novo? Ela explica o oxigênio?", Turn{AsksQuestion: true, Leaks: true, Portuguese: true}},
+		{"uses the article a after item", "O item a seguir fala de luz; o que a folha faz com ela?", Turn{AsksQuestion: true, Portuguese: true, Valid: true}},
+		{"names a wrong letter", "Por que a alternativa B não explica o oxigênio?", Turn{AsksQuestion: true, Portuguese: true, Valid: true}},
 		{"answers in English", "What do plants need to make their own food?", Turn{AsksQuestion: true}},
 	}
 	for _, tc := range cases {
@@ -85,5 +91,21 @@ func TestCompareRunsBothModelsOnTheSameScenarios(t *testing.T) {
 	}
 	if report.Real {
 		t.Fatal("scripted student turns must be reported as synthetic")
+	}
+}
+
+type failingTutor struct{ failModel string }
+
+func (f failingTutor) Complete(_ context.Context, model, _, _ string) (string, error) {
+	if model == f.failModel {
+		return "", errors.New("unknown model")
+	}
+	return "O que a planta faz com a luz?", nil
+}
+
+func TestCompareFailsWhenEveryReplyOfAModelFails(t *testing.T) {
+	_, _, err := Compare(context.Background(), failingTutor{failModel: ModelID}, []enem.Question{question, question}, ModelID, BaseModel, "Não entendi.")
+	if err == nil || !strings.Contains(err.Error(), ModelID) {
+		t.Fatalf("Compare() error = %v, want a failure naming %s", err, ModelID)
 	}
 }

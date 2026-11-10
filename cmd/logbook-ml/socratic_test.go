@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"logbook/internal/ai"
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/socratic"
 )
@@ -61,5 +62,31 @@ func TestBlindSheetHidesWhichModelWroteEachReply(t *testing.T) {
 	}
 	if swapped == 0 || swapped == 4 {
 		t.Fatalf("order not randomized: %d of 4 swapped", swapped)
+	}
+}
+
+func TestSocraticEvalModelsPassTheModelCheck(t *testing.T) {
+	if err := socraticEvalModels(socratic.ModelID, socratic.BaseModel); err != nil {
+		t.Fatalf("socraticEvalModels(defaults) = %v", err)
+	}
+	if err := ai.ValidateModelID(socratic.ModelID); err != nil {
+		t.Fatalf("Socratic model not allowed after socraticEvalModels: %v", err)
+	}
+	if err := socraticEvalModels("not a model!", socratic.BaseModel); err == nil {
+		t.Fatal("socraticEvalModels accepted an invalid -with model")
+	}
+}
+
+func TestCSVCellsCannotBecomeFormulas(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sheet.csv")
+	if err := writeCSV(path, [][]string{{"=HYPERLINK(\"http://x\")", "+1", "-2", "@cmd", "\tTab", "texto normal", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	got := readCSV(t, path)[0]
+	want := []string{"'=HYPERLINK(\"http://x\")", "'+1", "'-2", "'@cmd", "'\tTab", "texto normal", ""}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("cell %d = %q, want %q", i, got[i], want[i])
+		}
 	}
 }

@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 
+	"logbook/internal/ai"
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/socratic"
@@ -38,6 +40,9 @@ func runSocraticEval(args []string, stdout io.Writer) error {
 	sheet := fs.String("sheet", defaultSocraticSheet, "blind sheet for the 1–5 pedagogical rating")
 	key := fs.String("key", defaultSocraticKey, "which blind reply came from which model")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := socraticEvalModels(*with, *without); err != nil {
 		return err
 	}
 	ws, err := openExperimentWorkspace(*wsPath)
@@ -76,6 +81,20 @@ func runSocraticEval(args []string, stdout io.Writer) error {
 	return nil
 }
 
+// socraticEvalModels lets the Socratic model through the model allowlist, as
+// the app does at startup, and checks both sides before any scenario runs.
+func socraticEvalModels(with, without string) error {
+	if err := ai.AllowModel(socratic.ModelID); err != nil {
+		return err
+	}
+	for flagName, id := range map[string]string{"-with": with, "-without": without} {
+		if err := ai.ValidateModelID(id); err != nil {
+			return fmt.Errorf("%s %q: %w", flagName, id, err)
+		}
+	}
+	return nil
+}
+
 // writeBlindSheet writes each scenario's two replies as A/B in a seeded random
 // order, with empty 1–5 columns for the rater, and the key in a separate file.
 func writeBlindSheet(sheetPath, keyPath string, scenarios []enem.Question, rows []socratic.Row, seed uint64) error {
@@ -109,9 +128,25 @@ func writeCSV(path string, records [][]string) error {
 		return err
 	}
 	w := csv.NewWriter(f)
-	if err := w.WriteAll(records); err != nil {
+	if err := w.WriteAll(safeCells(records)); err != nil {
 		f.Close()
 		return err
 	}
 	return f.Close()
+}
+
+// safeCells keeps model replies and imported stems as text when a rater opens
+// the sheet in a spreadsheet that evaluates formulas.
+func safeCells(records [][]string) [][]string {
+	out := make([][]string, len(records))
+	for i, row := range records {
+		out[i] = make([]string, len(row))
+		for j, cell := range row {
+			if cell != "" && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+				cell = "'" + cell
+			}
+			out[i][j] = cell
+		}
+	}
+	return out
 }

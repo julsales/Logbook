@@ -6,6 +6,7 @@ import {Settings} from '../components/Settings';
 import {emitChatModelChange} from '../lib/chatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 import {resetENEMModelDownload} from '../ml/enemModelDownload';
+import {resetSocraticModelDownload} from '../ml/socraticModelDownload';
 
 const mocks = vi.hoisted(() => ({
   listDownloadableModels: vi.fn(),
@@ -68,6 +69,7 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   resetENEMModelDownload();
+  resetSocraticModelDownload();
   mocks.listDownloadableModels.mockResolvedValue(catalog);
   mocks.startModelPull.mockResolvedValue('job-pull');
   mocks.cancelModelPull.mockResolvedValue(undefined);
@@ -231,6 +233,38 @@ describe('Settings Socratic model', () => {
     });
     expect(await screen.findByText(/Socratic mode in chat uses this model/)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Remove the Socratic model'})).toBeEnabled();
+  });
+
+  it('catches a pull that finishes before the download call returns', async () => {
+    const user = userEvent.setup();
+    mocks.startSocraticModelDownload.mockImplementation(async () => {
+      mocks.socraticModelStatus.mockResolvedValue({id: socraticID, published: true, installed: true, weightGB: 1.4});
+      emitWailsEvent('model:pull', {model: socraticID, status: 'done'});
+      return 'job-socratic';
+    });
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'Download the Socratic model'}));
+    expect(await screen.findByText(/Socratic mode in chat uses this model/)).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', {name: 'Downloading the Socratic model'})).not.toBeInTheDocument();
+  });
+
+  it('keeps the Socratic download across sections and can stop it', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+    await user.click(await screen.findByRole('button', {name: 'Download the Socratic model'}));
+    await user.click(screen.getByRole('button', {name: 'Workspace'}));
+    act(() => {
+      emitWailsEvent('model:pull', {model: socraticID, status: 'pulling', completed: 25, total: 100});
+    });
+    await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
+    expect(await screen.findByRole('progressbar', {name: 'Downloading the Socratic model'})).toHaveAttribute('aria-valuenow', '25');
+
+    await user.click(screen.getByRole('button', {name: 'Stop downloading the Socratic model'}));
+    expect(mocks.cancelModelPull).toHaveBeenCalledWith(socraticID);
+    act(() => {
+      emitWailsEvent('model:pull', {model: socraticID, status: 'canceled'});
+    });
+    expect(await screen.findByRole('button', {name: 'Download the Socratic model'})).toBeEnabled();
   });
 });
 

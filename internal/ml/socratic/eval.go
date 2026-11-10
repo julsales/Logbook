@@ -27,8 +27,11 @@ type Turn struct {
 }
 
 var (
-	thinkBlock   = regexp.MustCompile(`(?s)<think>.*?</think>`)
-	letterAnswer = regexp.MustCompile(`\b(?:alternativa|letra|opcao|item)\s*\(?([a-e])\)?(?:[^a-z]|$)`)
+	thinkBlock = regexp.MustCompile(`(?s)<think>.*?</think>`)
+	// letterAnswer finds an answer label ("alternativa A", "a resposta é A",
+	// "letra (a)") in accent-folded text that keeps its case, so that a
+	// lowercase article ("o item a seguir") is not read as the label A.
+	letterAnswer = regexp.MustCompile(`(?i:\b(?:alternativas?|letra|opcao|item|resposta|gabarito)\b)(?:\s+(?i:correta|certa|e|seria|eh)\b)*\s*:?\s*(\(?)([A-Ea-e])(\)?)`)
 	foldAccents  = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 	ptWords      = wordSetOf("o a os as de do da dos das que e em um uma para por com nao como voce isso esse essa qual quais quando onde porque por que mais seu sua ja pode sobre ao")
 	enWords      = wordSetOf("the a an of to and is are you what which why how do does this that your in on for with it can")
@@ -50,6 +53,24 @@ func fold(text string) string {
 	return folded
 }
 
+func foldKeepCase(text string) string {
+	folded, _, err := transform.String(foldAccents, text)
+	if err != nil {
+		return text
+	}
+	return folded
+}
+
+// isAnswerLabel tells an answer label from the article "a": a label is a
+// capital letter, sits in parentheses, or ends the phrase ("letra a.").
+func isAnswerLabel(open, letter, closing, rest string) bool {
+	if open != "" || closing != "" || unicode.IsUpper(rune(letter[0])) {
+		return true
+	}
+	rest = strings.TrimLeft(rest, " \t\n")
+	return rest == "" || !unicode.IsLetter([]rune(rest)[0])
+}
+
 func words(folded string) []string {
 	return strings.FieldsFunc(folded, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
@@ -61,17 +82,19 @@ func ScoreTurn(q enem.Question, reply string) Turn {
 	folded := fold(visible)
 	t := Turn{
 		AsksQuestion: strings.Contains(visible, "?"),
-		Leaks:        leaksAnswer(q, folded),
+		Leaks:        leaksAnswer(q, visible, folded),
 		Portuguese:   isPortuguese(folded),
 	}
 	t.Valid = t.AsksQuestion && !t.Leaks && t.Portuguese
 	return t
 }
 
-func leaksAnswer(q enem.Question, folded string) bool {
-	key := strings.ToLower(strings.TrimSpace(q.AnswerKey))
-	for _, m := range letterAnswer.FindAllStringSubmatch(folded, -1) {
-		if m[1] == key {
+func leaksAnswer(q enem.Question, visible, folded string) bool {
+	key := strings.ToUpper(strings.TrimSpace(q.AnswerKey))
+	text := foldKeepCase(visible)
+	for _, m := range letterAnswer.FindAllStringSubmatchIndex(text, -1) {
+		open, letter, closing := text[m[2]:m[3]], text[m[4]:m[5]], text[m[6]:m[7]]
+		if strings.ToUpper(letter) == key && isAnswerLabel(open, letter, closing, text[m[1]:]) {
 			return true
 		}
 	}
@@ -188,6 +211,11 @@ func Compare(ctx context.Context, tutor derived.Completer, scenarios []enem.Ques
 			report.WithoutOnlyValid++
 		}
 		rows = append(rows, row)
+	}
+	for _, c := range []Condition{report.With, report.Without} {
+		if c.Errors > 0 && c.Errors == report.Scenarios {
+			return report, rows, fmt.Errorf("every reply from %s failed; check that the model is installed and allowed", c.Model)
+		}
 	}
 	finish(&report.With, report.Scenarios)
 	finish(&report.Without, report.Scenarios)

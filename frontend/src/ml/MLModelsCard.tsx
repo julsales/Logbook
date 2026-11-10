@@ -1,6 +1,4 @@
-import {useEffect, useState} from 'react';
-import {RemoveENEMModel, RemoveSocraticModel, StartSocraticModelDownload} from '../../wailsjs/go/main/App';
-import {onWailsEvent} from '../lib/wailsEvents';
+import {RemoveENEMModel, RemoveSocraticModel} from '../../wailsjs/go/main/App';
 import {DownloadIcon} from '../components/DownloadIcon';
 import {
   modelDownloadButton,
@@ -19,6 +17,7 @@ import {MLBadge} from './MLBadge';
 import {cancelENEMModelDownload, setENEMModelError, startENEMModelDownload, useENEMModelDownload} from './enemModelDownload';
 import {useENEMModel} from './useENEMModel';
 import {useSocraticModel} from './socraticModel';
+import {cancelSocraticModelDownload, setSocraticModelError, startSocraticModelDownload, useSocraticModelDownload} from './socraticModelDownload';
 
 /**
  * The downloadable predictive models of the ML track, next to the chat model
@@ -107,48 +106,17 @@ function ENEMModelRow() {
   );
 }
 
-type PullPayload = {model?: string; status?: string; completed?: number; total?: number; message?: string};
-
 function SocraticModelRow() {
   const model = useSocraticModel();
-  const [busy, setBusy] = useState(false);
-  const [percent, setPercent] = useState(-1);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!busy || !model.id) return;
-    return onWailsEvent<PullPayload>('model:pull', (payload) => {
-      if (payload?.model !== model.id) return;
-      const status = String(payload.status ?? '');
-      if (status === 'done' || status === 'canceled' || status === 'error') {
-        setBusy(false);
-        setPercent(-1);
-        if (status === 'error') setError(payload.message || 'Could not download the Socratic model. Check the internet connection and try again.');
-        void model.refresh();
-        return;
-      }
-      const total = Number(payload.total ?? 0);
-      setPercent(total > 0 ? Math.round((Number(payload.completed ?? 0) / total) * 100) : -1);
-    });
-  }, [busy, model]);
-
-  async function download() {
-    setError('');
-    try {
-      await StartSocraticModelDownload();
-      setBusy(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not download the Socratic model.');
-    }
-  }
+  const {busy, percent, error} = useSocraticModelDownload();
 
   async function remove() {
-    setError('');
+    setSocraticModelError('');
     try {
       await RemoveSocraticModel();
       await model.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove the Socratic model.');
+      setSocraticModelError(err instanceof Error ? err.message : 'Could not remove the Socratic model.');
     }
   }
 
@@ -166,7 +134,10 @@ function SocraticModelRow() {
           {error ? <span className={`${settingDesc} text-[var(--danger)]`} role="alert">{error}</span> : null}
         </div>
         {busy ? (
-          <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">{percent >= 0 ? `${percent}%` : 'Downloading…'}</span>
+          <span className="flex items-center gap-2">
+            <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">{percent >= 0 ? `${percent}%` : 'Downloading…'}</span>
+            <button className={settingsInlineButton} type="button" aria-label="Stop downloading the Socratic model" onClick={cancelSocraticModelDownload}>Stop</button>
+          </span>
         ) : model.installed ? (
           <button className={settingsInlineButton} type="button" aria-label="Remove the Socratic model" onClick={() => { void remove(); }}>Remove</button>
         ) : (
@@ -176,7 +147,7 @@ function SocraticModelRow() {
             aria-label="Download the Socratic model"
             disabled={!model.published}
             title={model.published ? 'Download the Socratic model' : 'Not published yet'}
-            onClick={() => { void download(); }}
+            onClick={() => { void startSocraticModelDownload(model.id); }}
           >
             <DownloadIcon />
             Download
