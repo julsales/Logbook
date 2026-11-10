@@ -21,7 +21,7 @@ go run ./ml/cmd/logbook-ml enem-import -dir ml/experiments/enem
 go run ./ml/cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celular" -k 8
 ```
 
-`enem-import` prints the stored count per edition and area; the target is 393 text-only questions across 2022–2024. Records marked `IU` (image understanding), with figures or image placeholders, and screen-reader (`ledor`) duplicates are skipped. Area comes from an explicit `area` field when present, otherwise from the standard ENEM question numbering. Retrieval searches only the 2022–2023 development editions by default; pass `-years 2024` (or another list) to search the test edition explicitly, and `-area natureza` to restrict the area.
+`enem-import` prints the stored count per edition and area; the target is 393 text-only questions across 2022–2024. Records marked `IU` (image understanding), with figures or image placeholders, are skipped. The `ledor` flag only says the question also appears in the screen-reader edition, so those records are kept. Area comes from an explicit `area` field when present, otherwise from the standard ENEM question numbering. Retrieval searches only the 2022–2023 development editions by default; pass `-years 2024` (or another list) to search the test edition explicitly, and `-area natureza` to restrict the area.
 
 ## RF05 + RF07 — ENEM questions in the app
 

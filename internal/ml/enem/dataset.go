@@ -18,8 +18,10 @@ const maxRecordBytes = 1 << 20
 var ErrNoQuestions = errors.New("dataset has no text-only questions")
 
 // rawRecord mirrors the maritaca-ai/enem row shape. The dataset follows the
-// gpt-4-enem layout: IU marks questions that need image understanding and
-// ledor marks the screen-reader edition. Extra or missing fields are tolerated.
+// gpt-4-enem layout: IU marks questions that need image understanding. ledor
+// only says the question also appears in the screen-reader edition (most
+// 2022–2023 rows carry it, and ids are unique per edition), so it is not a
+// reason to skip. Extra or missing fields are tolerated.
 type rawRecord struct {
 	ID           string          `json:"id"`
 	Exam         json.RawMessage `json:"exam"`
@@ -29,7 +31,6 @@ type rawRecord struct {
 	Label        string          `json:"label"`
 	Figures      []any           `json:"figures"`
 	IU           bool            `json:"IU"`
-	Ledor        bool            `json:"ledor"`
 }
 
 // ParseStats reports what ParseJSONL kept and why it skipped records.
@@ -37,7 +38,6 @@ type ParseStats struct {
 	Read         int
 	Kept         int
 	SkippedImage int
-	SkippedLedor int
 	Invalid      int
 }
 
@@ -73,8 +73,6 @@ func ParseJSONL(r io.Reader, defaultYear int) ([]Question, ParseStats, error) {
 			questions = append(questions, question)
 		case skipImage:
 			stats.SkippedImage++
-		case skipLedor:
-			stats.SkippedLedor++
 		default:
 			stats.Invalid++
 		}
@@ -93,7 +91,6 @@ type skipReason int
 const (
 	skipNone skipReason = iota
 	skipImage
-	skipLedor
 	skipInvalid
 )
 
@@ -110,9 +107,6 @@ func hasImagePlaceholder(record rawRecord) bool {
 }
 
 func classify(record rawRecord, defaultYear int) (Question, skipReason) {
-	if record.Ledor {
-		return Question{}, skipLedor
-	}
 	if record.IU || len(record.Figures) > 0 || hasImagePlaceholder(record) {
 		return Question{}, skipImage
 	}

@@ -314,7 +314,6 @@ func addStats(a, b ParseStats) ParseStats {
 		Read:         a.Read + b.Read,
 		Kept:         a.Kept + b.Kept,
 		SkippedImage: a.SkippedImage + b.SkippedImage,
-		SkippedLedor: a.SkippedLedor + b.SkippedLedor,
 		Invalid:      a.Invalid + b.Invalid,
 	}
 }
