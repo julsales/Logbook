@@ -75,6 +75,10 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode, falling back to the current instruction when the model is missing.
 - The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
 - Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
+### Study indicators per ENEM area — 2026-11-08
+
+- The study view carries a small read-only panel: retention, mean FSRS retrievability, and ENEM quiz accuracy per area, plus FSRS log loss versus a constant prediction replayed over the real review log. It is descriptive, computed on demand from existing tables, and marked as real data; it never drives scheduling or quiz adaptation.
+
 ### ENEM-derived questions in the quiz and as flashcards — 2026-11-08
 
 - The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker; the import and the per-note generation run as cancellable background jobs.

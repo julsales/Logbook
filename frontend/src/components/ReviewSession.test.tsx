@@ -8,17 +8,20 @@ const mocks = vi.hoisted(() => ({
   listDueCards: vi.fn(),
   rateCard: vi.fn(),
   previewCardRatings: vi.fn(),
+  studyIndicators: vi.fn(),
 }));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   ListDueCards: mocks.listDueCards,
   RateCard: mocks.rateCard,
   PreviewCardRatings: mocks.previewCardRatings,
+  StudyIndicators: mocks.studyIndicators,
 }));
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.studyIndicators.mockResolvedValue({areas: [], fsrs: {reviews: 0, logLoss: 0, constantLogLoss: 0, real: true}, real: true});
   mocks.listDueCards.mockResolvedValue([]);
   mocks.rateCard.mockResolvedValue({});
   mocks.previewCardRatings.mockResolvedValue([
@@ -32,6 +35,7 @@ afterEach(() => {
 mocks.listDueCards.mockResolvedValue([]);
 mocks.rateCard.mockResolvedValue({});
 mocks.previewCardRatings.mockResolvedValue([]);
+mocks.studyIndicators.mockResolvedValue({areas: [], fsrs: {reviews: 0, logLoss: 0, constantLogLoss: 0, real: true}, real: true});
 
 const sampleCard = {
   reviewItemId: 5,
@@ -57,6 +61,31 @@ describe('ReviewSession', () => {
   it('shows empty state when no cards are due', async () => {
     render(<ReviewSession />);
     expect(await screen.findByText(/No cards due right now/i)).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Study indicators'})).not.toBeInTheDocument();
+  });
+
+  it('shows ENEM indicators per area and the FSRS log loss when there is real study data', async () => {
+    mocks.studyIndicators.mockResolvedValue({
+      areas: [
+        {area: 'natureza', cards: 2, reviews: 3, retention: 2 / 3, meanRetrievability: 0.91, quizAnswered: 4, quizCorrect: 3, quizAccuracy: 0.75},
+        {area: 'matematica', cards: 0, reviews: 0, retention: 0, meanRetrievability: 0, quizAnswered: 1, quizCorrect: 0, quizAccuracy: 0},
+      ],
+      fsrs: {reviews: 2, logLoss: 0.31, constantLogLoss: 0.45, real: true},
+      real: true,
+    });
+
+    render(<ReviewSession />);
+
+    const panel = await screen.findByRole('region', {name: 'Study indicators'});
+    expect(panel).toHaveTextContent('real use');
+    const natureza = screen.getByRole('row', {name: /Natureza/});
+    expect(natureza).toHaveTextContent('67%');
+    expect(natureza).toHaveTextContent('91%');
+    expect(natureza).toHaveTextContent('75%');
+    const matematica = screen.getByRole('row', {name: /Matemática/});
+    expect(matematica).toHaveTextContent('—');
+    expect(matematica).toHaveTextContent('0%');
+    expect(panel).toHaveTextContent('FSRS log loss 0.310 vs constant 0.450 over 2 repeated reviews — FSRS predicts better.');
   });
 
   it('keeps the front visible and shows the back after reveal', async () => {

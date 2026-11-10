@@ -26,6 +26,7 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
+	"logbook/internal/studystats"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -62,6 +63,7 @@ type App struct {
 	sourcedocs    *sourcedocs.Service
 	aiStudy       *appinfra.AIStudy
 	studyactions  *studyactions.Service
+	studystats    *studystats.Service
 	summaries     *summaries.Service
 	tags          *tags.Service
 	watcher       *notes.Watcher
@@ -115,6 +117,7 @@ func newApp(logger *slog.Logger) *App {
 		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
 		sourcedocs:   sourcedocsService,
 		studyactions: studyactionsService,
+		studystats:   studystats.NewService(workspaces),
 		summaries:    summaries.NewService(workspaces, noteService, aiCompleter, logger),
 		tags:         tags.NewService(workspaces),
 		workspaces:   workspaces,
@@ -646,6 +649,12 @@ func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
 
 func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
 	return a.quizzes.ListAttempts(noteID)
+}
+
+// StudyIndicators reports retention, retrievability and ENEM quiz accuracy per
+// area plus the FSRS log loss over the student's real reviews (RF12).
+func (a *App) StudyIndicators() (studystats.Report, error) {
+	return a.studystats.Report()
 }
 
 func (a *App) ENEMDatasetStatus() (enemstudy.Status, error) {

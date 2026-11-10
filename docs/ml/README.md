@@ -23,6 +23,10 @@ go run ./cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celul
 
 No CLI step. In the desktop app, Settings → Workspace → "Import folder" picks the directory with the `<year>.jsonl` files from `scripts/fetch-enem-dataset.py` and embeds them in the background. In a note's Quiz tab, "Generate from this note" derives questions with the selected chat model; "Questões do ENEM" starts a quiz from them. The Flashcards tab turns chosen pairs into FSRS cards after confirmation. Derived rows live in `enem_derived_questions` (migration 008) with the RF06 verdict columns `p_invalid`, `filter_decision`, `filter_model`; `internal/enemstudy.Filter` is the consumer side of the RF06 contract.
 
+## RF12 — Student indicators
+
+No CLI step. The Study view (sidebar → Study) shows retention, mean FSRS retrievability and ENEM quiz accuracy per area, and the FSRS log loss versus a constant prediction over the real review log, whenever there are no cards due or a session ends. `internal/studystats` computes it from `review_logs`, `review_items`, `flashcards.enem_area` and `quiz_questions.enem_area`.
+
 ## RF02 — Derived questions
 
 ```bash

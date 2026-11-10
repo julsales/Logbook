@@ -127,3 +127,16 @@ func stateName(state fsrs.State) string {
 func formatDue(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
+
+// Retrievability is FSRS's predicted recall probability for the card at now.
+// A card with no review yet has no prediction and returns 0, false.
+func (s *Scheduler) Retrievability(card fsrs.Card, now time.Time) (float64, bool) {
+	if card.State == fsrs.New || card.LastReview.IsZero() {
+		return 0, false
+	}
+	value, err := s.fsrs.Retrievability(card, now)
+	if err != nil {
+		return 0, false
+	}
+	return value, true
+}

@@ -346,6 +346,10 @@ export function StartSourceDocumentImport() {
   return window['go']['main']['App']['StartSourceDocumentImport']();
 }
 
+export function StudyIndicators() {
+  return window['go']['main']['App']['StudyIndicators']();
+}
+
 export function SubmitQuizAnswer(arg1, arg2, arg3) {
   return window['go']['main']['App']['SubmitQuizAnswer'](arg1, arg2, arg3);
 }
