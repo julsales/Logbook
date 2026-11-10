@@ -26,7 +26,7 @@ The ML track has two fronts. Both run locally through Ollama and every reported 
 
 The app ships no ML dataset and never downloads one. Each front reaches the app as one predictive model that the user downloads from Settings → AI and Chat → Predictive models, marked with the ML badge. Nothing from a front shows in the app until its model is installed.
 
-- **ENEM model:** one file (`enem-model.json.gz`), pinned by release URL and SHA-256, holding the `questao_valida` classifier and the ENEM questions its retrieval needs. The download runs as a background operation that the user can stop; its progress survives leaving the Settings section. Installing it imports and embeds the bundled questions into the workspace. Removing it hides ENEM again.
+- **ENEM model:** one file (`enem-model.json.gz`) in a public Hugging Face model repository, pinned by repository, tag and SHA-256 (checked after the download), holding the `questao_valida` classifier and the ENEM questions its retrieval needs. The download runs as a background operation that the user can stop; its progress survives leaving the Settings section. Installing it imports and embeds the bundled questions into the workspace. Removing it hides ENEM again.
 - **Socratic model:** the fine-tuned Ollama model, pulled like the chat models. Socratic mode is unavailable until it is installed.
 - A model that has not been published yet is listed as "Not published yet" with its download disabled.
 - Each model has an evaluation run with and without it (`logbook-ml enem-eval`, `logbook-ml socratic-eval`), reported as real or synthetic.
