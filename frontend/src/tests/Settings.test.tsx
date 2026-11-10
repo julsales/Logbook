@@ -94,6 +94,25 @@ describe('Settings ENEM dataset', () => {
     expect(await screen.findByText(/393 text-only questions imported/)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Import again'})).toBeEnabled();
   });
+
+  it('releases the import button and reports the failure when the import job fails', async () => {
+    const user = userEvent.setup();
+    render(<Settings ollamaReady />);
+    await user.click(screen.getByRole('button', {name: 'Workspace'}));
+    await user.click(await screen.findByRole('button', {name: 'Import folder'}));
+    expect(await screen.findByRole('button', {name: 'Importing…'})).toBeDisabled();
+
+    act(() => {
+      emitWailsEvent('operation:done', {JobID: 'another-job', Status: 'error', Message: 'unrelated'});
+    });
+    expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+
+    act(() => {
+      emitWailsEvent('operation:done', {JobID: 'job-enem-import', Status: 'error', Message: 'no .jsonl files'});
+    });
+    expect(await screen.findByRole('button', {name: 'Import folder'})).toBeEnabled();
+    expect(screen.getByText('Could not import the ENEM dataset. Check the folder and that the local AI runtime is running.')).toBeInTheDocument();
+  });
 });
 
 describe('Settings wireframe', () => {
