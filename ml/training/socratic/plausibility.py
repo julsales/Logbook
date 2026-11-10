@@ -33,6 +33,9 @@ def main():
     args = p.parse_args()
     with open(args.sheet, encoding="utf-8", newline="") as f:
         report = score(list(csv.DictReader(f)))
+    # A aprovação vale só para os dados de treino em que a amostra foi sorteada.
+    sha = Path(args.sheet + ".sha256")
+    report["trainSha256"] = sha.read_text().strip() if sha.exists() else None
     Path(args.out).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
     if not report["meetsTarget"]:

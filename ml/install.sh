@@ -154,13 +154,16 @@ download_enem_model() {
 }
 
 download_data() {
-  if ls "$EXP"/enem/*.jsonl >/dev/null 2>&1; then
+  # O marcador só é escrito depois que todas as edições baixaram; sem ele,
+  # um download interrompido é refeito na próxima execução.
+  if [ -f "$EXP/enem/.completo" ]; then
     say "Dataset do ENEM já está em ml/experiments/enem"
     return
   fi
   need python3
   say "Baixando o dataset do ENEM (maritaca-ai/enem) para ml/experiments/enem"
   python3 "$REPO/scripts/fetch-enem-dataset.py" --out "$EXP/enem"
+  touch "$EXP/enem/.completo"
 }
 
 if [ "$skip_ollama" -eq 0 ]; then

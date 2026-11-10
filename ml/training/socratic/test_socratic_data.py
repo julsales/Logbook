@@ -76,5 +76,19 @@ class Plausibility(unittest.TestCase):
         self.assertFalse(r["meetsTarget"])
 
 
+class FingerprintTest(unittest.TestCase):
+    def test_changes_with_data(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "train.jsonl"
+            f.write_text('{"a": 1}\n')
+            first = sd.fingerprint(f)
+            self.assertEqual(first, sd.fingerprint(f))
+            f.write_text('{"a": 2}\n')
+            self.assertNotEqual(first, sd.fingerprint(f))
+
+
 if __name__ == "__main__":
     unittest.main()

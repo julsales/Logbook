@@ -69,7 +69,7 @@ Testes: `cd ml/training/socratic && python3 -m unittest`.
 cd ml/dashboard && docker compose up --build    # http://localhost:8501
 ```
 
-Mostra em gráficos e planilhas cada métrica prometida em `specs/features/ml-track.md`, com a meta e a situação. Enquanto não houver resultados, dá para ver o formato com dados fictícios, sempre marcados como EXEMPLO. Detalhes em [`ml/dashboard/README.md`](dashboard/README.md).
+Mostra em gráficos e planilhas as métricas offline prometidas em `specs/features/ml-track.md` (geração, rotulagem, classificador, modelos ENEM e socrático, RAG e desempenho), com a meta e a situação. As métricas de uso real do aluno (FSRS, retenção e acerto no quiz por área, RF12) saem do próprio app e não aparecem aqui. Enquanto não houver resultados, dá para ver o formato com dados fictícios, sempre marcados como EXEMPLO. Detalhes em [`ml/dashboard/README.md`](dashboard/README.md).
 
 ## MLflow: registro, versões e deploy dos modelos
 
@@ -109,6 +109,6 @@ mlflow models serve -m "models:/logbook-enem-validade/Production" -p 5001 --env-
 
 **Notebook.** [`notebooks/registro-de-modelos.ipynb`](notebooks/registro-de-modelos.ipynb) segue as questões Q1 a Q8 da atividade. Enquanto não há treino real, ele roda em modo EXEMPLO, com um banco separado e dados fictícios. O CI (`.github/workflows/ml-python.yml`) executa o notebook e os testes Python.
 
-O app continua baixando o arquivo publicado (release ou Hugging Face). O que vai para publicação é a versão que está em Production. O MLflow guarda o histórico e as versões. O dashboard continua mostrando cada métrica contra a meta da proposta e as planilhas de rotulagem.
+O app continua baixando o arquivo publicado (release ou Hugging Face). O que vai para publicação é a versão que está em Production. O MLflow guarda o histórico e as versões. O dashboard continua mostrando as métricas offline contra a meta da proposta e as planilhas de rotulagem.
 
 Testes: `cd ml/mlflow && python3 -m unittest`.

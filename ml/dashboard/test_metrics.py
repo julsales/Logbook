@@ -114,5 +114,13 @@ class Reports(unittest.TestCase):
         self.assertTrue(any("bench.json" in e for e in board.errors))
 
 
+class SafeCellTest(unittest.TestCase):
+    def test_formula_cells_become_text(self):
+        self.assertEqual(metrics.safe_cell("=1+1"), "'=1+1")
+        self.assertEqual(metrics.safe_cell("@SUM(A1)"), "'@SUM(A1)")
+        self.assertEqual(metrics.safe_cell("Qual é a função?"), "Qual é a função?")
+        self.assertEqual(metrics.safe_cell(-3), -3)
+
+
 if __name__ == "__main__":
     unittest.main()

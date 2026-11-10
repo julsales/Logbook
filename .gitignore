@@ -78,6 +78,9 @@ workspaces/
 storage/
 
 
+# Old default output folder (before ml/experiments): may hold private RAG evidence.
+/ml-experiments/
+
 # ML track: ml/experiments/ is versioned (labelling sheets, labelled data, reports,
 # frozen evals); only local, heavy or private parts stay out (see ml/README.md).
 /ml/experiments/workspace.sqlite3*

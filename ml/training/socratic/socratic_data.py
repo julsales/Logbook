@@ -168,3 +168,18 @@ def plausibility_sample(examples: list[dict[str, Any]], n: int, seed: int) -> li
         rows.append({"id": ex["id"], "contexto_aluno": msgs[i - 1]["content"], "pergunta_tutor": msgs[i]["content"],
                      "plausivel": ""})
     return rows
+
+
+def fingerprint(path):
+    """SHA-256 do arquivo: liga a planilha de plausibilidade aos dados que ela avaliou."""
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sheet_fingerprint_path(sheet):
+    return str(sheet) + ".sha256"

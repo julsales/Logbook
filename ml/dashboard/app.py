@@ -387,7 +387,7 @@ def tab_tables() -> None:
         df = df[mask]
     st.caption(f"{len(df)} linhas · {rel}" + ("  · EXEMPLO" if IS_SAMPLE else ""))
     st.dataframe(df, hide_index=True, use_container_width=True, height=480)
-    st.download_button("Baixar CSV", df.to_csv(index=False).encode("utf-8"),
+    st.download_button("Baixar CSV", metrics.safe_csv(df).to_csv(index=False).encode("utf-8"),
                        file_name=Path(rel).stem + ".csv", mime="text/csv")
 
 

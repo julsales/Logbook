@@ -41,8 +41,9 @@ ml enem-model-pack -dir "$ROOT/enem" -classifier "$ROOT/validity-model.json" -ou
 echo "==> Avaliação com e sem o modelo ENEM"
 ml enem-eval -features "$ROOT/features.jsonl" -model "$ROOT/enem-model.json.gz" -out "$ROOT/enem-eval.json"
 
-RUN="$ROOT/evals/enem/$(date +%Y-%m-%d)-train"
-mkdir -p "$RUN"
+RUN="$ROOT/evals/enem/$(date +%Y-%m-%d-%H%M%S)-train"
+mkdir -p "$ROOT/evals/enem"
+mkdir "$RUN" || { echo "erro: $RUN já existe; não sobrescrevo resultados congelados" >&2; exit 1; }
 cp "$ROOT/validity-report.json" "$ROOT/validity-model.json" "$ROOT/enem-eval.json" "$RUN/"
 cat > "$RUN/NOTES.md" <<NOTES
 # Treino do modelo ENEM, $(date +%Y-%m-%d)
@@ -55,7 +56,7 @@ echo "==> Pronto. Resultados congelados em ml/experiments/${RUN#$ROOT/}"
 
 # Registro no MLflow (banco em ml/experiments/mlflow; veja com ml/mlflow/ui.sh).
 if python3 -c "import mlflow" 2>/dev/null; then
-  if python3 "$LOGBOOK_DIR/ml/mlflow/log_run.py" enem-train --dir "$ROOT" --name "enem-train-$(date +%Y-%m-%d)" \
+  if python3 "$LOGBOOK_DIR/ml/mlflow/log_run.py" enem-train --dir "$ROOT" --name "$(basename "$RUN")" \
        --artifact "$ROOT/enem-model.json.gz" --artifact "$RUN/NOTES.md"; then
     echo "==> Para versionar: python3 ml/mlflow/registry.py registrar enem"
   else

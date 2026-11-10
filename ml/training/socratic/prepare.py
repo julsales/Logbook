@@ -45,20 +45,28 @@ def main():
         with (out / f"{name}.jsonl").open("w", encoding="utf-8") as f:
             for row in rows:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    stats.update({"dataset": args.dataset, "seed": args.seed, "target_conversations": 4214})
+    train_sha = sd.fingerprint(out / "train.jsonl")
+    stats.update({"dataset": args.dataset, "seed": args.seed, "target_conversations": 4214,
+                  "trainSha256": train_sha})
     Path(args.stats).write_text(json.dumps(stats, indent=2), encoding="utf-8")
 
     rows = sd.plausibility_sample(splits["train"], args.plausibility, args.seed)
     sheet = Path(args.sheet)
+    sheet_sha = Path(sd.sheet_fingerprint_path(sheet))
     if sheet.exists():
-        print(f"{sheet} já existe; não sobrescrevi (pode ter notas preenchidas)")
+        old = sheet_sha.read_text().strip() if sheet_sha.exists() else ""
         print(json.dumps(stats, indent=2))
+        if old != train_sha:
+            raise SystemExit(f"{sheet} foi feita para outros dados de treino; mova-a para outro lugar, "
+                             "rode prepare.py de novo e rotule a planilha nova")
+        print(f"{sheet} já existe para estes dados; não sobrescrevi (pode ter notas preenchidas)")
         return
     sheet.parent.mkdir(parents=True, exist_ok=True)
     with sheet.open("w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["id", "contexto_aluno", "pergunta_tutor", "plausivel"])
         w.writeheader()
         w.writerows(rows)
+    sheet_sha.write_text(train_sha + "\n", encoding="utf-8")
 
     print(json.dumps(stats, indent=2))
     print(f"planilha de plausibilidade: {sheet} (preencha 'plausivel' com 1/0)")

@@ -334,3 +334,18 @@ def load_table(root: Path, rel: str) -> Optional[list[dict]]:
 
 def has_any_report(root: Path) -> bool:
     return any((Path(root) / name).is_file() for name in [*REPORT_FILES.values(), "labelled.jsonl"])
+
+
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def safe_cell(value):
+    """Texto que começa como fórmula vira texto na planilha (como safeCells no Go)."""
+    if isinstance(value, str) and value.startswith(FORMULA_START):
+        return "'" + value
+    return value
+
+
+def safe_csv(df):
+    """Cópia do DataFrame com as células de texto protegidas para exportar em CSV."""
+    return df.map(safe_cell) if hasattr(df, "map") else df.applymap(safe_cell)

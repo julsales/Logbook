@@ -51,6 +51,11 @@ def main():
     gate = Path("ml/experiments/socratic-plausibility.json")
     if not args.skip_plausibility_gate:
         report = json.loads(gate.read_text()) if gate.exists() else {}
+        import socratic_data as sd
+
+        if report.get("trainSha256") != sd.fingerprint(f"{args.data}/train.jsonl"):
+            raise SystemExit("a aprovação de plausibilidade é de outros dados de treino; "
+                             "rode prepare.py e rotule a planilha nova")
         if not report.get("meetsTarget"):
             raise SystemExit("plausibilidade ainda não aprovada (socratic-plausibility.json); "
                              "rode plausibility.py ou use --skip-plausibility-gate")
