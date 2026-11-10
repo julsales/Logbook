@@ -52,3 +52,15 @@ cat > "$RUN/NOTES.md" <<NOTES
 - Comando: ml/training/enem/train.sh
 NOTES
 echo "==> Pronto. Resultados congelados em ml/experiments/${RUN#$ROOT/}"
+
+# Registro no MLflow (ml/dashboard/docker-compose.yml sobe o servidor em :5000).
+if python3 -c "import mlflow" 2>/dev/null; then
+  if python3 "$LOGBOOK_DIR/ml/mlflow/log_run.py" enem-train --dir "$ROOT" --name "enem-train-$(date +%Y-%m-%d)" \
+       --artifact "$ROOT/enem-model.json.gz" --artifact "$ROOT/validity-model.json" --artifact "$RUN/NOTES.md"; then
+    :
+  else
+    echo "aviso: não consegui registrar no MLflow (o servidor está no ar?)" >&2
+  fi
+else
+  echo "dica: pip install -r ml/mlflow/requirements.txt para registrar a rodada no MLflow"
+fi

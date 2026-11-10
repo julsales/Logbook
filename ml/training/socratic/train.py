@@ -10,6 +10,8 @@ as métricas de validação para ml/experiments/socratic-train.json (entra no gi
 
 import argparse
 import json
+import os
+import sys
 import time
 from pathlib import Path
 
@@ -52,6 +54,10 @@ def main():
             raise SystemExit("plausibilidade ainda não aprovada (socratic-plausibility.json); "
                              "rode plausibility.py ou use --skip-plausibility-gate")
 
+    use_mlflow = bool(os.environ.get("MLFLOW_TRACKING_URI"))
+    if use_mlflow:
+        os.environ.setdefault("MLFLOW_EXPERIMENT_NAME", "logbook-modelo-socratico")
+
     import torch
     from datasets import load_dataset
     from peft import LoraConfig
@@ -78,7 +84,8 @@ def main():
         gradient_accumulation_steps=args.grad_accum, gradient_checkpointing=True,
         max_length=args.max_len, completion_only_loss=True,
         bf16=True, eval_strategy="epoch", save_strategy="epoch", logging_steps=20,
-        seed=args.seed, report_to=[],
+        # Com MLFLOW_TRACKING_URI definido, as curvas de perda vão para o MLflow.
+        seed=args.seed, report_to=["mlflow"] if use_mlflow else [],
         model_init_kwargs={"quantization_config": quant, "torch_dtype": torch.bfloat16},
     )
     trainer = SFTTrainer(model=args.base, args=config, train_dataset=data["train"],
@@ -97,6 +104,12 @@ def main():
               "hyperparameters": {k: v for k, v in vars(args).items() if k not in ("data", "out", "report")}}
     Path(args.report).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
+
+    if use_mlflow:
+        # Resumo do treino + adaptador como artefato (ml/mlflow/log_run.py).
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "mlflow"))
+        from log_run import main as log_run
+        log_run(["socratic-train", "--dir", str(Path(args.report).parent), "--artifact", args.out])
 
 
 if __name__ == "__main__":

@@ -6,3 +6,16 @@ services:
     volumes:
       # Os relatórios que os comandos de ML escrevem, só leitura.
       - ../experiments:/data:ro
+
+  # Histórico de treinos e avaliações (ml/mlflow/log_run.py registra aqui).
+  # Banco e artefatos ficam em ml/experiments/mlflow/, fora do git.
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ../experiments/mlflow:/mlflow
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts --serve-artifacts
