@@ -48,8 +48,8 @@ func runENEMImport(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "imported %d text-only questions from %d files (read %d, skipped %d with images, %d ledor, %d invalid)\n",
-		result.Questions, result.Files, result.Stats.Read, result.Stats.SkippedImage, result.Stats.SkippedLedor, result.Stats.Invalid)
+	fmt.Fprintf(stdout, "imported %d text-only questions from %d files (read %d, skipped %d with images, %d invalid)\n",
+		result.Questions, result.Files, result.Stats.Read, result.Stats.SkippedImage, result.Stats.Invalid)
 
 	counts, err := service.Counts()
 	if err != nil {

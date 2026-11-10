@@ -8,7 +8,7 @@ import (
 
 const sampleJSONL = `{"id":"questao_10","exam":"2023","IU":false,"ledor":false,"question":"Qual figura de linguagem?","alternatives":["a","b","c","d","e"],"label":"B","figures":[]}
 {"id":"questao_50","exam":"2023","IU":true,"ledor":false,"question":"Observe o mapa [[placeholder]]","alternatives":["a","b","c","d","e"],"label":"A","figures":["x.png"]}
-{"id":"questao_95","exam":"2023","IU":false,"ledor":true,"question":"Versão ledor","alternatives":["a","b","c","d","e"],"label":"C","figures":[]}
+{"id":"questao_95","exam":"2023","IU":false,"ledor":true,"question":"Também na versão ledor","alternatives":["a","b","c","d","e"],"label":"C","figures":[]}
 
 {"id":"questao_140","exam":2023,"question":"Quanto é 2+2?","alternatives":["1","2","3","4","5"],"label":"d"}
 {"id":"questao_100","exam":"2023","question":"Sem gabarito","alternatives":["a","b","c","d","e"],"label":"Z"}
@@ -20,19 +20,22 @@ func TestParseJSONLKeepsOnlyTextOnlyValidQuestions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseJSONL() error = %v", err)
 	}
-	want := ParseStats{Read: 6, Kept: 2, SkippedImage: 1, SkippedLedor: 1, Invalid: 2}
+	want := ParseStats{Read: 6, Kept: 3, SkippedImage: 1, Invalid: 2}
 	if stats != want {
 		t.Fatalf("stats = %+v, want %+v", stats, want)
 	}
-	if len(questions) != 2 {
-		t.Fatalf("len(questions) = %d, want 2", len(questions))
+	if len(questions) != 3 {
+		t.Fatalf("len(questions) = %d, want 3", len(questions))
 	}
 
 	first := questions[0]
 	if first.ID != "2023-questao_10" || first.Year != 2023 || first.Number != 10 || first.Area != AreaLinguagens {
 		t.Fatalf("first = %+v", first)
 	}
-	second := questions[1]
+	if ledor := questions[1]; ledor.ID != "2023-questao_95" {
+		t.Fatalf("questions[1] = %+v, want the ledor-flagged questao_95 kept", ledor)
+	}
+	second := questions[2]
 	if second.Area != AreaMatematica || second.AnswerKey != "D" {
 		t.Fatalf("second = %+v, want matematica with key D", second)
 	}
