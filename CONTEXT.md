@@ -84,15 +84,15 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 - The revised proposal `docs/proposal/Logbook_Revisao_SR1.pdf` defines the ML scope; its contract lives in `specs/features/ml-track.md`.
 - Front A: ENEM questions (`maritaca-ai/enem`, 393 without images) are retrieved by the embedding submodel; a local LLM generates three derived questions per base question; a binary classifier over human `questao_valida` labels filters them before the quiz and flashcards.
-- Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode, falling back to the current instruction when the model is missing.
+- Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode. ~~Falling back to the current instruction when the model is missing~~ (superseded 2026-11-10: Socratic mode exists only once the Socratic model is downloaded, see below).
 - The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
 - Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
 ### ML features are downloadable predictive models — 2026-11-10
 
 - The ML track's contribution in the app is **two auxiliary predictive models the user downloads**: the **ENEM model** (questao_valida classifier, RF04/RF06) and the **Socratic model** (Qwen3-1.7B fine-tuned with QLoRA, RF09–RF11). Both are listed in Settings → AI and Chat → "Predictive models", next to the chat models, with the download icon and an "ML" badge.
 - The app ships **no dataset** and never downloads a dataset. The ENEM model is one file (`enem-model.json.gz`) holding the classifier and the text-only ENEM questions it checks against; downloading it is what turns on the ENEM features (quiz section, flashcard action, ENEM progress in reviews). Removing it hides them again.
-- Downloading the Socratic model is what turns on Socratic mode (separate change).
-- Each predictive model has an evaluation with and without it: `logbook-ml enem-eval` for the ENEM model; the Socratic evaluation compares the fine-tuned model with the base model and the current instruction.
+- Downloading the Socratic model is what turns on Socratic mode: without it the Socratic button is disabled and explains where to download it; with it, Socratic turns in note chat and general chat always use the Socratic model (Ask and Explain keep the selected chat model). It is pulled through Ollama from `hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M`.
+- Each predictive model has an evaluation with and without it: `logbook-ml enem-eval` for the ENEM model; `logbook-ml socratic-eval` compares the Socratic model with the base model under the same current Socratic instruction (RF10).
 - Both models are published on **Hugging Face** (decided 2026-11-10), because the app downloads without signing in and this repository is private: the ENEM model as `enem-model.json.gz` in the public model repository `julsales/logbook-enem-model` at a tag, the Socratic model as the GGUF that Ollama pulls from `hf.co/julsales/logbook-socratic-qwen3-1.7b`. A build pins each published version (ENEM: repository, tag and SHA-256, checked after the download); until a trained model is published, its download shows "Not published yet".
 - In code, ML-track production Go packages live under `internal/ml/` (`enem`, `enemmodel`, `enemstudy`, `derived`, `labeling`, `validity`, `rageval`, `studystats`), their Wails methods and wiring live in `app_ml.go`, and their frontend lives in `frontend/src/ml/`. Core packages never import `internal/ml/`; only the app wiring does. `internal/rag` stays core because note chat uses it. The offline experiments stay in `cmd/logbook-ml`.
 
@@ -154,4 +154,5 @@ Add only terminology that agents and contributors need to use consistently acros
 Keep replaced decisions here when their history may explain existing code/tests. Include the replacement date and pointer to the new decision/spec.
 
 - **ENEM dataset import in Settings → Workspace (2026-11-08)** — replaced 2026-11-10: the app carries no dataset; the ENEM questions come inside the downloadable ENEM model. See "ML features are downloadable predictive models".
+- **Socratic mode falling back to the current instruction without the fine-tuned model (2026-10-20)** — replaced 2026-11-10: Socratic mode requires the downloaded Socratic model.
 - **Classifier embedded in the build (`internal/ml/validity/model`, 2026-11-10 morning, #149)** — replaced the same day by the downloadable ENEM model.

@@ -628,6 +628,29 @@ export namespace sourcedocs {
 
 }
 
+export namespace socratic {
+	
+	export class Status {
+	    id: string;
+	    published: boolean;
+	    installed: boolean;
+	    weightGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.published = source["published"];
+	        this.installed = source["installed"];
+	        this.weightGB = source["weightGB"];
+	    }
+	}
+
+}
+
 export namespace studyactions {
 	
 	export class Artifact {

@@ -20,7 +20,7 @@ The ML track has two fronts. Both run locally through Ollama and every reported 
 - **Dataset:** `facat/Socratic` (a copy of SocraticChat). The simulated user ("Socratic") asks the questions, so training inverts roles: the model learns to produce the next tutor question.
 - After filtering, 4,214 conversations are split by conversation into train/validation/test at 90/5/5.
 - `Qwen3-1.7B` is fine-tuned with QLoRA and compared with the same base model using the current Socratic instruction, on 60 real scenarios built from 2024 ENEM questions.
-- The fine-tuned model is used by Socratic mode; when it is missing, Socratic mode falls back to the current instruction.
+- The fine-tuned model is used by Socratic mode, and the user downloads it to turn Socratic mode on (decision of 2026-11-10, replacing the fallback to the current instruction). The current instruction alone is the "without" condition of the RF10 evaluation (`logbook-ml socratic-eval`).
 
 ## Delivery in the app — downloadable predictive models
 
@@ -69,7 +69,7 @@ LLM-as-judge is not used for RAG metrics; human judgement replaces it.
 | RF08 | Evaluate RAG with the metrics above | MUST | retrieval, faithfulness, citation, relevance report |
 | RF09 | Prepare SocraticChat and fine-tune the Socratic model | MUST | plausibility passed; model in Ollama |
 | RF10 | Evaluate the Socratic model against the current instruction | MUST | report over 60 scenarios |
-| RF11 | Use the fine-tuned model in Socratic mode | MUST (cut) | falls back to current instruction if missing |
+| RF11 | Use the fine-tuned model in Socratic mode | MUST (cut) | Socratic mode turns on when the downloaded model is installed |
 | RF12 | Show retention, retrievability, and quiz accuracy per area | SHOULD | indicators over real use |
 
 **Cut order:** if time runs short, RF12 is dropped and RF06/RF11 become SHOULD. If Front B stops at the week-10 checkpoint, RF09/RF11 become SHOULD and RF10 evaluates only the current instruction.

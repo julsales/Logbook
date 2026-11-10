@@ -5,6 +5,7 @@ package main
 // production code lives under internal/ml/.
 
 import (
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/enemmodel"
 	"logbook/internal/ml/enemstudy"
+	"logbook/internal/ml/socratic"
 	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
@@ -81,4 +83,41 @@ func (a *App) StartENEMQuiz(noteID int64) (quizzes.StartResult, error) {
 
 func (a *App) ConfirmENEMFlashcards(noteID int64, derivedIDs []int64) ([]flashcards.Flashcard, error) {
 	return a.enemStudy.ConfirmFlashcards(noteID, derivedIDs)
+}
+
+// registerSocraticModel lets the Socratic model through the model allowlist so
+// it can be pulled and used for Socratic mode.
+func registerSocraticModel(logger *slog.Logger) {
+	if err := ai.AllowModel(socratic.ModelID); err != nil {
+		logger.Error("Socratic model id rejected", "error", err)
+	}
+}
+
+// SocraticModelStatus reports whether the Socratic model is published and
+// downloaded. Socratic mode is available only once it is installed.
+func (a *App) SocraticModelStatus() socratic.Status {
+	return socratic.StatusOf(a.installedModels())
+}
+
+// StartSocraticModelDownload pulls the Socratic model through Ollama. Progress
+// arrives through model:pull events for socratic.ModelID.
+func (a *App) StartSocraticModelDownload() (string, error) {
+	if !socratic.Published {
+		return "", fmt.Errorf("the Socratic model has not been published yet")
+	}
+	return a.StartModelPull(socratic.ModelID)
+}
+
+// RemoveSocraticModel deletes the Socratic model; Socratic mode turns off.
+func (a *App) RemoveSocraticModel() error {
+	return a.RemoveModel(socratic.ModelID)
+}
+
+// chatModelFor routes Socratic mode to the Socratic model and leaves every
+// other mode on the model the student selected.
+func (a *App) chatModelFor(mode, selected string) (string, error) {
+	if mode != socratic.Mode {
+		return selected, nil
+	}
+	return socratic.ChatModel(mode, selected, a.installedModels())
 }

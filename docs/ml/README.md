@@ -99,6 +99,18 @@ In the app, `enemstudy.ModelFilter` reads the classifier from the downloaded mod
 The app downloads exactly what a build pins, so publishing is a release step plus a one-line code change:
 
 1. **ENEM model.** Both models are published on Hugging Face, because the app downloads them without signing in and this repository is private. Create the public model repository `julsales/logbook-enem-model` (`enemmodel.HFRepo`), upload `ml-experiments/enem-model.json.gz` as `enem-model.json.gz`, and tag that commit `v1` (`enemmodel.HFRevision`), for example with `huggingface-cli upload julsales/logbook-enem-model ml-experiments/enem-model.json.gz enem-model.json.gz` followed by `huggingface-cli tag julsales/logbook-enem-model v1`. Then pass the sha256 that `enem-model-pack` printed to `enemmodel.Published` (`internal/ml/enemmodel/enemmodel.go`). Until that value is set, the app shows the ENEM model as "Not published yet". A new model version gets a new tag and checksum.
+2. **Socratic model.** Export the QLoRA-merged model as a Q4_K_M GGUF (RF09) and upload it to the Hugging Face repository `julsales/logbook-socratic-qwen3-1.7b`, so Ollama can pull `hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M`, then set `socratic.Published = true` (`internal/ml/socratic/socratic.go`). Until then the app shows the Socratic model as "Not published yet" and Socratic mode stays off.
+
+## RF10 + RF11 — The Socratic model, with and without
+
+```bash
+# Needs Ollama with both models pulled and the ENEM questions imported (enem-import)
+go run ./cmd/logbook-ml socratic-eval            # 60 scenarios from 2024, stratified by area
+```
+
+Each scenario is a real 2024 ENEM question given to the tutor as the note document (with its answer key) plus the same scripted student turn. Both conditions get the same current Socratic instruction: **with** is the Socratic model (`socratic.ModelID`), **without** is the base `qwen3:1.7b`. Every reply is scored automatically: it asks a question, it does not reveal the answer (the correct alternative's text or its letter), and it is in Portuguese; a valid Socratic turn meets all three (reasoning blocks are ignored). The report gives the valid-turn, question, leakage and Portuguese rates for each side, the discordant pairs, and the exact McNemar p-value; it is marked synthetic because the student turn is scripted. `socratic-blind.csv` holds both replies per scenario as A/B in a seeded random order with empty `nota_a`/`nota_b` columns for the blind 1–5 pedagogical rating, and `socratic-blind-key.csv` says which was which.
+
+In the app, Socratic mode is disabled until the Socratic model is downloaded from Settings → AI and Chat → Predictive models; once installed, Socratic turns always use it.
 
 ## Local benchmark and demo plan B (LOG-24)
 

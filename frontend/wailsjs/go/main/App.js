@@ -278,6 +278,10 @@ export function RemoveNoteFromWorkspace(arg1) {
   return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
 }
 
+export function RemoveSocraticModel() {
+  return window['go']['main']['App']['RemoveSocraticModel']();
+}
+
 export function ReorderFlashcards(arg1, arg2) {
   return window['go']['main']['App']['ReorderFlashcards'](arg1, arg2);
 }
@@ -296,6 +300,10 @@ export function SetChatPreprompt(arg1) {
 
 export function SetSelectedChatModel(arg1) {
   return window['go']['main']['App']['SetSelectedChatModel'](arg1);
+}
+
+export function SocraticModelStatus() {
+  return window['go']['main']['App']['SocraticModelStatus']();
 }
 
 export function StartChat(arg1, arg2, arg3, arg4, arg5) {
@@ -352,6 +360,10 @@ export function StartSourceDocumentImport() {
 
 export function StudyIndicators() {
   return window['go']['main']['App']['StudyIndicators']();
+}
+
+export function StartSocraticModelDownload() {
+  return window['go']['main']['App']['StartSocraticModelDownload']();
 }
 
 export function SubmitQuizAnswer(arg1, arg2, arg3) {
