@@ -6,10 +6,10 @@ Contrato e fórmulas: [`specs/technical/rag-evaluation.md`](../../../specs/techn
 
 ## 1. Preparar os corpora em um workspace de experimento
 
-Use `ml/experiments/workspace.sqlite3`, nunca o workspace real do aluno. Com Ollama local e os modelos já instalados, importe o ENEM pelo procedimento RF01 no README de ML. Importe uma pasta de Markdown autorizada para o corpus do chat:
+Use `ml/data/workspace.sqlite3`, nunca o workspace real do aluno. Com Ollama local e os modelos já instalados, importe o ENEM pelo procedimento RF01 no README de ML. Importe uma pasta de Markdown autorizada para o corpus do chat:
 
 ```powershell
-go run ./ml/cmd/logbook-ml rag-index -dir "C:\caminho\corpus-curado"
+go run ./ml/src/logbook-ml rag-index -dir "C:\caminho\corpus-curado"
 ```
 
 `rag-index` reutiliza a importação com proteção de caminhos e o indexador/embedding do app. Sem `-dir`, reindexa as notas já presentes no experimento. Fontes KB já aprovadas e indexadas nesse workspace também entram na avaliação. O ENEM fica separado.
@@ -19,7 +19,7 @@ Confira o total importado/embutido, a origem e a versão do dataset. O avaliador
 ## 2. Exportar inventário e julgar relevância
 
 ```powershell
-go run ./ml/cmd/logbook-ml rag-eval -prepare -out ml/experiments/rag-annotation
+go run ./ml/src/logbook-ml rag-eval -prepare -out ml/data/rag-annotation
 ```
 
 Esse passo não chama o modelo nem calcula métricas. Exporta `enem-corpus.jsonl`, `chat-corpus.jsonl`, os fingerprints e cópias das consultas com o corpus preenchido e revisão pendente. O campo `id` de cada item do inventário é o valor usado em `relevant_ids`.
@@ -32,7 +32,7 @@ Mudou o corpus, caminho relativo, título ou texto de uma fonte? Refaça o inven
 
 ```powershell
 $revision = git rev-parse HEAD
-go run ./ml/cmd/logbook-ml rag-eval -enem-queries ml/experiments/rag-annotation/enem-queries.jsonl -chat-queries ml/experiments/rag-annotation/chat-queries.jsonl -revision $revision -corpus-kind real -model qwen3:1.7b -out ml/experiments/rag-run-01
+go run ./ml/src/logbook-ml rag-eval -enem-queries ml/data/rag-annotation/enem-queries.jsonl -chat-queries ml/data/rag-annotation/chat-queries.jsonl -revision $revision -corpus-kind real -model qwen3:1.7b -out ml/data/rag-run-01
 ```
 
 Use `-corpus-kind synthetic` ou `mixed` se essa for a origem das fontes. Essa classificação é separada da origem das consultas e das respostas geradas. O comando recusa consultas sem revisão, fingerprints antigos e conjuntos com contagem diferente de 40/20. Hit@8 e MRR são reportados por recuperador. MRR usa o ranking elegível completo, sem truncá-lo no limite da interface.
@@ -52,7 +52,7 @@ O protocolo `turn-reference-human-alignment-v2` distingue contexto recuperado, r
 ## 5. Agregar e verificar as metas
 
 ```powershell
-go run ./ml/cmd/logbook-ml rag-score -run ml/experiments/rag-run-01/run.json -a ml/experiments/rag-run-01/rater-a.csv -b ml/experiments/rag-run-01/rater-b.csv -out ml/experiments/rag-report-01.json
+go run ./ml/src/logbook-ml rag-score -run ml/data/rag-run-01/run.json -a ml/data/rag-run-01/rater-a.csv -b ml/data/rag-run-01/rater-b.csv -out ml/data/rag-report-01.json
 ```
 
 O agregador recusa planilhas incompletas, ids repetidos, avaliador duplicado, campos fora da escala, julgamentos de outra execução e evidência alterada. Exige julgamento de toda referência exibida. Fidelidade é conservadora: ambos precisam concordar com o apoio ao conteúdo. Relevância e precisão das referências usam os dois avaliadores; divergências de fidelidade aparecem no relatório.

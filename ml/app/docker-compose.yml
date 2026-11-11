@@ -1,0 +1,9 @@
+services:
+  dashboard:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      # Os relatórios que os comandos de ML escrevem, só leitura.
+      - ../data:/data:ro
+

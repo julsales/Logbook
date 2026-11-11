@@ -78,23 +78,24 @@ workspaces/
 storage/
 
 
-# Old default output folder (before ml/experiments): may hold private RAG evidence.
+# Old default output folders (ml-experiments/, then ml/experiments/ until
+# 2026-11-11, now ml/data/): may still hold private RAG evidence locally.
 /ml-experiments/
+/ml/experiments/
 
-# ML track: ml/experiments/ is versioned (labelling sheets, labelled data, reports,
+# ML track: ml/data/ is versioned (labelling sheets, labelled data, reports,
 # frozen evals); only local, heavy or private parts stay out (see ml/README.md).
-/ml/experiments/workspace.sqlite3*
-/ml/experiments/files/
-/ml/experiments/data/
-/ml/experiments/model/
-/ml/experiments/enem/
-/ml/experiments/enem-model.json.gz
-/ml/experiments/rag-eval/
-/ml/experiments/rag-annotation/
-/ml/experiments/rag-run-*/
-/ml/experiments/mlflow/
-/ml/experiments/mlflow-exemplo/
-/ml/experiments/releases/*/*.gz
+/ml/data/workspace.sqlite3*
+/ml/data/files/
+/ml/data/data/
+/ml/data/model/
+/ml/data/enem/
+/ml/data/enem-model.json.gz
+/ml/data/rag-eval/
+/ml/data/rag-annotation/
+/ml/data/rag-run-*/
+/ml/mlruns/
+/ml/data/releases/*/*.gz
 /ml/.venv/
 __pycache__/
 *.pyc

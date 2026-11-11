@@ -40,7 +40,7 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
 - Do not create phase-shaped production folders.
 - ML-track code is kept apart: Go packages under `internal/ml/`, Wails methods in `app_ml.go`, frontend under `frontend/src/ml/`. Core packages must not import `internal/ml/`.
-- Everything else about the ML track goes in `ml/`, including its documentation: the `logbook-ml` CLI (`ml/cmd/logbook-ml`), training (`ml/training/`), MLflow (`ml/mlflow/`), notebooks (`ml/notebooks/`), the dashboard (`ml/dashboard/`), data and results (`ml/experiments/`), and docs (`ml/docs/`). Do not add ML material to the root `docs/`, `scripts/`, or `cmd/`. The only ML files outside `ml/` are the app code above and the contract `specs/features/ml-track.md`. Start from `ml/README.md`; the group's and the course's requirements are in `ml/docs/requisitos.md`.
+- Everything else about the ML track goes in `ml/`, including its documentation: the `logbook-ml` CLI (`ml/src/logbook-ml`), training (`ml/src/`), MLflow (`ml/src/mlflow/`), notebooks (`ml/notebooks/`), the dashboard (`ml/app/`), data and results (`ml/data/`), and docs (`ml/docs/`). Do not add ML material to the root `docs/`, `scripts/`, or `cmd/`. The only ML files outside `ml/` are the app code above and the contract `specs/features/ml-track.md`. Start from `ml/README.md`; the group's and the course's requirements are in `ml/docs/requisitos.md`.
 
 ## Engineering workflow and maintainability
 

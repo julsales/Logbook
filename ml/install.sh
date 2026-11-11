@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Prepara a máquina para rodar a trilha de ML do Logbook:
 #   1. instala o Ollama, se ainda não estiver instalado;
-#   2. baixa os modelos do Ollama para ml/experiments/model/ollama (não para a pasta padrão do Ollama);
-#   3. baixa os modelos preditivos publicados (ENEM e socrático) para ml/experiments/;
-#   4. baixa o dataset do ENEM para ml/experiments/enem (o caminho padrão do enem-import).
+#   2. baixa os modelos do Ollama para ml/data/model/ollama (não para a pasta padrão do Ollama);
+#   3. baixa os modelos preditivos publicados (ENEM e socrático) para ml/data/;
+#   4. baixa o dataset do ENEM para ml/data/enem (o caminho padrão do enem-import).
 # Essas pastas ficam fora do git.
 #
 # Pode rodar de novo quantas vezes quiser: o que já foi baixado é pulado.
@@ -14,12 +14,12 @@
 #   ml/install.sh --skip-data        # não baixa o dataset do ENEM
 #   MODELS="qwen3:1.7b nomic-embed-text" ml/install.sh   # escolhe os modelos do Ollama
 #
-# Depois, para usar os modelos de ml/experiments/model/ollama, suba o Ollama com ml/serve.sh.
+# Depois, para usar os modelos de ml/data/model/ollama, suba o Ollama com ml/serve.sh.
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EXP="$REPO/ml/experiments"
+EXP="$REPO/ml/data"
 MODEL_DIR="$EXP/model"
 OLLAMA_DIR="$MODEL_DIR/ollama"
 DATA_DIR="$EXP/data"
@@ -81,7 +81,7 @@ install_ollama() {
 }
 
 # Se a máquina já tem modelos baixados na pasta padrão do Ollama, copia para
-# ml/experiments/model/ollama antes de puxar, para não baixar vários GB de novo.
+# ml/data/model/ollama antes de puxar, para não baixar vários GB de novo.
 reuse_existing_models() {
   [ -n "$(ls -A "$OLLAMA_DIR" 2>/dev/null)" ] && return
   local candidate
@@ -107,14 +107,14 @@ trap stop_pull_server EXIT
 
 pull_ollama_models() {
   reuse_existing_models
-  say "Subindo um Ollama temporário na porta $PULL_PORT com os modelos em ml/experiments/model/ollama"
+  say "Subindo um Ollama temporário na porta $PULL_PORT com os modelos em ml/data/model/ollama"
   OLLAMA_MODELS="$OLLAMA_DIR" OLLAMA_HOST="127.0.0.1:$PULL_PORT" ollama serve >"$MODEL_DIR/pull-server.log" 2>&1 &
   PULL_PID=$!
   local tries=0
   until curl -fsS "http://127.0.0.1:$PULL_PORT/api/tags" >/dev/null 2>&1; do
     tries=$((tries + 1))
     if [ "$tries" -gt 60 ] || ! kill -0 "$PULL_PID" 2>/dev/null; then
-      echo "erro: o Ollama temporário não subiu; veja ml/experiments/model/pull-server.log" >&2
+      echo "erro: o Ollama temporário não subiu; veja ml/data/model/pull-server.log" >&2
       exit 1
     fi
     sleep 1
@@ -138,7 +138,7 @@ pull_ollama_models() {
 download_enem_model() {
   local target="$EXP/enem-model.json.gz"
   if [ -s "$target" ]; then
-    say "Modelo ENEM já está em ml/experiments/"
+    say "Modelo ENEM já está em ml/data/"
     return
   fi
   say "Baixando o modelo ENEM"
@@ -154,11 +154,11 @@ download_data() {
   # O marcador só é escrito depois que todas as edições baixaram; sem ele,
   # um download interrompido é refeito na próxima execução.
   if [ -f "$EXP/enem/.completo" ]; then
-    say "Dataset do ENEM já está em ml/experiments/enem"
+    say "Dataset do ENEM já está em ml/data/enem"
     return
   fi
   need python3
-  say "Baixando o dataset do ENEM (maritaca-ai/enem) para ml/experiments/enem"
+  say "Baixando o dataset do ENEM (maritaca-ai/enem) para ml/data/enem"
   python3 "$REPO/scripts/fetch-enem-dataset.py" --out "$EXP/enem"
   touch "$EXP/enem/.completo"
 }
@@ -175,4 +175,4 @@ fi
 say "Pronto"
 echo "Modelos do Ollama: $OLLAMA_DIR"
 echo "Dataset do ENEM:   $EXP/enem"
-echo "Para usar os modelos de ml/experiments/model/ollama, rode ml/serve.sh antes dos comandos do logbook-ml."
+echo "Para usar os modelos de ml/data/model/ollama, rode ml/serve.sh antes dos comandos do logbook-ml."

@@ -45,6 +45,7 @@ Neste projeto, o **bootstrap dataset** é o conjunto inicial: as questões do EN
 | 2026-11-11 | Sem MQTT. A aquisição de dados novos é pela API de inferência, com persistência em banco. | Sem embarcado, ninguém publica no broker. O MQTT foi feito para dispositivos pequenos e redes ruins; o Logbook é um app desktop que já fala HTTP. O relatório registra a escolha. |
 | 2026-11-11 | Airflow, API de inferência, Docker Compose único, bootstrap dataset e dashboard técnico entram no escopo. | A especificação da disciplina exige. Até então o contrato do grupo os deixava fora. |
 | 2026-11-11 | As questões derivadas são no formato do ENEM, múltipla escolha de A a E, e não pergunta e resposta como diz a proposta. | Desvio deliberado da proposta, decidido por Julia. O jeito de gerar as alternativas ainda está em protótipo. |
+| 2026-11-11 | `ml/` segue a estrutura de pastas sugerida pela disciplina. | Pedido de Julia: a estrutura deve ser parecida com a do professor. |
 | 2026-11-11 | A comparação exigida (baseline e três modelos da lista) é feita com o classificador ENEM. | O modelo socrático é um ajuste fino de modelo de linguagem, não um dos modelos da lista. Ele só conta como modelo adicional se o professor aceitar. |
 
 ## O que já atende e o que falta
@@ -53,7 +54,7 @@ Levantamento no `main` em 2026-11-11 (commit 9b7d8a7).
 
 | Bloco | Requisito | Situação | O que existe | O que falta |
 | --- | --- | --- | --- | --- |
-| Dados | Leitura do bootstrap dataset | Atende | `enem-import` grava questões e embeddings em `ml/experiments/workspace.sqlite3`; `derive-sample` e `label-merge` gravam os JSONL em `ml/experiments/` | Nada |
+| Dados | Leitura do bootstrap dataset | Atende | `enem-import` grava questões e embeddings em `ml/data/workspace.sqlite3`; `derive-sample` e `label-merge` gravam os JSONL em `ml/data/` | Nada |
 | Dados | EDA em notebook, estatísticas descritivas | Falta | Só o notebook do Registry (`ml/notebooks/registro-de-modelos.ipynb`) | Notebook de EDA das questões ENEM, das derivadas e dos atributos do classificador |
 | Dados | Tratamento de dados justificado | Em parte | Limpeza no import, filtros do socrático em `socratic_data.py`, normalização (Scaler) em `internal/ml/validity` | Justificativa escrita no notebook: ausências, normalização, por que não há encoding categórico |
 | Dados | 5 visualizações com interpretação | Em parte | O dashboard tem vários gráficos, sem texto de interpretação | 5 ou mais gráficos no notebook, cada um com sua leitura |
@@ -65,7 +66,7 @@ Levantamento no `main` em 2026-11-11 (commit 9b7d8a7).
 | Modelagem | Baseline justificado | Atende | Classe majoritária, regra de similaridade, Regressão Logística | Justificativa no relatório |
 | Modelagem | Três modelos da lista | Em parte | KNN e Árvore de Decisão | Um terceiro: Random Forest, reaproveitando a árvore em Go |
 | Modelagem | Visualizações da comparação | Falta | Métricas no relatório JSON | Matriz de confusão, curva PR, F1 por modelo |
-| MLOps | MLflow: parâmetros, métricas, artefatos, modelo | Atende | `ml/mlflow/`, Registry com Staging e Production | Nada |
+| MLOps | MLflow: parâmetros, métricas, artefatos, modelo | Atende | `ml/src/mlflow/`, Registry com Staging e Production | Nada |
 | MLOps | MLflow: experimentos separados | Em parte | Uma rodada por treino, com o relatório inteiro | Uma rodada por configuração, em três experimentos |
 | MLOps | Airflow | Falta | Os passos existem como comandos (`logbook-ml`, `train.sh`) | DAG de treino e DAG de inferência |
 | MLOps | Persistência dos dados novos | Falta | SQLite do app e JSONL | Banco (Postgres) para questões novas e inferências |
@@ -76,23 +77,26 @@ Levantamento no `main` em 2026-11-11 (commit 9b7d8a7).
 | MLOps | Embarcado e MQTT | Fora | Decisão de 2026-11-11 | Justificativa no relatório |
 | Comunicação | Relatório SBC | Falta | Só a proposta em PDF | Relatório no template anexo, em `ml/reports/` |
 | Comunicação | README | Em parte | `ml/README.md` tem as instruções | Membros e usuários do GitHub, nome da solução, link do Google Sites |
-| Comunicação | Estrutura de repositório | Em parte | Tudo em `ml/`, com outros nomes | `ml/dags/`, `ml/api/`, `ml/reports/` e a tabela de correspondência abaixo |
+| Comunicação | Estrutura de repositório | Atende | `ml/` segue a estrutura sugerida (tabela abaixo) | Preencher `ml/dags/`, `ml/api/` e `ml/reports/` |
 
-## Correspondência com a estrutura sugerida
+## Estrutura do repositório
+
+Desde 2026-11-11, `ml/` segue a estrutura sugerida pela disciplina, dentro da pasta de ML (o resto do repositório é o app):
 
 | Sugerido | Neste repositório |
 | --- | --- |
-| `data/` | `ml/experiments/` |
+| `data/` | `ml/data/` |
 | `notebooks/` | `ml/notebooks/` |
-| `src/` | `ml/training/`, `ml/cmd/logbook-ml/`, `internal/ml/` |
+| `src/` | `ml/src/` (`logbook-ml/`, `enem/`, `socratic/`, `mlflow/`) e `internal/ml/` (o código que o app também usa) |
 | `embedded/` | não se aplica (sem embarcado) |
-| `dags/` | `ml/dags/` (a criar) |
-| `api/` | `ml/api/` (a criar) |
-| `app/` | `ml/dashboard/` |
-| `mlruns/` | `ml/experiments/mlflow/` |
-| `docker-compose.yml` | `ml/docker-compose.yml` (a criar) |
-| `reports/` | `ml/reports/` (a criar) |
-| `requirements.txt` | um por parte: `ml/mlflow/`, `ml/dashboard/`, `ml/training/socratic/` |
+| `dags/` | `ml/dags/` |
+| `api/` | `ml/api/` |
+| `app/` | `ml/app/` |
+| `mlruns/` | `ml/mlruns/` (fora do git) |
+| `Dockerfile`, `docker-compose.yml` | `ml/app/` por enquanto; o compose com todos os serviços vai para `ml/` |
+| `reports/` | `ml/reports/` |
+| `requirements.txt` | `ml/requirements.txt` (o treino socrático, com GPU, tem o seu em `ml/src/socratic/`) |
+| `README.md` | `ml/README.md` |
 
 ## Dependências
 

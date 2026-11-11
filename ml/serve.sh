@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Sobe o Ollama na porta padrão (127.0.0.1:11434), que é onde o logbook-ml procura,
-# usando os modelos baixados pelo ml/install.sh em ml/experiments/model/ollama.
+# usando os modelos baixados pelo ml/install.sh em ml/data/model/ollama.
 # Deixe rodando num terminal e use outro para os comandos.
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OLLAMA_DIR="$REPO/ml/experiments/model/ollama"
+OLLAMA_DIR="$REPO/ml/data/model/ollama"
 
 command -v ollama >/dev/null 2>&1 || { echo "erro: Ollama não instalado; rode ml/install.sh" >&2; exit 1; }
 
 if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
   cat >&2 <<'EOF'
 erro: já tem um Ollama rodando na porta 11434 (provavelmente o serviço instalado pelo Ollama),
-e ele usa a pasta padrão de modelos, não ml/experiments/model/ollama.
+e ele usa a pasta padrão de modelos, não ml/data/model/ollama.
 
 Pare esse serviço e rode de novo:
   Linux:  sudo systemctl stop ollama

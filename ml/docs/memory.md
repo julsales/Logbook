@@ -19,7 +19,7 @@ Contexto acumulado para quem (pessoa ou agente) continuar a trilha de ML sem pre
 
 ## Convenções
 - Linear: workspace `logbook-g5`, projeto Logbook (P-LOG-1), time Engineering (`LOG`). O sync de issues é Linear → GitHub: criar a issue **só no Linear** (criar nos dois duplica). Um PR só aparece no Linear se citar a chave; todo PR leva `Closes LOG-n · Closes #gh` no corpo.
-- Experimentos offline rodam por `go run ./ml/cmd/logbook-ml <comando>` num workspace separado (`ml/experiments/`, fora do git), nunca no workspace real do aluno. Passo a passo em `ml/docs/README.md`.
+- Experimentos offline rodam por `go run ./ml/src/logbook-ml <comando>` num workspace separado (`ml/data/`, fora do git), nunca no workspace real do aluno. Passo a passo em `ml/docs/README.md`.
 - Todo resultado indica se o dado é real ou sintético; 2024 é a única janela de teste e é usada uma vez; CV agrupada por questão base.
 - A questão base vai ao modelo como documento delimitado, nunca nas instruções (proteção contra injeção).
 - Classe positiva do classificador é "inválida" (o app usa para descartar).
