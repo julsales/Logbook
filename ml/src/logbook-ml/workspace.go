@@ -1,9 +1,7 @@
 package main
 
 import (
-	"errors"
 	"flag"
-	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -22,13 +20,10 @@ func workspaceFlag(fs *flag.FlagSet) *string {
 }
 
 // openExperimentWorkspace opens or creates a workspace dedicated to ML
-// experiments so offline runs never touch the student's real workspace.
+// experiments so offline runs never touch the student's real workspace. Its
+// files folder always sits next to the database and is saved again on every
+// open, so a moved experiments folder keeps working.
 func openExperimentWorkspace(path string) (*workspace.Workspace, error) {
-	if _, err := os.Stat(path); err == nil {
-		return workspace.OpenWorkspace(path)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
