@@ -19,7 +19,8 @@ import (
 type ollamaJSON struct {
 	URL    string // default http://127.0.0.1:11434/api/chat
 	Client *http.Client
-	// NumPredict caps tokens per call so a looping reply cannot hang a run.
+	// NumPredict caps tokens per call (reasoning included) so a looping reply
+	// cannot hang a run; too low a cap truncates the JSON after long reasoning.
 	NumPredict int
 }
 

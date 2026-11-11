@@ -33,7 +33,7 @@ var newStagedGenerator = func(timeout time.Duration, similarity float64) interfa
 	Generate(ctx context.Context, base enem.Question, split, model string) (derived.Generation, error)
 } {
 	return derived.StagedGenerator{
-		Completer:       ollamaJSON{NumPredict: 2500},
+		Completer:       ollamaJSON{NumPredict: 6000},
 		Embedder:        &ai.ChatClient{},
 		EmbedModel:      ai.EmbedModel,
 		SimilarityLimit: similarity,
@@ -121,7 +121,7 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 	models := fs.String("models", "qwen3:4b,qwen3:1.7b", "comma-separated Ollama models")
 	limit := fs.Int("limit", 0, "stop after this many new generations (0 = all)")
 	timeout := fs.Duration("timeout", 10*time.Minute, "per-generation limit; a timed-out generation counts as a model failure (0 = none)")
-	workers := fs.Int("workers", 4, "base questions generated in parallel (Ollama keeps one copy of each model)")
+	workers := fs.Int("workers", 2, "base questions generated in parallel; each one adds a context to VRAM")
 	similarity := fs.Float64("similarity", 0.93, "discard items whose distractor reaches this nomic-embed-text cosine to the key (0 = off)")
 	if err := fs.Parse(args); err != nil {
 		return err
