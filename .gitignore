@@ -87,7 +87,7 @@ storage/
 /ml/experiments/files/
 /ml/experiments/data/
 /ml/experiments/model/
-/ml/experiments/enem/
+# ml/experiments/enem/ is versioned: the merged dataset from ml/training/enem_dataset.py (~2.4 MB).
 /ml/experiments/enem-model.json.gz
 /ml/experiments/rag-eval/
 /ml/experiments/rag-annotation/
