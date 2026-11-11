@@ -40,6 +40,10 @@ type Signals struct {
 	Skill          string  `json:"skill,omitempty"` // reading skill the command targets
 	Quote          string  `json:"quote,omitempty"` // passage the model cites for the key
 	QuoteFound     bool    `json:"quoteFound"`      // the passage exists in the support text
+	// Verifier and VerifierCorrect record the external check: which letters
+	// the verifier judged correct (the item passes with exactly the key).
+	Verifier        string   `json:"verifier,omitempty"`
+	VerifierCorrect []string `json:"verifierCorrect,omitempty"`
 }
 
 // Rejected is an assembled item a check discarded, kept for analysis.
