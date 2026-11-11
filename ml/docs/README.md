@@ -46,6 +46,15 @@ go run ./ml/cmd/logbook-ml derive-report
 
 Derived questions are multiple choice, ENEM style: a self-contained question, five alternatives A–E with plausible distractors, and the letter of the one correct alternative. This is a deliberate decision by Julia on 2026-11-10, after reviewing a trial of open question/answer pairs: the proposal (`ml/docs/Logbook_Revisao_SR1.pdf`, Section 3) says each derived question has "pergunta e resposta", and the open pairs read as incomplete next to ENEM items. The answer is still recorded as the correct alternative's text, so features, the quiz and flashcards keep reading a question and its answer.
 
+`derive-generate` writes them in stages (`internal/ml/derived/staged.go`), with Ollama's JSON-schema output and the model's reasoning on in every stage (turning it off made items much worse in the 10-question trial):
+
+1. The model reads the base question and writes three questions, each with its correct answer and a one-line justification. Any arithmetic goes in an `expressao` field that `derived.Eval` computes (numbers, `+ - * /` and parentheses only; nothing the model writes is executed).
+2. The model writes four distractors per question; for computed answers the code builds them from typical calculation errors instead (`derived.NumericDistractors`: forgotten factor, inverted operation, unit slip, order of magnitude), with the same unit.
+3. The code shuffles the five alternatives (reproducibly, seeded by model, base id and index) and records the key, so the key is correct by construction.
+4. Checks: no empty or repeated alternative, none copied from the exam or reused from another derived question (one retry of step 2), no distractor at or above cosine 0.93 to the key with `nomic-embed-text` (`-similarity`), and a blind self-check where the model solves the item and must pick the key and say only one alternative is correct.
+
+Kept items go to `pairs`; discarded ones go to `rejected` with the reason. Each item carries `signals` (computed, expression, max similarity, self-check pick) for EDA; only the embedding similarity is cheap enough to become a classifier feature. `-workers 4` runs four base questions in parallel on one GPU.
+
 The base question travels to the model as the delimited note document, never inside the instructions. A reply counts as valid format only when it holds exactly three items, each with a non-empty question, five non-empty alternatives that do not repeat each other (after case, accent and punctuation folding), and one correct letter A–E (reasoning blocks, code fences and letter labels on the alternatives are tolerated). A triple is diverse when no two of its questions, and no two of its correct answers, reach word-set Jaccard 0.8 after case and accent folding. The answer check catches triples that only rephrase one question. The instructions ask for questions that carry the context they need, cover different aspects with different answers, vary the position of the correct alternative, and never cite the base question. Every generation is marked synthetic, since its content is LLM-generated.
 
 ## RF03 — Labelling and agreement

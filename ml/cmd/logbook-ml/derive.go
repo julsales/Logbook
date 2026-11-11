@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"time"
 
 	"logbook/internal/ai"
@@ -24,6 +25,20 @@ const (
 
 var newCompleter = func() derived.Completer {
 	return chat.ChatClientAdapter{Client: &ai.ChatClient{}}
+}
+
+// newStagedGenerator builds the multiple-choice generator: Ollama with JSON
+// schemas, and nomic-embed-text for the near-duplicate check.
+var newStagedGenerator = func(timeout time.Duration, similarity float64) interface {
+	Generate(ctx context.Context, base enem.Question, split, model string) (derived.Generation, error)
+} {
+	return derived.StagedGenerator{
+		Completer:       ollamaJSON{NumPredict: 2500},
+		Embedder:        &ai.ChatClient{},
+		EmbedModel:      ai.EmbedModel,
+		SimilarityLimit: similarity,
+		Timeout:         timeout,
+	}
 }
 
 func init() {
@@ -106,6 +121,8 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 	models := fs.String("models", "qwen3:4b,qwen3:1.7b", "comma-separated Ollama models")
 	limit := fs.Int("limit", 0, "stop after this many new generations (0 = all)")
 	timeout := fs.Duration("timeout", 10*time.Minute, "per-generation limit; a timed-out generation counts as a model failure (0 = none)")
+	workers := fs.Int("workers", 4, "base questions generated in parallel (Ollama keeps one copy of each model)")
+	similarity := fs.Float64("similarity", 0.93, "discard items whose distractor reaches this nomic-embed-text cosine to the key (0 = off)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -137,28 +154,59 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	generator := derived.Generator{Completer: newCompleter(), Timeout: *timeout}
-	created := 0
+	generator := newStagedGenerator(*timeout, *similarity)
+	type job struct {
+		model string
+		base  derived.BaseQuestion
+	}
+	var jobs []job
 	for _, model := range modelIDs {
 		for _, base := range bases {
-			if *limit > 0 && created >= *limit {
-				break
-			}
 			key := derived.Generation{Model: model, BaseID: base.Question.ID}.Key()
-			if seen[key] {
+			if seen[key] || (*limit > 0 && len(jobs) >= *limit) {
 				continue
 			}
-			generation, err := generator.Generate(ctx, base.Question, base.Split, model)
-			if err != nil {
-				return err
-			}
-			if err := appender.Append(generation); err != nil {
-				return err
-			}
-			seen[key] = true
-			created++
-			fmt.Fprintf(stdout, "%s %s format=%t diverse=%t %.1fs\n", model, base.Question.ID, generation.FormatValid, generation.Diverse, generation.Seconds)
+			jobs = append(jobs, job{model, base})
 		}
+	}
+	var mu sync.Mutex
+	var firstErr error
+	created := 0
+	queue := make(chan job)
+	var wg sync.WaitGroup
+	for range max(*workers, 1) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range queue {
+				generation, err := generator.Generate(ctx, j.base.Question, j.base.Split, j.model)
+				mu.Lock()
+				switch {
+				case err != nil:
+					if firstErr == nil {
+						firstErr = err
+					}
+				default:
+					if err := appender.Append(generation); err != nil && firstErr == nil {
+						firstErr = err
+					}
+					created++
+					fmt.Fprintf(stdout, "%s %s kept=%d rejected=%d format=%t %.1fs\n", j.model, j.base.Question.ID, len(generation.Pairs), len(generation.Rejected), generation.FormatValid, generation.Seconds)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, j := range jobs {
+		if ctx.Err() != nil {
+			break
+		}
+		queue <- j
+	}
+	close(queue)
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
 	}
 	fmt.Fprintf(stdout, "generated %d new triples into %s\n", created, *out)
 	return nil

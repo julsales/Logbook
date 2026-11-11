@@ -18,21 +18,24 @@ type Pair struct {
 	Alternatives []string `json:"alternatives,omitempty"`
 	Key          string   `json:"key,omitempty"`
 	Answer       string   `json:"answer"`
+	Signals      *Signals `json:"signals,omitempty"`
 }
 
 // Generation is one model's attempt at deriving questions from a base question.
 // Pairs are kept only when the output had a valid format.
 type Generation struct {
-	BaseID      string  `json:"baseId"`
-	Split       string  `json:"split"`
-	Area        string  `json:"area"`
-	Model       string  `json:"model"`
-	Pairs       []Pair  `json:"pairs,omitempty"`
-	FormatValid bool    `json:"formatValid"`
-	FormatError string  `json:"formatError,omitempty"`
-	Diverse     bool    `json:"diverse"`
-	Seconds     float64 `json:"seconds"`
-	Synthetic   bool    `json:"synthetic"`
+	BaseID string `json:"baseId"`
+	Split  string `json:"split"`
+	Area   string `json:"area"`
+	Model  string `json:"model"`
+	Pairs  []Pair `json:"pairs,omitempty"`
+	// Rejected holds assembled items a check discarded (staged generator only).
+	Rejected    []Rejected `json:"rejected,omitempty"`
+	FormatValid bool       `json:"formatValid"`
+	FormatError string     `json:"formatError,omitempty"`
+	Diverse     bool       `json:"diverse"`
+	Seconds     float64    `json:"seconds"`
+	Synthetic   bool       `json:"synthetic"`
 }
 
 // Key identifies a generation so interrupted runs can resume.
