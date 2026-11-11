@@ -40,6 +40,7 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
 - Do not create phase-shaped production folders.
 - ML-track code is kept apart: Go packages under `internal/ml/`, Wails methods in `app_ml.go`, frontend under `frontend/src/ml/`. Core packages must not import `internal/ml/`.
+- Everything else about the ML track goes in `ml/`, including its documentation: the `logbook-ml` CLI (`ml/cmd/logbook-ml`), training (`ml/training/`), MLflow (`ml/mlflow/`), notebooks (`ml/notebooks/`), the dashboard (`ml/dashboard/`), data and results (`ml/experiments/`), and docs (`ml/docs/`). Do not add ML material to the root `docs/`, `scripts/`, or `cmd/`. The only ML files outside `ml/` are the app code above and the contract `specs/features/ml-track.md`. Start from `ml/README.md`; the group's and the course's requirements are in `ml/docs/requisitos.md`.
 
 ## Engineering workflow and maintainability
 
@@ -124,6 +125,7 @@ When a skill asks for project/domain context, use `CONTEXT.md` plus the smallest
 - `specs/**/changelog/`: dated decision/rationale history.
 - `specs/history/`: completed task/phase implementation context for debugging only.
 - `docs/`: contributor/agent workflows and operational guides.
+- `ml/docs/`: everything about the ML track (how to run it, plan, requirements, decisions, proposal PDF). ML docs never go in the root `docs/`.
 - `DESIGN.md`: design tokens and visual-system rules.
 
 Do not create a new root roadmap, active phase tree, or standalone executable/static wireframe. Planned work belongs in Linear work items and their synced GitHub issues/PRs; implementation history belongs in changelogs/history.
