@@ -131,7 +131,20 @@ func failure(ctx context.Context, err error) string {
 	return err.Error()
 }
 
+// questions asks for the three questions, retrying once: with reasoning on, a
+// reply occasionally ends inside the reasoning and comes back empty.
 func (g StagedGenerator) questions(ctx context.Context, model, document string) ([]stagedQuestion, error) {
+	var questions []stagedQuestion
+	var err error
+	for attempt := 0; attempt < 2; attempt++ {
+		if questions, err = g.askQuestions(ctx, model, document); err == nil || ctx.Err() != nil {
+			break
+		}
+	}
+	return questions, err
+}
+
+func (g StagedGenerator) askQuestions(ctx context.Context, model, document string) ([]stagedQuestion, error) {
 	reply, err := g.Completer.CompleteJSON(ctx, model, stagedQuestionInstructions, document, questionSchema, true)
 	if err != nil {
 		return nil, fmt.Errorf("model error: %w", err)
