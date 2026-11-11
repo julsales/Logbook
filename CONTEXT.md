@@ -21,6 +21,11 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
+### Derived questions: sibling items, qwen3:14b over OpenRouter, DeepSeek verifier — 2026-11-11
+
+- Derived questions are multiple choice "sibling items": each keeps the base question's original ENEM support text and gets a new ENEM-style command aimed at another reading skill, with five alternatives and a key placed by the code. Julia chose this after open question/answer pairs read as incomplete and stage-written recall questions read as a questionnaire, not the ENEM.
+- For the dataset, items are generated offline with `qwen3:14b` (in the app's model catalog) through OpenRouter, because local generation took about six minutes per base question. `qwen3:4b` was kept for comparison on 65 bases. Each item is checked by an external verifier, `deepseek/deepseek-v4.1-flash-1017`, which judges every alternative; only items whose single correct alternative is the key go to labeling. Verifier verdicts are auxiliary signals and are not shown to annotators. The run and its numbers are frozen in `ml/experiments/evals/derived/2026-11-11-irmas/`.
+
 ### CI artifact storage — 2026-10-20
 
 - Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.
