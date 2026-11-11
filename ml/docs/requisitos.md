@@ -44,6 +44,7 @@ Neste projeto, o **bootstrap dataset** é o conjunto inicial: as questões do EN
 | 2026-11-11 | Sem sistema embarcado. | O projeto não tem embarcado. |
 | 2026-11-11 | Sem MQTT. A aquisição de dados novos é pela API de inferência, com persistência em banco. | Sem embarcado, ninguém publica no broker. O MQTT foi feito para dispositivos pequenos e redes ruins; o Logbook é um app desktop que já fala HTTP. O relatório registra a escolha. |
 | 2026-11-11 | Airflow, API de inferência, Docker Compose único, bootstrap dataset e dashboard técnico entram no escopo. | A especificação da disciplina exige. Até então o contrato do grupo os deixava fora. |
+| 2026-11-11 | As questões derivadas são no formato do ENEM, múltipla escolha de A a E, e não pergunta e resposta como diz a proposta. | Desvio deliberado da proposta, decidido por Julia. O jeito de gerar as alternativas ainda está em protótipo. |
 | 2026-11-11 | A comparação exigida (baseline e três modelos da lista) é feita com o classificador ENEM. | O modelo socrático é um ajuste fino de modelo de linguagem, não um dos modelos da lista. Ele só conta como modelo adicional se o professor aceitar. |
 
 ## O que já atende e o que falta
@@ -52,7 +53,7 @@ Levantamento no `main` em 2026-11-11 (commit 9b7d8a7).
 
 | Bloco | Requisito | Situação | O que existe | O que falta |
 | --- | --- | --- | --- | --- |
-| Dados | Leitura do bootstrap dataset | Atende | `enem-import`, `derive-sample`, `label-merge` gravam os JSONL em `ml/experiments/` | Nada |
+| Dados | Leitura do bootstrap dataset | Atende | `enem-import` grava questões e embeddings em `ml/experiments/workspace.sqlite3`; `derive-sample` e `label-merge` gravam os JSONL em `ml/experiments/` | Nada |
 | Dados | EDA em notebook, estatísticas descritivas | Falta | Só o notebook do Registry (`ml/notebooks/registro-de-modelos.ipynb`) | Notebook de EDA das questões ENEM, das derivadas e dos atributos do classificador |
 | Dados | Tratamento de dados justificado | Em parte | Limpeza no import, filtros do socrático em `socratic_data.py`, normalização (Scaler) em `internal/ml/validity` | Justificativa escrita no notebook: ausências, normalização, por que não há encoding categórico |
 | Dados | 5 visualizações com interpretação | Em parte | O dashboard tem vários gráficos, sem texto de interpretação | 5 ou mais gráficos no notebook, cada um com sua leitura |
@@ -96,7 +97,7 @@ Levantamento no `main` em 2026-11-11 (commit 9b7d8a7).
 ## Dependências
 
 - A modelagem real depende dos rótulos humanos (`labelled.jsonl`, meta κ ≥ 0,60). Até lá, notebook e comparação rodam com dados de EXEMPLO, sempre marcados.
-- O formato das questões derivadas passa a ser múltipla escolha A a E. Isso deve mudar os atributos do classificador, então a EDA dos atributos espera esse formato fechar.
+- As questões derivadas passam a ser múltipla escolha de A a E (decisão acima). Isso deve mudar os atributos do classificador, então a EDA dos atributos espera o protótipo de geração fechar.
 - Os atributos usam embeddings do `nomic-embed-text` pelo Ollama: o Compose e a API precisam de um serviço Ollama.
 
 ## Ordem de trabalho

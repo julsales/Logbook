@@ -92,6 +92,7 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 - The course published its official ML project specification; it sets what is graded and is summarised, with the gap analysis, in `ml/docs/requisitos.md`. Where it differs from the group's proposal, the course specification wins.
 - In scope from now on: an EDA notebook over the bootstrap dataset (ENEM questions plus the labelled derived questions), at least five interpreted visualisations, holdout + k-fold + Leave-One-Out when applicable, documented hyperparameter search, a baseline plus at least three of KNN, Decision Tree, Random Forest, AdaBoost and MLP, separate MLflow experiments, Apache Airflow, an inference API, one Docker Compose that starts everything, a dashboard that reads the API, and the report in the SBC template.
+- Derived questions are ENEM format, multiple choice A–E with one key (Julia, 2026-11-11), replacing the question-and-answer pairs of the SR1 proposal. This is a deliberate departure from the proposal; the generation method is still a prototype, and the classifier features will change with it.
 - No embedded system and no MQTT (Julia, 2026-11-11): nothing would publish to a broker, and the app speaks HTTP. New data reaches the pipeline through the inference API and is stored in a database. The report justifies this.
 
 ### ML features are downloadable predictive models — 2026-11-10
