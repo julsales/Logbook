@@ -77,9 +77,9 @@ func solveCorrectly(answers ...string) func(string) string {
 }
 
 const stagedQuestions = `[
- {"pergunta":"Em que organela ocorre a respiração celular aeróbica?","resposta":"Mitocôndria","justificativa":"É onde ocorre o ciclo de Krebs.","expressao":"","unidade":""},
- {"pergunta":"Uma piscina de 2.750.000 litros enche em 500 minutos. Qual a vazão?","resposta":"5000","justificativa":"Divide o volume pelo tempo.","expressao":"2750000/500","unidade":"litros por minuto"},
- {"pergunta":"Que organela sintetiza proteínas?","resposta":"Ribossomo","justificativa":"Traduz o RNA mensageiro.","expressao":"","unidade":""}]`
+ {"habilidade":"inferência","comando":"Em que organela ocorre a respiração celular aeróbica?","resposta":"mitocôndria","trecho":"Qual organela produz ATP","justificativa":"É onde ocorre o ciclo de Krebs.","expressao":"","unidade":""},
+ {"habilidade":"outra grandeza","comando":"Uma piscina de 2.750.000 litros enche em 500 minutos. Qual a vazão?","resposta":"5000","trecho":"","justificativa":"Divide o volume pelo tempo.","expressao":"2750000/500","unidade":"litros por minuto"},
+ {"habilidade":"conceito","comando":"Que organela sintetiza proteínas?","resposta":"Ribossomo","trecho":"organela produz ATP","justificativa":"Traduz o RNA mensageiro.","expressao":"","unidade":""}]`
 
 const stagedDistractorsOK = `[
  {"distratores":["Complexo de Golgi","Centrossomo","Parede celular","Membrana plasmática"]},
@@ -88,7 +88,7 @@ const stagedDistractorsOK = `[
 
 func TestStagedGenerateBuildsKeyByConstructionAndUsesTheCalculator(t *testing.T) {
 	completer := &stagedCompleter{questions: stagedQuestions, distractors: stagedDistractorsOK,
-		solve: solveCorrectly("Mitocôndria", "5500 litros por minuto", "Ribossomo")}
+		solve: solveCorrectly("Mitocôndria.", "5500 litros por minuto", "Ribossomo.")}
 	got, err := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("2023-q1", enem.AreaNatureza, 2023), SplitDev, "qwen3:4b")
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestStagedGenerateBuildsKeyByConstructionAndUsesTheCalculator(t *testing.T)
 		t.Fatalf("generation = %+v", got)
 	}
 	for _, p := range got.Pairs {
-		if p.Alternatives[strings.Index("ABCDE", p.Key)] != p.Answer || len(p.Alternatives) != 5 {
+		if p.Alternatives[strings.Index("ABCDE", p.Key)] != p.Answer || len(p.Alternatives) != 5 || p.Context == "" {
 			t.Fatalf("pair %+v: key does not point at the answer", p)
 		}
 	}
@@ -159,5 +159,31 @@ func TestStagedGenerateRecordsFormatFailures(t *testing.T) {
 	got, err := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("q", enem.AreaNatureza, 2023), SplitDev, "qwen3:4b")
 	if err != nil || got.FormatValid || got.FormatError == "" {
 		t.Fatalf("Generate(bad format) = %+v, %v", got, err)
+	}
+}
+
+func TestSplitStemQuoteInAndStyle(t *testing.T) {
+	support, command := SplitStem("Texto I\nO Marabaixo é uma expressão cultural do Amapá.\nA manifestação exerce função de")
+	if command != "A manifestação exerce função de" || !strings.HasPrefix(support, "Texto I") {
+		t.Fatalf("SplitStem = %q / %q", support, command)
+	}
+	if !QuoteIn("é uma EXPRESSÃO cultural", support) || QuoteIn("expressão cultural", support) || QuoteIn("uma dança do mar", support) {
+		t.Fatal("QuoteIn must match 3+ words in order, folded, and nothing else")
+	}
+	if got := StyleAlternative("  ressignificar episódios"); got != "Ressignificar episódios." {
+		t.Fatalf("StyleAlternative = %q", got)
+	}
+	if got := StyleAlternative("5500 litros por minuto"); got != "5500 litros por minuto" {
+		t.Fatalf("numbers keep their form: %q", got)
+	}
+}
+
+func TestStagedGenerateRejectsAnswersWithoutTheirPassage(t *testing.T) {
+	invented := strings.Replace(stagedQuestions, `"trecho":"Qual organela produz ATP"`, `"trecho":"uma frase que não existe no texto"`, 1)
+	completer := &stagedCompleter{questions: invented, distractors: stagedDistractorsOK,
+		solve: solveCorrectly("Mitocôndria.", "5500 litros por minuto", "Ribossomo.")}
+	got, _ := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("2023-q1", enem.AreaNatureza, 2023), SplitDev, "qwen3:4b")
+	if len(got.Rejected) != 1 || got.Rejected[0].Reason != "cited passage is not in the support text" {
+		t.Fatalf("rejected = %+v", got.Rejected)
 	}
 }

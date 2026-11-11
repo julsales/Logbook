@@ -84,3 +84,12 @@ func wordSet(text string) map[string]struct{} {
 	}
 	return set
 }
+
+// foldedWords returns text's words in order, lower-cased and without accents.
+func foldedWords(text string) []string {
+	folded, _, err := transform.String(foldAccents, strings.ToLower(text))
+	if err != nil {
+		folded = strings.ToLower(text)
+	}
+	return strings.FieldsFunc(folded, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}

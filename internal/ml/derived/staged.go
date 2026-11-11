@@ -8,9 +8,11 @@ import (
 	"hash/fnv"
 	"math"
 	"math/rand/v2"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"logbook/internal/ml/enem"
 )
@@ -35,6 +37,9 @@ type Signals struct {
 	MaxSimilarity  float64 `json:"maxSimilarity,omitempty"` // highest cosine between the key and a distractor
 	SolverPick     string  `json:"solverPick,omitempty"`    // letter the self-check chose
 	SolverMultiple bool    `json:"solverMultiple,omitempty"`
+	Skill          string  `json:"skill,omitempty"` // reading skill the command targets
+	Quote          string  `json:"quote,omitempty"` // passage the model cites for the key
+	QuoteFound     bool    `json:"quoteFound"`      // the passage exists in the support text
 }
 
 // Rejected is an assembled item a check discarded, kept for analysis.
@@ -60,7 +65,9 @@ type StagedGenerator struct {
 }
 
 type stagedQuestion struct {
-	Pergunta      string `json:"pergunta"`
+	Habilidade    string `json:"habilidade"`
+	Trecho        string `json:"trecho"`
+	Pergunta      string `json:"comando"`
 	Resposta      string `json:"resposta"`
 	Justificativa string `json:"justificativa"`
 	Expressao     string `json:"expressao"`
@@ -93,6 +100,7 @@ func (g StagedGenerator) Generate(ctx context.Context, base enem.Question, split
 	started := now()
 	defer func() { result.Seconds = now().Sub(started).Seconds() }()
 
+	support, _ := SplitStem(base.Stem)
 	questions, err := g.questions(callCtx, model, document)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -102,7 +110,7 @@ func (g StagedGenerator) Generate(ctx context.Context, base enem.Question, split
 		result.Seconds = now().Sub(started).Seconds()
 		return result, nil
 	}
-	pairs, rejected, err := g.assemble(callCtx, model, base, questions)
+	pairs, rejected, err := g.assemble(callCtx, model, base, support, questions)
 	if err != nil {
 		if ctx.Err() != nil {
 			return Generation{}, ctx.Err()
@@ -176,10 +184,11 @@ func (g StagedGenerator) askQuestions(ctx context.Context, model, document strin
 
 // assemble asks for distractors (one retry when a structural check fails),
 // shuffles each item, and runs the checks.
-func (g StagedGenerator) assemble(ctx context.Context, model string, base enem.Question, questions []stagedQuestion) ([]Pair, []Rejected, error) {
+func (g StagedGenerator) assemble(ctx context.Context, model string, base enem.Question, support string, questions []stagedQuestion) ([]Pair, []Rejected, error) {
 	var b strings.Builder
+	fmt.Fprintf(&b, "Texto-base:\n%s\n\n", support)
 	for i, q := range questions {
-		fmt.Fprintf(&b, "Pergunta %d: %s\nResposta correta: %s\nPor que está certa: %s\n\n", i+1, q.Pergunta, q.Resposta, strings.TrimSpace(q.Justificativa))
+		fmt.Fprintf(&b, "Item %d\nComando: %s\nResposta correta: %s\nPor que está certa: %s\n\n", i+1, q.Pergunta, q.Resposta, strings.TrimSpace(q.Justificativa))
 	}
 	var items []Pair
 	var reasons []string
@@ -198,7 +207,7 @@ func (g StagedGenerator) assemble(ctx context.Context, model string, base enem.Q
 			lastErr = fmt.Errorf("decode distractors: got %d sets: %v", len(sets), err)
 			continue
 		}
-		items, reasons = g.build(model, base, questions, sets)
+		items, reasons = g.build(model, base, support, questions, sets)
 		lastErr = nil
 		if !anyReason(reasons) {
 			break
@@ -215,7 +224,7 @@ func (g StagedGenerator) assemble(ctx context.Context, model string, base enem.Q
 			reason = g.similar(ctx, &item)
 		}
 		if reason == "" {
-			reason = g.selfCheck(ctx, model, &item)
+			reason = g.selfCheck(ctx, model, support, &item)
 		}
 		if reason != "" {
 			rejected = append(rejected, Rejected{Pair: item, Reason: reason})
@@ -238,7 +247,7 @@ func anyReason(reasons []string) bool {
 // build turns each question and its distractors into a shuffled item and
 // returns, per item, the structural reason to discard it ("" when it passes).
 // Numeric answers get their distractors from NumericDistractors.
-func (g StagedGenerator) build(model string, base enem.Question, questions []stagedQuestion, sets []stagedDistractors) ([]Pair, []string) {
+func (g StagedGenerator) build(model string, base enem.Question, support string, questions []stagedQuestion, sets []stagedDistractors) ([]Pair, []string) {
 	exam := map[string]bool{}
 	for _, a := range base.Alternatives {
 		exam[foldKey(a)] = true
@@ -252,15 +261,21 @@ func (g StagedGenerator) build(model string, base enem.Question, questions []sta
 			v, _ := Eval(q.Expressao)
 			distractors = NumericDistractors(q.Expressao, v, q.Unidade)
 		}
-		options := []string{q.Resposta}
+		options := []string{StyleAlternative(q.Resposta)}
 		for _, d := range distractors {
-			options = append(options, strings.TrimSpace(alternativeLetter.ReplaceAllString(d, "")))
+			options = append(options, StyleAlternative(alternativeLetter.ReplaceAllString(d, "")))
 		}
 		reasons[i] = structuralReason(options, exam, used)
+		found := QuoteIn(q.Trecho, support)
+		if reasons[i] == "" && !found && q.Expressao == "" {
+			reasons[i] = "cited passage is not in the support text"
+		}
 		for _, o := range options {
 			used[foldKey(o)] = true
 		}
 		items[i] = shuffle(model, base.ID, i, q, options)
+		items[i].Context = support
+		items[i].Signals.Skill, items[i].Signals.Quote, items[i].Signals.QuoteFound = strings.TrimSpace(q.Habilidade), strings.TrimSpace(q.Trecho), found
 	}
 	return items, reasons
 }
@@ -350,9 +365,9 @@ var errNoVerdict = errors.New("self-check gave no verdict")
 
 // selfCheck has the model solve the assembled item without the key. A
 // different letter or "more than one is correct" discards it.
-func (g StagedGenerator) selfCheck(ctx context.Context, model string, item *Pair) string {
+func (g StagedGenerator) selfCheck(ctx context.Context, model, support string, item *Pair) string {
 	var b strings.Builder
-	b.WriteString(item.Question + "\n")
+	b.WriteString(support + "\n\n" + item.Question + "\n")
 	for i, a := range item.Alternatives {
 		fmt.Fprintf(&b, "%c) %s\n", 'A'+i, a)
 	}
@@ -376,3 +391,39 @@ func (g StagedGenerator) selfCheck(ctx context.Context, model string, item *Pair
 	}
 	return ""
 }
+
+// SplitStem separates an ENEM stem into the support text and the command:
+// the command is the last paragraph, or the last sentence when the stem is a
+// single paragraph.
+func SplitStem(stem string) (support, command string) {
+	stem = strings.TrimSpace(stem)
+	if i := strings.LastIndex(stem, "\n"); i > 0 && len(stem)-i < 500 {
+		return strings.TrimSpace(stem[:i]), strings.TrimSpace(stem[i+1:])
+	}
+	if i := strings.LastIndex(strings.TrimRight(stem, ". "), ". "); i > 0 {
+		return strings.TrimSpace(stem[:i+1]), strings.TrimSpace(stem[i+2:])
+	}
+	return stem, ""
+}
+
+// QuoteIn reports whether quote (at least three words) appears in text,
+// ignoring case, accents and punctuation.
+func QuoteIn(quote, text string) bool {
+	q := strings.Join(foldedWords(quote), " ")
+	return len(strings.Fields(q)) >= 3 && strings.Contains(" "+strings.Join(foldedWords(text), " ")+" ", " "+q+" ")
+}
+
+// StyleAlternative gives every alternative the same shape (capital first
+// letter, one final period) so style never gives the key away; numbers keep
+// their form.
+func StyleAlternative(a string) string {
+	a = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(a), ".; "))
+	if a == "" || numericAlternative.MatchString(a) {
+		return a
+	}
+	r := []rune(a)
+	r[0] = unicode.ToUpper(r[0])
+	return string(r) + "."
+}
+
+var numericAlternative = regexp.MustCompile(`^-?[0-9]`)

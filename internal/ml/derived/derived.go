@@ -19,6 +19,9 @@ type Pair struct {
 	Key          string   `json:"key,omitempty"`
 	Answer       string   `json:"answer"`
 	Signals      *Signals `json:"signals,omitempty"`
+	// Context is the support text the question is about (the original ENEM
+	// text for staged questions); shown above the question.
+	Context string `json:"context,omitempty"`
 }
 
 // Generation is one model's attempt at deriving questions from a base question.
