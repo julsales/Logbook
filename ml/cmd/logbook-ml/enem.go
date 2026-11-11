@@ -30,7 +30,7 @@ func openENEM(path string) (*enem.Service, func(), error) {
 func runENEMImport(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("enem-import", flag.ContinueOnError)
 	wsPath := workspaceFlag(fs)
-	dir := fs.String("dir", "", "directory with <year>.jsonl files from scripts/fetch-enem-dataset.sh")
+	dir := fs.String("dir", "", "directory with <year>.jsonl files from ml/training/enem_dataset.py")
 	skipEmbed := fs.Bool("skip-embed", false, "store questions without calling Ollama")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -77,7 +77,7 @@ func runENEMImport(args []string, stdout io.Writer) error {
 
 // defaultDevYears keeps retrieval on the development editions unless the
 // held-out 2024 test edition is asked for by name.
-const defaultDevYears = "2022,2023"
+const defaultDevYears = "2009,2010,2011,2012,2013,2014,2015,2016,2017,2022,2023,2025"
 
 func runENEMRetrieve(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("enem-retrieve", flag.ContinueOnError)

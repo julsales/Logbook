@@ -154,7 +154,7 @@ def tab_generation() -> None:
         if derive:
             df = pd.DataFrame(derive)
             fig = go.Figure()
-            for i, (split, label) in enumerate((("dev", "2022–2023"), ("test", "2024"))):
+            for i, (split, label) in enumerate((("dev", "2009–2017, 2022, 2023, 2025"), ("test", "2024"))):
                 part = df[df.split == split]
                 fig.add_bar(x=part.model, y=part.formatRate, name=label, marker_color=CAT[i],
                             hovertemplate="%{x}<br>formato válido %{y:.1%}<extra>" + label + "</extra>")
@@ -165,7 +165,7 @@ def tab_generation() -> None:
     with c2:
         if derive:
             fig = go.Figure()
-            for i, (split, label) in enumerate((("dev", "2022–2023"), ("test", "2024"))):
+            for i, (split, label) in enumerate((("dev", "2009–2017, 2022, 2023, 2025"), ("test", "2024"))):
                 part = df[df.split == split]
                 fig.add_bar(x=part.model, y=part.diversityRate, name=label, marker_color=CAT[i],
                             hovertemplate="%{x}<br>triplas diversas %{y:.1%}<extra>" + label + "</extra>")

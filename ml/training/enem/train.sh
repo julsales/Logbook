@@ -32,7 +32,7 @@ fi
 echo "==> Atributos (precisa do Ollama com nomic-embed-text)"
 ml classify-features -labelled "$ROOT/labelled.jsonl" -base "$ROOT/base-questions.jsonl" -out "$ROOT/features.jsonl"
 
-echo "==> Treino: CV agrupada 5-fold em 2022–2023, teste único em 2024"
+echo "==> Treino: CV agrupada 5-fold no desenvolvimento (2009–2017, 2022, 2023, 2025), teste único em 2024"
 ml classify-train -features "$ROOT/features.jsonl" -model "$ROOT/validity-model.json" -report "$ROOT/validity-report.json"
 
 echo "==> Empacotando o modelo ENEM"

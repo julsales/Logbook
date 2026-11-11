@@ -27,7 +27,7 @@ var newCompleter = func() derived.Completer {
 }
 
 func init() {
-	register("derive-sample", "draw the stratified dev (2022–2023) and test (2024) base questions (RF02)", runDeriveSample)
+	register("derive-sample", "draw the stratified dev (2009–2017, 2022, 2023, 2025) and test (2024) base questions (RF02)", runDeriveSample)
 	register("derive-generate", "generate three derived questions per base question and model (RF02)", runDeriveGenerate)
 	register("derive-report", "format, diversity, and latency report per model (RF02)", runDeriveReport)
 }
@@ -36,7 +36,7 @@ func runDeriveSample(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("derive-sample", flag.ContinueOnError)
 	wsPath := workspaceFlag(fs)
 	out := fs.String("out", defaultBasePath, "output JSONL of base questions")
-	devYears := fs.String("dev-years", "2022,2023", "editions for development")
+	devYears := fs.String("dev-years", "2009,2010,2011,2012,2013,2014,2015,2016,2017,2022,2023,2025", "editions for development")
 	testYears := fs.String("test-years", "2024", "editions for the single held-out test")
 	devN := fs.Int("dev", 100, "development base questions")
 	testN := fs.Int("test", 48, "test base questions")

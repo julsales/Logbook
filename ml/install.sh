@@ -159,7 +159,7 @@ download_data() {
   fi
   need python3
   say "Baixando o dataset do ENEM (maritaca-ai/enem) para ml/experiments/enem"
-  python3 "$REPO/scripts/fetch-enem-dataset.py" --out "$EXP/enem"
+  python3 "$REPO/ml/training/enem_dataset.py" --out "$EXP/enem"
   touch "$EXP/enem/.completo"
 }
 

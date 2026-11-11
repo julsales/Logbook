@@ -44,7 +44,7 @@ Com o Ollama rodando e `labelled.jsonl`, `base-questions.jsonl` e `enem/` pronto
 ml/training/enem/train.sh
 ```
 
-Gera os atributos, treina (CV agrupada em 2022–2023, teste único em 2024), empacota `ml/experiments/enem-model.json.gz`, roda a avaliação com e sem o modelo e congela os resultados em `ml/experiments/evals/enem/<data>-train/`. Para publicar, siga "Publishing the predictive models" em `ml/docs/README.md`.
+Gera os atributos, treina (CV agrupada no desenvolvimento, teste único em 2024), empacota `ml/experiments/enem-model.json.gz`, roda a avaliação com e sem o modelo e congela os resultados em `ml/experiments/evals/enem/<data>-train/`. Para publicar, siga "Publishing the predictive models" em `ml/docs/README.md`.
 
 ### Modelo socrático (Python)
 

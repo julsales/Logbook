@@ -12,7 +12,7 @@ All steps run through `logbook-ml`, which reuses the app's internal packages and
 
 ```bash
 # 1. Download maritaca-ai/enem (needs internet access to huggingface.co)
-python3 scripts/fetch-enem-dataset.py --out ml/experiments/enem
+python3 ml/training/enem_dataset.py --out ml/experiments/enem
 
 # 2. Import the text-only questions and embed them with the app's embedding model (needs Ollama running)
 go run ./ml/cmd/logbook-ml enem-import -dir ml/experiments/enem
@@ -21,7 +21,7 @@ go run ./ml/cmd/logbook-ml enem-import -dir ml/experiments/enem
 go run ./ml/cmd/logbook-ml enem-retrieve -query "fotossíntese e respiração celular" -k 8
 ```
 
-`enem-import` prints the stored count per edition and area; the target is 393 text-only questions across 2022–2024. Records marked `IU` (image understanding), with figures or image placeholders, are skipped. The `ledor` flag only says the question also appears in the screen-reader edition, so those records are kept. Area comes from an explicit `area` field when present, otherwise from the standard ENEM question numbering. Retrieval searches only the 2022–2023 development editions by default; pass `-years 2024` (or another list) to search the test edition explicitly, and `-area natureza` to restrict the area.
+`ml/training/enem_dataset.py` merges three Hugging Face datasets into one file per edition, with an explicit `area` on every record: `maritaca-ai/enem` (2022–2024, preferred where editions overlap), `rlimazzz/enem-2025-d1/d2-multimodal` (2025) and `eduagarcia/enem_challenge` (2009–2017; its second 2016 application is kept as `aplicacao2_questao_NN`). Areas of the older editions come from the question number in each edition's block order (2009: Natureza, Humanas, Linguagens, Matemática; 2010–2016: Humanas, Natureza, Linguagens, Matemática; from 2017: Linguagens, Humanas, Natureza, Matemática), checked by embedding each block against the 2022–2025 areas. `MANIFEST.json` lists counts per edition, source and area: 1,662 text-only questions (humanas 535, linguagens 464, natureza 361, matemática 302). `enem-import` prints the stored count per edition and area. Records marked `IU` (image understanding), with figures or image placeholders, are skipped. The `ledor` flag only says the question also appears in the screen-reader edition, so those records are kept. Area comes from an explicit `area` field when present, otherwise from the standard ENEM question numbering. Retrieval searches only the development editions (2009–2017, 2022, 2023, 2025) by default; pass `-years 2024` (or another list) to search the test edition explicitly, and `-area natureza` to restrict the area.
 
 ## RF05 + RF07 — ENEM questions in the app
 
@@ -34,7 +34,7 @@ No CLI step. With the ENEM model downloaded, the Study view (sidebar → Study) 
 ## RF02 — Derived questions
 
 ```bash
-# 1. Draw the base questions: 100 from 2022–2023 (dev) and 48 from 2024 (test), stratified by area
+# 1. Draw the base questions: 100 from the development editions (2009–2017, 2022, 2023, 2025) and 48 from 2024 (test), stratified by area
 go run ./ml/cmd/logbook-ml derive-sample
 
 # 2. Generate three derived questions per base question with each model (resumable; Ctrl-C keeps progress)
@@ -73,7 +73,7 @@ go run ./ml/cmd/logbook-ml label-merge -a ...sheet-a.csv -b ...sheet-b.csv -adju
 # 1. Embed each labelled question, its answer, the base stem, and the alternatives into 8 features (needs Ollama)
 go run ./ml/cmd/logbook-ml classify-features
 
-# 2. Grouped 5-fold CV on 2022–2023, one test on 2024, report + exported model
+# 2. Grouped 5-fold CV on the development editions, one test on 2024, report + exported model
 go run ./ml/cmd/logbook-ml classify-train
 ```
 

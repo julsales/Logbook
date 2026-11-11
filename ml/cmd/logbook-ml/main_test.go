@@ -164,8 +164,15 @@ func TestRetrieveDefaultsToDevelopmentEditions(t *testing.T) {
 			t.Fatalf("default retrieval years %v include the 2024 test edition", filter.Years)
 		}
 	}
-	if len(filter.Years) != 2 {
-		t.Fatalf("default retrieval years = %v, want 2022 and 2023", filter.Years)
+	want := map[int]bool{2009: true, 2017: true, 2022: true, 2023: true, 2025: true}
+	got := map[int]bool{}
+	for _, year := range filter.Years {
+		got[year] = true
+	}
+	for year := range want {
+		if !got[year] {
+			t.Fatalf("default retrieval years = %v, want the development editions including %d", filter.Years, year)
+		}
 	}
 }
 
