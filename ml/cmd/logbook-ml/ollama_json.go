@@ -34,7 +34,7 @@ func (o ollamaJSON) CompleteJSON(ctx context.Context, modelID, instructions, doc
 	user := unmark.Replace(instructions) + "\n\n" + ai.DocumentBegin + "\n" + unmark.Replace(document) + "\n" + ai.DocumentEnd
 	request := map[string]any{
 		"model": modelID, "stream": false, "format": schema, "keep_alive": "30m",
-		"options": map[string]any{"temperature": 0.3, "num_ctx": 8192, "num_predict": max(o.NumPredict, 256)},
+		"options": map[string]any{"temperature": 0.3, "num_ctx": 12288, "num_predict": max(o.NumPredict, 256)},
 		"messages": []map[string]string{
 			{"role": "system", "content": ollamaSystemPrompt},
 			{"role": "user", "content": user},

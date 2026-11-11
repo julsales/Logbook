@@ -33,7 +33,7 @@ var newStagedGenerator = func(timeout time.Duration, similarity float64) interfa
 	Generate(ctx context.Context, base enem.Question, split, model string) (derived.Generation, error)
 } {
 	return derived.StagedGenerator{
-		Completer:       ollamaJSON{NumPredict: 6000},
+		Completer:       ollamaJSON{NumPredict: 9000},
 		Embedder:        &ai.ChatClient{},
 		EmbedModel:      ai.EmbedModel,
 		SimilarityLimit: similarity,
