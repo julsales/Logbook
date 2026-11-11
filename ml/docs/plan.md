@@ -112,4 +112,4 @@ func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.
 
 ## Fora do escopo
 
-Simulador, bootstrap dataset, estimativa de domínio, Smart Review com modelo próprio, adaptação automática do quiz, Airflow, MQTT, API local e dashboard técnico. A trilha de Interfaces Ubíquas (Seção 9 do PDF) não faz parte deste plano.
+Simulador, estimativa de domínio, Smart Review com modelo próprio, adaptação automática do quiz, sistema embarcado e MQTT. Bootstrap dataset, Airflow, API de inferência, Docker Compose único e dashboard técnico entraram no escopo em 2026-11-11, pela especificação da disciplina ([`requisitos.md`](requisitos.md)). A trilha de Interfaces Ubíquas (Seção 9 do PDF) não faz parte deste plano.

@@ -2,6 +2,8 @@
 
 Overview of the `ml/` folder (what is Go, what is Python, training and dashboard): [`ml/README.md`](../README.md). Every `ml/experiments/...` path below is the default output folder of the commands.
 
+Requirements from the group and from the course, with the decisions on where they differ and the gap analysis: [`requisitos.md`](requisitos.md).
+
 RF08 retrieval and human answer evaluation is documented in [`rag/README.md`](rag/README.md): corpus indexing, annotation preparation, `rag-eval`, and `rag-score`.
 
 Operational guide for the offline steps of the ML track. In the codebase, ML-track code lives in `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and `ml/cmd/logbook-ml`. The contract (targets, splits, metrics) is [`specs/features/ml-track.md`](../../specs/features/ml-track.md); the source proposal is [`ml/docs/Logbook_Revisao_SR1.pdf`](Logbook_Revisao_SR1.pdf).

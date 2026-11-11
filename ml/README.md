@@ -13,6 +13,7 @@ Tudo de ML do Logbook fica neste repositório. A regra é simples: **Go em tudo,
 
 O que tem nesta pasta:
 
+- [`docs/requisitos.md`](docs/requisitos.md): os requisitos do grupo e os da disciplina, as decisões sobre as diferenças e o que já atende e o que falta.
 - [`docs/`](docs/README.md): a proposta revisada da SR1 ([`Logbook_Revisao_SR1.pdf`](docs/Logbook_Revisao_SR1.pdf)), o guia de cada passo ([`docs/README.md`](docs/README.md)), o plano ([`docs/plan.md`](docs/plan.md)), o RAG ([`docs/rag/`](docs/rag/README.md)), o ensaio da SR2 e as decisões.
 - `cmd/logbook-ml/`: a linha de comando em Go de todos os passos offline (`go run ./ml/cmd/logbook-ml` lista os comandos). O código que o app também usa fica em `internal/ml/`, porque o Go só deixa importar pacotes `internal` a partir da raiz do projeto e o app precisa dele.
 - [`training/`](training/): o treino dos dois modelos, `enem/` (chama os comandos Go) e `socratic/` (Python).

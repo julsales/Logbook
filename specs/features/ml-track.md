@@ -76,6 +76,6 @@ LLM-as-judge is not used for RAG metrics; human judgement replaces it.
 
 **Non-functional:** local execution through Ollama, reproducibility, leakage-free splits, and a real-vs-synthetic marker on every result.
 
-**Out of scope:** the student simulator, bootstrap dataset, mastery estimation, Smart Review with a custom model, automatic quiz adaptation, Airflow, MQTT, local API, and the technical dashboard.
+**Out of scope:** the student simulator, mastery estimation, Smart Review with a custom model, automatic quiz adaptation, an embedded system, and MQTT. The bootstrap dataset, Airflow, an inference API, a single Docker Compose, and the technical dashboard came into scope on 2026-11-11 with the course specification; see [`ml/docs/requisitos.md`](../../ml/docs/requisitos.md).
 
 **Demo plan B:** `qwen3:1.7b` as the minimum model plus 20 base questions with pre-generated derived questions and answers. `logbook-ml bench` records the local-execution timings together with the machine specs. `logbook-ml planb-pack` writes the pack as Markdown notes for the app's folder import, so the demo runs without live generation (`ml/docs/README.md`, `ml/docs/sr2-rehearsal.md`).
