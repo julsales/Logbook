@@ -12,7 +12,7 @@ type Run = {
   onTerminal: (outcome: Outcome) => void;
 };
 
-// Only live jobs are retained. Early chat events belong to a pending start's
+// Only live jobs are retained; abandoned runs keep generating in the backend. Early chat events belong to a pending start's
 // inbox until its response identifies which (if any) event belongs to that run.
 export function useChatGeneration(scope: string) {
   const current = useRef<Run | null>(null);
@@ -57,9 +57,9 @@ export function useChatGeneration(scope: string) {
 
   const started = useCallback((run: Run, jobId: string) => {
     run.jobId = jobId;
-    // Cleanup can precede the start response. Cancel without registering a job
-    // or running a callback from an abandoned note/mounted instance.
-    if (run.abandoned) {cancel(run); return;}
+    // Cleanup can precede the start response. Leaving keeps the job running in
+    // the background; only an explicit Stop is still honored.
+    if (run.abandoned) {if (run.stopping) cancel(run); return;}
     const terminal = run.early.get(jobId);
     run.early.clear();
     if (terminal) {complete(run, terminal); return;}
@@ -109,7 +109,9 @@ export function useChatGeneration(scope: string) {
       for (const run of live) {
         run.abandoned = true;
         run.early.clear();
-        cancel(run);
+        // Leaving a note/chat does not cancel generation (maintainer decision);
+        // a Stop the user already requested is still delivered.
+        if (run.stopping) cancel(run);
       }
       current.current = null;
       runs.current.clear();

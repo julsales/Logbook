@@ -104,6 +104,27 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     act(() => emitWailsEvent('operation:done', {jobId: 'job-1', status: 'canceled'}));
     await waitFor(() => expect(screen.queryByRole('button', {name: 'Stop generating'})).not.toBeInTheDocument());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).toHaveValue('Explain ATP');
+    expect(screen.getByText(/Reply stopped/)).toBeInTheDocument();
+  });
+  it('returns the question to the composer when a stopped job reports an error', async () => {
+    const {input, user} = setup();
+    await user.type(input, 'Explain ATP{Enter}');
+    await screen.findByText('Generating response…');
+    await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+    error('job-1', 'context canceled');
+    await waitFor(() => expect(input).toHaveValue('Explain ATP'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+  it('keeps a known job running when the chat unmounts', async () => {
+    const {input, user, unmount} = setup();
+    await user.type(input, 'Explain ATP{Enter}');
+    await screen.findByText('Generating response…');
+    await waitFor(() => expect(api.start).toHaveBeenCalled());
+    await act(async () => {});
+    unmount();
+    await act(async () => {});
+    expect(api.cancel).not.toHaveBeenCalled();
   });
   it('blocks rapid duplicate sends until the job is known and remembers an early Stop', async () => {
     let resolve!: (id: string) => void;
@@ -242,7 +263,7 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
 });
 
-it('cancels a late-starting job after switching notes without reviving its indicator', async () => {
+it('keeps a late-starting job running after switching notes without reviving its indicator', async () => {
   let resolve!: (id: string) => void;
   api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
   const user = userEvent.setup();
@@ -250,7 +271,7 @@ it('cancels a late-starting job after switching notes without reviving its indic
   await user.type(screen.getByRole('textbox'), 'First{Enter}');
   rerender(<SideChat noteId={42} open ollamaReady />);
   await act(async () => resolve('job-old-note'));
-  await waitFor(() => expect(api.cancel).toHaveBeenCalledWith('job-old-note'));
+  expect(api.cancel).not.toHaveBeenCalled();
   expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
 });
 

@@ -133,6 +133,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
+  const [notice, setNotice] = useState('');
   const {status, error: stopError, blocked, begin, started, failed, finish, stop} = useChatGeneration(`${noteId}:${open}`);
   const [proposal, setProposal] = useState<ProposalState | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
@@ -221,6 +222,8 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       setMessages((current) => {
         const index = current.findIndex((message) => message.id === messageId);
         if (index >= 0) {
+          // Late tokens must not append to a finished or reloaded reply.
+          if (!current[index].streaming) return current;
           const next = [...current];
           next[index] = {
             ...next[index],
@@ -308,17 +311,29 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
       return;
     }
     const pendingUserId = -(++pendingSeqRef.current);
+    const sentFor = noteId;
     const run = begin((outcome) => {
-      if (outcome.kind !== 'error') return;
-      removePendingUserMessage(pendingUserId);
-      if (outcome.current && !outcome.stopped) setErrorText(outcome.message ?? 'Chat failed.');
+      if (outcome.stopped && outcome.kind !== 'done') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) {
+          setInput((current) => current || text);
+          setNotice('Reply stopped. Your question is back in the message box.');
+        }
+        return;
+      }
+      if (outcome.kind === 'error') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) setErrorText(outcome.message ?? 'Chat failed.');
+      }
+      // Token events are unordered, so show the persisted transcript once a reply ends.
+      if (outcome.kind === 'done' && outcome.current && noteIdRef.current === sentFor) void loadMessages();
     });
     if (!run) return;
     followNext();
-    const sentFor = noteId;
     const steerJob = run.previousJobId;
     setInput('');
     setErrorText('');
+    setNotice('');
     loadEpochRef.current += 1;
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
@@ -516,6 +531,10 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
 
       {errorText || stopError ? (
         <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText || stopError}</p>
+      ) : null}
+
+      {notice && !errorText && !stopError ? (
+        <p className="m-0 text-[0.8125rem] text-[var(--text-secondary)]" role="status">{notice}</p>
       ) : null}
 
       <div className={chatModeRow} role="group" aria-label="Chat mode">

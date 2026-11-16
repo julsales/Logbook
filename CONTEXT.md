@@ -21,14 +21,11 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
-### Branch naming — 2026-10-25
-
-- Branch names must never contain `codex`; use descriptive names such as `feat/`, `fix/`, or `docs/`.
-
 ### Chat generation controls — 2026-10-25
 
 - Both chats show generation immediately and offer Stop. Accidental duplicate submissions are blocked while a start/steer call is pending; intentional follow-up messages retain the steering behavior of #136.
-- Stop targets the current job, including when its identifier arrives late. Canceling or leaving the note does not leave the composer stuck generating.
+- Stop targets the current job, including when its identifier arrives late. After Stop, the unsent question returns to the composer and the chat says the reply was stopped.
+- Leaving a note or the general chat does not cancel generation; the reply keeps running in the background and is shown on return (maintainer decision, 2026-11-16).
 - Generation events must be reconciled by the backend job identifier, including events arriving before the start response. An unknown or missing identifier cannot finish a pending UI run; late errors and cancellation failures must not replace feedback for a newer run.
 
 ### CI artifact storage — 2026-10-20

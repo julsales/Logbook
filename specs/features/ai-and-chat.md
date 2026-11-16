@@ -11,9 +11,9 @@
 ## Note-specific chat
 
 - Both chats show an explicit generating assistant turn before the first token and a discoverable Stop control. Start/steer submissions are guarded synchronously until their job id is known; intentional follow-up messages may still steer a generating reply.
-- Stop cancels the active job through the existing operation API. A Stop requested before the job id arrives is honored when it arrives. Stale terminal events never clear a newer run; leaving a chat/note cancels its pending generation.
+- Stop cancels the active job through the existing operation API. A Stop requested before the job id arrives is honored when it arrives. Stale terminal events never clear a newer run. After Stop, the unsent question returns to the composer with a "stopped" notice. Leaving a chat/note does not cancel generation: the job keeps running in the background and its reply appears on return.
 - Start/steer terminal events received before the start response are held until the returned job id confirms ownership. Unknown identifiers never select the pending run. Synchronous backend sends may emit id-less events; these cannot terminate an asynchronous UI generation. Completed jobs and their optimistic-message ownership are released, and abandoned scope callbacks cannot update a new note/chat instance.
-- Generation controls use existing completion events; they do not imply that tokens are already delivered live by the backend.
+- Generation controls use existing completion events; they do not imply that tokens are already delivered live by the backend. Token events are not ordered, so the UI reloads the persisted transcript when a reply finishes and ignores tokens for replies that are no longer streaming.
 - Side chat answers from the active note/selection and must not silently retrieve unrelated notes.
 - Ask, Explain, and Socratic modes alter reply style without changing storage/context boundaries.
 - Chat may invoke study actions such as summarize/explain, draft flashcards, or start a quiz.
