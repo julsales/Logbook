@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import {render} from '@testing-library/react';
 import {beforeAll, describe, expect, it, vi} from 'vitest';
-import {NoteList} from './NoteList';
+import {NoteList} from '../../components/NoteList';
 
 beforeAll(() => {
   (globalThis as any).ResizeObserver = class {

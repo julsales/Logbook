@@ -26,7 +26,7 @@ import {
   shouldApplyChatStream,
   takeHeldAction,
   threadIdFromMessages,
-} from './sideChatModel';
+} from '../../components/sideChatModel';
 
 describe('shouldApplyChatStream', () => {
   const pendingThisNote = {

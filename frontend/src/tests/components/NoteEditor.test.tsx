@@ -2,13 +2,13 @@ import '@testing-library/jest-dom/vitest';
 import {cleanup, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {NoteEditor} from '../components/NoteEditor';
+import {NoteEditor} from '../../components/NoteEditor';
 
 const mocks = vi.hoisted(() => ({
   startExport: vi.fn(async () => 'job'),
 }));
 
-vi.mock('../../wailsjs/go/main/App', () => ({
+vi.mock('../../../wailsjs/go/main/App', () => ({
   RemoveNoteFromWorkspace: vi.fn(),
   RestoreCachedCopy: vi.fn(),
   StartExport: mocks.startExport,

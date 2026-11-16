@@ -162,7 +162,7 @@ leave generated bindings or `go.mod` modified in the working tree.
 app.go, main.go, wails.json   Wails entry and thin bindings
 internal/                     Focused Go domain/service packages
 migrations/sqlite/            Ordered SQLite migrations
-frontend/                     React + Vite frontend
+frontend/                     React + Vite frontend (tests in frontend/src/tests/)
 specs/                        Durable product/business/technical contracts
 docs/                         Contributor and operational documentation
 tests/integration/            Integration/e2e coverage

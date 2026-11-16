@@ -1,9 +1,9 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {onWailsEvent} from './wailsEvents';
+import {onWailsEvent} from '../../lib/wailsEvents';
 
 const eventsOn = vi.hoisted(() => vi.fn());
 
-vi.mock('../../wailsjs/runtime/runtime', () => ({
+vi.mock('../../../wailsjs/runtime/runtime', () => ({
   EventsOn: (...args: unknown[]) => eventsOn(...args),
 }));
 

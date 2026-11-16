@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {formatIntervalLabel, ReviewSession} from './ReviewSession';
+import {formatIntervalLabel, ReviewSession} from '../../components/ReviewSession';
 
 const mocks = vi.hoisted(() => ({
   listDueCards: vi.fn(),
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   enemModelStatus: vi.fn(),
 }));
 
-vi.mock('../../wailsjs/go/main/App', () => ({
+vi.mock('../../../wailsjs/go/main/App', () => ({
   ListDueCards: mocks.listDueCards,
   RateCard: mocks.rateCard,
   PreviewCardRatings: mocks.previewCardRatings,

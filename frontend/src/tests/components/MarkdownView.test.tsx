@@ -2,13 +2,13 @@ import '@testing-library/jest-dom/vitest';
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {MarkdownView} from './MarkdownView';
+import {MarkdownView} from '../../components/MarkdownView';
 
 const {browserOpenURL} = vi.hoisted(() => ({
   browserOpenURL: vi.fn(),
 }));
 
-vi.mock('../../wailsjs/runtime/runtime', () => ({
+vi.mock('../../../wailsjs/runtime/runtime', () => ({
   BrowserOpenURL: (...args: string[]) => browserOpenURL(...args),
 }));
 

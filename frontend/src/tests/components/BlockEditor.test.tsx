@@ -3,7 +3,7 @@ import {act, cleanup, render, screen, waitFor} from '@testing-library/react';
 import {EditorView} from '@codemirror/view';
 import {useState} from 'react';
 import {afterEach, describe, expect, it} from 'vitest';
-import {BlockEditor} from './BlockEditor';
+import {BlockEditor} from '../../components/BlockEditor';
 
 afterEach(cleanup);
 
