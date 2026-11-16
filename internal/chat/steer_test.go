@@ -15,15 +15,17 @@ type steeringCompleter struct {
 	mu           sync.Mutex
 	streamed     chan struct{}
 	instructions []string
+	documents    []string
 }
 
 func (c *steeringCompleter) Complete(context.Context, string, string, string) (string, error) {
 	return "unused", nil
 }
 
-func (c *steeringCompleter) CompleteStream(ctx context.Context, _, instructions, _ string, onDelta func(string)) (string, error) {
+func (c *steeringCompleter) CompleteStream(ctx context.Context, _, instructions, document string, onDelta func(string)) (string, error) {
 	c.mu.Lock()
 	c.instructions = append(c.instructions, instructions)
+	c.documents = append(c.documents, document)
 	first := len(c.instructions) == 1
 	c.mu.Unlock()
 	if !first {
@@ -34,6 +36,12 @@ func (c *steeringCompleter) CompleteStream(ctx context.Context, _, instructions,
 	close(c.streamed)
 	<-ctx.Done()
 	return "Mitochondria make", ctx.Err()
+}
+
+func (c *steeringCompleter) docs() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.documents...)
 }
 
 func (c *steeringCompleter) calls() []string {
@@ -80,10 +88,18 @@ func TestStartSteer_interruptsInFlightSendAndCarriesPartial(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("completer calls = %d, want 2", len(calls))
 	}
-	for _, want := range []string{"Explain mitochondria.", "Mitochondria make", "Focus on ATP."} {
+	for _, want := range []string{"Explain mitochondria.", "Focus on ATP."} {
 		if !strings.Contains(calls[1], want) {
 			t.Fatalf("steered instructions %q missing %q", calls[1], want)
 		}
+	}
+	// The partial reply is model output: it belongs in the delimited document,
+	// never in the trusted instructions.
+	if strings.Contains(calls[1], "Mitochondria make") {
+		t.Fatalf("steered instructions %q must not carry the partial reply", calls[1])
+	}
+	if docs := completer.docs(); len(docs) != 2 || !strings.Contains(docs[1], "Mitochondria make") {
+		t.Fatalf("steered document %q must carry the partial reply", docs)
 	}
 
 	messages, err := service.ListMessages(note.ID)
