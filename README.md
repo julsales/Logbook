@@ -84,10 +84,10 @@ Additional checks used by CI and packaging work:
 ```bash
 scripts/check-linux-packaging-sources.sh
 scripts/check-windows-packaging-sources.sh
-scripts/test-model-pull.sh
+tests/ci/test-model-pull.sh
 ```
 
-`scripts/test-model-pull.sh` uses a loopback Ollama stub; it does not download real model weights.
+`tests/ci/test-model-pull.sh` uses a loopback Ollama stub; it does not download real model weights.
 
 CI includes Linux pure-Go tests, Linux CGO/path/SQLite coverage, Windows path/SQLite coverage, AppImage packaging smoke tests, and Windows NSIS smoke tests.
 
@@ -117,7 +117,7 @@ The AppImage is built against an Ubuntu 22.04-era glibc baseline and smoke-teste
 Docker is available for packaging reproducibility, not as an end-user runtime dependency:
 
 ```bash
-docker build -f Dockerfile.appimage -t logbook-appimage .
+docker build -f build/linux/Dockerfile.appimage -t logbook-appimage .
 docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/build/bin:/src/build/bin" logbook-appimage
 ```
 
@@ -162,9 +162,11 @@ leave generated bindings or `go.mod` modified in the working tree.
 app.go, main.go, wails.json   Wails entry and thin bindings
 internal/                     Focused Go domain/service packages
 migrations/sqlite/            Ordered SQLite migrations
-frontend/                     React + Vite frontend
+frontend/                     React + Vite frontend (tests in frontend/src/tests/)
 specs/                        Durable product/business/technical contracts
 docs/                         Contributor and operational documentation
+tests/ci/                     CI test scripts (model pull, artifact cleanup)
+tests/docs/                   Documentation/spec consistency checks
 tests/integration/            Integration/e2e coverage
 cmd/logbook-ml/               Offline ML commands that need the app's code (training is in Logbook-ML)
 scripts/                      CI, packaging, release, and smoke helpers

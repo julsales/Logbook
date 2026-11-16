@@ -1,12 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {handleExternalLinkEvent, installExternalLinkGuard} from './externalLinks';
+import {handleExternalLinkEvent, installExternalLinkGuard} from '../../lib/externalLinks';
 
 const {browserOpenURL} = vi.hoisted(() => ({
   browserOpenURL: vi.fn(),
 }));
 
-vi.mock('../../wailsjs/runtime/runtime', () => ({
+vi.mock('../../../wailsjs/runtime/runtime', () => ({
   BrowserOpenURL: (...args: string[]) => browserOpenURL(...args),
 }));
 

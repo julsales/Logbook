@@ -59,6 +59,13 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 - Branch names and pull request titles must never contain the name of an AI tool or coding agent (`codex`, `claude`, `cursor`, `copilot`, or any similar tool); use descriptive names such as `feat/`, `fix/`, or `docs/`. The 2026-10-25 wording covered only `codex` and is superseded by this one.
 
+### Repository layout and commit conventions — 2026-11-16
+
+- Test layout: Go `_test.go` files stay beside their package; frontend tests live in `frontend/src/tests/`, mirroring `components/` and `lib/`; `tests/integration/` holds integration/e2e coverage, `tests/ci/` the CI test scripts, and `tests/docs/` the documentation consistency checks.
+- Local tool output such as `.impeccable/` is not versioned. `.claude/` and `.cursor/` stay versioned.
+- Model evaluation reports stay versioned in `scripts/eval-study-tools/results/`, because they decide which AI models stay in the app.
+- Commit messages and pull request titles follow the English Conventional Commits rules in `AGENTS.md` ("Commits and pull requests"), including no AI-tool trailers.
+
 ### Documentation and agent context — 2026-09-15
 
 - The root `PLAN.md` is retired as an active source of truth. Its Phase 1 hardening snapshot is preserved under `specs/history/phase-1/hardening-plan.md` for regression/debugging context.

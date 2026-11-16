@@ -1,0 +1,9 @@
+services:
+  appimage:
+    build:
+      context: ../..
+      dockerfile: build/linux/Dockerfile.appimage
+    environment:
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    volumes:
+      - ../bin:/src/build/bin

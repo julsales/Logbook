@@ -6,11 +6,12 @@ never pulls weights. Embedding-only models are reported as skipped.
 
 ```bash
 go run ./scripts/eval-study-tools \
-  -output-dir ./tmp/study-tool-eval \
+  -output-dir ./scripts/eval-study-tools/results \
   -repetitions 3
 ```
 
-The output directory receives `study-tool-eval.json` and
+Reports are versioned in `scripts/eval-study-tools/results/`: they decide which
+AI models stay in Logbook. The output directory receives `study-tool-eval.json` and
 `study-tool-eval.md`. Each installed model receives one discarded warm-up
 request before measured runs; reported wall latency excludes that warm-up and
 its initial model load. Measured transport order is counterbalanced across the

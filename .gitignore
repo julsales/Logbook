@@ -8,6 +8,9 @@ Thumbs.db
 .idea/
 .vscode/
 
+# Local design-review tool output (impeccable critique etc.)
+.impeccable/
+
 # Binaries for programs and plugins
 *.exe
 *.exe~

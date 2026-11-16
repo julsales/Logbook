@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {escapeHtml, renderMarkdown} from './renderMarkdown';
+import {escapeHtml, renderMarkdown} from '../../components/renderMarkdown';
 
 describe('renderMarkdown', () => {
   it('renders headings', () => {
