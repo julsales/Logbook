@@ -11,11 +11,12 @@ import (
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
-	"logbook/internal/ml/enemstudy"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/generalchat"
 	"logbook/internal/ingest"
+	"logbook/internal/ml/enemstudy"
+	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
@@ -23,7 +24,6 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
-	"logbook/internal/ml/studystats"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -881,4 +881,23 @@ func (a *App) rememberPickedResult(path string, err error) (string, error) {
 	}
 	a.rememberPickedPath(path)
 	return path, nil
+}
+
+func (a *App) languageService() *ai.LanguageService {
+	if a.language != nil {
+		return a.language
+	}
+	if a.workspaces == nil {
+		return ai.NewLanguageService(nil)
+	}
+	return ai.NewLanguageService(a.workspaces)
+}
+func (a *App) GetAILanguage() (ai.LanguageSettings, error) { return a.languageService().Settings() }
+func (a *App) SetAILanguage(code string) error             { return a.languageService().Save(code) }
+func (a *App) outputLanguage() string {
+	code, err := a.languageService().Resolved()
+	if err != nil {
+		return "en"
+	}
+	return code
 }
