@@ -78,7 +78,7 @@ workspaces/
 storage/
 
 
-# The ML track moved to Logbook-Team/logbook-ml (2026-11-16). Local leftovers of
+# The ML track moved to Logbook-Team/Logbook-ML (2026-11-16). Local leftovers of
 # the old ml/ folder (workspace, downloads, MLflow, private RAG evidence) stay
 # ignored here until copied with logbook-ml's src/mlflow/migrar_do_logbook.py.
 /ml/

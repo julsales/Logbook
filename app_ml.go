@@ -3,7 +3,7 @@ package main
 // ML track (logbook-ml: docs/specs/ml-track.md): the Wails methods of the optional
 // ENEM pack. Every ML feature the app exposes goes through this file. The ML
 // code itself (derived questions, ENEM dataset, classifier, Socratic model) is
-// the Go module github.com/Logbook-Team/logbook-ml; the app keeps only the
+// the Go module github.com/Logbook-Team/Logbook-ML; the app keeps only the
 // study services built on it (internal/enemstudy, internal/studystats).
 
 import (
@@ -12,10 +12,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/Logbook-Team/logbook-ml/src/ml/derived"
-	"github.com/Logbook-Team/logbook-ml/src/ml/enem"
-	"github.com/Logbook-Team/logbook-ml/src/ml/enemmodel"
-	"github.com/Logbook-Team/logbook-ml/src/ml/socratic"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/derived"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/enemmodel"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/socratic"
 
 	"logbook/internal/ai"
 	"logbook/internal/chat"

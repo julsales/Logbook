@@ -4,9 +4,9 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/Logbook-Team/logbook-ml/src/ml/derived"
-	"github.com/Logbook-Team/logbook-ml/src/ml/enem"
-	"github.com/Logbook-Team/logbook-ml/src/ml/validity"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/derived"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/validity"
 )
 
 // Decision and Verdict are the RF06 filter outcome defined by the classifier

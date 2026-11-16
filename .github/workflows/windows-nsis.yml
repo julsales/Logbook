@@ -23,7 +23,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Acesso ao módulo de ML (Logbook-Team/logbook-ml)
+      - name: Acesso ao módulo de ML (Logbook-Team/Logbook-ML)
         shell: bash
         env:
           LOGBOOK_ML_TOKEN: ${{ secrets.LOGBOOK_ML_TOKEN }}

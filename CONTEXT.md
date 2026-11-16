@@ -21,11 +21,11 @@ If this file conflicts with an old phase/task document, this file and the curren
 
 ## Current durable decisions
 
-### The ML track lives in Logbook-Team/logbook-ml — 2026-11-16
+### The ML track lives in Logbook-Team/Logbook-ML — 2026-11-16
 
-- Julia decided, after talking to the professor, to move the whole ML track out of this repository into `Logbook-Team/logbook-ml`, with training reproducible in Docker. Its decisions (scope, datasets, derived question format, RAG evaluation, predictive models, course requirements) live in that repository's `docs/decisoes.md`, and its contract in `docs/specs/ml-track.md` there.
-- The ML code the app runs is the Go module `github.com/Logbook-Team/logbook-ml` (packages under `src/ml/`), required in `go.mod`. This repository keeps only the app side: `app_ml.go`, `internal/enemstudy`, `internal/studystats`, `frontend/src/ml/` and the SQLite migrations. `ai.EmbedModel` must equal the module's `vec.EmbedModel` (tested).
-- Building needs read access to `Logbook-Team/logbook-ml` while it is private: `GOPRIVATE=github.com/Logbook-Team/*` and git credentials for github.com (CI uses the `LOGBOOK_ML_TOKEN` secret).
+- Julia decided, after talking to the professor, to move the whole ML track out of this repository into `Logbook-Team/Logbook-ML`, with training reproducible in Docker. Its decisions (scope, datasets, derived question format, RAG evaluation, predictive models, course requirements) live in that repository's `docs/decisoes.md`, and its contract in `docs/specs/ml-track.md` there.
+- The ML code the app runs is the Go module `github.com/Logbook-Team/Logbook-ML` (packages under `src/ml/`), required in `go.mod`. This repository keeps only the app side: `app_ml.go`, `internal/enemstudy`, `internal/studystats`, `frontend/src/ml/` and the SQLite migrations. `ai.EmbedModel` must equal the module's `vec.EmbedModel` (tested).
+- Building needs read access to `Logbook-Team/Logbook-ML` while it is private: `GOPRIVATE=github.com/Logbook-Team/*` and git credentials for github.com (CI uses the `LOGBOOK_ML_TOKEN` secret).
 
 ### CI artifact storage — 2026-10-20
 

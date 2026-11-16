@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Logbook-Team/logbook-ml/src/ml/enem"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
 
 	"logbook/internal/review"
 	"logbook/internal/workspace"

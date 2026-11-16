@@ -5,7 +5,7 @@ go 1.26
 tool github.com/wailsapp/wails/v2/cmd/wails
 
 require (
-	github.com/Logbook-Team/logbook-ml v0.0.0-20261116170858-5f23b8edb3d6
+	github.com/Logbook-Team/Logbook-ML v0.0.0-20261116172913-0f07646f6570
 	github.com/fsnotify/fsnotify v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/klauspost/compress v1.18.7

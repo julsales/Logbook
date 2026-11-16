@@ -3,7 +3,7 @@ package ai
 import (
 	"testing"
 
-	"github.com/Logbook-Team/logbook-ml/src/ml/vec"
+	"github.com/Logbook-Team/Logbook-ML/src/ml/vec"
 )
 
 // The ENEM classifier was trained on vectors from vec.EmbedModel; the app must
