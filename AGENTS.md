@@ -39,7 +39,7 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Reconcile mismatches instead of silently deleting or overwriting user content.
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
 - Do not create phase-shaped production folders.
-- ML-track code is kept apart: Go packages under `internal/ml/`, Wails methods in `app_ml.go`, frontend under `frontend/src/ml/`, offline commands in `cmd/logbook-ml/`. Core packages must not import `internal/ml/`. Model training, its data, MLflow, the ML dashboard and the course docs live in the `Logbook-Team/Logbook-ML` repository; here the app runs the trained models (inference in Go) and packs them for download. Do not add training code or training data to this repository.
+- ML-track code is kept apart: Go packages under `internal/ml/`, Wails methods in `app_ml.go`, frontend under `frontend/src/ml/`, offline commands in `cmd/logbook-ml/`. Core packages must not import `internal/ml/`. Model training, its data, MLflow, the ML dashboard and the course docs live in the `Logbook-Team/Logbook-ML` repository; here the app runs the trained models (inference in Go) and packs them for download. Do not add training code, training data or Python ML dependencies to this repository, and never make Logbook-ML depend on this one. Rule of thumb: code that runs in the app or needs the app's code stays here; code that trains a model, evaluates a model on its own (for example the Socratic model against its base, RF10) or only reads result files goes to Logbook-ML. Examples and the model handoff flow are in [`docs/ml.md`](docs/ml.md).
 
 ## Engineering workflow and maintainability
 

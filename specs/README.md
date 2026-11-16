@@ -11,7 +11,7 @@ Always read root `CONTEXT.md` first for current human-confirmed decisions.
 | Ollama, model management, summaries | `features/ai-and-chat.md`, `business-rules/ai.md`, `technical/local-ai.md`, `technical/security.md` |
 | Side chat, general chat, embeddings/RAG/KB | `features/ai-and-chat.md`, `business-rules/ai.md`, `technical/chat-rag.md`, `technical/security.md` |
 | RF08 retrieval and human answer evaluation | `technical/rag-evaluation.md`, `technical/chat-rag.md`, `../docs/rag/README.md` |
-| ML track: ENEM-derived questions, classifier, Socratic model, ML/RAG evaluation | contract in [Logbook-ML](https://github.com/Logbook-Team/Logbook-ML) (`docs/specs/ml-track.md`), plus `features/study.md` or `technical/chat-rag.md` for the affected surface |
+| ML track: ENEM-derived questions, classifier, Socratic model, ML/RAG evaluation | contract in [Logbook-ML](https://github.com/Logbook-Team/Logbook-ML) (`docs/specs/ml-track.md`), plus `features/study.md` or `technical/chat-rag.md` for the affected surface; [`../docs/ml.md`](../docs/ml.md) says which repository a change belongs in |
 | Cross-cutting architecture/repository structure | `technical/architecture.md`; add `technical/security.md` when trust boundaries change |
 | Linux/Windows packaging and releases | `features/distribution.md`, `technical/packaging.md` |
 | Deferred/commercial expansion | `business-rules/expansion.md` plus the focused spec for the affected feature |

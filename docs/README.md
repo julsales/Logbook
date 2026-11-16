@@ -11,10 +11,11 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 | [`../CONTEXT.md`](../CONTEXT.md) | Living human-confirmed project decisions and shared terminology. |
 | [`../specs/README.md`](../specs/README.md) | Router to focused current product/business/technical specs. |
 | [`../DESIGN.md`](../DESIGN.md) | Design tokens and visual-system rules. |
+| [`ml.md`](ml.md) | ML track: what lives here and what lives in Logbook-ML, with examples; how a trained model reaches the app; where each evaluation runs. |
 
 ## Academic proposal
 
-The SR1-revised project proposal (CESAR School, Grupo 5), the ML contract (`docs/specs/ml-track.md`), the model training, its data, MLflow and the ML dashboard live in [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML). This repository keeps what the app runs: `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and the offline command line `cmd/logbook-ml` (data generation, classifier features, packing the downloadable ENEM model, RAG and chat evaluation; see [`rag/README.md`](rag/README.md)).
+The SR1-revised project proposal (CESAR School, Grupo 5), the ML contract (`docs/specs/ml-track.md`), the model training, its data, MLflow and the ML dashboard live in [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML). This repository keeps what the app runs: `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and the offline command line `cmd/logbook-ml` (data generation, classifier features, packing the downloadable ENEM model, RAG and chat evaluation; see [`rag/README.md`](rag/README.md)). The Socratic model's evaluation (RF10) measures the model on its own and lives in Logbook-ML. The full split, with examples, is in [`ml.md`](ml.md).
 
 ## Current specs vs history
 

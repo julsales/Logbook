@@ -20,7 +20,7 @@ const (
 	// WeightGB is the approximate size on disk of ModelID.
 	WeightGB = 1.4
 	// Published turns the download on. It stays false until RF09 uploads the
-	// GGUF to ModelID's repository (see ml/docs/README.md, "Publishing the
+	// GGUF to ModelID's repository (see Logbook-ML docs/README.md, "Publishing the
 	// predictive models").
 	Published = false
 )
