@@ -47,32 +47,29 @@ mocks.listChatModelChoices.mockResolvedValue([
 ]);
 
 describe('ModelPicker', () => {
-  it('keeps the new language guidance when an older catalog request resolves late', async () => {
+  it('reloads the model order when the AI language changes and ignores a late older response', async () => {
     let resolve!: (rows: unknown[])=>void;
     mocks.listChatModelChoices.mockReturnValueOnce(new Promise((r)=>{resolve=r;})).mockResolvedValueOnce([
-      {id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'Portuguese: documented support',languageSupported:true},
+      {id:'qwen3:8b',compatible:true,recommended:true,installed:true},
+      {id:'qwen3:4b',compatible:true,recommended:false,installed:true},
     ]);
     const user=userEvent.setup();render(<ModelPicker />);
     await waitFor(()=>expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(1));
     act(()=>window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
-    await waitFor(()=>expect(screen.getByRole('button',{name:/^Chat model/})).toHaveTextContent('qwen3:8b'));
+    await waitFor(()=>expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(2));
     await user.click(screen.getByRole('button',{name:/^Chat model/}));
-    expect(screen.getByText(/Portuguese: documented support/)).toBeInTheDocument();
-    await act(async()=>resolve([{id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'English: old guidance'}]));
-    expect(screen.getByText(/Portuguese: documented support/)).toBeInTheDocument();
-    expect(screen.queryByText(/English: old guidance/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('option',{name:/qwen3:4b/})).toBeInTheDocument();
+    await act(async()=>resolve([{id:'qwen3:8b',compatible:true,recommended:true,installed:true}]));
+    expect(screen.getByRole('option',{name:/qwen3:4b/})).toBeInTheDocument();
   });
-  it('shows documented language fit and warns about an unverified active model', async () => {
+  it('keeps language guidance out of the corner picker', async () => {
     mocks.listChatModelChoices.mockResolvedValueOnce([
       {id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'Japanese: support not documented',languageSupported:false},
-      {id:'qwen3:4b',compatible:true,recommended:false,installed:true,languageFit:'Japanese: documented support',languageSupported:true},
     ]);
     const user=userEvent.setup();render(<ModelPicker />);
-    const button=await screen.findByRole('button',{name:/Japanese: support not documented/});
-    expect(button).toHaveTextContent('Japanese?');
+    const button=await screen.findByRole('button',{name:'Chat model qwen3:8b'});
     await user.click(button);
-    expect(screen.getByRole('alert')).toHaveTextContent(/qwen3:8b does not document Japanese support/);
-    expect(screen.getByRole('option',{name:/qwen3:4b/})).toHaveTextContent(/Japanese: documented support/);
+    expect(screen.queryByText(/Japanese/)).not.toBeInTheDocument();
   });
   it('shows the selected model in the corner control', async () => {
     render(<ModelPicker />);
