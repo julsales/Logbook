@@ -326,12 +326,12 @@ export function StartChatQuiz(arg1, arg2) {
   return window['go']['main']['App']['StartChatQuiz'](arg1, arg2);
 }
 
-export function StartENEMModelDownload() {
-  return window['go']['main']['App']['StartENEMModelDownload']();
-}
-
 export function StartENEMGeneration(arg1, arg2) {
   return window['go']['main']['App']['StartENEMGeneration'](arg1, arg2);
+}
+
+export function StartENEMModelDownload() {
+  return window['go']['main']['App']['StartENEMModelDownload']();
 }
 
 export function StartENEMQuiz(arg1) {
@@ -362,16 +362,24 @@ export function StartQuiz(arg1) {
   return window['go']['main']['App']['StartQuiz'](arg1);
 }
 
+export function StartSocraticModelDownload() {
+  return window['go']['main']['App']['StartSocraticModelDownload']();
+}
+
 export function StartSourceDocumentImport() {
   return window['go']['main']['App']['StartSourceDocumentImport']();
 }
 
-export function StudyIndicators() {
-  return window['go']['main']['App']['StudyIndicators']();
+export function SteerChat(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['main']['App']['SteerChat'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
 
-export function StartSocraticModelDownload() {
-  return window['go']['main']['App']['StartSocraticModelDownload']();
+export function SteerGeneralChat(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SteerGeneralChat'](arg1, arg2, arg3, arg4);
+}
+
+export function StudyIndicators() {
+  return window['go']['main']['App']['StudyIndicators']();
 }
 
 export function SubmitQuizAnswer(arg1, arg2, arg3) {

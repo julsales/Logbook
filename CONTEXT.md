@@ -147,6 +147,11 @@ If this file conflicts with an old phase/task document, this file and the curren
 - Compact delete controls for notes and flashcards are icon buttons with accessible names. Confirmation dialogs stay text buttons.
 - Flashcard review history is a collapsed disclosure that shows the entry count.
 
+### Chat steer mode — 2026-10-25
+
+- Sending while a side-chat or general-chat reply is generating interrupts that completion instead of queueing behind it (issue #92 / LOG-6). This replaces the earlier general-chat behavior that blocked a second send until the active reply finished.
+- The partial reply stays in the transcript, marked `_(interrupted)_`. The follow-up request carries the earlier request and the new message as instructions. The partial reply is model output, so it is sent inside the delimited reference material, never as an instruction.
+
 ### Managed background processes — 2026-09-15
 
 - On Windows, Logbook-managed Ollama and hardware-probe subprocesses run without opening visible console windows.

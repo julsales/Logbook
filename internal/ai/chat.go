@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -37,6 +38,7 @@ type ChatClient struct {
 type chatCompletionRequest struct {
 	Model    string                  `json:"model"`
 	Messages []chatCompletionMessage `json:"messages"`
+	Stream   bool                    `json:"stream,omitempty"`
 }
 
 type chatCompletionMessage struct {
@@ -52,6 +54,14 @@ type chatCompletionResponse struct {
 	} `json:"choices"`
 }
 
+type chatCompletionChunk struct {
+	Choices []struct {
+		Delta struct {
+			Content string `json:"content"`
+		} `json:"delta"`
+	} `json:"choices"`
+}
+
 // Complete sends document content in a delimited user message and returns the assistant reply.
 func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (string, error) {
 	return c.CompleteWithInstructions(ctx, modelID, "", document)
@@ -59,6 +69,11 @@ func (c *ChatClient) Complete(ctx context.Context, modelID, document string) (st
 
 // CompleteWithInstructions sends instructions outside delimiters and document inside them.
 func (c *ChatClient) CompleteWithInstructions(ctx context.Context, modelID, instructions, document string) (string, error) {
+	return c.CompleteStream(ctx, modelID, instructions, document, nil)
+}
+
+// CompleteStream streams reply deltas to onDelta when it is set and returns the text received so far on error.
+func (c *ChatClient) CompleteStream(ctx context.Context, modelID, instructions, document string, onDelta func(string)) (string, error) {
 	if err := ValidateModelID(modelID); err != nil {
 		if c.logger() != nil {
 			c.logger().Warn("chat completion rejected", "reason", "unknown model")
@@ -102,7 +117,7 @@ func (c *ChatClient) CompleteWithInstructions(ctx context.Context, modelID, inst
 	if err != nil {
 		return "", err
 	}
-	payload, err := marshalChatCompletionRequest(modelID, instructions, document, prompt)
+	payload, err := marshalChatCompletionRequest(modelID, instructions, document, prompt, onDelta != nil)
 	if err != nil {
 		return "", fmt.Errorf("marshal chat completion request failed")
 	}
@@ -125,12 +140,12 @@ func (c *ChatClient) CompleteWithInstructions(ctx context.Context, modelID, inst
 	}
 	defer resp.Body.Close()
 
-	content, err := readChatCompletionResponse(resp)
+	content, err := readChatCompletion(resp, onDelta)
 	if err != nil {
 		if c.logger() != nil {
 			c.logger().Error("chat completion response failed", "model", modelID, "status", resp.StatusCode, "reason", "invalid or oversized response")
 		}
-		return "", err
+		return content, err
 	}
 
 	if c.logger() != nil {
@@ -155,13 +170,14 @@ func buildUserContent(instructions, document string) string {
 	return b.String()
 }
 
-func marshalChatCompletionRequest(modelID, instructions, document, prompt string) ([]byte, error) {
+func marshalChatCompletionRequest(modelID, instructions, document, prompt string, stream bool) ([]byte, error) {
 	return json.Marshal(chatCompletionRequest{
 		Model: modelID,
 		Messages: []chatCompletionMessage{
 			{Role: "system", Content: prompt},
 			{Role: "user", Content: buildUserContent(instructions, document)},
 		},
+		Stream: stream,
 	})
 }
 
@@ -174,11 +190,49 @@ func newChatCompletionRequest(ctx context.Context, completionURL string, payload
 	return req, nil
 }
 
-func readChatCompletionResponse(resp *http.Response) (string, error) {
+func readChatCompletion(resp *http.Response, onDelta func(string)) (string, error) {
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return "", fmt.Errorf("chat completion status %d", resp.StatusCode)
 	}
+	if onDelta == nil {
+		return readChatCompletionResponse(resp)
+	}
+	return readChatCompletionStream(resp.Body, onDelta)
+}
 
+func readChatCompletionStream(body io.Reader, onDelta func(string)) (string, error) {
+	var reply strings.Builder
+	scanner := bufio.NewScanner(body)
+	scanner.Buffer(make([]byte, 0, 64<<10), maxChatCompletionResponseBytes)
+	for scanner.Scan() {
+		data, ok := strings.CutPrefix(scanner.Text(), "data: ")
+		if !ok {
+			continue
+		}
+		if data == "[DONE]" {
+			return reply.String(), nil
+		}
+		var chunk chatCompletionChunk
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			return reply.String(), fmt.Errorf("decode chat completion stream failed")
+		}
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		delta := chunk.Choices[0].Delta.Content
+		if reply.Len()+len(delta) > maxChatCompletionResponseBytes {
+			return reply.String(), fmt.Errorf("chat completion response too large")
+		}
+		reply.WriteString(delta)
+		onDelta(delta)
+	}
+	if err := scanner.Err(); err != nil {
+		return reply.String(), sanitizedChatError("read chat completion stream", err)
+	}
+	return reply.String(), nil
+}
+
+func readChatCompletionResponse(resp *http.Response) (string, error) {
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxChatCompletionResponseBytes+1))
 	if err != nil {
 		return "", sanitizedChatError("read chat completion response", err)
