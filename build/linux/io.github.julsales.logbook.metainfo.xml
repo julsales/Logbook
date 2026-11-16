@@ -9,8 +9,8 @@
   <developer id="io.github.julsales">
     <name>Júlia Sales</name>
   </developer>
-  <url type="homepage">https://github.com/julsales/Logbook</url>
-  <url type="bugtracker">https://github.com/julsales/Logbook/issues</url>
+  <url type="homepage">https://github.com/Logbook-Team/Logbook</url>
+  <url type="bugtracker">https://github.com/Logbook-Team/Logbook/issues</url>
   <description>
     <p>
       Logbook is a local-first desktop study log. Notes stay as Markdown files,
