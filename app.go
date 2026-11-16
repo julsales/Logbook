@@ -6,17 +6,17 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
-	"logbook/internal/ml/enemstudy"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/generalchat"
 	"logbook/internal/ingest"
+	"logbook/internal/ml/enemstudy"
+	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
@@ -24,7 +24,6 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
-	"logbook/internal/ml/studystats"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -50,8 +49,7 @@ type App struct {
 	models        *ai.ModelManager
 	notes         *notes.Service
 	ops           *appinfra.Operations
-	pickedMu      sync.Mutex
-	pickedPaths   map[string]struct{}
+	picked        *appinfra.PickedPaths
 	quizzes       *quizzes.Service
 	rag           *rag.Service
 	review        *review.Service
@@ -109,7 +107,7 @@ func newApp(logger *slog.Logger) *App {
 		ingest:       ingest.NewService(noteService, workspaces),
 		logger:       logger,
 		notes:        noteService,
-		pickedPaths:  make(map[string]struct{}),
+		picked:       appinfra.NewPickedPaths(),
 		quizzes:      quizService,
 		rag:          ragService,
 		review:       reviewService,
@@ -857,4 +855,49 @@ func (a *App) ExplainSelection(noteID int64, modelID, selection string) (studyac
 
 func (a *App) DraftFlashcards(noteID int64, modelID, selectionOrBody string) (studyactions.Artifact, error) {
 	return a.aiStudy.DraftFlashcards(noteID, modelID, selectionOrBody)
+}
+
+// rememberPickedPath approves a path chosen with a native file picker and
+// records it for source-document imports.
+func (a *App) rememberPickedPath(path string) {
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	a.sourceImports.Remember(path)
+	a.picked.Remember(path)
+}
+
+func (a *App) requirePickedPath(path string) error {
+	return a.picked.Require(path)
+}
+
+func (a *App) requirePickedWorkspacePath(path string) error {
+	return a.picked.RequireWorkspace(path)
+}
+
+func (a *App) rememberPickedResult(path string, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	a.rememberPickedPath(path)
+	return path, nil
+}
+
+func (a *App) languageService() *ai.LanguageService {
+	if a.language != nil {
+		return a.language
+	}
+	if a.workspaces == nil {
+		return ai.NewLanguageService(nil)
+	}
+	return ai.NewLanguageService(a.workspaces)
+}
+func (a *App) GetAILanguage() (ai.LanguageSettings, error) { return a.languageService().Settings() }
+func (a *App) SetAILanguage(code string) error             { return a.languageService().Save(code) }
+func (a *App) outputLanguage() string {
+	code, err := a.languageService().Resolved()
+	if err != nil {
+		return "en"
+	}
+	return code
 }
