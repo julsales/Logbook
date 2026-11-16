@@ -117,7 +117,7 @@ The AppImage is built against an Ubuntu 22.04-era glibc baseline and smoke-teste
 Docker is available for packaging reproducibility, not as an end-user runtime dependency:
 
 ```bash
-docker build -f Dockerfile.appimage -t logbook-appimage .
+docker build -f build/linux/Dockerfile.appimage -t logbook-appimage .
 docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/build/bin:/src/build/bin" logbook-appimage
 ```
 
