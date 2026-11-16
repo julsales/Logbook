@@ -18,6 +18,10 @@ The original phase plan has been completed far enough that the repository now do
 - Cross-note RAG chat with citations and supplemental knowledge-base documents.
 - Linux AppImage and Windows NSIS packaging, plus version-tagged GitHub Releases.
 
+## ML track
+
+Model training lives in a separate repository, [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML): data, Python training, MLflow, the ML dashboard and the evaluation of the models themselves. This repository runs the trained models: the classifier inference in Go (`internal/ml/validity`), the model downloads, Socratic mode, the ML screens, and the offline command line `cmd/logbook-ml` that needs the app's code (for example `enem-model-pack`, `classify-features`, `rag-eval`). [`docs/ml.md`](./docs/ml.md) has a table of what goes where, how a trained model reaches the app, and where each evaluation lives.
+
 Repository rules: [`AGENTS.md`](./AGENTS.md). Documentation map: [`docs/README.md`](./docs/README.md). Durable product and architecture specs live under [`specs/`](./specs/). Design tokens: [`DESIGN.md`](./DESIGN.md).
 
 ## Prerequisites
@@ -162,6 +166,7 @@ frontend/                     React + Vite frontend
 specs/                        Durable product/business/technical contracts
 docs/                         Contributor and operational documentation
 tests/integration/            Integration/e2e coverage
+cmd/logbook-ml/               Offline ML commands that need the app's code (training is in Logbook-ML)
 scripts/                      CI, packaging, release, and smoke helpers
 ```
 

@@ -5,6 +5,9 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {FlashcardEditor, previewFontSize} from '../components/FlashcardEditor';
 
 const mocks = vi.hoisted(() => ({
+  confirmENEMFlashcards: vi.fn(),
+  listENEMDerivedQuestions: vi.fn(),
+  enemModelStatus: vi.fn(),
   listFlashcards: vi.fn(),
   listReviewHistory: vi.fn(),
   createFlashcard: vi.fn(),
@@ -14,6 +17,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  ConfirmENEMFlashcards: mocks.confirmENEMFlashcards,
+  ListENEMDerivedQuestions: mocks.listENEMDerivedQuestions,
+  ENEMModelStatus: mocks.enemModelStatus,
   CreateFlashcard: mocks.createFlashcard,
   DeleteFlashcard: mocks.deleteFlashcard,
   ListFlashcards: mocks.listFlashcards,
@@ -35,10 +41,16 @@ afterEach(() => {
   vi.clearAllMocks();
   mocks.listFlashcards.mockResolvedValue([]);
   mocks.listReviewHistory.mockResolvedValue([]);
+  mocks.listENEMDerivedQuestions.mockResolvedValue([]);
+  mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
+  mocks.confirmENEMFlashcards.mockResolvedValue([]);
 });
 
 mocks.listFlashcards.mockResolvedValue([]);
 mocks.listReviewHistory.mockResolvedValue([]);
+mocks.listENEMDerivedQuestions.mockResolvedValue([]);
+mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
+mocks.confirmENEMFlashcards.mockResolvedValue([]);
 
 describe('FlashcardEditor', () => {
   it('renders card previews in the deck grid', async () => {
@@ -195,5 +207,57 @@ describe('FlashcardEditor', () => {
     const summary = details.querySelector('summary');
     expect(summary).toBeInTheDocument();
     expect(summary).toHaveTextContent(/Review history \(2\)/i);
+  });
+
+  it('tags review history entries with their ENEM area', async () => {
+    mocks.listReviewHistory.mockResolvedValue([
+      {id: 1, reviewItemId: 10, flashcardId: 100, front: 'Card 1', result: 'good', reviewedAt: '2026-09-18T10:00:00Z', area: 'natureza'},
+      {id: 2, reviewItemId: 11, flashcardId: 101, front: 'Card 2', result: 'again', reviewedAt: '2026-09-18T10:05:00Z'},
+    ]);
+
+    render(<FlashcardEditor noteId={7} />);
+
+    const details = await screen.findByRole('group', {name: 'Review history'});
+    expect(details).toHaveTextContent('ENEM Natureza');
+    expect(details.textContent?.match(/ENEM/g)).toHaveLength(1);
+  });
+
+  it('creates ENEM flashcards only after the user confirms the chosen questions', async () => {
+    const user = userEvent.setup();
+    mocks.listENEMDerivedQuestions.mockResolvedValue([
+      {id: 1, noteId: 7, area: 'natureza', question: 'Qual processo produz O2?', answer: 'Fotossíntese', filterDecision: 'approved'},
+      {id: 2, noteId: 7, area: 'natureza', question: 'Onde ocorre?', answer: 'Cloroplasto', filterDecision: 'unfiltered'},
+      {id: 3, noteId: 7, area: 'natureza', question: 'Já é cartão', answer: 'Sim', filterDecision: 'approved', flashcardId: 55},
+    ]);
+
+    render(<FlashcardEditor noteId={7} />);
+
+    await user.click(await screen.findByRole('button', {name: 'From ENEM questions (2)'}));
+    const dialog = screen.getByRole('dialog', {name: 'Create flashcards from ENEM questions'});
+    expect(dialog).toHaveTextContent('Qual processo produz O2?');
+    expect(dialog).not.toHaveTextContent('Já é cartão');
+    expect(mocks.confirmENEMFlashcards).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('checkbox', {name: /Onde ocorre\?/}));
+    await user.click(screen.getByRole('button', {name: 'Create 1 flashcard'}));
+
+    await waitFor(() => {
+      expect(mocks.confirmENEMFlashcards).toHaveBeenCalledWith(7, [1]);
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('FlashcardEditor ENEM model gate', () => {
+  it('hides ENEM flashcards when the ENEM model is not downloaded', async () => {
+    mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
+    mocks.listENEMDerivedQuestions.mockResolvedValue([
+      {id: 1, noteId: 7, baseQuestionId: '2023-100', area: 'natureza', model: 'qwen3:1.7b', question: 'Q1?', answer: 'A1', filterDecision: 'approved', flashcardId: 0},
+    ]);
+    render(<FlashcardEditor noteId={7} />);
+    await waitFor(() => {
+      expect(mocks.enemModelStatus).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('button', {name: /From ENEM questions/})).not.toBeInTheDocument();
   });
 });

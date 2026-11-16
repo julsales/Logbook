@@ -49,10 +49,10 @@ func (r *repository) createAttempt(noteID int64, total int) (Attempt, error) {
 	return Attempt{ID: id, NoteID: noteID, Score: 0, Total: total}, nil
 }
 
-func (r *repository) insertQuestion(attemptID int64, prompt, answer string, sortOrder int) (Question, error) {
+func (r *repository) insertQuestion(attemptID int64, prompt, answer, area string, sortOrder int) (Question, error) {
 	result, err := r.db.Exec(
-		`INSERT INTO quiz_questions (attempt_id, prompt, answer, user_answer, correct, sort_order) VALUES (?, ?, ?, '', 0, ?)`,
-		attemptID, prompt, answer, sortOrder,
+		`INSERT INTO quiz_questions (attempt_id, prompt, answer, user_answer, correct, sort_order, enem_area) VALUES (?, ?, ?, '', 0, ?, ?)`,
+		attemptID, prompt, answer, sortOrder, area,
 	)
 	if err != nil {
 		return Question{}, fmt.Errorf("insert quiz question: %w", err)
@@ -61,7 +61,7 @@ func (r *repository) insertQuestion(attemptID int64, prompt, answer string, sort
 	if err != nil {
 		return Question{}, fmt.Errorf("resolve quiz question id: %w", err)
 	}
-	return Question{ID: id, AttemptID: attemptID, Prompt: prompt, Answer: answer, SortOrder: sortOrder}, nil
+	return Question{ID: id, AttemptID: attemptID, Prompt: prompt, Answer: answer, SortOrder: sortOrder, Area: area}, nil
 }
 
 func (r *repository) getAttempt(id int64) (Attempt, error) {
@@ -78,7 +78,7 @@ func (r *repository) getAttempt(id int64) (Attempt, error) {
 
 func (r *repository) listQuestions(attemptID int64) ([]Question, error) {
 	rows, err := r.db.Query(
-		`SELECT id, attempt_id, prompt, answer, COALESCE(user_answer, ''), correct, sort_order FROM quiz_questions WHERE attempt_id = ? ORDER BY sort_order ASC, id ASC`,
+		`SELECT id, attempt_id, prompt, answer, COALESCE(user_answer, ''), correct, sort_order, enem_area FROM quiz_questions WHERE attempt_id = ? ORDER BY sort_order ASC, id ASC`,
 		attemptID,
 	)
 	if err != nil {
@@ -90,7 +90,7 @@ func (r *repository) listQuestions(attemptID int64) ([]Question, error) {
 	for rows.Next() {
 		var q Question
 		var correct int
-		if err := rows.Scan(&q.ID, &q.AttemptID, &q.Prompt, &q.Answer, &q.UserAnswer, &correct, &q.SortOrder); err != nil {
+		if err := rows.Scan(&q.ID, &q.AttemptID, &q.Prompt, &q.Answer, &q.UserAnswer, &correct, &q.SortOrder, &q.Area); err != nil {
 			return nil, fmt.Errorf("scan quiz question: %w", err)
 		}
 		q.Correct = correct != 0
@@ -159,6 +159,7 @@ func (r *repository) listAttempts(noteID int64) ([]Attempt, error) {
 type generatedQuestion struct {
 	Prompt string
 	Answer string
+	Area   string
 }
 
 // offlineFallbackFromNoteBody builds deterministic one-word practice questions

@@ -78,5 +78,13 @@ workspaces/
 storage/
 
 
-# ML track experiment data (datasets, workspaces, reports)
-ml-experiments/
+# The ML track moved to Logbook-Team/Logbook-ML (2026-11-16). Local leftovers of
+# the old ml/ folder (workspace, downloads, MLflow, private RAG evidence) stay
+# ignored here until copied with logbook-ml's src/mlflow/migrar_do_logbook.py.
+/ml/
+/ml-experiments/
+__pycache__/
+*.pyc
+
+# Locally built CLI binaries
+/logbook-ml

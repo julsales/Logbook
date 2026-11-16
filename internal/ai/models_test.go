@@ -105,3 +105,26 @@ func TestEmbedModel_isNomic(t *testing.T) {
 		t.Fatalf("ValidateModelID(EmbedModel) = %v, want nil", err)
 	}
 }
+
+func TestAllowModelAddsAnAuxiliaryModelButNeverAURL(t *testing.T) {
+	const id = "hf.co/example/aux-model:Q4_K_M"
+	if err := ValidateModelID(id); err == nil {
+		t.Fatalf("%s allowed before registration", id)
+	}
+	if err := AllowModel(id); err != nil {
+		t.Fatalf("AllowModel() error = %v", err)
+	}
+	if err := ValidateModelID(id); err != nil {
+		t.Fatalf("ValidateModelID() after AllowModel = %v", err)
+	}
+	for _, bad := range []string{"", "https://evil.test/m", "model.gguf", "file:/tmp/m"} {
+		if err := AllowModel(bad); err == nil {
+			t.Fatalf("AllowModel(%q) error = nil", bad)
+		}
+	}
+	for _, chat := range AllowedChatModels() {
+		if chat == id {
+			t.Fatal("an auxiliary model must not join the chat model catalog")
+		}
+	}
+}
