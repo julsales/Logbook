@@ -20,7 +20,7 @@ Docker is development/CI/packaging infrastructure only, not an end-user runtime 
 - Production Go behavior belongs in focused `internal/...` packages.
 - Native dialogs, OS paths, filesystem hardening, and process wrappers belong in `internal/platform/`.
 - Frontend code lives in `frontend/`; generated Wails bindings live in `frontend/wailsjs/`.
-- Unit tests live beside source; `tests/integration/` is integration/e2e coverage.
+- Go unit tests live beside source as `*_test.go`; frontend tests live in `frontend/src/tests/` (mirroring `components/` and `lib/`); `tests/integration/` is integration/e2e coverage, `tests/ci/` holds CI test scripts and `tests/docs/` the documentation consistency checks.
 - Production code is organized by stable domains, never implementation phases.
 
 ## Maintainability and module design

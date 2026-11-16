@@ -5,7 +5,7 @@
 # real weights and does not touch the network beyond 127.0.0.1.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 mkdir -p frontend/dist
 if [[ ! -f frontend/dist/index.html ]]; then

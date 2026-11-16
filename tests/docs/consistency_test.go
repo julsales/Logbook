@@ -1,10 +1,19 @@
-package specs
+// Package docs checks that the documentation routers and specs stay consistent.
+package docs
 
 import (
 	"os"
 	"strings"
 	"testing"
 )
+
+// TestMain runs every check from specs/, so paths below stay relative to it.
+func TestMain(m *testing.M) {
+	if err := os.Chdir("../../specs"); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
 
 func readSpec(t *testing.T, path string) string {
 	t.Helper()

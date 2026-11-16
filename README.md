@@ -84,10 +84,10 @@ Additional checks used by CI and packaging work:
 ```bash
 scripts/check-linux-packaging-sources.sh
 scripts/check-windows-packaging-sources.sh
-scripts/test-model-pull.sh
+tests/ci/test-model-pull.sh
 ```
 
-`scripts/test-model-pull.sh` uses a loopback Ollama stub; it does not download real model weights.
+`tests/ci/test-model-pull.sh` uses a loopback Ollama stub; it does not download real model weights.
 
 CI includes Linux pure-Go tests, Linux CGO/path/SQLite coverage, Windows path/SQLite coverage, AppImage packaging smoke tests, and Windows NSIS smoke tests.
 
@@ -165,6 +165,8 @@ migrations/sqlite/            Ordered SQLite migrations
 frontend/                     React + Vite frontend (tests in frontend/src/tests/)
 specs/                        Durable product/business/technical contracts
 docs/                         Contributor and operational documentation
+tests/ci/                     CI test scripts (model pull, artifact cleanup)
+tests/docs/                   Documentation/spec consistency checks
 tests/integration/            Integration/e2e coverage
 cmd/logbook-ml/               Offline ML commands that need the app's code (training is in Logbook-ML)
 scripts/                      CI, packaging, release, and smoke helpers

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const workflowUrl = new URL("../.github/workflows/ci-artifact-cleanup.yml", import.meta.url);
+const workflowUrl = new URL("../../.github/workflows/ci-artifact-cleanup.yml", import.meta.url);
 const workflow = readFileSync(workflowUrl, "utf8");
 
 function extractScript(yaml) {
