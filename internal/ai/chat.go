@@ -147,7 +147,7 @@ func (c *ChatClient) CompleteStream(ctx context.Context, modelID, instructions, 
 		c.logger().Info("chat completion finished", "model", modelID, "status", resp.StatusCode)
 	}
 
-	return content, nil
+	return stripGuardCommentary(content), nil
 }
 
 func buildUserContent(instructions, document string) string {
@@ -298,13 +298,6 @@ func wrapDocument(document string) string {
 	b.WriteByte('\n')
 	b.WriteString(DocumentEnd)
 	return b.String()
-}
-
-func escapeDocumentDelimiters(document string) string {
-	return strings.NewReplacer(
-		DocumentBegin, "BEGIN\\u005fNOTE\\u005fDOCUMENT",
-		DocumentEnd, "END\\u005fNOTE\\u005fDOCUMENT",
-	).Replace(document)
 }
 
 func (c *ChatClient) logger() *slog.Logger {
