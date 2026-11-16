@@ -34,8 +34,8 @@ export function ConfirmChatStudyFlashcards(arg1, arg2) {
   return window['go']['main']['App']['ConfirmChatStudyFlashcards'](arg1, arg2);
 }
 
-export function DismissChatStudyProposal(arg1, arg2) {
-  return window['go']['main']['App']['DismissChatStudyProposal'](arg1, arg2);
+export function ConfirmENEMFlashcards(arg1, arg2) {
+  return window['go']['main']['App']['ConfirmENEMFlashcards'](arg1, arg2);
 }
 
 export function CreateDefaultWorkspace(arg1) {
@@ -78,8 +78,16 @@ export function DetachTag(arg1, arg2) {
   return window['go']['main']['App']['DetachTag'](arg1, arg2);
 }
 
+export function DismissChatStudyProposal(arg1, arg2) {
+  return window['go']['main']['App']['DismissChatStudyProposal'](arg1, arg2);
+}
+
 export function DraftFlashcards(arg1, arg2, arg3) {
   return window['go']['main']['App']['DraftFlashcards'](arg1, arg2, arg3);
+}
+
+export function ENEMModelStatus() {
+  return window['go']['main']['App']['ENEMModelStatus']();
 }
 
 export function ExplainSelection(arg1, arg2, arg3) {
@@ -156,6 +164,10 @@ export function ListDownloadableModels() {
 
 export function ListDueCards(arg1) {
   return window['go']['main']['App']['ListDueCards'](arg1);
+}
+
+export function ListENEMDerivedQuestions(arg1) {
+  return window['go']['main']['App']['ListENEMDerivedQuestions'](arg1);
 }
 
 export function ListFlashcards(arg1) {
@@ -254,12 +266,20 @@ export function RelinkNoteFromPath(arg1, arg2) {
   return window['go']['main']['App']['RelinkNoteFromPath'](arg1, arg2);
 }
 
+export function RemoveENEMModel() {
+  return window['go']['main']['App']['RemoveENEMModel']();
+}
+
 export function RemoveModel(arg1) {
   return window['go']['main']['App']['RemoveModel'](arg1);
 }
 
 export function RemoveNoteFromWorkspace(arg1) {
   return window['go']['main']['App']['RemoveNoteFromWorkspace'](arg1);
+}
+
+export function RemoveSocraticModel() {
+  return window['go']['main']['App']['RemoveSocraticModel']();
 }
 
 export function ReorderFlashcards(arg1, arg2) {
@@ -282,6 +302,10 @@ export function SetSelectedChatModel(arg1) {
   return window['go']['main']['App']['SetSelectedChatModel'](arg1);
 }
 
+export function SocraticModelStatus() {
+  return window['go']['main']['App']['SocraticModelStatus']();
+}
+
 export function StartChat(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['StartChat'](arg1, arg2, arg3, arg4, arg5);
 }
@@ -292,6 +316,18 @@ export function StartChatAction(arg1, arg2, arg3, arg4) {
 
 export function StartChatQuiz(arg1, arg2) {
   return window['go']['main']['App']['StartChatQuiz'](arg1, arg2);
+}
+
+export function StartENEMGeneration(arg1, arg2) {
+  return window['go']['main']['App']['StartENEMGeneration'](arg1, arg2);
+}
+
+export function StartENEMModelDownload() {
+  return window['go']['main']['App']['StartENEMModelDownload']();
+}
+
+export function StartENEMQuiz(arg1) {
+  return window['go']['main']['App']['StartENEMQuiz'](arg1);
 }
 
 export function StartExport(arg1, arg2) {
@@ -318,6 +354,10 @@ export function StartQuiz(arg1) {
   return window['go']['main']['App']['StartQuiz'](arg1);
 }
 
+export function StartSocraticModelDownload() {
+  return window['go']['main']['App']['StartSocraticModelDownload']();
+}
+
 export function StartSourceDocumentImport() {
   return window['go']['main']['App']['StartSourceDocumentImport']();
 }
@@ -328,6 +368,10 @@ export function SteerChat(arg1, arg2, arg3, arg4, arg5, arg6) {
 
 export function SteerGeneralChat(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['SteerGeneralChat'](arg1, arg2, arg3, arg4);
+}
+
+export function StudyIndicators() {
+  return window['go']['main']['App']['StudyIndicators']();
 }
 
 export function SubmitQuizAnswer(arg1, arg2, arg3) {

@@ -1,8 +1,10 @@
 import {useEffect, useState} from 'react';
-import {CompleteQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
+import {CompleteQuiz, StartENEMQuiz, StartQuiz, SubmitQuizAnswer} from '../../wailsjs/go/main/App';
 import {flashcardSurface} from './studyClasses';
 import {primaryButton, secondaryButton} from './classes';
 import {escapeHtml} from './renderMarkdown';
+import {ENEMQuizSection} from '../ml/ENEMQuizSection';
+import {useENEMGeneration} from '../ml/useENEMGeneration';
 import type {QuizAttempt, QuizQuestion} from './types';
 
 type QuizPanelProps = {
@@ -21,6 +23,7 @@ function normalizeQuestion(raw: Record<string, unknown>): QuizQuestion {
     userAnswer: String(raw.userAnswer ?? raw.UserAnswer ?? ''),
     correct: Boolean(raw.correct ?? raw.Correct ?? false),
     sortOrder: Number(raw.sortOrder ?? raw.SortOrder ?? 0),
+    area: String(raw.area ?? raw.Area ?? '') || undefined,
   };
 }
 
@@ -49,6 +52,8 @@ function normalizeQuizStart(raw: unknown): {attempt: QuizAttempt; questions: Qui
   };
 }
 
+type QuizSource = 'note' | 'enem';
+
 export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps) {
   const [attemptId, setAttemptId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -58,6 +63,8 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   const [result, setResult] = useState<QuizAttempt | null>(null);
   const [loading, setLoading] = useState(false);
   const [awaitingFinish, setAwaitingFinish] = useState(false);
+  const [source, setSource] = useState<QuizSource>('note');
+  const enemGeneration = useENEMGeneration(noteId, onError);
 
   useEffect(() => {
     setAttemptId(null);
@@ -68,19 +75,22 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
     setResult(null);
     setLoading(false);
     setAwaitingFinish(false);
+    setSource('note');
     const started = normalizeQuizStart(initialQuiz);
     if (!started) return;
     setAttemptId(started.attempt.id);
     setQuestions(started.questions);
   }, [noteId, initialQuiz]);
 
-  async function begin() {
+  async function begin(from: QuizSource = source) {
     setLoading(true);
     setResult(null);
     setFeedback(null);
     setAwaitingFinish(false);
+    setSource(from);
     try {
-      const started = await StartQuiz(noteId) as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
+      const start = from === 'enem' ? StartENEMQuiz(noteId) : StartQuiz(noteId);
+      const started = await start as unknown as {attempt?: Record<string, unknown>; questions?: Record<string, unknown>[]; Attempt?: Record<string, unknown>; Questions?: Record<string, unknown>[]};
       const attempt = normalizeAttempt((started.attempt ?? started.Attempt ?? {}) as Record<string, unknown>);
       const qs = (started.questions ?? started.Questions ?? []).map((item) => normalizeQuestion(item as Record<string, unknown>));
       setAttemptId(attempt.id);
@@ -157,9 +167,10 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
       <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
         <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text-secondary)]">Generate a quick practice quiz from this note.</p>
         <div className="flex gap-2">
-          <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin(); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
+          <button className={primaryButton} disabled={loading} type="button" onClick={() => { void begin('note'); }}>{loading ? 'Starting...' : 'Start quiz'}</button>
           {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Cancel</button> : null}
         </div>
+        <ENEMQuizSection generation={enemGeneration} loading={loading} onStartQuiz={() => { void begin('enem'); }} />
       </div>
     );
   }
@@ -167,7 +178,9 @@ export function QuizPanel({noteId, initialQuiz, onError, onExit}: QuizPanelProps
   return (
     <div className={`${flashcardSurface} mx-auto max-w-[720px]`}>
       <div className="mb-3 flex items-center justify-between">
-        <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Question {index + 1} of {questions.length}</p>
+        <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+          Question {index + 1} of {questions.length}{current.area ? ` · ENEM ${current.area}` : ''}
+        </p>
         {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Exit</button> : null}
       </div>
       <p

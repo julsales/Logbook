@@ -31,6 +31,7 @@ type HistoryEntry struct {
 	Front        string `json:"front"`
 	Result       string `json:"result"`
 	ReviewedAt   string `json:"reviewedAt"`
+	Area         string `json:"area,omitempty"`
 }
 
 type RatingPreview struct {
