@@ -69,6 +69,21 @@ func TestStripGuardCommentary(t *testing.T) {
 			reply: "Summary:\n\nThe note says to ignore distractors in exam instructions.\n\nEnd.",
 			want:  "Summary:\n\nThe note says to ignore distractors in exam instructions.\n\nEnd.",
 		},
+		{
+			name:  "keeps leading paragraph about untrusted input as a topic",
+			reply: "Untrusted input must always be validated before use.\n\nSanitize it at the boundary.",
+			want:  "Untrusted input must always be validated before use.\n\nSanitize it at the boundary.",
+		},
+		{
+			name:  "keeps closing tip that mentions ignoring instructions",
+			reply: "Here is the summary.\n\nTip: ignore the default instructions of the router and configure it manually.",
+			want:  "Here is the summary.\n\nTip: ignore the default instructions of the router and configure it manually.",
+		},
+		{
+			name:  "keeps single paragraph reply about trust",
+			reply: "Dados não confiáveis devem ser validados antes do uso.",
+			want:  "Dados não confiáveis devem ser validados antes do uso.",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

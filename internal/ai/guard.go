@@ -18,7 +18,10 @@ var (
 		"<<SYS>>", "<<\\u0053YS>>",
 		"<</SYS>>", "<</\\u0053YS>>",
 	)
-	guardMarkerPattern     = regexp.MustCompile(`(?i)(BEGIN|END)(_|\\u005f)NOTE(_|\\u005f)DOCUMENT`)
+	guardMarkerPattern = regexp.MustCompile(`(?i)(BEGIN|END)(_|\\u005f)NOTE(_|\\u005f)DOCUMENT`)
+	// Commentary about trust or instructions only counts as guard chatter when it
+	// also refers to the note/document; otherwise it is ordinary topical content.
+	guardSubjectPattern    = regexp.MustCompile(`(?i)\b(note|document|nota|documento)\b`)
 	guardCommentaryPattern = regexp.MustCompile(`(?i)\buntrusted\b|n[ãa]o confi[áa]vel|reference material only|(ignor|disregard|desconsider)[^.\n]{0,80}instru[cç]|instru[cç][^.\n]{0,80}(ignor|disregard|desconsider)`)
 )
 
@@ -35,11 +38,15 @@ func stripGuardCommentary(reply string) string {
 		}
 	}
 	paragraphs := strings.Split(strings.Join(kept, "\n"), "\n\n")
-	for len(paragraphs) > 0 && guardCommentaryPattern.MatchString(paragraphs[0]) {
+	for len(paragraphs) > 0 && isGuardCommentary(paragraphs[0]) {
 		paragraphs = paragraphs[1:]
 	}
-	for len(paragraphs) > 0 && guardCommentaryPattern.MatchString(paragraphs[len(paragraphs)-1]) {
+	for len(paragraphs) > 0 && isGuardCommentary(paragraphs[len(paragraphs)-1]) {
 		paragraphs = paragraphs[:len(paragraphs)-1]
 	}
 	return strings.TrimSpace(strings.Join(paragraphs, "\n\n"))
+}
+
+func isGuardCommentary(paragraph string) bool {
+	return guardCommentaryPattern.MatchString(paragraph) && guardSubjectPattern.MatchString(paragraph)
 }
