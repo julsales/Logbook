@@ -139,12 +139,15 @@ func modelInstalled(installed []string, id string) bool {
 
 // ResolveChatModel returns a stored catalog chat ID, or the hardware recommendation.
 func ResolveChatModel(stored string, h Hardware) string {
+	return ResolveChatModelForLanguage(stored, h, "")
+}
+
+// ResolveChatModelForLanguage returns a stored catalog chat ID, or the
+// recommendation for this hardware and output language.
+func ResolveChatModelForLanguage(stored string, h Hardware, language string) string {
 	trimmed := strings.TrimSpace(stored)
-	if trimmed == "" || trimmed == EmbedModel {
-		return Recommend(h).ChatModel
-	}
-	if err := ValidateModelID(trimmed); err != nil {
-		return Recommend(h).ChatModel
+	if trimmed == "" || trimmed == EmbedModel || ValidateModelID(trimmed) != nil {
+		return RecommendForLanguage(h, language).ChatModel
 	}
 	return trimmed
 }

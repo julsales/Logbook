@@ -674,10 +674,7 @@ func (a *App) SelectedChatModel() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if stored == "" || stored == ai.EmbedModel || ai.ValidateModelID(stored) != nil {
-		return recommended, nil
-	}
-	return stored, nil
+	return ai.ResolveChatModelForLanguage(stored, ai.ProbeHardware(), a.outputLanguage()), nil
 }
 
 func (a *App) SetSelectedChatModel(id string) error {
