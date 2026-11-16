@@ -782,6 +782,7 @@ func TestValidateVaultPathRejectsTraversal(t *testing.T) {
 		{"clean relative", "notes/biology.md", false},
 		{"dot-dot escape", "../outside.md", true},
 		{"absolute path", absolutePath, true},
+		{"rooted path", "/outside.md", true},
 		{"vault root", ".", true},
 		{"dot-prefixed filename", "..draft.md", false},
 		{"simple name", "42-mitochondria.md", false},

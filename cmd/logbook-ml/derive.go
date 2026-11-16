@@ -9,22 +9,45 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"time"
 
 	"logbook/internal/ai"
 	"logbook/internal/chat"
-	"logbook/internal/derived"
-	"logbook/internal/enem"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 )
 
-const (
-	defaultBasePath    = "ml-experiments/base-questions.jsonl"
-	defaultDerivedPath = "ml-experiments/derived.jsonl"
+var (
+	defaultBasePath    = mlData("base-questions.jsonl")
+	defaultDerivedPath = mlData("derived.jsonl")
 )
+
+var newCompleter = func() derived.Completer {
+	return chat.ChatClientAdapter{Client: &ai.ChatClient{}}
+}
+
+// newStagedGenerator builds the multiple-choice generator: Ollama with JSON
+// schemas, and nomic-embed-text for the near-duplicate check.
+var newStagedGenerator = func(completer derived.StructuredCompleter, timeout time.Duration, similarity float64) interface {
+	Generate(ctx context.Context, base enem.Question, split, model string) (derived.Generation, error)
+} {
+	if completer == nil {
+		completer = ollamaJSON{NumPredict: 9000}
+	}
+	return derived.StagedGenerator{
+		Completer:       completer,
+		Embedder:        &ai.ChatClient{},
+		EmbedModel:      ai.EmbedModel,
+		SimilarityLimit: similarity,
+		Timeout:         timeout,
+	}
+}
 
 func init() {
-	register("derive-sample", "draw the stratified dev (2022–2023) and test (2024) base questions (RF02)", runDeriveSample)
+	register("derive-sample", "draw the stratified dev (2009–2017, 2022, 2023, 2025) and test (2024) base questions (RF02)", runDeriveSample)
 	register("derive-generate", "generate three derived questions per base question and model (RF02)", runDeriveGenerate)
+	register("derive-verify", "re-judge derived items with an external verifier model over OpenRouter (RF02)", runDeriveVerify)
 	register("derive-report", "format, diversity, and latency report per model (RF02)", runDeriveReport)
 }
 
@@ -32,7 +55,7 @@ func runDeriveSample(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("derive-sample", flag.ContinueOnError)
 	wsPath := workspaceFlag(fs)
 	out := fs.String("out", defaultBasePath, "output JSONL of base questions")
-	devYears := fs.String("dev-years", "2022,2023", "editions for development")
+	devYears := fs.String("dev-years", "2009,2010,2011,2012,2013,2014,2015,2016,2017,2022,2023,2025", "editions for development")
 	testYears := fs.String("test-years", "2024", "editions for the single held-out test")
 	devN := fs.Int("dev", 100, "development base questions")
 	testN := fs.Int("test", 48, "test base questions")
@@ -102,6 +125,10 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 	models := fs.String("models", "qwen3:4b,qwen3:1.7b", "comma-separated Ollama models")
 	limit := fs.Int("limit", 0, "stop after this many new generations (0 = all)")
 	timeout := fs.Duration("timeout", 10*time.Minute, "per-generation limit; a timed-out generation counts as a model failure (0 = none)")
+	workers := fs.Int("workers", 2, "base questions generated in parallel; each one adds a context to VRAM")
+	similarity := fs.Float64("similarity", 0.93, "discard items whose distractor reaches this nomic-embed-text cosine to the key (0 = off)")
+	api := fs.String("api", "", "OpenRouter model id to generate with instead of local Ollama (e.g. qwen/qwen3-14b); -models then names it in the output")
+	envFile := fs.String("env", mlEnvFile(), "file with OPENROUTER_API_KEY when it is not in the environment")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -133,28 +160,67 @@ func runDeriveGenerate(args []string, stdout io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	generator := derived.Generator{Completer: chat.ChatClientAdapter{Client: &ai.ChatClient{}}, Timeout: *timeout}
-	created := 0
+	var completer derived.StructuredCompleter
+	if *api != "" {
+		key, err := openRouterKey(*envFile)
+		if err != nil {
+			return err
+		}
+		completer = openRouterJSON{Model: *api, Key: key}
+	}
+	generator := newStagedGenerator(completer, *timeout, *similarity)
+	type job struct {
+		model string
+		base  derived.BaseQuestion
+	}
+	var jobs []job
 	for _, model := range modelIDs {
 		for _, base := range bases {
-			if *limit > 0 && created >= *limit {
-				break
-			}
 			key := derived.Generation{Model: model, BaseID: base.Question.ID}.Key()
-			if seen[key] {
+			if seen[key] || (*limit > 0 && len(jobs) >= *limit) {
 				continue
 			}
-			generation, err := generator.Generate(ctx, base.Question, base.Split, model)
-			if err != nil {
-				return err
-			}
-			if err := appender.Append(generation); err != nil {
-				return err
-			}
-			seen[key] = true
-			created++
-			fmt.Fprintf(stdout, "%s %s format=%t diverse=%t %.1fs\n", model, base.Question.ID, generation.FormatValid, generation.Diverse, generation.Seconds)
+			jobs = append(jobs, job{model, base})
 		}
+	}
+	var mu sync.Mutex
+	var firstErr error
+	created := 0
+	queue := make(chan job)
+	var wg sync.WaitGroup
+	for range max(*workers, 1) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range queue {
+				generation, err := generator.Generate(ctx, j.base.Question, j.base.Split, j.model)
+				mu.Lock()
+				switch {
+				case err != nil:
+					if firstErr == nil {
+						firstErr = err
+					}
+				default:
+					if err := appender.Append(generation); err != nil && firstErr == nil {
+						firstErr = err
+					}
+					created++
+					fmt.Fprintf(stdout, "%s %s kept=%d rejected=%d format=%t %.1fs\n", j.model, j.base.Question.ID, len(generation.Pairs), len(generation.Rejected), generation.FormatValid, generation.Seconds)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, j := range jobs {
+		if ctx.Err() != nil {
+			break
+		}
+		queue <- j
+	}
+	close(queue)
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
 	}
 	fmt.Fprintf(stdout, "generated %d new triples into %s\n", created, *out)
 	return nil
@@ -229,4 +295,82 @@ func dataKind(synthetic bool) string {
 		return "synthetic (LLM-generated)"
 	}
 	return "real"
+}
+
+func runDeriveVerify(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("derive-verify", flag.ContinueOnError)
+	in := fs.String("in", defaultDerivedPath, "generations JSONL from derive-generate")
+	out := fs.String("out", mlData("derived-verified.jsonl"), "verified generations JSONL (appended; done bases are skipped)")
+	model := fs.String("model", "deepseek/deepseek-v4.1-flash-1017", "OpenRouter verifier model")
+	envFile := fs.String("env", mlEnvFile(), "file with OPENROUTER_API_KEY when it is not in the environment")
+	workers := fs.Int("workers", 16, "generations verified in parallel")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	key, err := openRouterKey(*envFile)
+	if err != nil {
+		return err
+	}
+	generations, err := readJSONL[derived.Generation](*in, false)
+	if err != nil {
+		return err
+	}
+	if err := trimUnfinishedTail(*out); err != nil {
+		return err
+	}
+	done, err := readJSONL[derived.Generation](*out, true)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, g := range done {
+		seen[g.Key()] = true
+	}
+	appender, err := openAppender(*out)
+	if err != nil {
+		return err
+	}
+	defer appender.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	verifier := derived.Verifier{Completer: openRouterJSON{Model: *model, Key: key}, Model: *model}
+	queue := make(chan derived.Generation)
+	var mu sync.Mutex
+	var firstErr error
+	passed, total := 0, 0
+	var wg sync.WaitGroup
+	for range max(*workers, 1) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for g := range queue {
+				verified, err := verifier.Verify(ctx, g)
+				mu.Lock()
+				if err != nil {
+					if firstErr == nil {
+						firstErr = err
+					}
+				} else if err := appender.Append(verified); err != nil && firstErr == nil {
+					firstErr = err
+				} else {
+					passed += len(verified.Pairs)
+					total += len(verified.Pairs) + len(verified.Rejected)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, g := range generations {
+		if seen[g.Key()] || ctx.Err() != nil {
+			continue
+		}
+		queue <- g
+	}
+	close(queue)
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	fmt.Fprintf(stdout, "verified into %s: %d items pass of %d judged or discarded\n", *out, passed, total)
+	return nil
 }

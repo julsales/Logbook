@@ -1,0 +1,65 @@
+import {useCallback, useEffect, useState} from 'react';
+import {CancelOperation, SelectedChatModel, StartENEMGeneration} from '../../wailsjs/go/main/App';
+import {onWailsEvent} from '../lib/wailsEvents';
+import {ENEM_GENERATION_DONE_EVENT, ENEM_GENERATION_ERROR_EVENT, loadDerivedQuestions} from './enemQuestions';
+
+export type ENEMGeneration = {
+  derivedCount: number;
+  generating: boolean;
+  generate: () => Promise<void>;
+  cancel: () => void;
+};
+
+/**
+ * Generation state for a note's ENEM-derived questions. The quiz panel owns it
+ * rather than the ENEM section, because the section unmounts while a quiz is
+ * running and a failure in that window must still reach the user.
+ */
+export function useENEMGeneration(noteId: number, onError?: (message: string) => void): ENEMGeneration {
+  const [derivedCount, setDerivedCount] = useState(0);
+  const [job, setJob] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    const derived = await loadDerivedQuestions(noteId);
+    setDerivedCount(derived.length);
+  }, [noteId]);
+
+  useEffect(() => {
+    setJob(null);
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    const offDone = onWailsEvent<{noteId?: number}>(ENEM_GENERATION_DONE_EVENT, (payload) => {
+      if (Number(payload?.noteId) !== noteId) return;
+      setJob(null);
+      void refresh();
+    });
+    const offError = onWailsEvent<{noteId?: number; message?: string}>(ENEM_GENERATION_ERROR_EVENT, (payload) => {
+      if (Number(payload?.noteId) !== noteId) return;
+      setJob(null);
+      if (payload?.message !== 'canceled') onError?.(payload?.message || 'ENEM question generation failed.');
+    });
+    return () => {
+      offDone();
+      offError();
+    };
+  }, [noteId, onError, refresh]);
+
+  const generate = useCallback(async () => {
+    try {
+      const model = await SelectedChatModel();
+      setJob(await StartENEMGeneration(noteId, model));
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Could not generate ENEM questions.');
+    }
+  }, [noteId, onError]);
+
+  const cancel = useCallback(() => {
+    if (!job) return;
+    void Promise.resolve(CancelOperation(job)).catch(() => {});
+    setJob(null);
+  }, [job]);
+
+  return {derivedCount, generating: job != null, generate, cancel};
+}
