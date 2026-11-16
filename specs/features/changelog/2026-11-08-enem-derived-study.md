@@ -1,3 +1,5 @@
 # 2026-11-08 — ENEM-derived questions feed the quiz and FSRS flashcards
 
+> Superseded in part: the folder-picker import was replaced by the ENEM model download, and the code moved to `internal/ml/enemstudy` ([ADR 0025](../../../docs/decisions/0025-ml-features-are-downloadable-predictive-models.md)).
+
 LOG-18 (RF05 + RF07) brings Front A of the ML track into the app. The dataset imported by RF01 is now loaded from Settings with the native folder picker and embedded in a background job. For an open note, the quiz panel retrieves related ENEM questions, derives new question/answer pairs with the selected local model (RF02 generator), runs them through the RF06 filter contract, and stores them in `enem_derived_questions` with base question, area, model, and verdict. Approved and unfiltered pairs are a quiz source separate from the note-body quiz; rejected pairs are never served. The flashcards tab offers the same pairs for confirmation, and only then are cards created, tagged with their ENEM area and base question so review history groups by area. Until the RF06 classifier is wired, `enemstudy.Unfiltered` marks every pair `unfiltered`.

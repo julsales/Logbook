@@ -16,6 +16,7 @@ The original phase plan has been completed far enough that the repository now do
 - Note summaries and note-scoped AI study actions.
 - Note-specific Ask / Explain / Socratic chat.
 - Cross-note RAG chat with citations and supplemental knowledge-base documents.
+- Two optional downloadable predictive models (ML track): the ENEM model, which brings ENEM-derived quizzes and flashcards, and the Socratic model, which turns on Socratic mode.
 - Linux AppImage and Windows NSIS packaging, plus version-tagged GitHub Releases.
 
 ## ML track
@@ -160,9 +161,11 @@ leave generated bindings or `go.mod` modified in the working tree.
 
 ```text
 app.go, main.go, wails.json   Wails entry and thin bindings
+app_ml.go                     Wails methods and wiring of the ML-track features
 internal/                     Focused Go domain/service packages
+internal/ml/                  ML-track packages: model download, inference, ENEM study, evaluation
 migrations/sqlite/            Ordered SQLite migrations
-frontend/                     React + Vite frontend (tests in frontend/src/tests/)
+frontend/                     React + Vite frontend (tests in frontend/src/tests/; ML screens in frontend/src/ml/)
 specs/                        Durable product/business/technical contracts
 docs/                         Contributor and operational documentation
 tests/ci/                     CI test scripts (model pull, artifact cleanup)
@@ -172,7 +175,7 @@ cmd/logbook-ml/               Offline ML commands that need the app's code (trai
 scripts/                      CI, packaging, release, and smoke helpers
 ```
 
-`PLAN.md`, the old standalone wireframe implementation, and phase-by-phase agent execution specs are intentionally not part of the active documentation tree. Their history remains available through Git.
+`PLAN.md` and the old standalone wireframe implementation are intentionally not part of the active documentation tree, and the phase-by-phase agent execution specs are kept only as history in `specs/history/`. Their history remains available through Git.
 
 ## Import behavior
 
