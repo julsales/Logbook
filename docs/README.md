@@ -14,7 +14,7 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 
 ## Academic proposal
 
-[`ml/docs/Logbook_Revisao_SR1.pdf`](../ml/docs/Logbook_Revisao_SR1.pdf) is the SR1-revised project proposal (CESAR School, Grupo 5). Its Machine Learning scope is summarized as a current contract in [`../specs/features/ml-track.md`](../specs/features/ml-track.md). Everything else about the ML track (training, evals, dashboard, data and its docs) lives in [`ml/`](../ml/README.md); [`ml/docs/README.md`](../ml/docs/README.md) explains how to run each ML step.
+The ML track (SR1-revised proposal, its contract, training, evaluations, dashboard, data and docs) lives in [Logbook-Team/logbook-ml](https://github.com/Logbook-Team/logbook-ml): start from its README; the contract is `docs/specs/ml-track.md` there. This repository keeps only the app side of the ML features (`app_ml.go`, `internal/enemstudy`, `internal/studystats`, `frontend/src/ml/`), which imports the ML Go module from that repository.
 
 ## Current specs vs history
 

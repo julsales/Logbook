@@ -39,7 +39,7 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Reconcile mismatches instead of silently deleting or overwriting user content.
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
 - Do not create phase-shaped production folders.
-- ML-track code is kept apart: Go packages under `internal/ml/`, Wails methods in `app_ml.go`, frontend under `frontend/src/ml/`. Core packages must not import `internal/ml/`.
+- The ML track lives in the repository `Logbook-Team/logbook-ml` (training, evaluations, data, docs, its contract, and the ML Go module `github.com/Logbook-Team/logbook-ml`). Here, only the app side of ML features: Wails methods in `app_ml.go`, `internal/enemstudy`, `internal/studystats`, frontend under `frontend/src/ml/`. Core packages must not import the ML module or those packages. Do not add ML code, data or docs to this repository.
 
 ## Engineering workflow and maintainability
 
