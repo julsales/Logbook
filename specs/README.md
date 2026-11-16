@@ -2,7 +2,7 @@
 
 Use this file to select the **smallest current context set** for a task. Do not preload every spec.
 
-Always read root `CONTEXT.md` first for current human-confirmed decisions.
+Always read root `CONTEXT.md` first: it lists the decisions in force, each one an ADR in `docs/decisions/`.
 
 | Task area | Load these current specs |
 | --- | --- |

@@ -1,6 +1,6 @@
 # ML track: what lives here and what lives in Logbook-ML
 
-The ML track is split between two repositories in the Logbook-Team organization (decided 2026-11-16, see `CONTEXT.md`).
+The ML track is split between two repositories in the Logbook-Team organization (decided 2026-11-16, [ADR 0026](decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md)).
 
 - **[Logbook-ML](https://github.com/Logbook-Team/Logbook-ML) trains the models.** It holds the data, the Python training, MLflow, the ML dashboard, Docker Compose, the course documents and the evaluation of the models themselves. It does not import or run any code from this repository.
 - **Logbook (this repository) runs the models.** Everything the app executes stays here in Go and TypeScript: model inference, the model download, the ML screens, and the offline commands that need the app's code (`cmd/logbook-ml`).

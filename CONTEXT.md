@@ -1,174 +1,54 @@
 # Logbook — Project Context
 
-This is the living record of **human-confirmed, durable project decisions** and shared terminology. It exists so decisions made in conversation do not disappear when an agent/session changes.
+The short index of the **durable user decisions** in force and the shared terminology. Each decision lives in its own ADR under [`docs/decisions/`](docs/decisions/README.md); this file only says which ones are in force and what they are about. Detailed behavior belongs in the focused spec linked from `specs/README.md`.
 
-It is intentionally short. Detailed behavior belongs in focused specs linked from `specs/README.md`; implementation history belongs in changelogs and `specs/history/`.
+## How to record a decision
 
-## How agents maintain this file
+A durable user decision changes or constrains product behavior, UX, architecture, scope, repository workflow, or shared terminology.
 
-A durable user decision is one that changes or constrains product behavior, UX, architecture, scope, repository workflow, or shared terminology.
+1. Write a new ADR from [`docs/decisions/template.md`](docs/decisions/template.md) with the next number ([0027](docs/decisions/0027-record-decisions-as-adrs.md)).
+2. If it replaces a decision, mark the old ADR `Superseded by` the new one and remove the old one from the list below. Superseded decisions stay in `docs/decisions/`, never here.
+3. Reconcile the affected focused spec in the same change, and add the new ADR to the list below.
 
-When the user/maintainer makes a durable decision:
+Do not add history, debugging guesses, or agent preferences here. `go test ./tests/docs/` keeps this file under its size limit and checks that every ADR in force is listed.
 
-1. Record or update the concise current decision here.
-2. Reconcile the relevant **focused spec** in the same change.
-3. Add a dated changelog entry when preserving rationale/history will help future work.
-4. If the decision replaces an older one, move/mark the older entry under **Superseded decisions** with the date and replacement instead of silently deleting it.
+## Decisions in force
 
-Do not add transient debugging hypotheses, exploratory ideas, agent preferences, or implementation details that are already obvious from code/tests. Do not infer a user decision that was never made.
+**Data and import**
+- [0001](docs/decisions/0001-data-ownership-and-recovery.md) Markdown owns note bodies, SQLite owns app state; conflicts keep a recovery snapshot.
+- [0002](docs/decisions/0002-import-and-pdf-scope.md) Selectable-text PDF only; OCR is expansion scope.
 
-If this file conflicts with an old phase/task document, this file and the current focused specs win. If it conflicts with tested current behavior unexpectedly, surface the inconsistency and reconcile it rather than silently choosing one.
+**Study features**
+- [0006](docs/decisions/0006-agent-generated-study-artifacts.md) Models propose flashcards and quizzes through typed tools; nothing persists without confirmation.
+- [0010](docs/decisions/0010-quizzes-are-independent-of-flashcards.md) Quizzes come from the note, not from flashcards.
+- [0011](docs/decisions/0011-notes-chat-and-flashcard-presentation.md) Notes, chat and flashcard layout details.
+- [0020](docs/decisions/0020-study-indicators-per-enem-area.md) Read-only study indicators per ENEM area.
+- [0022](docs/decisions/0022-enem-derived-questions-in-the-quiz-and-as-flashcards.md) ENEM-derived questions as a quiz source and, after confirmation, flashcards.
 
-## Current durable decisions
+**Chat and AI**
+- [0015](docs/decisions/0015-chat-generation-controls.md) Generation shows at once, can be stopped, and keeps running in the background.
+- [0016](docs/decisions/0016-ai-output-language.md) One AI output language for new chat replies and study artifacts.
+- [0019](docs/decisions/0019-chat-steer-mode.md) Sending while a reply generates steers it instead of queueing.
+- [0005](docs/decisions/0005-managed-background-processes.md) Managed subprocesses open no console windows on Windows.
 
-### ML training lives in Logbook-Team/Logbook-ML; the app runs the models — 2026-11-16
+**Machine learning**
+- [0014](docs/decisions/0014-machine-learning-track-scope-sr1-revision.md) ML track scope; the contract lives in Logbook-ML.
+- [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) The ENEM model and the Socratic model are downloads that turn their features on.
+- [0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md) Training lives in Logbook-ML; this repository runs the models. What goes where: [`docs/ml.md`](docs/ml.md).
+- [0017](docs/decisions/0017-rag-evaluation.md) RAG evaluation protocol (RF08), with human raters only.
 
-- Julia decided, after talking to the professor, that the ML repository holds **only training**: `Logbook-Team/Logbook-ML` has the datasets, the Python training (classifier with scikit-learn, Socratic model with QLoRA), MLflow, the ML dashboard, Docker Compose, the course docs and the ML contract (`docs/specs/ml-track.md` and `docs/decisoes.md` there). Training does not depend on this repository's code.
-- Everything the app runs stays here in Go: `internal/ml/` (ENEM base and retrieval, derived questions, labeling, the questao_valida features and inference, the ENEM model bundle and its download, Socratic mode, RAG evaluation), `app_ml.go` and `frontend/src/ml/`. The app implements each trained model itself: `internal/ml/validity` runs the classifier exported by the training (logistic regression, KNN, decision tree or random forest) and is tested against scikit-learn's predictions (`testdata/sklearn-paridade.json`, generated by Logbook-ML's `src/enem/paridade.py`).
-- `cmd/logbook-ml` is the offline command line that needs the app's code: it generates derived questions and labeling sheets, computes the classifier features, packs the trained classifier with the ENEM questions into the downloadable `enem-model.json.gz` (`enem-model-pack`), and evaluates the app's RAG and chat. It reads and writes the Logbook-ML `data/` folder (`LOGBOOK_ML_DATA`, default `../Logbook-ML/data`); Logbook-ML only imports those result files into MLflow, the dashboard and the report.
-- The Socratic model's evaluation (RF10, with vs. without: the fine-tuned model against `qwen3:1.7b`) moved to Logbook-ML `src/socratic/avaliacao.py` (Julia, 2026-11-16). It measures the model, not the app, so it calls Ollama directly with the same message the app's Socratic mode sends and is logged in MLflow with the training. Here only the app-level Socratic mode tests remain. Issue RF10 moved to Logbook-ML. Examples of what goes where are in `docs/ml.md`.
+**Repository and workflow**
+- [0003](docs/decisions/0003-documentation-and-agent-context.md) Focused specs, history kept for reference only.
+- [0027](docs/decisions/0027-record-decisions-as-adrs.md) Decisions are ADRs; this file is only an index.
+- [0007](docs/decisions/0007-engineering-workflow-and-maintainability.md) RED-GREEN-REFACTOR, cohesive modules, low complexity.
+- [0028](docs/decisions/0028-conventional-commits-in-english.md) Conventional Commits in English.
+- [0029](docs/decisions/0029-repository-layout.md) Where tests live; local tool output stays out of git.
+- [0018](docs/decisions/0018-branch-and-pull-request-names-never-name-an-ai-tool.md) No AI tool names in branches or pull requests.
+- [0008](docs/decisions/0008-issue-tracking.md), [0009](docs/decisions/0009-issue-tracking-teams.md) Linear is the tracker, in the `Engineering` team, synced with `Logbook-Team/Logbook`.
+- [0004](docs/decisions/0004-generated-wails-bindings.md) Generated Wails bindings stay versioned.
+- [0012](docs/decisions/0012-ci-artifact-storage.md) Short-lived PR artifacts, cleaned on close.
 
-### Chat generation controls — 2026-10-25
-
-- Both chats show generation immediately and offer Stop. Accidental duplicate submissions are blocked while a start/steer call is pending; intentional follow-up messages retain the steering behavior of #136.
-- Stop targets the current job, including when its identifier arrives late. After Stop, the unsent question returns to the composer and the chat says the reply was stopped.
-- Leaving a note or the general chat does not cancel generation; the reply keeps running in the background and is shown on return (maintainer decision, 2026-11-16).
-- Generation events must be reconciled by the backend job identifier, including events arriving before the start response. An unknown or missing identifier cannot finish a pending UI run; late errors and cancellation failures must not replace feedback for a newer run.
-
-### AI output language — 2026-10-25
-
-- The bounded `ai.language` preference applies to newly generated chat replies, summaries, flashcards, and quizzes; it does not translate app UI or rewrite existing artifacts. Auto follows the OS locale, falling back to English for unavailable/unsupported locales.
-- The fixed system language directive takes precedence over conflicting chat pre-prompts. Pre-prompts remain chat-only, and note guards and structured-output schemas remain intact.
-- Language guidance uses documented family-level metadata, without fluency scores. Hardware fit remains a prerequisite; changing language never replaces an explicit model selection. Unverified support is labeled honestly.
-
-### CI artifact storage — 2026-10-20
-
-- Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.
-- New pushes cancel superseded CI runs for the same PR. Closing or merging a PR triggers cleanup of its CI artifacts, without deleting release assets or artifacts belonging to open PRs.
-- Version-tag releases retain their packaging uploads and publication flow.
-
-### RAG evaluation — 2026-10-25
-
-- RF08 evaluates ENEM and general-chat retrieval separately with 40 and 20 human-reviewed relevance queries. Hit@8 uses the first eight eligible results; MRR uses the full eligible production ranking, without the UI result cap.
-- Faithfulness, citation support, and answer relevance require two distinct human raters; no LLM judge or fabricated annotations. Query candidates are explicitly synthetic and unreviewed until the team supplies relevance judgments.
-- General chat currently exposes turn-level source references. Citation evaluation requires human alignment to verbatim answer sentences; unaligned references are unsupported. Reports name this protocol instead of claiming the app emits inline citations.
-- RF08 chunk identities distinguish source files and repeated occurrences, remaining stable when the same source-file inventory is rebuilt with different SQLite ids. Positive reference-support judgments require both a verbatim answer claim and an excerpt of its captured source; this measures support under human alignment, not model-emitted inline citation accuracy.
-- Experiment evidence stays in the ignored ML workspace. Aggregate reports omit note bodies, prompts, and generated answers and distinguish real/synthetic/mixed provenance.
-
-### Branch naming — 2026-10-25, widened 2026-11-10
-
-- Branch names and pull request titles must never contain the name of an AI tool or coding agent (`codex`, `claude`, `cursor`, `copilot`, or any similar tool); use descriptive names such as `feat/`, `fix/`, or `docs/`. The 2026-10-25 wording covered only `codex` and is superseded by this one.
-
-### Repository layout and commit conventions — 2026-11-16
-
-- Test layout: Go `_test.go` files stay beside their package; frontend tests live in `frontend/src/tests/`, mirroring `components/` and `lib/`; `tests/integration/` holds integration/e2e coverage, `tests/ci/` the CI test scripts, and `tests/docs/` the documentation consistency checks.
-- Local tool output such as `.impeccable/` is not versioned. `.claude/` and `.cursor/` stay versioned.
-- Model evaluation reports stay versioned in `scripts/eval-study-tools/results/`, because they decide which AI models stay in the app.
-- Commit messages and pull request titles follow the English Conventional Commits rules in `AGENTS.md` ("Commits and pull requests"), including no AI-tool trailers.
-
-### Documentation and agent context — 2026-09-15
-
-- The root `PLAN.md` is retired as an active source of truth. Its Phase 1 hardening snapshot is preserved under `specs/history/phase-1/hardening-plan.md` for regression/debugging context.
-- The standalone `wireframe/` implementation is retired. The production React UI is the screen-structure source of truth; `DESIGN.md` owns design tokens/system rules.
-- Completed phase/task specs remain available under `specs/history/` because they contain useful original intent, boundaries, tests, and bug-regression context. They are historical reference only, not current requirements.
-- Current specs are split into focused domain files and routed through `specs/README.md` so agents load only the context needed for a task.
-- Dated changelogs remain part of the repository as decision/rationale history.
-- The Matt Pocock engineering-skill setup remains supported through `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, and `docs/agents/domain.md`.
-- Agents must keep durable user decisions alive by updating this file and the affected focused spec in the same change.
-
-### Issue tracking — 2026-09-26
-
-- Linear is the canonical place to plan and manage Logbook issues and PRDs. GitHub Issues remains connected for repository and pull request context through the configured sync; do not maintain a separate GitHub Projects planning board or duplicate unsynced issues.
-- `docs/agents/issue-tracker.md` defines the operational workflow and sync boundary.
-
-### Issue tracking — teams — 2026-09-29
-
-- Linear is the canonical tracker for this repository's issues and PRDs, in the `Engineering` team (`LOG`), the former `Logbook - G5` team renamed; existing `LOG-*` identifiers were preserved.
-- Repository work stays attached to the `Logbook` project inside `Engineering`, and the Linear–GitHub issue sync covers `Engineering (LOG)` ↔ `Logbook-Team/Logbook` (moved from `julsales/Logbook` on 2026-11-16).
-- The workspace also has a `Design` team for design work that is outside this repository's scope; its conventions are kept in Linear, not in these docs.
-- This split uses the workspace's full team allowance on the current Free plan; a third team needs a plan change, and sub-teams need Business or Enterprise.
-
-### Engineering workflow and maintainability — 2026-09-19
-
-- Non-trivial behavior changes and testable bug fixes follow strict **RED-GREEN-REFACTOR**. Testable bug fixes include a regression test that fails before the fix and passes after it.
-- Production code is organized into focused, cohesive modules/packages by stable domain and responsibility. Avoid god objects, catch-all managers, cyclic dependencies, cross-layer shortcuts, and phase-shaped production code.
-- Keep cyclomatic complexity low by refactoring excessive branching and nesting into clearer responsibilities, guard clauses, focused helpers, table-driven dispatch, domain types, or explicit state machines as appropriate.
-- There is no arbitrary numeric cyclomatic-complexity limit unless repository tooling later adopts and enforces one; readability and safe testability are the governing constraints.
-- Prefer simple, explicit, testable code and narrow boundaries over clever abstractions, speculative interfaces, hidden indirection, or framework-style magic.
-
-### Data ownership and recovery
-
-- Markdown files are authoritative for user-authored note body content; SQLite is authoritative for app-managed state.
-- Edit conflicts use last-write-wins with user notification and a recovery snapshot of displaced content.
-- User content/history must not be silently deleted or overwritten during reconciliation/recovery.
-
-### Import and PDF scope
-
-- Selectable-text PDF import/export is supported; OCR for image-only PDFs remains expansion scope.
-- First-run import may create/restore the default workspace rather than requiring a separate manual setup step.
-
-### Machine Learning track scope (SR1 revision) — 2026-10-20
-
-- The revised proposal (`docs/Logbook_Revisao_SR1.pdf` in Logbook-ML) defines the ML scope; its contract lives in Logbook-ML `docs/specs/ml-track.md`.
-- Front A: ENEM questions (`maritaca-ai/enem`, 393 without images) are retrieved by the embedding submodel; a local LLM generates three derived questions per base question; a binary classifier over human `questao_valida` labels filters them before the quiz and flashcards.
-- Front B: a Qwen3-1.7B model fine-tuned with QLoRA on role-inverted SocraticChat drives Socratic mode. ~~Falling back to the current instruction when the model is missing~~ (superseded 2026-11-10: Socratic mode exists only once the Socratic model is downloaded, see below).
-- The student simulator, bootstrap dataset, mastery estimation, Smart Review custom model, automatic quiz adaptation, Airflow, MQTT, local API, and technical dashboard are out of scope. FSRS is the learner-performance signal.
-- ~~Everything about the ML track that is not app code lives in `ml/` (2026-11-10)~~ Superseded 2026-11-16: training and its data, MLflow and the ML dashboard moved to `Logbook-Team/Logbook-ML`; the app-side Go code and `cmd/logbook-ml` stay here (see the 2026-11-16 decision above). The ML dashboard and MLflow are offline tools for reporting the ML-track results to the course, not part of the app, so the "technical dashboard" exclusion above still holds.
-- Every reported ML result states whether it comes from real or synthetic data; 2024 ENEM is the single held-out test window.
-### ML features are downloadable predictive models — 2026-11-10
-
-- The ML track's contribution in the app is **two auxiliary predictive models the user downloads**: the **ENEM model** (questao_valida classifier, RF04/RF06) and the **Socratic model** (Qwen3-1.7B fine-tuned with QLoRA, RF09–RF11). Both are listed in Settings → AI and Chat → "Predictive models", next to the chat models, with the download icon and an "ML" badge.
-- The app ships **no dataset** and never downloads a dataset. The ENEM model is one file (`enem-model.json.gz`) holding the classifier and the text-only ENEM questions it checks against; downloading it is what turns on the ENEM features (quiz section, flashcard action, ENEM progress in reviews). Removing it hides them again.
-- Downloading the Socratic model is what turns on Socratic mode: without it the Socratic button is disabled and explains where to download it; with it, Socratic turns in note chat and general chat always use the Socratic model (Ask and Explain keep the selected chat model). It is pulled through Ollama from `hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M`.
-- Each predictive model has an evaluation with and without it: the training in Logbook-ML writes `enem-eval.json` for the ENEM model; Logbook-ML `src/socratic/avaliacao.py` compares the Socratic model with the base model under the same current Socratic instruction (RF10; was `logbook-ml socratic-eval` until 2026-11-16).
-- Both models are published on **Hugging Face** (decided 2026-11-10), because the app downloads without signing in and this repository is private: the ENEM model as `enem-model.json.gz` in the public model repository `julsales/logbook-enem-model` at a tag, the Socratic model as the GGUF that Ollama pulls from `hf.co/julsales/logbook-socratic-qwen3-1.7b`. A build pins each published version (ENEM: repository, tag and SHA-256, checked after the download); until a trained model is published, its download shows "Not published yet".
-- In code, ML-track production Go packages live under `internal/ml/` (`enem`, `enemmodel`, `enemstudy`, `derived`, `labeling`, `validity`, `rageval`, `studystats`), their Wails methods and wiring live in `app_ml.go`, and their frontend lives in `frontend/src/ml/`. Core packages never import `internal/ml/`; only the app wiring does. `internal/rag` stays core because note chat uses it. The offline commands live in `cmd/logbook-ml`; training lives in Logbook-ML.
-
-### Study indicators per ENEM area — 2026-11-08
-
-- The study view carries a small read-only panel: retention, mean FSRS retrievability, and ENEM quiz accuracy per area, plus FSRS log loss versus a constant prediction replayed over the real review log. It is descriptive, computed on demand from existing tables, and marked as real data; it never drives scheduling or quiz adaptation.
-
-### ENEM-derived questions in the quiz and as flashcards — 2026-11-08
-
-- ~~The ENEM dataset is imported inside the app from Settings → Workspace with the native folder picker~~ (superseded 2026-11-10: ENEM questions come inside the downloadable ENEM model, see above). The import and the per-note generation run as cancellable background jobs.
-- Derived questions are a quiz source of their own ("Questões do ENEM"), independent of flashcards and of the note-body quiz. They become flashcards only after explicit confirmation, keep their ENEM area and base question id, and ride the existing FSRS review so history can be read per area.
-- The app consumes the RF06 filter through the `Check` contract in Logbook-ML `docs/plan.md`, using the classifier inside the downloaded ENEM model. A model file that cannot be read leaves pairs `unfiltered` and still served. `rejected` pairs are never served.
-
-### Quizzes are independent of flashcards — 2026-10-08
-
-- A quiz is generated from the reconciled note body or the current selection. It does not read or replay flashcards.
-- `propose_quiz` is its own typed tool. A quiz payload rejects flashcard fields, and a flashcard payload rejects quiz fields.
-- The note panel starts an offline quiz from the reconciled vault file by blanking one word. Chat quiz start uses the current selection when one is present, and otherwise that same reconciled note. The accepted answer is not readable from the prompt, fenced code is skipped, and this fallback is not the source of truth for model-generated quizzes. Model quizzes are confirmed `propose_quiz` proposals.
-
-### Agent-generated study artifacts — 2026-09-17
-
-- Local chat models may propose flashcards or quiz questions through a typed, allowlisted study-tool contract. Tool calls and schema-constrained JSON are protocol adapters. Quiz and flashcard payloads keep separate shapes and validators.
-- Generated flashcards and quizzes always stop at a typed preview. Flashcards are persisted and quiz attempts are started only after an explicit user confirmation; consuming a proposal twice must not duplicate durable study data. Dismissing a typed preview deletes that pending proposal. A missing proposal is not reported as already consumed. Eval rankings recommend a measured model/transport pair and do not replace the user's selected chat model.
-- The production protocol default is selected from reproducible local-model evaluations of correctness, safety, and latency. A protocol fallback, if retained, is bounded to one explicit retry and never loops or persists partial output.
-- Evaluations cover the compatible chat models already installed on the machine, skip embedding-only models explicitly, do not download weights, and never store note bodies, prompts, or raw model responses in reports.
-- Evaluation reports distinguish the global protocol recommendation across evaluated models from the best individual model/protocol pair. Installed models outside the catalog hardware budget are reported as hardware-incompatible and receive no evaluation requests (2026-10-20).
-
-### Generated Wails bindings — 2026-09-15
-
-- Generated bindings remain versioned under `frontend/wailsjs/` for frontend builds and typechecking from a clean clone.
-- Ordinary local build/install commands skip binding regeneration and `go.mod` syncing. Regenerate bindings explicitly only after exported Wails methods change.
-
-### Notes, chat, and flashcard presentation — 2026-10-08
-
-- Selecting or creating a note closes the notes list so the editor reclaims that space.
-- General chat and note chat keep the newest streamed content in view.
-- General chat uses the wider conversation column, and assistant Markdown uses the same body size as user messages.
-- Compact delete controls for notes and flashcards are icon buttons with accessible names. Confirmation dialogs stay text buttons.
-- Flashcard review history is a collapsed disclosure that shows the entry count.
-
-### Chat steer mode — 2026-10-25
-
-- Sending while a side-chat or general-chat reply is generating interrupts that completion instead of queueing behind it (issue #92 / LOG-6). This replaces the earlier general-chat behavior that blocked a second send until the active reply finished.
-- The partial reply stays in the transcript, marked `_(interrupted)_`. The follow-up request carries the earlier request and the new message as instructions. The partial reply is model output, so it is sent inside the delimited reference material, never as an instruction.
-
-### Managed background processes — 2026-09-15
-
-- On Windows, Logbook-managed Ollama and hardware-probe subprocesses run without opening visible console windows.
+Superseded decisions are listed in [`docs/decisions/README.md`](docs/decisions/README.md).
 
 ## Shared terminology
 
@@ -178,14 +58,7 @@ Add only terminology that agents and contributors need to use consistently acros
 - **General chat:** cross-note RAG chat over indexed notes and approved supplemental knowledge-base documents, with citations.
 - **Historical task spec:** completed implementation instructions retained for debugging/rationale; not a current product contract.
 - **Focused spec:** a current, topic-specific contract linked by `specs/README.md`.
-- **Base question / derived question:** an ENEM question used as generation input, and one of the three question-answer pairs a local LLM generates from it.
+- **ADR:** an Architecture Decision Record in `docs/decisions/`, one durable decision per file.
+- **Base question / derived question:** an ENEM question used as generation input, and one of the multiple-choice items (A–E, one key) a local LLM generates from it.
 - **`questao_valida`:** the binary human label for a derived question (consistent with the answer key, same content, standalone, single correct answer).
 - **Study-tool candidate:** the typed, untrusted payload from a local-model protocol adapter. Flashcards and quizzes each have their own shape and validator.
-
-## Superseded decisions
-
-Keep replaced decisions here when their history may explain existing code/tests. Include the replacement date and pointer to the new decision/spec.
-
-- **ENEM dataset import in Settings → Workspace (2026-11-08)** — replaced 2026-11-10: the app carries no dataset; the ENEM questions come inside the downloadable ENEM model. See "ML features are downloadable predictive models".
-- **Socratic mode falling back to the current instruction without the fine-tuned model (2026-10-20)** — replaced 2026-11-10: Socratic mode requires the downloaded Socratic model.
-- **Classifier embedded in the build (`internal/ml/validity/model`, 2026-11-10 morning, #149)** — replaced the same day by the downloadable ENEM model.
