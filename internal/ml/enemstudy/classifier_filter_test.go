@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Logbook-Team/Logbook-ML/src/ml/derived"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/validity"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/validity"
 )
 
 // answerEmbedder places the correct alternative's text on one axis and every

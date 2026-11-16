@@ -1,30 +1,26 @@
 package main
 
-// ML track (logbook-ml: docs/specs/ml-track.md): the Wails methods of the optional
-// ENEM pack. Every ML feature the app exposes goes through this file. The ML
-// code itself (derived questions, ENEM dataset, classifier, Socratic model) is
-// the Go module github.com/Logbook-Team/Logbook-ML; the app keeps only the
-// study services built on it (internal/enemstudy, internal/studystats).
+// ML track (Logbook-ML docs/specs/ml-track.md): the Wails methods of the optional
+// ENEM pack. Every ML feature the app exposes goes through this file; the
+// production code lives under internal/ml/.
 
 import (
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"github.com/Logbook-Team/Logbook-ML/src/ml/derived"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enemmodel"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/socratic"
-
 	"logbook/internal/ai"
 	"logbook/internal/chat"
-	"logbook/internal/enemstudy"
 	"logbook/internal/flashcards"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemmodel"
+	"logbook/internal/ml/enemstudy"
+	"logbook/internal/ml/socratic"
+	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/quizzes"
-	"logbook/internal/studystats"
 	"logbook/internal/workspace"
 )
 
@@ -34,7 +30,7 @@ const enemDeriveTimeout = 2 * time.Minute
 // newENEMStudy wires the ENEM features to the downloadable ENEM model, kept in
 // the app data folder so every workspace shares one download.
 func newENEMStudy(workspaces *workspace.Service, noteService *notes.Service, completer *ai.ChatClient, aiCompleter chat.ChatClientAdapter, cards *flashcards.Service, quizService *quizzes.Service, logger *slog.Logger) *enemstudy.Service {
-	dataset := enem.NewService(workspaceDB(workspaces), completer, logger)
+	dataset := enem.NewService(workspaces, completer, logger)
 	model := &enemmodel.Store{}
 	if path, err := platform.AppDataPath("ml", enemmodel.FileName); err == nil {
 		model.Path = path
@@ -45,18 +41,6 @@ func newENEMStudy(workspaces *workspace.Service, noteService *notes.Service, com
 	service := enemstudy.NewService(workspaces, noteService, dataset, derived.Generator{Completer: aiCompleter, Timeout: enemDeriveTimeout}, filter, cards, quizService, logger)
 	service.SetModel(model, enemmodel.Published)
 	return service
-}
-
-// workspaceDB gives the ML module the database of the open workspace (nil when
-// none is open); the ENEM tables come from migration 007.
-func workspaceDB(workspaces *workspace.Service) enem.Database {
-	return func() (*sql.DB, error) {
-		current, err := workspaces.Current()
-		if err != nil || current == nil {
-			return nil, err
-		}
-		return current.DB(), nil
-	}
 }
 
 // StudyIndicators reports retention, retrievability and ENEM quiz accuracy per

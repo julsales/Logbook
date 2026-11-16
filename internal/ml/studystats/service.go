@@ -1,5 +1,5 @@
 // Package studystats reports the learner-performance indicators of the ML
-// track (RF12 in logbook-ml docs/specs/ml-track.md) over the student's real use:
+// track (RF12 in Logbook-ML docs/specs/ml-track.md) over the student's real use:
 // retention, mean FSRS retrievability, and ENEM quiz accuracy per ENEM area,
 // plus the FSRS log loss against a constant prediction.
 package studystats
@@ -10,8 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
-
+	"logbook/internal/ml/enem"
 	"logbook/internal/review"
 	"logbook/internal/workspace"
 )

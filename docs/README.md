@@ -14,7 +14,7 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 
 ## Academic proposal
 
-The ML track (SR1-revised proposal, its contract, training, evaluations, dashboard, data and docs) lives in [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML): start from its README; the contract is `docs/specs/ml-track.md` there. This repository keeps only the app side of the ML features (`app_ml.go`, `internal/enemstudy`, `internal/studystats`, `frontend/src/ml/`), which imports the ML Go module from that repository.
+The SR1-revised project proposal (CESAR School, Grupo 5), the ML contract (`docs/specs/ml-track.md`), the model training, its data, MLflow and the ML dashboard live in [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML). This repository keeps what the app runs: `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and the offline command line `cmd/logbook-ml` (data generation, classifier features, packing the downloadable ENEM model, RAG and chat evaluation; see [`rag/README.md`](rag/README.md)).
 
 ## Current specs vs history
 

@@ -19,15 +19,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Acesso ao módulo de ML (Logbook-Team/Logbook-ML)
-        shell: bash
-        env:
-          LOGBOOK_ML_TOKEN: ${{ secrets.LOGBOOK_ML_TOKEN }}
-        run: |
-          echo "GOPRIVATE=github.com/Logbook-Team/*" >> "$GITHUB_ENV"
-          if [ -n "$LOGBOOK_ML_TOKEN" ]; then
-            git config --global url."https://x-access-token:${LOGBOOK_ML_TOKEN}@github.com/Logbook-Team/".insteadOf "https://github.com/Logbook-Team/"
-          fi
       - name: Prepare embedded frontend assets
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
       - name: Test (pure Go)
@@ -74,15 +65,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Acesso ao módulo de ML (Logbook-Team/Logbook-ML)
-        shell: bash
-        env:
-          LOGBOOK_ML_TOKEN: ${{ secrets.LOGBOOK_ML_TOKEN }}
-        run: |
-          echo "GOPRIVATE=github.com/Logbook-Team/*" >> "$GITHUB_ENV"
-          if [ -n "$LOGBOOK_ML_TOKEN" ]; then
-            git config --global url."https://x-access-token:${LOGBOOK_ML_TOKEN}@github.com/Logbook-Team/".insteadOf "https://github.com/Logbook-Team/"
-          fi
       - name: Prepare embedded frontend assets
         shell: bash
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
@@ -124,15 +106,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Acesso ao módulo de ML (Logbook-Team/Logbook-ML)
-        shell: bash
-        env:
-          LOGBOOK_ML_TOKEN: ${{ secrets.LOGBOOK_ML_TOKEN }}
-        run: |
-          echo "GOPRIVATE=github.com/Logbook-Team/*" >> "$GITHUB_ENV"
-          if [ -n "$LOGBOOK_ML_TOKEN" ]; then
-            git config --global url."https://x-access-token:${LOGBOOK_ML_TOKEN}@github.com/Logbook-Team/".insteadOf "https://github.com/Logbook-Team/"
-          fi
       - name: Prepare embedded frontend assets
         run: mkdir -p frontend/dist && touch frontend/dist/index.html
       - name: Test Linux-safe packages with production SQLite
@@ -173,7 +146,6 @@ jobs:
     name: Windows NSIS
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/windows-nsis.yml
-    secrets: inherit
     with:
       upload_exe: false
     secrets: inherit

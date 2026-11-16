@@ -19,15 +19,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Acesso ao módulo de ML (Logbook-Team/Logbook-ML)
-        shell: bash
-        env:
-          LOGBOOK_ML_TOKEN: ${{ secrets.LOGBOOK_ML_TOKEN }}
-        run: |
-          echo "GOPRIVATE=github.com/Logbook-Team/*" >> "$GITHUB_ENV"
-          if [ -n "$LOGBOOK_ML_TOKEN" ]; then
-            git config --global url."https://x-access-token:${LOGBOOK_ML_TOKEN}@github.com/Logbook-Team/".insteadOf "https://github.com/Logbook-Team/"
-          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "20"

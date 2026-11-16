@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Logbook-Team/Logbook-ML/src/ml/derived"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enemmodel"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/validity"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemmodel"
+	"logbook/internal/ml/validity"
 )
 
 // fakeModel stands in for *enemmodel.Store.

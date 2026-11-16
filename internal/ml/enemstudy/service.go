@@ -1,5 +1,5 @@
 // Package enemstudy serves ENEM-derived questions to the study surfaces of the
-// app (ML track Front A, RF05 and RF07 in logbook-ml docs/specs/ml-track.md): for an
+// app (ML track Front A, RF05 and RF07 in Logbook-ML docs/specs/ml-track.md): for an
 // open note it retrieves related ENEM questions, derives new ones with the
 // selected local model in a background job, runs them through the RF06 filter,
 // and then offers the survivors as a quiz source and, after the user confirms,
@@ -15,12 +15,11 @@ import (
 	"net/http"
 	"unicode/utf8"
 
-	"github.com/Logbook-Team/Logbook-ML/src/ml/derived"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enemmodel"
-
 	"logbook/internal/ai"
 	"logbook/internal/flashcards"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemmodel"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/workspace"

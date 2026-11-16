@@ -6,11 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Logbook-Team/Logbook-ML/src/ml/derived"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enem"
-	"github.com/Logbook-Team/Logbook-ML/src/ml/enemmodel"
-
 	"logbook/internal/flashcards"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
+	"logbook/internal/ml/enemmodel"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"
