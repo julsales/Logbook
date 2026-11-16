@@ -47,6 +47,12 @@ When an explicit current user decision conflicts with stale documentation, the u
 
 - Never use the name of an AI tool or coding agent in branch names or pull request titles: no `codex`, `claude`, `cursor`, `copilot`, or any similar tool name, as a prefix or anywhere else. Use descriptive names with prefixes such as `feat/`, `fix/`, or `docs/` when appropriate.
 
+### Commits and pull requests
+
+- Follow [Conventional Commits](https://www.conventionalcommits.org/) in English for commit messages and pull request titles: `type(scope): summary`, imperative mood, lowercase type, no trailing period, subject up to about 72 characters. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`. Examples: `feat(ml): pack the ENEM model for download`, `fix(enem): keep ledor-flagged questions on import`, `docs(ml): document the repository split`.
+- Add a body when the why is not obvious from the subject: what changed and why, wrapped at 72 characters.
+- Do not add `Co-Authored-By`, "Generated with" or session-link trailers, and never name an AI tool or coding agent in commit messages or pull request titles and descriptions.
+
 ### Test-driven development
 
 - Use **RED-GREEN-REFACTOR** for non-trivial behavior changes and testable bug fixes.
