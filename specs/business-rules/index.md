@@ -9,4 +9,4 @@ Load only the current rule file relevant to the task:
 - `user-stories.md` — supporting user stories.
 - `changelog/` — dated rationale/history.
 
-Root `CONTEXT.md` records newer human-confirmed decisions that may supersede older rules; reconcile both when changing behavior.
+Root `CONTEXT.md` lists the decisions in force (ADRs in `docs/decisions/`), which may supersede older rules; reconcile both when changing behavior.

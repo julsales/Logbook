@@ -7,7 +7,7 @@ Logbook is a local-first desktop study app built with Wails v2, Go, React/TypeSc
 Do not bulk-load the repository documentation. Start small and add context only when the task needs it:
 
 1. Read this `AGENTS.md`.
-2. Read `CONTEXT.md` for current human-confirmed decisions and terminology.
+2. Read `CONTEXT.md`: the index of the decisions in force and the terminology. Open only the ADRs in `docs/decisions/` that the task touches.
 3. Read `specs/README.md` and load only the focused spec files relevant to the task.
 4. Read `DESIGN.md` only for UI/design work.
 5. Read the relevant file under `docs/agents/` when using an engineering skill/workflow.
@@ -15,18 +15,15 @@ Do not bulk-load the repository documentation. Start small and add context only 
 
 Historical task specs are reference material, not current requirements. Current code/tests, `CONTEXT.md`, and focused current specs take precedence.
 
-## User decisions are durable project context
+## Decisions are ADRs
 
-Explicit decisions from the user/maintainer are first-class project input.
+Explicit decisions from the user/maintainer are first-class project input ([0027](docs/decisions/0027-record-decisions-as-adrs.md)).
 
-- When the user makes or changes a **durable decision** that affects product behavior, UX, architecture, scope, repository workflow, or shared terminology, update `CONTEXT.md` in the same change.
-- Reconcile the relevant focused spec at the same time so the decision is not trapped only in chat, an issue, or a PR description.
-- If a new decision replaces an older one, mark the older decision as superseded in `CONTEXT.md` rather than silently erasing the reasoning trail.
-- Add or update a dated changelog entry when the rationale/history is useful beyond the current state.
-- Do not record transient debugging guesses, implementation chatter, or agent preferences as user decisions.
-- Never invent a user decision. If the source is ambiguous, keep the uncertainty explicit.
-
-When an explicit current user decision conflicts with stale documentation, the user decision wins; update the stale documentation in the same change.
+- A new durable decision (product behavior, UX, architecture, scope, repository workflow, or terminology) is a **new ADR** in `docs/decisions/`, copied from `docs/decisions/template.md` with the next number, plus a one-line entry in `CONTEXT.md` and in `docs/decisions/README.md`.
+- Never append history or long text to `CONTEXT.md`. A decision that changes gets a new ADR; mark the old one `Superseded by` the new one and drop it from `CONTEXT.md`.
+- Reconcile the affected focused spec in the same change.
+- Never invent a user decision, and do not record debugging guesses or agent preferences. When an explicit current user decision conflicts with stale documentation, the user decision wins; fix the documentation in the same change.
+- `go test ./specs/` fails on a malformed or unindexed ADR and on an oversized `CONTEXT.md`.
 
 ## Architecture contract
 
@@ -39,19 +36,17 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Reconcile mismatches instead of silently deleting or overwriting user content.
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
 - Do not create phase-shaped production folders.
-- ML-track code is kept apart: Go packages under `internal/ml/`, Wails methods in `app_ml.go`, frontend under `frontend/src/ml/`, offline commands in `cmd/logbook-ml/`. Core packages must not import `internal/ml/`. Model training, its data, MLflow, the ML dashboard and the course docs live in the `Logbook-Team/Logbook-ML` repository; here the app runs the trained models (inference in Go) and packs them for download. Do not add training code, training data or Python ML dependencies to this repository, and never make Logbook-ML depend on this one. Rule of thumb: code that runs in the app or needs the app's code stays here; code that trains a model, evaluates a model on its own (for example the Socratic model against its base, RF10) or only reads result files goes to Logbook-ML. Examples and the model handoff flow are in [`docs/ml.md`](docs/ml.md).
+- ML model **training does not live in this repository.** Training, training data, MLflow, the ML dashboard, the course deliverables and the evaluation of the models on their own live in [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML); never add them here, and never make Logbook-ML depend on this repository. What stays here is the app side of the two downloadable models (ENEM model, Socratic model): Go under `internal/ml/`, Wails methods in `app_ml.go`, UI in `frontend/src/ml/`, and `cmd/logbook-ml/` for offline steps that need the app's code. Core packages must not import `internal/ml/`. Which repository a change belongs in, with examples: [`docs/ml.md`](docs/ml.md).
 
 ## Engineering workflow and maintainability
 
-### Branch naming
+### Branches, commits and pull requests
 
-- Never use the name of an AI tool or coding agent in branch names or pull request titles: no `codex`, `claude`, `cursor`, `copilot`, or any similar tool name, as a prefix or anywhere else. Use descriptive names with prefixes such as `feat/`, `fix/`, or `docs/` when appropriate.
-
-### Commits and pull requests
+- Branch names are English and descriptive, with a type prefix such as `feat/`, `fix/`, or `docs/`.
 
 - Follow [Conventional Commits](https://www.conventionalcommits.org/) in English for commit messages and pull request titles: `type(scope): summary`, imperative mood, lowercase type, no trailing period, subject up to about 72 characters. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`. Examples: `feat(ml): pack the ENEM model for download`, `fix(enem): keep ledor-flagged questions on import`, `docs(ml): document the repository split`.
 - Add a body when the why is not obvious from the subject: what changed and why, wrapped at 72 characters.
-- Do not add `Co-Authored-By`, "Generated with" or session-link trailers, and never name an AI tool or coding agent in commit messages or pull request titles and descriptions.
+- Never use the name of an AI tool or coding agent (`codex`, `claude`, `cursor`, `copilot`, or any similar tool) in branch names, commit messages, or pull request titles and descriptions, and do not add `Co-Authored-By`, "Generated with" or session-link trailers.
 
 ### Test-driven development
 
@@ -124,12 +119,13 @@ When a skill asks for project/domain context, use `CONTEXT.md` plus the smallest
 ## Documentation policy
 
 - `README.md`: current capabilities and setup/build/test/release commands.
-- `CONTEXT.md`: living human-confirmed decisions and shared terminology.
+- `CONTEXT.md`: short index of the decisions in force and shared terminology.
+- `docs/decisions/`: one ADR per durable decision, including superseded ones.
 - `AGENTS.md`: durable agent/contributor rules and context-routing instructions.
 - `specs/README.md`: router to focused current product/business/technical contracts.
-- `specs/**/changelog/`: dated decision/rationale history.
+- `specs/**/changelog/`: older dated rationale history; new decisions go to ADRs.
 - `specs/history/`: completed task/phase implementation context for debugging only.
-- `docs/`: contributor/agent workflows and operational guides.
+- `docs/`: contributor/agent workflows and operational guides; `docs/ml.md` says what lives here and what lives in Logbook-ML.
 - `DESIGN.md`: design tokens and visual-system rules.
 
 Do not create a new root roadmap, active phase tree, or standalone executable/static wireframe. Planned work belongs in Linear work items and their synced GitHub issues/PRs; implementation history belongs in changelogs/history.
