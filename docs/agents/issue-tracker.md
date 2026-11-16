@@ -5,7 +5,7 @@ Linear is the canonical tracker for Logbook issues and PRDs, in the `Engineering
 - **`Engineering` (`LOG`)** owns repository work: product behavior, bugs, refactors, tooling, and PRDs. It is the team synced with GitHub, and the `Logbook` project holds the current engineering work.
 - **`Design` (`DES`)** is a separate team for design work and sits outside this repository's workflow. Its conventions live in Linear, so repository issues should not reference it.
 
-GitHub Issues remains connected to the repository and pull requests through the configured Linear sync (`Engineering (LOG)` ↔ `julsales/Logbook`); treat synced GitHub issues as the repository-facing counterpart of Linear work, not as a second planning system.
+GitHub Issues remains connected to the repository and pull requests through the configured Linear sync (`Engineering (LOG)` ↔ `Logbook-Team/Logbook`); treat synced GitHub issues as the repository-facing counterpart of Linear work, not as a second planning system.
 
 Do not create a separate GitHub Projects board or duplicate unsynced issues. When working from a GitHub issue or pull request, follow its Linear link when available and keep planning/status updates in Linear.
 
@@ -16,7 +16,7 @@ Do not create a separate GitHub Projects board or duplicate unsynced issues. Whe
 - **Read repository/PR context**: use the linked GitHub issue or PR; GitHub issue numbers remain useful in code references and review discussion.
 - **Sync**: rely on the existing Linear–GitHub issue sync for corresponding records. Do not independently create a second issue when a synced record already exists.
 
-The GitHub repository is inferred from `git remote -v`; this clone targets `julsales/Logbook`.
+The GitHub repository is inferred from `git remote -v`; this clone targets `Logbook-Team/Logbook` (moved from `julsales/Logbook` on 2026-11-16; the old URL redirects).
 
 ## Pull requests as a triage surface
 
