@@ -80,6 +80,7 @@ jobs:
         run: |
           go test ./internal/platform ./internal/app ./internal/tags ./tests/integration
           go test ./internal/workspace -run 'TestOpenWorkspace(ConfiguresActiveConnection|UpgradesVersionOneAndPreservesData|CreatesPhaseOneSchema)'
+          go test ./internal/sourcedocs ./internal/notes -run 'TestResolveManagedRelRejectsTraversal|TestValidateVaultPathRejectsTraversal'
       - name: Model pull tests
         shell: bash
         env:
