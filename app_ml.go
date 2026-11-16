@@ -1,6 +1,6 @@
 package main
 
-// ML track (specs/features/ml-track.md): the Wails methods of the optional
+// ML track (Logbook-ML docs/specs/ml-track.md): the Wails methods of the optional
 // ENEM pack. Every ML feature the app exposes goes through this file; the
 // production code lives under internal/ml/.
 

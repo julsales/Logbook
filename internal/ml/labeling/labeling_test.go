@@ -2,6 +2,7 @@ package labeling
 
 import (
 	"bytes"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"math"
@@ -16,7 +17,12 @@ func fixtureItems(t *testing.T) []Item {
 	t.Helper()
 	base := enem.Question{ID: "2023-q1", Year: 2023, Area: enem.AreaNatureza, Stem: "Qual organela produz ATP?",
 		Alternatives: []string{"a", "Mitocôndria", "c", "d", "e"}, AnswerKey: "B"}
-	pairs := []derived.Pair{{Question: "Q1?", Answer: "A1"}, {Question: "Q2?", Answer: "A2"}, {Question: "Q3?", Answer: "A3"}}
+	alternatives := []string{"Ribossomo", "Mitocôndria", "Lisossomo", "Núcleo", "Vacúolo"}
+	pairs := []derived.Pair{
+		{Question: "Q1?", Alternatives: alternatives, Key: "B", Answer: "Mitocôndria"},
+		{Question: "Q2?", Alternatives: alternatives, Key: "A", Answer: "Ribossomo"},
+		{Question: "Q3?", Alternatives: alternatives, Key: "E", Answer: "Vacúolo"},
+	}
 	gens := []derived.Generation{
 		{BaseID: base.ID, Split: "dev", Model: "qwen3:4b", FormatValid: true, Pairs: pairs},
 		{BaseID: base.ID, Split: "dev", Model: "qwen3:1.7b", FormatValid: true, Pairs: pairs},
@@ -46,6 +52,32 @@ func TestBuildItemsExpandsValidGenerationsWithOpaqueIDs(t *testing.T) {
 	}
 	if _, err := BuildItems([]derived.Generation{{BaseID: "missing", FormatValid: true, Pairs: []derived.Pair{{}}}}, nil); err == nil {
 		t.Fatal("BuildItems(unknown base) error = nil")
+	}
+}
+
+func TestSheetShowsDerivedAlternativesAndMarkedAnswer(t *testing.T) {
+	items := fixtureItems(t)
+	if items[1].Key != "B) Mitocôndria" || items[1].DerivedKey != "A" || len(items[1].Alternatives) != 5 {
+		t.Fatalf("item = %+v, want base key, derived key A and five alternatives", items[1])
+	}
+	var buf bytes.Buffer
+	if err := WriteSheet(&buf, items[:1], 1); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(strings.NewReader(buf.String())).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	column := map[string]int{}
+	for i, name := range rows[0] {
+		column[name] = i
+	}
+	row := rows[1]
+	if got := row[column["alternativas_derivadas"]]; got != "A) Ribossomo\nB) Mitocôndria\nC) Lisossomo\nD) Núcleo\nE) Vacúolo" {
+		t.Fatalf("alternativas_derivadas = %q", got)
+	}
+	if got := row[column["resposta_derivada"]]; got != "B) Mitocôndria" {
+		t.Fatalf("resposta_derivada = %q, want the marked alternative with its letter", got)
 	}
 }
 

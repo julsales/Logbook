@@ -78,24 +78,11 @@ workspaces/
 storage/
 
 
-# Old default output folder (before ml/experiments): may hold private RAG evidence.
+# The ML track moved to Logbook-Team/Logbook-ML (2026-11-16). Local leftovers of
+# the old ml/ folder (workspace, downloads, MLflow, private RAG evidence) stay
+# ignored here until copied with logbook-ml's src/mlflow/migrar_do_logbook.py.
+/ml/
 /ml-experiments/
-
-# ML track: ml/experiments/ is versioned (labelling sheets, labelled data, reports,
-# frozen evals); only local, heavy or private parts stay out (see ml/README.md).
-/ml/experiments/workspace.sqlite3*
-/ml/experiments/files/
-/ml/experiments/data/
-/ml/experiments/model/
-/ml/experiments/enem/
-/ml/experiments/enem-model.json.gz
-/ml/experiments/rag-eval/
-/ml/experiments/rag-annotation/
-/ml/experiments/rag-run-*/
-/ml/experiments/mlflow/
-/ml/experiments/mlflow-exemplo/
-/ml/experiments/releases/*/*.gz
-/ml/.venv/
 __pycache__/
 *.pyc
 

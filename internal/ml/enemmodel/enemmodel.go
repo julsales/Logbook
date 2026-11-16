@@ -44,7 +44,7 @@ const (
 )
 
 // Published is the release the app downloads. Its SHA256 stays empty until
-// the trained model is published (ml/docs/README.md, "Publishing the
+// the trained model is published (Logbook-ML docs/README.md, "Publishing the
 // predictive models"); while empty, the download is off.
 var Published = HuggingFace(HFRepo, HFRevision, "")
 

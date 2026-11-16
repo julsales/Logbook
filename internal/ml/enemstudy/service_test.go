@@ -64,7 +64,7 @@ func (f fakeCompleter) Complete(context.Context, string, string, string) (string
 	return f.reply, nil
 }
 
-const validReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","resposta":"Fotossíntese"},{"pergunta":"Onde ocorre a fotossíntese?","resposta":"Cloroplasto"},{"pergunta":"Qual gás a fotossíntese consome?","resposta":"CO2"}]`
+const validReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","alternativas":["Fotossíntese", "Respiração", "Fermentação", "Transpiração", "Osmose"],"correta":"A"},{"pergunta":"Onde ocorre a fotossíntese?","alternativas":["Mitocôndria", "Núcleo", "Cloroplasto", "Ribossomo", "Vacúolo"],"correta":"C"},{"pergunta":"Qual gás a fotossíntese consome?","alternativas":["O2", "N2", "H2", "CH4", "CO2"],"correta":"E"}]`
 
 // rejectSecond mimics the RF06 classifier: the second pair is rejected.
 type rejectSecond struct{}

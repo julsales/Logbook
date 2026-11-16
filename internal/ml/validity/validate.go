@@ -23,6 +23,19 @@ func (c Classifier) validate(d int) error {
 			return errors.New("decision tree has no root")
 		}
 		return c.Tree.Root.validate(d)
+	case c.Forest != nil:
+		if len(c.Forest.Trees) == 0 {
+			return errors.New("random forest has no trees")
+		}
+		for _, root := range c.Forest.Trees {
+			if root == nil {
+				return errors.New("random forest has an empty tree")
+			}
+			if err := root.validate(d); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
 		return errors.New("classifier has no model")
 	}

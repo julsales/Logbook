@@ -1,5 +1,5 @@
 // Package enemstudy serves ENEM-derived questions to the study surfaces of the
-// app (ML track Front A, RF05 and RF07 in specs/features/ml-track.md): for an
+// app (ML track Front A, RF05 and RF07 in Logbook-ML docs/specs/ml-track.md): for an
 // open note it retrieves related ENEM questions, derives new ones with the
 // selected local model in a background job, runs them through the RF06 filter,
 // and then offers the survivors as a quiz source and, after the user confirms,

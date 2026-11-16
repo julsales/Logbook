@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-var sheetHeader = append([]string{"item_id", "questao_base", "gabarito", "pergunta_derivada", "resposta_derivada"}, Criteria...)
+var sheetHeader = append([]string{"item_id", "questao_base", "gabarito", "pergunta_derivada", "alternativas_derivadas", "resposta_derivada"}, Criteria...)
 
 // WriteSheet writes a blind annotation CSV: no model, split, or area columns,
 // and rows shuffled with seed so position does not hint at the source.
@@ -24,7 +24,7 @@ func WriteSheet(w io.Writer, items []Item, seed uint64) error {
 		return err
 	}
 	for _, item := range order {
-		row := []string{item.ItemID, item.Base, item.Key, item.Question, item.Answer}
+		row := []string{item.ItemID, item.Base, item.Key, item.Question, lettered(item.Alternatives), markedAnswer(item)}
 		row = append(row, make([]string, len(Criteria))...)
 		if err := writer.Write(row); err != nil {
 			return err
@@ -32,6 +32,24 @@ func WriteSheet(w io.Writer, items []Item, seed uint64) error {
 	}
 	writer.Flush()
 	return writer.Error()
+}
+
+// lettered lists alternatives one per line as "A) ...".
+func lettered(alternatives []string) string {
+	lines := make([]string, len(alternatives))
+	for i, alternative := range alternatives {
+		lines[i] = fmt.Sprintf("%c) %s", 'A'+i, alternative)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// markedAnswer is the alternative the model marked as correct, with its
+// letter, or the bare answer for items without alternatives.
+func markedAnswer(item Item) string {
+	if item.DerivedKey == "" {
+		return item.Answer
+	}
+	return item.DerivedKey + ") " + item.Answer
 }
 
 // PilotSample draws n items at random for a pilot round, without reordering

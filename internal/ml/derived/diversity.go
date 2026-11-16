@@ -1,6 +1,8 @@
 package derived
 
 import (
+	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -10,24 +12,37 @@ import (
 )
 
 // NearDuplicateThreshold is the word-set Jaccard similarity at or above which
-// two derived questions count as near-duplicates.
+// two derived questions, or two of their answers, count as near-duplicates.
 const NearDuplicateThreshold = 0.8
 
-// Diverse reports whether no two questions in the triple are near-duplicates.
+// Diverse reports whether no two pairs in the triple are near-duplicates:
+// neither their questions nor their answers may reach NearDuplicateThreshold.
+// Answer is the correct alternative's text. Repeated answers catch triples
+// that only rephrase one question. An answer's
+// leading alternative letter ("B) ...") is ignored, and empty answers are not
+// compared.
 func Diverse(pairs []Pair) bool {
-	sets := make([]map[string]struct{}, len(pairs))
+	questions := make([]map[string]struct{}, len(pairs))
+	answers := make([]map[string]struct{}, len(pairs))
 	for i, pair := range pairs {
-		sets[i] = wordSet(pair.Question)
+		questions[i] = wordSet(pair.Question)
+		answers[i] = wordSet(alternativeLetter.ReplaceAllString(pair.Answer, ""))
 	}
-	for i := 0; i < len(sets); i++ {
-		for j := i + 1; j < len(sets); j++ {
-			if Jaccard(sets[i], sets[j]) >= NearDuplicateThreshold {
+	for i := 0; i < len(pairs); i++ {
+		for j := i + 1; j < len(pairs); j++ {
+			if Jaccard(questions[i], questions[j]) >= NearDuplicateThreshold {
+				return false
+			}
+			if len(answers[i]) > 0 && len(answers[j]) > 0 && Jaccard(answers[i], answers[j]) >= NearDuplicateThreshold {
 				return false
 			}
 		}
 	}
 	return true
 }
+
+// alternativeLetter matches an ENEM alternative label at the start of an answer.
+var alternativeLetter = regexp.MustCompile(`^\s*[A-Ea-e]\s*[).:-]\s+`)
 
 // Jaccard is |a∩b| / |a∪b|; two empty sets are identical.
 func Jaccard(a, b map[string]struct{}) float64 {
@@ -45,6 +60,18 @@ func Jaccard(a, b map[string]struct{}) float64 {
 
 var foldAccents = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 
+// sortedWords returns the folded words of text in a stable order, so two
+// alternatives that differ only in case, accents or punctuation compare equal.
+func sortedWords(text string) []string {
+	set := wordSet(text)
+	words := make([]string, 0, len(set))
+	for word := range set {
+		words = append(words, word)
+	}
+	sort.Strings(words)
+	return words
+}
+
 func wordSet(text string) map[string]struct{} {
 	folded, _, err := transform.String(foldAccents, strings.ToLower(text))
 	if err != nil {
@@ -56,4 +83,13 @@ func wordSet(text string) map[string]struct{} {
 		set[word] = struct{}{}
 	}
 	return set
+}
+
+// foldedWords returns text's words in order, lower-cased and without accents.
+func foldedWords(text string) []string {
+	folded, _, err := transform.String(foldAccents, strings.ToLower(text))
+	if err != nil {
+		folded = strings.ToLower(text)
+	}
+	return strings.FieldsFunc(folded, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }

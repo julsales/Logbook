@@ -1,8 +1,9 @@
-// Package validity is the questao_valida classifier of the ML track (RF04):
-// features from the retrieval submodel's embeddings, Logistic Regression,
-// KNN, and Decision Tree models, two baselines, grouped cross-validation,
-// and the metrics in specs/features/ml-track.md. The positive class is
-// "invalid", because the app uses the classifier to discard questions.
+// Package validity is the questao_valida classifier of the ML track (RF04,
+// Logbook-ML docs/specs/ml-track.md) on the app side: the features computed
+// from the retrieval submodel's embeddings, and the inference of the
+// classifier trained in Logbook-ML (Logistic Regression, KNN, Decision Tree
+// or Random Forest, exported as JSON). The positive class is "invalid",
+// because the app uses the classifier to discard questions.
 package validity
 
 import (
