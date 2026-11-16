@@ -154,13 +154,18 @@ export function ModelPicker() {
   const selected = choices.find((choice) => choice.id === modelID);
   const missing = Boolean(modelID) && choices.length > 0 && selected !== undefined && !selected.installed;
   const pulling = pullPercent !== null && missing;
+  // Language fit is "<Language>: ...". A badge in the chip makes an unverified
+  // model visible; the open menu explains it in full.
+  const languageWarning = selected?.languageFit && !selected.languageSupported ? selected.languageFit : '';
+  const languageName = languageWarning.split(':')[0];
 
   return (
     <div className="relative shrink-0" ref={rootRef}>
       <button
         className={modelPickerButton}
         type="button"
-        aria-label={`Chat model ${modelID || 'not chosen'}${pulling ? ', downloading' : missing ? ', not on this machine yet' : ''}`}
+        aria-label={`Chat model ${modelID || 'not chosen'}${pulling ? ', downloading' : missing ? ', not on this machine yet' : ''}${languageWarning ? `, ${languageWarning}` : ''}`}
+        title={languageWarning || undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-describedby={missing ? 'chat-model-state' : undefined}
@@ -175,15 +180,22 @@ export function ModelPicker() {
         ) : missing ? (
           <span className="shrink-0 text-[0.625rem] text-[var(--text-secondary)]">not here</span>
         ) : null}
+        {languageWarning ? (
+          <span className="shrink-0 rounded-[3px] bg-[var(--warning)] px-1 text-[0.625rem] font-semibold text-[var(--desk-base)]">{languageName}?</span>
+        ) : null}
         <svg aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 4.5 6 8l3-3.5" />
         </svg>
       </button>
       {missing ? <span className="sr-only" id="chat-model-state">Not on this machine yet</span> : null}
-      {selected?.languageFit && !selected.languageSupported ? <p className="m-0 text-[0.6875rem] text-[var(--text-secondary)]" role="status">{selected.languageFit}</p> : null}
       {open ? (
         <div className={modelPickerMenu}>
           <ul className={modelPickerList} role="listbox" aria-label="Chat models">
+          {languageWarning ? (
+            <li className="px-2 py-1.5 text-[0.75rem] text-[var(--warning)]" role="alert">
+              {modelID} does not document {languageName} support, so replies may drift to English. Models marked "{languageName}: documented support" answer more reliably.
+            </li>
+          ) : null}
           {chooseError ? (
             <li className="px-2 py-1.5 text-[0.75rem] text-[var(--danger)]" role="alert">{chooseError}</li>
           ) : null}

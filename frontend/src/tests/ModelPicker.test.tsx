@@ -68,9 +68,11 @@ describe('ModelPicker', () => {
       {id:'qwen3:4b',compatible:true,recommended:false,installed:true,languageFit:'Japanese: documented support',languageSupported:true},
     ]);
     const user=userEvent.setup();render(<ModelPicker />);
-    expect(await screen.findByRole('status')).toHaveTextContent('Japanese: support not documented');
-    await user.click(screen.getByRole('button',{name:/^Chat model/}));
-    expect(screen.getByText(/Japanese: documented support/)).toBeInTheDocument();
+    const button=await screen.findByRole('button',{name:/Japanese: support not documented/});
+    expect(button).toHaveTextContent('Japanese?');
+    await user.click(button);
+    expect(screen.getByRole('alert')).toHaveTextContent(/qwen3:8b does not document Japanese support/);
+    expect(screen.getByRole('option',{name:/qwen3:4b/})).toHaveTextContent(/Japanese: documented support/);
   });
   it('shows the selected model in the corner control', async () => {
     render(<ModelPicker />);

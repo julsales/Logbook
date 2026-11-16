@@ -25,6 +25,9 @@ type CatalogEntry struct {
 var qwenLanguages = []string{"en", "pt", "es", "fr", "de", "it", "zh", "ja"}
 var llamaLanguages = []string{"en", "pt", "es", "fr", "de", "it"}
 
+// Gemma 3 and Mistral 7B docs establish English but no per-language list.
+var englishOnly = []string{"en"}
+
 var chatCatalog = []CatalogEntry{
 	{Languages: qwenLanguages, LanguageSource: "https://qwenlm.github.io/blog/qwen3/", ID: "qwen3:30b", WeightGB: 19.0, ToolCalling: 100, Summary: "Deepest reasoning, for workstations"},
 	{Languages: qwenLanguages, LanguageSource: "https://qwenlm.github.io/blog/qwen3/", ID: "qwen3:14b", WeightGB: 9.3, ToolCalling: 95, Summary: "Strong reasoning on a roomy machine"},
@@ -36,8 +39,8 @@ var chatCatalog = []CatalogEntry{
 	{Languages: qwenLanguages, LanguageSource: "https://qwenlm.github.io/blog/qwen3/", ID: "qwen3:1.7b", WeightGB: 1.4, ToolCalling: 65, Summary: "Fastest, best for short questions"},
 	{Languages: llamaLanguages, LanguageSource: "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct", ID: "llama3.1:8b", WeightGB: 4.9, ToolCalling: 55, Summary: "Llama alternative, wordy explanations"},
 	{Languages: llamaLanguages, LanguageSource: "https://ollama.com/library/llama3.2", ID: "llama3.2:3b", WeightGB: 2.0, ToolCalling: 40, Summary: "Small Llama, quick recall drills"},
-	{LanguageSource: "https://ai.google.dev/gemma/docs/core/model_card_3", ID: "gemma3:4b", WeightGB: 3.3, ToolCalling: 35, Summary: "Gemma alternative, concise replies"},
-	{LanguageSource: "https://ollama.com/library/mistral", ID: "mistral:7b", WeightGB: 4.4, ToolCalling: 25, Summary: "Mistral alternative, plain prose"},
+	{Languages: englishOnly, LanguageSource: "https://ai.google.dev/gemma/docs/core/model_card_3", ID: "gemma3:4b", WeightGB: 3.3, ToolCalling: 35, Summary: "Gemma alternative, concise replies"},
+	{Languages: englishOnly, LanguageSource: "https://ollama.com/library/mistral", ID: "mistral:7b", WeightGB: 4.4, ToolCalling: 25, Summary: "Mistral alternative, plain prose"},
 }
 
 // ChatCatalog returns a copy of the official chat-model catalog.

@@ -235,3 +235,13 @@ func TestResolveChatModelForLanguage_trimsStoredAndFallsBackPerLanguage(t *testi
 		t.Fatalf("ResolveChatModelForLanguage() = %q, want language recommendation %q", got, want)
 	}
 }
+
+func TestEveryCatalogModelDocumentsEnglish(t *testing.T) {
+	t.Parallel()
+
+	for _, entry := range ChatCatalog() {
+		if !supportsLanguage(entry, "en") {
+			t.Errorf("%s: English support not documented", entry.ID)
+		}
+	}
+}
