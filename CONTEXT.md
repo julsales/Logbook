@@ -28,6 +28,13 @@ If this file conflicts with an old phase/task document, this file and the curren
 - `cmd/logbook-ml` is the offline command line that needs the app's code: it generates derived questions and labeling sheets, computes the classifier features, packs the trained classifier with the ENEM questions into the downloadable `enem-model.json.gz` (`enem-model-pack`), and evaluates the app's RAG and chat. It reads and writes the Logbook-ML `data/` folder (`LOGBOOK_ML_DATA`, default `../Logbook-ML/data`); Logbook-ML only imports those result files into MLflow, the dashboard and the report.
 - The Socratic model's evaluation (RF10, with vs. without: the fine-tuned model against `qwen3:1.7b`) moved to Logbook-ML `src/socratic/avaliacao.py` (Julia, 2026-11-16). It measures the model, not the app, so it calls Ollama directly with the same message the app's Socratic mode sends and is logged in MLflow with the training. Here only the app-level Socratic mode tests remain. Issue RF10 moved to Logbook-ML. Examples of what goes where are in `docs/ml.md`.
 
+### Chat generation controls — 2026-10-25
+
+- Both chats show generation immediately and offer Stop. Accidental duplicate submissions are blocked while a start/steer call is pending; intentional follow-up messages retain the steering behavior of #136.
+- Stop targets the current job, including when its identifier arrives late. After Stop, the unsent question returns to the composer and the chat says the reply was stopped.
+- Leaving a note or the general chat does not cancel generation; the reply keeps running in the background and is shown on return (maintainer decision, 2026-11-16).
+- Generation events must be reconciled by the backend job identifier, including events arriving before the start response. An unknown or missing identifier cannot finish a pending UI run; late errors and cancellation failures must not replace feedback for a newer run.
+
 ### AI output language — 2026-10-25
 
 - The bounded `ai.language` preference applies to newly generated chat replies, summaries, flashcards, and quizzes; it does not translate app UI or rewrite existing artifacts. Auto follows the OS locale, falling back to English for unavailable/unsupported locales.
