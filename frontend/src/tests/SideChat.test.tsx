@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   steerChat: vi.fn(),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
+  socraticModelStatus: vi.fn(),
 }));
 
 vi.mock('../lib/wailsEvents', async () => {
@@ -58,6 +59,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SteerChat: mocks.steerChat,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
+  SocraticModelStatus: mocks.socraticModelStatus,
 }));
 
 beforeAll(() => {
@@ -73,6 +75,7 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
+  mocks.socraticModelStatus.mockResolvedValue({id: 'hf.co/x/socratic:Q4_K_M', published: true, installed: false, weightGB: 1.4});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
   mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
   mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
@@ -871,6 +874,28 @@ describe('SideChat auto-scroll', () => {
     expect(await screen.findByText('New question')).toBeInTheDocument();
     await waitFor(() => {
       expect(container.scrollTop).toBe(900);
+    });
+  });
+});
+
+describe('SideChat Socratic mode', () => {
+  it('keeps Socratic mode off until the Socratic model is downloaded', async () => {
+    mocks.socraticModelStatus.mockResolvedValue({id: 'hf.co/x/socratic:Q4_K_M', published: true, installed: false, weightGB: 1.4});
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    await waitFor(() => {
+      expect(mocks.socraticModelStatus).toHaveBeenCalled();
+    });
+    const socratic = screen.getByRole('button', {name: 'Socratic'});
+    expect(socratic).toBeDisabled();
+    expect(socratic).toHaveAttribute('title', expect.stringContaining('Download the Socratic model'));
+    expect(screen.getByRole('button', {name: 'Ask'})).toBeEnabled();
+  });
+
+  it('turns Socratic mode on once the model is installed', async () => {
+    mocks.socraticModelStatus.mockResolvedValue({id: 'hf.co/x/socratic:Q4_K_M', published: true, installed: true, weightGB: 1.4});
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', {name: 'Socratic'})).toBeEnabled();
     });
   });
 });

@@ -28,6 +28,18 @@ func AllowedChatModels() []string {
 	return idsOf(entries)
 }
 
+// AllowModel adds an auxiliary model, such as a predictive model of the ML
+// track, to the allowlist so it can be pulled and used. It does not join the
+// chat catalog. Call it during startup, before any request uses the allowlist.
+func AllowModel(id string) error {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" || trimmed != id || isRejectedModelID(trimmed) {
+		return ErrUnknownModel
+	}
+	allowedModelIDs[trimmed] = struct{}{}
+	return nil
+}
+
 // ValidateModelID reports whether id is an allowlisted chat or embed model.
 func ValidateModelID(id string) error {
 	trimmed := strings.TrimSpace(id)

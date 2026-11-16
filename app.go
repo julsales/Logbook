@@ -12,6 +12,7 @@ import (
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
+	"logbook/internal/ml/enemstudy"
 	"logbook/internal/export"
 	"logbook/internal/flashcards"
 	"logbook/internal/generalchat"
@@ -23,6 +24,7 @@ import (
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
 	"logbook/internal/studyactions"
+	"logbook/internal/ml/studystats"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -31,11 +33,14 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const runtimeStartupTimeout = 30 * time.Second
+const (
+	runtimeStartupTimeout = 30 * time.Second
+)
 
 type App struct {
 	ctx           context.Context
 	chat          *chat.Service
+	enemStudy     *enemstudy.Service
 	export        *export.Service
 	flashcards    *flashcards.Service
 	generalchat   *generalchat.Service
@@ -54,6 +59,7 @@ type App struct {
 	sourcedocs    *sourcedocs.Service
 	aiStudy       *appinfra.AIStudy
 	studyactions  *studyactions.Service
+	studystats    *studystats.Service
 	summaries     *summaries.Service
 	tags          *tags.Service
 	watcher       *notes.Watcher
@@ -85,12 +91,15 @@ func newApp(logger *slog.Logger) *App {
 	sourcedocsService.SetKBIndexer(ragService)
 	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
 	studytoolsService := studytools.NewService(workspaces, flashcardService, quizService)
+	registerSocraticModel(logger)
+	enemStudy := newENEMStudy(workspaces, noteService, completer, aiCompleter, flashcardService, quizService, logger)
 	appDataRoot, err := platform.AppDataPath()
 	if err != nil {
 		appDataRoot = ""
 	}
 	app := &App{
 		chat:         chatService,
+		enemStudy:    enemStudy,
 		export:       export.NewService(noteService, workspaces, flashcardService),
 		flashcards:   flashcardService,
 		generalchat:  generalChatService,
@@ -104,6 +113,7 @@ func newApp(logger *slog.Logger) *App {
 		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
 		sourcedocs:   sourcedocsService,
 		studyactions: studyactionsService,
+		studystats:   studystats.NewService(workspaces),
 		summaries:    summaries.NewService(workspaces, noteService, aiCompleter, logger),
 		tags:         tags.NewService(workspaces),
 		workspaces:   workspaces,
@@ -120,6 +130,8 @@ func newApp(logger *slog.Logger) *App {
 		app.emitEvent(event, payload)
 	})
 	chatService.SetJobStarter(app.ops)
+	enemStudy.SetJobStarter(app.ops)
+	enemStudy.SetEmit(app.emitEvent)
 	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
 	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocsService, app.ensureWorkspaceForImport, platform.PickPDFImportFile)
@@ -730,6 +742,10 @@ func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) 
 	if a.chat == nil {
 		return "", fmt.Errorf("chat service is not ready")
 	}
+	modelID, err := a.chatModelFor(mode, modelID)
+	if err != nil {
+		return "", err
+	}
 	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
 }
 
@@ -750,6 +766,10 @@ func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
 func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
 	if a.generalchat == nil {
 		return "", fmt.Errorf("general chat service is not ready")
+	}
+	modelID, err := a.chatModelFor(mode, modelID)
+	if err != nil {
+		return "", err
 	}
 	return a.generalchat.StartSend(context.Background(), modelID, mode, message)
 }

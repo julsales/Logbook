@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
+import {areaLabel} from '../ml/enemQuestions';
+import {ENEMFlashcardsAction} from '../ml/ENEMFlashcardsAction';
 import {TrashIcon} from './TrashIcon';
 import {flashcardAddTile, flashcardDeckGrid, flashcardTile, flashcardTileAction, ratingButton} from './studyClasses';
 import {primaryButton, scrollArea, secondaryButton} from './classes';
@@ -37,6 +39,7 @@ function normalizeHistory(raw: Record<string, unknown>): ReviewHistoryEntry {
     front: String(raw.front ?? raw.Front ?? ''),
     result: String(raw.result ?? raw.Result ?? ''),
     reviewedAt: String(raw.reviewedAt ?? raw.ReviewedAt ?? ''),
+    area: String(raw.area ?? raw.Area ?? '') || undefined,
   };
 }
 
@@ -187,6 +190,7 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
         <div className="flex flex-wrap items-center gap-2">
           {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
           {onStartQuiz ? <button className={secondaryButton} type="button" onClick={onStartQuiz}>Start quiz</button> : null}
+          <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
         </div>
         <button
           className={editOpen ? primaryButton : secondaryButton}
@@ -368,12 +372,14 @@ export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: F
               <li className="border-b border-[var(--border)] px-3 py-2 text-[0.8125rem] last:border-b-0" key={entry.id}>
                 <span className="font-semibold text-[var(--warning)]">{entry.result}</span>
                 <span className="text-[var(--text-muted)]"> · </span>
+                {entry.area ? <span className="mr-1 rounded-[3px] border border-[var(--border)] px-1 text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">ENEM {areaLabel(entry.area)}</span> : null}
                 <span className="text-[var(--text-secondary)]">{entry.front}</span>
               </li>
             ))}
           </ul>
         </details>
       ) : null}
+
     </div>
   );
 }

@@ -15,6 +15,17 @@
 - Users retake/regenerate quizzes rather than editing quiz attempts as documents.
 - A quiz launched from note/chat study flows must remain scoped to the intended note/selection.
 
+## ENEM-derived questions (ML track, RF05/RF07)
+
+- The app ships without ENEM data. Once the user downloads the ENEM model (classifier plus ENEM questions) from Settings → AI and Chat → Predictive models, a note can generate derived questions: the note text retrieves related ENEM questions through the embedding submodel, the selected local model writes three question/answer pairs per base question in a cancellable background job (`enem:generation:done` / `enem:generation:error`), and every pair is stored with its base question id, ENEM area, model, and RF06 filter verdict (`approved`, `rejected`, or `unfiltered` while no classifier is loaded). Derived content is always synthetic.
+- Rejected pairs never reach the quiz or the flashcard proposal. Approved and unfiltered pairs are the "Questões do ENEM" quiz source, independent of flashcards and of the note-body quiz; quiz questions keep their ENEM area.
+- Derived pairs become flashcards only after the user confirms them in the flashcards tab. Each card keeps its ENEM area and base question id, is scheduled by the existing FSRS review, and its review history entries carry the area. Confirming the same pair twice does not duplicate cards. Regenerating replaces a base question's unconfirmed pairs.
+
+## Study indicators (ML track, RF12)
+
+- The study view shows, per ENEM area with data, retention (share of reviews recalled), the mean FSRS retrievability of the area's cards right now, and accuracy on ENEM-derived quiz questions, each with its count. Areas follow exam order; cards and quiz questions without an area are not shown.
+- The same panel reports the FSRS log loss against a constant prediction: the review log is replayed in temporal order, FSRS predicts recall before each repeated review from the card state so far, and the constant predicts the recall rate of all earlier reviews. Every number is marked as real use; nothing is synthetic.
+
 ## Study artifacts
 
 - Summaries and flashcards are editable artifacts.

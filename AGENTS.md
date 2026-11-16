@@ -39,8 +39,19 @@ When an explicit current user decision conflicts with stale documentation, the u
 - Reconcile mismatches instead of silently deleting or overwriting user content.
 - Long-running work must not block the UI; use asynchronous Wails events/jobs.
 - Do not create phase-shaped production folders.
+- ML-track code is kept apart: Go packages under `internal/ml/`, Wails methods in `app_ml.go`, frontend under `frontend/src/ml/`, offline commands in `cmd/logbook-ml/`. Core packages must not import `internal/ml/`. Model training, its data, MLflow, the ML dashboard and the course docs live in the `Logbook-Team/Logbook-ML` repository; here the app runs the trained models (inference in Go) and packs them for download. Do not add training code, training data or Python ML dependencies to this repository, and never make Logbook-ML depend on this one. Rule of thumb: code that runs in the app or needs the app's code stays here; code that trains a model, evaluates a model on its own (for example the Socratic model against its base, RF10) or only reads result files goes to Logbook-ML. Examples and the model handoff flow are in [`docs/ml.md`](docs/ml.md).
 
 ## Engineering workflow and maintainability
+
+### Branch naming
+
+- Never use the name of an AI tool or coding agent in branch names or pull request titles: no `codex`, `claude`, `cursor`, `copilot`, or any similar tool name, as a prefix or anywhere else. Use descriptive names with prefixes such as `feat/`, `fix/`, or `docs/` when appropriate.
+
+### Commits and pull requests
+
+- Follow [Conventional Commits](https://www.conventionalcommits.org/) in English for commit messages and pull request titles: `type(scope): summary`, imperative mood, lowercase type, no trailing period, subject up to about 72 characters. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `build`, `ci`, `chore`, `perf`. Examples: `feat(ml): pack the ENEM model for download`, `fix(enem): keep ledor-flagged questions on import`, `docs(ml): document the repository split`.
+- Add a body when the why is not obvious from the subject: what changed and why, wrapped at 72 characters.
+- Do not add `Co-Authored-By`, "Generated with" or session-link trailers, and never name an AI tool or coding agent in commit messages or pull request titles and descriptions.
 
 ### Test-driven development
 
