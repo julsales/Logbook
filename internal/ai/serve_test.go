@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +19,22 @@ import (
 
 	"logbook/internal/platform"
 )
+
+// unusedLoopbackHost returns a loopback address with no listener, so Start
+// cannot reuse an Ollama already running on the default port and must
+// validate the binary.
+func unusedLoopbackHost(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve loopback port: %v", err)
+	}
+	addr := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatalf("release loopback port: %v", err)
+	}
+	return addr
+}
 
 func setupIsolatedAppData(t *testing.T) string {
 	t.Helper()
@@ -388,7 +405,7 @@ func TestStartRejectsBinPathSymlink(t *testing.T) {
 
 	r := NewRuntime(RuntimeConfig{
 		BinPath:   binPath,
-		Host:      "127.0.0.1:11434",
+		Host:      unusedLoopbackHost(t),
 		ModelsDir: DefaultModelsDir(appData),
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -422,7 +439,7 @@ func TestStartRejectsBinPathNotDesignatedOllama(t *testing.T) {
 
 	r := NewRuntime(RuntimeConfig{
 		BinPath:   imposter,
-		Host:      "127.0.0.1:11434",
+		Host:      unusedLoopbackHost(t),
 		ModelsDir: modelsDir,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -448,7 +465,7 @@ func TestStartRejectsBinPathOutsideAppData(t *testing.T) {
 
 	r := NewRuntime(RuntimeConfig{
 		BinPath:   outside,
-		Host:      "127.0.0.1:11434",
+		Host:      unusedLoopbackHost(t),
 		ModelsDir: DefaultModelsDir(appData),
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -474,7 +491,7 @@ func TestStartRejectsNonRegularBinPath(t *testing.T) {
 
 	r := NewRuntime(RuntimeConfig{
 		BinPath:   binPath,
-		Host:      "127.0.0.1:11434",
+		Host:      unusedLoopbackHost(t),
 		ModelsDir: DefaultModelsDir(appData),
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -503,7 +520,7 @@ func TestStartRejectsModelsDirSymlinkEscape(t *testing.T) {
 
 	r := NewRuntime(RuntimeConfig{
 		BinPath:   stub,
-		Host:      "127.0.0.1:11434",
+		Host:      unusedLoopbackHost(t),
 		ModelsDir: modelsLink,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
@@ -531,7 +548,7 @@ func TestRejectedBinaryLogsOmitHomePaths(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 	r := NewRuntime(RuntimeConfig{
 		BinPath:   outside,
-		Host:      "127.0.0.1:11434",
+		Host:      unusedLoopbackHost(t),
 		ModelsDir: DefaultModelsDir(appData),
 	}, logger)
 
