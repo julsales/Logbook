@@ -39,3 +39,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0027](0027-record-decisions-as-adrs.md) | Record decisions as ADRs | 2026-11-16 | Accepted |
 | [0028](0028-conventional-commits-in-english.md) | Conventional Commits in English | 2026-11-16 | Accepted |
 | [0029](0029-repository-layout.md) | Repository layout | 2026-11-16 | Accepted |
+| [0030](0030-socratic-mode-falls-back-to-the-current-instruction-without-the-model.md) | Socratic mode falls back to the current instruction without the model | 2026-11-16 | Accepted |

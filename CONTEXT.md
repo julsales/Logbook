@@ -33,7 +33,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 
 **Machine learning**
 - [0014](docs/decisions/0014-machine-learning-track-scope-sr1-revision.md) ML track scope; the contract lives in Logbook-ML.
-- [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) The ENEM model and the Socratic model are downloads that turn their features on.
+- [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) The ENEM model and the Socratic model are downloads. The ENEM model turns its features on; the Socratic model upgrades Socratic mode, which otherwise uses the current instruction ([0030](docs/decisions/0030-socratic-mode-falls-back-to-the-current-instruction-without-the-model.md)).
 - [0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md) Training lives in Logbook-ML; this repository runs the models. What goes where: [`docs/ml.md`](docs/ml.md).
 - [0017](docs/decisions/0017-rag-evaluation.md) RAG evaluation protocol (RF08), with human raters only.
 

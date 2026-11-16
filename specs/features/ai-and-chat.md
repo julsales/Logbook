@@ -18,7 +18,7 @@
 - Start/steer terminal events received before the start response are held until the returned job id confirms ownership. Unknown identifiers never select the pending run. Synchronous backend sends may emit id-less events; these cannot terminate an asynchronous UI generation. Completed jobs and their optimistic-message ownership are released, and abandoned scope callbacks cannot update a new note/chat instance.
 - Generation controls use existing completion events; they do not imply that tokens are already delivered live by the backend. Token events are not ordered, so the UI reloads the persisted transcript when a reply finishes and ignores tokens for replies that are no longer streaming.
 - Side chat answers from the active note/selection and must not silently retrieve unrelated notes.
-- Ask, Explain, and Socratic modes alter reply style without changing storage/context boundaries. Socratic mode is available only once the downloadable Socratic model is installed, and its turns always use that model.
+- Ask, Explain, and Socratic modes alter reply style without changing storage/context boundaries. With the downloadable Socratic model installed, Socratic turns use that model; without it, Socratic mode uses the selected chat model with the current Socratic instruction (ADR 0030).
 - Chat may invoke study actions such as summarize/explain, draft flashcards, or start a quiz.
 - Study actions may be produced through native model tool calling or schema-constrained JSON, but both protocols feed one shared validator and preview flow.
 - Chat pre-prompts affect chat only.

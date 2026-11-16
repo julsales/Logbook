@@ -16,7 +16,7 @@ The original phase plan has been completed far enough that the repository now do
 - Note summaries and note-scoped AI study actions.
 - Note-specific Ask / Explain / Socratic chat.
 - Cross-note RAG chat with citations and supplemental knowledge-base documents.
-- Two optional downloadable predictive models (ML track): the ENEM model, which brings ENEM-derived quizzes and flashcards, and the Socratic model, which turns on Socratic mode.
+- Two optional downloadable predictive models (ML track): the ENEM model, which brings ENEM-derived quizzes and flashcards, and the Socratic model, which Socratic mode uses when installed (without it, the mode uses the selected chat model with the Socratic instruction).
 - Linux AppImage and Windows NSIS packaging, plus version-tagged GitHub Releases.
 
 ## ML track
