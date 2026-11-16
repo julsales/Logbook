@@ -20,7 +20,7 @@
 - Study actions may be produced through native model tool calling or schema-constrained JSON, but both protocols feed one shared validator and preview flow.
 - Chat pre-prompts affect chat only.
 - Note chat and general chat follow the newest streamed content. Assistant Markdown uses the same body size as user messages, and general chat uses the wider column with a stable scroll gutter.
-- Sending while a reply is generating steers it in both chats. The in-flight completion is canceled. Its partial text is kept in the transcript with an `_(interrupted)_` marker. The next request carries the earlier request, the partial answer and the new message. Nothing is queued behind the canceled reply.
+- Sending while a reply is generating steers it in both chats. The in-flight completion is canceled. Its partial text is kept in the transcript with an `_(interrupted)_` marker. The next request carries the earlier request and the new message as instructions; the partial answer is model output, so it travels inside the delimited reference material, never in the instructions. Nothing is queued behind the canceled reply.
 
 ## General chat and retrieval
 

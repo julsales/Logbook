@@ -16,13 +16,52 @@ type StreamCompleter interface {
 	CompleteStream(ctx context.Context, modelID, instructions, document string, onDelta func(string)) (string, error)
 }
 
+// Continuation is what a steered send needs from the interrupted run. The
+// partial reply is model output, so it travels with the delimited document and
+// never with the trusted instructions.
+type Continuation struct {
+	Instruction string
+	Partial     string
+}
+
+// Document appends the interrupted partial reply to the untrusted document.
+func (c Continuation) Document(document string) string {
+	partial := strings.TrimSpace(c.Partial)
+	if partial == "" {
+		return document
+	}
+	var b strings.Builder
+	b.WriteString(document)
+	if document != "" {
+		b.WriteString("\n\n")
+	}
+	b.WriteString("Interrupted partial answer (earlier model output, reference only):\n")
+	b.WriteString(partial)
+	return b.String()
+}
+
 type Run struct {
-	message string
-	cancel  context.CancelFunc
-	done    chan struct{}
-	mu      sync.Mutex
-	partial strings.Builder
-	steered bool
+	message  string
+	stop     chan struct{}
+	stopOnce sync.Once
+	done     chan struct{}
+	mu       sync.Mutex
+	partial  strings.Builder
+	steered  bool
+}
+
+// Context derives the request context; it is canceled when the run is steered,
+// including when steering happened before the request started.
+func (r *Run) Context(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	go func() {
+		select {
+		case <-r.stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
 }
 
 func (r *Run) Partial() string {
@@ -53,7 +92,7 @@ func (r *Run) steer() (string, string) {
 	r.mu.Lock()
 	r.steered = true
 	r.mu.Unlock()
-	r.cancel()
+	r.stopOnce.Do(func() { close(r.stop) })
 	<-r.done
 	return r.message, r.Partial()
 }
@@ -63,8 +102,10 @@ type Registry struct {
 	runs map[string]*Run
 }
 
-func (g *Registry) Begin(jobID, message string, cancel context.CancelFunc) *Run {
-	run := &Run{message: message, cancel: cancel, done: make(chan struct{})}
+// Begin registers a run. Callers register it before the job ID reaches the UI,
+// so a steer request can never miss a run that has not started yet.
+func (g *Registry) Begin(jobID, message string) *Run {
+	run := &Run{message: message, stop: make(chan struct{}), done: make(chan struct{})}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.runs == nil {
@@ -72,6 +113,13 @@ func (g *Registry) Begin(jobID, message string, cancel context.CancelFunc) *Run 
 	}
 	g.runs[jobID] = run
 	return run
+}
+
+// Get returns the registered run for a job, or nil.
+func (g *Registry) Get(jobID string) *Run {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.runs[jobID]
 }
 
 func (g *Registry) End(jobID string) {
@@ -84,15 +132,17 @@ func (g *Registry) End(jobID string) {
 	}
 }
 
-func (g *Registry) Interrupt(jobID, message string) (string, bool) {
+// Interrupt steers a registered run, waits for it to end and returns what the
+// new send needs. ok is false when the run already finished.
+func (g *Registry) Interrupt(jobID, message string) (Continuation, bool) {
 	g.mu.Lock()
 	run := g.runs[jobID]
 	g.mu.Unlock()
 	if run == nil {
-		return "", false
+		return Continuation{}, false
 	}
 	original, partial := run.steer()
-	return Continuation(original, partial, message), true
+	return Continuation{Instruction: Instruction(original, message, partial != ""), Partial: partial}, true
 }
 
 func Complete(ctx context.Context, completer Completer, run *Run, modelID, instructions, document string) (string, error) {
@@ -103,17 +153,18 @@ func Complete(ctx context.Context, completer Completer, run *Run, modelID, instr
 	return streamer.CompleteStream(ctx, modelID, instructions, document, run.append)
 }
 
-func Continuation(original, partial, message string) string {
+// Instruction builds the trusted steering request from the user's own words.
+func Instruction(original, message string, hasPartial bool) string {
 	var b strings.Builder
 	b.WriteString("Earlier request: ")
 	b.WriteString(original)
-	if partial = strings.TrimSpace(partial); partial != "" {
-		b.WriteString("\n\nYour interrupted partial answer:\n")
-		b.WriteString(partial)
-	}
 	b.WriteString("\n\nThe user interrupted with a new instruction: ")
 	b.WriteString(message)
-	b.WriteString("\n\nContinue from the partial answer, following the new instruction.")
+	if hasPartial {
+		b.WriteString("\n\nThe interrupted partial answer is at the end of the reference material. Continue from it, following the new instruction.")
+	} else {
+		b.WriteString("\n\nAnswer following the new instruction.")
+	}
 	return b.String()
 }
 

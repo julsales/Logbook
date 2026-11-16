@@ -58,7 +58,7 @@ func (s *Service) SetJobStarter(jobs JobStarter) {
 }
 
 func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Message, error) {
-	return s.send(ctx, "", modelID, mode, message, "", nil)
+	return s.send(ctx, "", modelID, mode, message, steer.Continuation{}, nil)
 }
 
 func (s *Service) failSend(jobID, message string, err error) (Message, error) {
@@ -66,7 +66,7 @@ func (s *Service) failSend(jobID, message string, err error) (Message, error) {
 	return Message{}, err
 }
 
-func (s *Service) send(ctx context.Context, jobID, modelID, mode, message, prompt string, run *steer.Run) (Message, error) {
+func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string, cont steer.Continuation, run *steer.Run) (Message, error) {
 	if _, ok := stylePrefix(mode); !ok {
 		if s.logger != nil {
 			s.logger.Warn("general chat send rejected", "reason", "unknown mode")
@@ -99,8 +99,9 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message, promp
 	if err != nil {
 		return s.failSend(jobID, "general chat send failed", err)
 	}
-	if prompt == "" {
-		prompt = trimmed
+	prompt := trimmed
+	if cont.Instruction != "" {
+		prompt = cont.Instruction
 	}
 	instructions, ok := buildInstructions(mode, prompt, strings.TrimSpace(preprompt))
 	if !ok {
@@ -123,7 +124,7 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message, promp
 	if s.completer == nil {
 		return s.failSend(jobID, "general chat send failed", fmt.Errorf("completer not configured"))
 	}
-	reply, err := steer.Complete(ctx, s.completer, run, modelID, instructions, document)
+	reply, err := steer.Complete(ctx, s.completer, run, modelID, instructions, cont.Document(document))
 	if run.Steered() {
 		ctx = context.WithoutCancel(ctx)
 		reply, err = steer.Superseded(run.Partial()), nil
@@ -168,7 +169,7 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message, promp
 }
 
 func (s *Service) StartSend(ctx context.Context, modelID, mode, message string) (string, error) {
-	return s.startSend(ctx, modelID, mode, message, "")
+	return s.startSend(ctx, modelID, mode, message, steer.Continuation{})
 }
 
 func (s *Service) StartSteer(ctx context.Context, jobID, modelID, mode, message string) (string, error) {
@@ -176,11 +177,11 @@ func (s *Service) StartSteer(ctx context.Context, jobID, modelID, mode, message 
 	if trimmed == "" {
 		return "", ErrEmptyMessage
 	}
-	prompt, _ := s.runs.Interrupt(jobID, trimmed)
-	return s.startSend(ctx, modelID, mode, message, prompt)
+	cont, _ := s.runs.Interrupt(jobID, trimmed)
+	return s.startSend(ctx, modelID, mode, message, cont)
 }
 
-func (s *Service) startSend(ctx context.Context, modelID, mode, message, prompt string) (string, error) {
+func (s *Service) startSend(ctx context.Context, modelID, mode, message string, cont steer.Continuation) (string, error) {
 	if s.jobs == nil {
 		return "", errors.New("general chat job starter is not configured")
 	}
@@ -194,17 +195,20 @@ func (s *Service) startSend(ctx context.Context, modelID, mode, message, prompt 
 	_ = ctx
 	idCh := make(chan string, 1)
 	id, err := s.jobs.Start("chat", "general", func(jobCtx context.Context, _ func(int, int, string)) (string, error) {
+		// startSend always delivers the ID after registering the run.
 		jobID := <-idCh
-		requestCtx, cancel := context.WithTimeout(jobCtx, requestTimeout)
-		run := s.runs.Begin(jobID, strings.TrimSpace(message), cancel)
 		defer s.runs.End(jobID)
 		defer s.running.Store(false)
+		run := s.runs.Get(jobID)
+		timeoutCtx, cancelTimeout := context.WithTimeout(jobCtx, requestTimeout)
+		defer cancelTimeout()
+		requestCtx, cancel := run.Context(timeoutCtx)
 		defer cancel()
 		if err := jobCtx.Err(); err != nil {
 			_, _ = s.failSend(jobID, "general chat send canceled", err)
 			return "", errors.New("general chat send failed")
 		}
-		if _, err := s.send(requestCtx, jobID, modelID, mode, message, prompt, run); err != nil {
+		if _, err := s.send(requestCtx, jobID, modelID, mode, message, cont, run); err != nil {
 			return "", errors.New("general chat send failed")
 		}
 		return "", nil
@@ -213,6 +217,8 @@ func (s *Service) startSend(ctx context.Context, modelID, mode, message, prompt 
 		s.running.Store(false)
 		return "", err
 	}
+	// Register before the ID reaches the UI so a steer cannot miss this run.
+	s.runs.Begin(id, strings.TrimSpace(message))
 	idCh <- id
 	return id, nil
 }
