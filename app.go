@@ -749,6 +749,13 @@ func (a *App) StartChat(noteID int64, modelID, mode, message, selection string) 
 	return a.chat.StartSend(context.Background(), noteID, modelID, mode, message, selection)
 }
 
+func (a *App) SteerChat(noteID int64, jobID, modelID, mode, message, selection string) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.StartSteer(context.Background(), noteID, jobID, modelID, mode, message, selection)
+}
+
 func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
 	if a.chat == nil {
 		return nil, fmt.Errorf("chat service is not ready")
@@ -765,6 +772,13 @@ func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
 		return "", err
 	}
 	return a.generalchat.StartSend(context.Background(), modelID, mode, message)
+}
+
+func (a *App) SteerGeneralChat(jobID, modelID, mode, message string) (string, error) {
+	if a.generalchat == nil {
+		return "", fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.StartSteer(context.Background(), jobID, modelID, mode, message)
 }
 
 func (a *App) ListGeneralChatMessages() ([]generalchat.Message, error) {

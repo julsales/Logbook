@@ -19,3 +19,7 @@ type ChatClientAdapter struct {
 func (a ChatClientAdapter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
 	return a.Client.CompleteWithInstructions(ctx, modelID, instructions, document)
 }
+
+func (a ChatClientAdapter) CompleteStream(ctx context.Context, modelID, instructions, document string, onDelta func(string)) (string, error) {
+	return a.Client.CompleteStream(ctx, modelID, instructions, document, onDelta)
+}
