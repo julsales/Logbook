@@ -28,6 +28,12 @@ If this file conflicts with an old phase/task document, this file and the curren
 - `cmd/logbook-ml` is the offline command line that needs the app's code: it generates derived questions and labeling sheets, computes the classifier features, packs the trained classifier with the ENEM questions into the downloadable `enem-model.json.gz` (`enem-model-pack`), and evaluates the app's RAG and chat. It reads and writes the Logbook-ML `data/` folder (`LOGBOOK_ML_DATA`, default `../Logbook-ML/data`); Logbook-ML only imports those result files into MLflow, the dashboard and the report.
 - The Socratic model's evaluation (RF10, with vs. without: the fine-tuned model against `qwen3:1.7b`) moved to Logbook-ML `src/socratic/avaliacao.py` (Julia, 2026-11-16). It measures the model, not the app, so it calls Ollama directly with the same message the app's Socratic mode sends and is logged in MLflow with the training. Here only the app-level Socratic mode tests remain. Issue RF10 moved to Logbook-ML. Examples of what goes where are in `docs/ml.md`.
 
+### AI output language — 2026-10-25
+
+- The bounded `ai.language` preference applies to newly generated chat replies, summaries, flashcards, and quizzes; it does not translate app UI or rewrite existing artifacts. Auto follows the OS locale, falling back to English for unavailable/unsupported locales.
+- The fixed system language directive takes precedence over conflicting chat pre-prompts. Pre-prompts remain chat-only, and note guards and structured-output schemas remain intact.
+- Language guidance uses documented family-level metadata, without fluency scores. Hardware fit remains a prerequisite; changing language never replaces an explicit model selection. Unverified support is labeled honestly.
+
 ### CI artifact storage — 2026-10-20
 
 - Pull requests keep packaging and smoke tests. Windows PR installers and AppImage PR uploads expire after one day, allowing manual installation and downstream distro smoke tests. PRs do not upload the standalone Windows executable.

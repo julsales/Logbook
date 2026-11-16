@@ -1,0 +1,11 @@
+# AI output language — 2026-10-25
+
+Issue #104 adds a SQLite-backed bounded language setting with Auto (native Windows/macOS locale, Linux locale environment, English fallback). The approved plan gives the fixed setting precedence over chat pre-prompts while retaining the note guard. Both text completion and native study protocols use the same directive. Existing artifacts are preserved, and language-aware recommendations never replace an explicit model choice.
+
+Language metadata cites official Qwen/Ollama/Meta model documentation and records only documented language names, without proficiency scores. Gemma's broad multilingual claim and Mistral's catalog page are not converted into invented per-language guarantees.
+
+Review validation found that the picker and download list marked the fallback model compatible even when no model fit the memory budget. The fallback recommendation is preserved, but its compatibility now reflects the actual hardware check. Regression coverage includes Portuguese/Japanese guidance with insufficient or unavailable memory, a full close/reopen of two workspaces through the application API, preservation of explicit model selection, and language changes on subsequent requests without losing document escaping or reply guard filtering.
+
+Deterministic request tests establish the language directive and safety/protocol contracts, not actual model obedience. A local Ollama executable and model manifests (including `gemma3:4b` and `llama3.2:3b`) are available, but the loopback service was stopped. An attempt to start `ollama serve` in a hidden window with loopback binding and tracked process ownership was rejected by the environment with `blocked by policy`; no real generation request ran. Portuguese/English model smoke tests, including opposite-language questions, remain pending until the service can be started through an allowed route. Native Windows/macOS locale adapters and Linux locale precedence were inspected; only the Windows host was available for execution.
+
+2026-11-16: Gemma 3 and Mistral 7B are marked as documenting English only, so Auto/English no longer shows "support not documented" for them. Language fit is shown only in Settings (active model and model downloads), not in the corner model picker; the language select follows the app theme.

@@ -38,6 +38,7 @@ const (
 )
 
 type App struct {
+	language      *ai.LanguageService
 	ctx           context.Context
 	chat          *chat.Service
 	enemStudy     *enemstudy.Service
@@ -80,7 +81,8 @@ func newApp(logger *slog.Logger) *App {
 	noteService := notes.NewService(workspaces)
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
-	completer := &ai.ChatClient{Logger: logger}
+	language := ai.NewLanguageService(workspaces)
+	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved}
 	aiCompleter := chat.ChatClientAdapter{Client: completer}
 	chatService := chat.NewService(workspaces, noteService, aiCompleter, logger)
 	quizService := quizzes.NewService(workspaces)
@@ -98,6 +100,7 @@ func newApp(logger *slog.Logger) *App {
 		appDataRoot = ""
 	}
 	app := &App{
+		language:     language,
 		chat:         chatService,
 		enemStudy:    enemStudy,
 		export:       export.NewService(noteService, workspaces, flashcardService),
@@ -652,11 +655,11 @@ func (a *App) OllamaReady() bool {
 }
 
 func (a *App) RecommendedChatModel() string {
-	return ai.RecommendForHost().ChatModel
+	return ai.RecommendForLanguage(ai.ProbeHardware(), a.outputLanguage()).ChatModel
 }
 
 func (a *App) ListChatModelChoices() []ai.ChatModelChoice {
-	return ai.MarkInstalledChoices(ai.ListChatModelChoices(), a.installedModels())
+	return ai.MarkInstalledChoices(ai.ListChatModelChoicesForLanguage(ai.ProbeHardware(), a.outputLanguage()), a.installedModels())
 }
 
 func (a *App) installedModels() []string {
@@ -671,7 +674,7 @@ func (a *App) installedModels() []string {
 }
 
 func (a *App) SelectedChatModel() (string, error) {
-	recommended := ai.RecommendForHost().ChatModel
+	recommended := ai.RecommendForLanguage(ai.ProbeHardware(), a.outputLanguage()).ChatModel
 	if a.workspaces == nil {
 		return recommended, nil
 	}
@@ -683,7 +686,7 @@ func (a *App) SelectedChatModel() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return ai.ResolveChatModel(stored, ai.ProbeHardware()), nil
+	return ai.ResolveChatModelForLanguage(stored, ai.ProbeHardware(), a.outputLanguage()), nil
 }
 
 func (a *App) SetSelectedChatModel(id string) error {
@@ -698,7 +701,7 @@ func (a *App) SetSelectedChatModel(id string) error {
 }
 
 func (a *App) ListDownloadableModels() []ai.DownloadableModel {
-	return ai.ListDownloadableModelsFor(ai.ProbeHardware(), a.installedModels())
+	return ai.ListDownloadableModelsForLanguage(ai.ProbeHardware(), a.installedModels(), a.outputLanguage())
 }
 
 func (a *App) StartModelPull(id string) (string, error) {

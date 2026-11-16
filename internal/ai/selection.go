@@ -11,12 +11,14 @@ const ChatModelSettingKey = "chat.model"
 
 // ChatModelChoice is one catalog chat model for the UI picker.
 type ChatModelChoice struct {
-	ID          string  `json:"id"`
-	Compatible  bool    `json:"compatible"`
-	Recommended bool    `json:"recommended"`
-	Installed   bool    `json:"installed"`
-	Summary     string  `json:"summary"`
-	WeightGB    float64 `json:"weightGB"`
+	ID                string  `json:"id"`
+	LanguageFit       string  `json:"languageFit"`
+	LanguageSupported bool    `json:"languageSupported"`
+	Compatible        bool    `json:"compatible"`
+	Recommended       bool    `json:"recommended"`
+	Installed         bool    `json:"installed"`
+	Summary           string  `json:"summary"`
+	WeightGB          float64 `json:"weightGB"`
 }
 
 // MarkInstalledChoices flags the choices that are already on this machine, so a
@@ -37,28 +39,30 @@ func ListChatModelChoices() []ChatModelChoice {
 
 // ListChatModelChoicesFor is the testable picker list for injected hardware.
 func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
-	rec := Recommend(h)
+	return ListChatModelChoicesForLanguage(h, "")
+}
+
+func ListChatModelChoicesForLanguage(h Hardware, language string) []ChatModelChoice {
+	rec := RecommendForLanguage(h, language)
 	compat := make(map[string]struct{}, len(rec.Compatible))
 	for _, id := range rec.Compatible {
 		compat[id] = struct{}{}
 	}
-	if len(compat) == 0 && rec.ChatModel != "" {
-		compat[rec.ChatModel] = struct{}{}
-	}
-
 	entries := ChatCatalog()
-	sortCatalog(entries)
+	sortCatalogForLanguage(entries, language)
 
 	var fitting []ChatModelChoice
 	var extra []ChatModelChoice
 	for _, entry := range entries {
 		_, ok := compat[entry.ID]
 		choice := ChatModelChoice{
-			ID:          entry.ID,
-			Compatible:  ok,
-			Recommended: entry.ID == rec.ChatModel,
-			Summary:     entry.Summary,
-			WeightGB:    entry.WeightGB,
+			ID:                entry.ID,
+			LanguageFit:       modelLanguageFit(entry, language),
+			LanguageSupported: supportsLanguage(entry, language),
+			Compatible:        ok,
+			Recommended:       entry.ID == rec.ChatModel,
+			Summary:           entry.Summary,
+			WeightGB:          entry.WeightGB,
 		}
 		if ok {
 			fitting = append(fitting, choice)
@@ -71,13 +75,15 @@ func ListChatModelChoicesFor(h Hardware) []ChatModelChoice {
 
 // DownloadableModel is one catalog or embed model for the Settings download list.
 type DownloadableModel struct {
-	ID          string  `json:"id"`
-	Installed   bool    `json:"installed"`
-	Compatible  bool    `json:"compatible"`
-	Recommended bool    `json:"recommended"`
-	Embed       bool    `json:"embed"`
-	WeightGB    float64 `json:"weightGB"`
-	Summary     string  `json:"summary"`
+	ID                string  `json:"id"`
+	LanguageFit       string  `json:"languageFit"`
+	LanguageSupported bool    `json:"languageSupported"`
+	Installed         bool    `json:"installed"`
+	Compatible        bool    `json:"compatible"`
+	Recommended       bool    `json:"recommended"`
+	Embed             bool    `json:"embed"`
+	WeightGB          float64 `json:"weightGB"`
+	Summary           string  `json:"summary"`
 }
 
 // ListDownloadableModels returns catalog chat models plus embeddings for this host.
@@ -87,7 +93,11 @@ func ListDownloadableModels() []DownloadableModel {
 
 // ListDownloadableModelsFor is the testable Settings download list.
 func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableModel {
-	choices := ListChatModelChoicesFor(h)
+	return ListDownloadableModelsForLanguage(h, installed, "")
+}
+
+func ListDownloadableModelsForLanguage(h Hardware, installed []string, language string) []DownloadableModel {
+	choices := ListChatModelChoicesForLanguage(h, language)
 	out := make([]DownloadableModel, 0, len(choices)+1)
 	for _, choice := range choices {
 		weight := 0.0
@@ -97,12 +107,14 @@ func ListDownloadableModelsFor(h Hardware, installed []string) []DownloadableMod
 			summary = entry.Summary
 		}
 		out = append(out, DownloadableModel{
-			ID:          choice.ID,
-			Installed:   modelInstalled(installed, choice.ID),
-			Compatible:  choice.Compatible,
-			Recommended: choice.Recommended,
-			WeightGB:    weight,
-			Summary:     summary,
+			ID:                choice.ID,
+			LanguageFit:       choice.LanguageFit,
+			LanguageSupported: choice.LanguageSupported,
+			Installed:         modelInstalled(installed, choice.ID),
+			Compatible:        choice.Compatible,
+			Recommended:       choice.Recommended,
+			WeightGB:          weight,
+			Summary:           summary,
 		})
 	}
 	out = append(out, DownloadableModel{
@@ -127,12 +139,15 @@ func modelInstalled(installed []string, id string) bool {
 
 // ResolveChatModel returns a stored catalog chat ID, or the hardware recommendation.
 func ResolveChatModel(stored string, h Hardware) string {
+	return ResolveChatModelForLanguage(stored, h, "")
+}
+
+// ResolveChatModelForLanguage returns a stored catalog chat ID, or the
+// recommendation for this hardware and output language.
+func ResolveChatModelForLanguage(stored string, h Hardware, language string) string {
 	trimmed := strings.TrimSpace(stored)
-	if trimmed == "" || trimmed == EmbedModel {
-		return Recommend(h).ChatModel
-	}
-	if err := ValidateModelID(trimmed); err != nil {
-		return Recommend(h).ChatModel
+	if trimmed == "" || trimmed == EmbedModel || ValidateModelID(trimmed) != nil {
+		return RecommendForLanguage(h, language).ChatModel
 	}
 	return trimmed
 }

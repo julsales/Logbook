@@ -17,8 +17,11 @@ type Recommendation struct {
 
 // Recommend selects official chat models that fit the injected memory budget.
 // Compatible models are sorted by tool-calling rank, then by weight.
-func Recommend(h Hardware) Recommendation {
+func Recommend(h Hardware) Recommendation { return RecommendForLanguage(h, "") }
+
+func RecommendForLanguage(h Hardware, language string) Recommendation {
 	fits := compatibleEntries(h)
+	sortCatalogForLanguage(fits, language)
 	rec := Recommendation{EmbedModel: EmbedModel}
 	if len(fits) == 0 {
 		rec.ChatModel = smallestCatalogEntry().ID

@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModelPicker} from '../components/ModelPicker';
-import {CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
+import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
 import {emitWorkspaceOpened} from '../lib/workspaceEvents';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
@@ -47,6 +47,30 @@ mocks.listChatModelChoices.mockResolvedValue([
 ]);
 
 describe('ModelPicker', () => {
+  it('reloads the model order when the AI language changes and ignores a late older response', async () => {
+    let resolve!: (rows: unknown[])=>void;
+    mocks.listChatModelChoices.mockReturnValueOnce(new Promise((r)=>{resolve=r;})).mockResolvedValueOnce([
+      {id:'qwen3:8b',compatible:true,recommended:true,installed:true},
+      {id:'qwen3:4b',compatible:true,recommended:false,installed:true},
+    ]);
+    const user=userEvent.setup();render(<ModelPicker />);
+    await waitFor(()=>expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(1));
+    act(()=>window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
+    await waitFor(()=>expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button',{name:/^Chat model/}));
+    expect(await screen.findByRole('option',{name:/qwen3:4b/})).toBeInTheDocument();
+    await act(async()=>resolve([{id:'qwen3:8b',compatible:true,recommended:true,installed:true}]));
+    expect(screen.getByRole('option',{name:/qwen3:4b/})).toBeInTheDocument();
+  });
+  it('keeps language guidance out of the corner picker', async () => {
+    mocks.listChatModelChoices.mockResolvedValueOnce([
+      {id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'Japanese: support not documented',languageSupported:false},
+    ]);
+    const user=userEvent.setup();render(<ModelPicker />);
+    const button=await screen.findByRole('button',{name:'Chat model qwen3:8b'});
+    await user.click(button);
+    expect(screen.queryByText(/Japanese/)).not.toBeInTheDocument();
+  });
   it('shows the selected model in the corner control', async () => {
     render(<ModelPicker />);
     expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:8b');

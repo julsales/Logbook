@@ -83,12 +83,16 @@ func (c *ChatClient) ProposeWithToolCalling(ctx context.Context, modelID string,
 		return studytools.Candidate{}, Metrics{}, err
 	}
 
+	prompt, err := c.requestSystemPrompt()
+	if err != nil {
+		return studytools.Candidate{}, Metrics{}, err
+	}
 	toolName := studyToolName(kind)
 	payload := studyToolChatRequest{
 		Model: modelID,
 		Messages: studyToolMessages(
 			"Create exactly one typed study proposal by calling the provided "+toolName+" function. Do not answer with prose.",
-			document,
+			document, prompt,
 		),
 		Stream:  false,
 		Tools:   studyToolDefinitions(),
@@ -141,11 +145,15 @@ func (c *ChatClient) ProposeWithStructuredOutput(ctx context.Context, modelID st
 		return studytools.Candidate{}, Metrics{}, err
 	}
 
+	prompt, err := c.requestSystemPrompt()
+	if err != nil {
+		return studytools.Candidate{}, Metrics{}, err
+	}
 	payload := studyToolChatRequest{
 		Model: modelID,
 		Messages: studyToolMessages(
 			fmt.Sprintf("Return exactly one typed %s study proposal as JSON matching the provided schema. The kind field must be %q. Do not include prose.", kind, kind),
-			document,
+			document, prompt,
 		),
 		Stream:  false,
 		Format:  studyCandidateSchema(kind),
@@ -184,9 +192,9 @@ func validateStudyToolInput(modelID string, kind studytools.Kind, document strin
 	return studytools.ValidateInput(document)
 }
 
-func studyToolMessages(instructions, document string) []chatCompletionMessage {
+func studyToolMessages(instructions, document, prompt string) []chatCompletionMessage {
 	return []chatCompletionMessage{
-		{Role: "system", Content: systemPrompt},
+		{Role: "system", Content: prompt},
 		{Role: "user", Content: buildUserContent(instructions, document)},
 	}
 }

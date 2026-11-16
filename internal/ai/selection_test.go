@@ -222,3 +222,26 @@ func TestListChatModelChoicesFor_carriesSummaryAndSize(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveChatModelForLanguage_trimsStoredAndFallsBackPerLanguage(t *testing.T) {
+	t.Parallel()
+
+	hw := Hardware{VRAMGB: 8, RAMGB: 16}
+	if got := ResolveChatModelForLanguage("  qwen3:4b ", hw, "pt"); got != "qwen3:4b" {
+		t.Fatalf("ResolveChatModelForLanguage() = %q, want trimmed stored model", got)
+	}
+	want := RecommendForLanguage(hw, "ja").ChatModel
+	if got := ResolveChatModelForLanguage("", hw, "ja"); got != want {
+		t.Fatalf("ResolveChatModelForLanguage() = %q, want language recommendation %q", got, want)
+	}
+}
+
+func TestEveryCatalogModelDocumentsEnglish(t *testing.T) {
+	t.Parallel()
+
+	for _, entry := range ChatCatalog() {
+		if !supportsLanguage(entry, "en") {
+			t.Errorf("%s: English support not documented", entry.ID)
+		}
+	}
+}

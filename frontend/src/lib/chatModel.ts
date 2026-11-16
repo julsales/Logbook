@@ -1,4 +1,5 @@
 export const CHAT_MODEL_EVENT = 'logbook:chat-model';
+export const AI_LANGUAGE_EVENT = 'logbook:ai-language';
 
 export type ChatModelChoice = {
   id: string;
@@ -7,6 +8,8 @@ export type ChatModelChoice = {
   installed: boolean;
   summary: string;
   weightGB: number;
+  languageFit?: string;
+  languageSupported?: boolean;
 };
 
 export function emitChatModelChange(id: string) {
