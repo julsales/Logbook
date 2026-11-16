@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
 import {modelPickerButton, modelPickerFooterButton, modelPickerGroupLabel, modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
-import {CHAT_MODEL_EVENT, emitChatModelChange, emitChatModelInstall, type ChatModelChoice} from '../lib/chatModel';
+import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT, emitChatModelChange, emitChatModelInstall, type ChatModelChoice} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 
@@ -48,18 +48,20 @@ export function ModelPicker() {
 
   useEffect(() => {
     let active = true;
+    let loadEpoch = 0;
 
     async function load() {
+      const epoch = ++loadEpoch;
       try {
         const [selected, rawChoices] = await Promise.all([
           SelectedChatModel(),
           ListChatModelChoices(),
         ]);
-        if (!active) return;
+        if (!active || epoch !== loadEpoch) return;
         setModelID(String(selected ?? ''));
         setChoices((rawChoices ?? []).map(normalizeChoice).filter((choice): choice is ChatModelChoice => choice !== null));
       } catch {
-        if (active) {
+        if (active && epoch === loadEpoch) {
           setModelID('');
           setChoices([]);
         }
@@ -88,11 +90,13 @@ export function ModelPicker() {
     });
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     window.addEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
+    window.addEventListener(AI_LANGUAGE_EVENT, onWorkspaceOpened);
     return () => {
       active = false;
       unsubscribePull();
       window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
       window.removeEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
+      window.removeEventListener(AI_LANGUAGE_EVENT, onWorkspaceOpened);
     };
   }, []);
 

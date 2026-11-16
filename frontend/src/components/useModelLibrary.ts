@@ -8,7 +8,7 @@ import {
   SetChatPreprompt,
   StartModelPull,
 } from '../../wailsjs/go/main/App';
-import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 
 export type DownloadableModel = {
@@ -19,6 +19,8 @@ export type DownloadableModel = {
   embed: boolean;
   weightGB: number;
   summary: string;
+  languageFit?: string;
+  languageSupported?: boolean;
 };
 
 type PullPayload = {
@@ -48,6 +50,8 @@ function normalizeModel(raw: unknown): DownloadableModel | null {
     embed: Boolean(rec.embed ?? rec.Embed ?? false),
     weightGB: Number(rec.weightGB ?? rec.WeightGB ?? 0),
     summary: String(rec.summary ?? rec.Summary ?? ''),
+    languageFit: String(rec.languageFit ?? ''),
+    languageSupported: Boolean(rec.languageSupported),
   };
 }
 
@@ -72,6 +76,7 @@ export function useModelLibrary(active: boolean) {
   const [stopRequested, setStopRequested] = useState(false);
   const stopRequestedRef = useRef(false);
   const downloadRef = useRef<HTMLButtonElement>(null);
+  const loadEpochRef = useRef(0);
 
   const [removeId, setRemoveId] = useState('');
   const [progress, setProgress] = useState<PullProgress | null>(null);
@@ -84,23 +89,29 @@ export function useModelLibrary(active: boolean) {
   const [prepromptOpened, setPrepromptOpened] = useState(false);
 
   async function loadModels() {
+    const epoch = ++loadEpochRef.current;
     if (typeof ListDownloadableModels !== 'function') {
       setCatalogError(true);
       setModels([]);
     } else {
       try {
         const raw = await ListDownloadableModels();
+        if (epoch !== loadEpochRef.current) return;
         const next = (raw ?? []).map(normalizeModel).filter((model): model is DownloadableModel => model !== null);
         setModels(next);
         setCatalogError(false);
       } catch {
+        if (epoch !== loadEpochRef.current) return;
         setModels([]);
         setCatalogError(true);
       }
     }
     try {
-      setActiveModel(String(await safeCall(SelectedChatModel, '') ?? ''));
+      const selected = String(await safeCall(SelectedChatModel, '') ?? '');
+      if (epoch !== loadEpochRef.current) return;
+      setActiveModel(selected);
     } catch {
+      if (epoch !== loadEpochRef.current) return;
       setActiveModel('');
     }
   }
@@ -108,10 +119,13 @@ export function useModelLibrary(active: boolean) {
   useEffect(() => {
     if (!active) return;
     void loadModels();
+    const reload = () => {void loadModels();};
+    window.addEventListener(AI_LANGUAGE_EVENT, reload);
     void safeCall(GetChatPreprompt, '').then((value) => {
       setPreprompt(value);
       setSavedPreprompt(value);
     });
+    return () => {loadEpochRef.current++; window.removeEventListener(AI_LANGUAGE_EVENT, reload);};
   }, [active]);
 
   useEffect(() => {

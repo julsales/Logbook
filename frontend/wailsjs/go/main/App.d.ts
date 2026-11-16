@@ -8,9 +8,9 @@ import {tags} from '../models';
 import {studyactions} from '../models';
 import {enemstudy} from '../models';
 import {summaries} from '../models';
+import {ai} from '../models';
 import {sourcedocs} from '../models';
 import {chat} from '../models';
-import {ai} from '../models';
 import {review} from '../models';
 import {generalchat} from '../models';
 import {socratic} from '../models';
@@ -73,6 +73,8 @@ export function ExportMarkdown(arg1:number,arg2:string):Promise<void>;
 export function ExportTxt(arg1:number,arg2:string):Promise<void>;
 
 export function GenerateNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
+
+export function GetAILanguage():Promise<ai.LanguageSettings>;
 
 export function GetChatPreprompt():Promise<string>;
 
@@ -161,6 +163,8 @@ export function ReorderFlashcards(arg1:number,arg2:Array<number>):Promise<void>;
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
 export function SelectedChatModel():Promise<string>;
+
+export function SetAILanguage(arg1:string):Promise<void>;
 
 export function SetChatPreprompt(arg1:string):Promise<void>;
 

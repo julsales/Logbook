@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  /* Native controls (select popups, scrollbars) follow the app theme. */
+  color-scheme: light;
   --paper-base: #f5f0e8;
   --paper-surface: #f0ebe0;
   --paper-elevated: #ebe5d8;
@@ -38,6 +40,7 @@
 }
 
 [data-theme='dark'] {
+  color-scheme: dark;
   --bg: var(--desk-base);
   --surface: var(--desk-surface);
   --elevated: var(--desk-elevated);

@@ -99,6 +99,8 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  GetAILanguage: vi.fn().mockResolvedValue({selected: "", resolved: "en", options: [{code:"",name:"Auto (system language)"},{code:"en",name:"English"}]}),
+  SetAILanguage: vi.fn().mockResolvedValue(undefined),
   AttachTag: mocks.attachTag,
   CreateNote: mocks.createNote,
   CreateDefaultWorkspace: mocks.createDefaultWorkspace,
@@ -1392,7 +1394,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('button', {name: 'Download gemma3:4b for chat'})).toBeEnabled();
     await user.click(screen.getByRole('button', {name: 'More models (1)'}));
     expect(screen.getByRole('button', {name: 'Install nomic-embed-text'})).toBeEnabled();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: /chat model/i})).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', {name: /^Chat model/})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
   });

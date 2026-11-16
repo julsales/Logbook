@@ -3,7 +3,7 @@ import {act, cleanup, render, screen, waitFor, within} from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Settings} from '../components/Settings';
-import {emitChatModelChange} from '../lib/chatModel';
+import {AI_LANGUAGE_EVENT, emitChatModelChange} from '../lib/chatModel';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 import {resetENEMModelDownload} from '../ml/enemModelDownload';
 import {resetSocraticModelDownload} from '../ml/socraticModelDownload';
@@ -34,6 +34,8 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  GetAILanguage: vi.fn().mockResolvedValue({selected: "", resolved: "en", options: [{code:"",name:"Auto (system language)"},{code:"en",name:"English"}]}),
+  SetAILanguage: vi.fn().mockResolvedValue(undefined),
   ListDownloadableModels: mocks.listDownloadableModels,
   StartModelPull: mocks.startModelPull,
   CancelModelPull: mocks.cancelModelPull,
@@ -58,6 +60,18 @@ const catalog = [
   {id: 'llama3.1:8b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 4.9, summary: 'Llama alternative'},
   {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true, weightGB: 0.274, summary: 'Indexes notes'},
 ];
+
+it('ignores an older language catalog after guidance has refreshed', async()=>{
+  let resolve!: (rows: unknown[])=>void;
+  const withGuidance=(label:string)=>catalog.map((model)=>({...model,languageFit:model.id==='qwen3:8b'?label:'',languageSupported:true}));
+  mocks.listDownloadableModels.mockReturnValueOnce(new Promise((r)=>{resolve=r;})).mockResolvedValueOnce(withGuidance('Portuguese: documented support'));
+  const user=userEvent.setup();await openAI(user);
+  act(()=>window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
+  expect((await screen.findAllByText('Portuguese: documented support')).length).toBeGreaterThan(0);
+  await act(async()=>resolve(withGuidance('English: old guidance')));
+  expect(screen.queryAllByText('Portuguese: documented support').length).toBeGreaterThan(0);
+  expect(screen.queryAllByText('English: old guidance')).toHaveLength(0);
+});
 
 async function openAI(user: ReturnType<typeof userEvent.setup>) {
   render(<Settings ollamaReady theme="dark" workspaceLabel="My study notes" />);
@@ -296,7 +310,7 @@ describe('Settings wireframe', () => {
     expect(await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/)).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', {name: /chat model/i})).not.toBeInTheDocument();
   });
 
   it('warns that installing from the library does not start chat', async () => {

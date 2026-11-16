@@ -1,10 +1,13 @@
 # Technical Contract — Local AI / Ollama
 
+- AI language metadata is static and links official family sources. Qwen and Llama list an explicit documented subset; aggregate multilingual claims alone do not justify a per-language fluency claim. Missing metadata means unverified, not proven unsupported.
+- Native OS locale resolution lives in `internal/platform`; preference persistence and fixed system directives live in `internal/ai`. Chat and both study protocols share the same directive builder, and changes apply on the next request.
 - Managed Ollama is loopback-only (`127.0.0.1:11434`); never bind it to `0.0.0.0`.
 - A healthy compatible Ollama already running on loopback may be reused.
 - When the managed engine is absent, the pinned official Ollama release is installed into app-managed storage on a user-triggered model pull; ordinary startup must not trigger an engine download.
 - Engine/model downloads are allowlist/checksum constrained and expose progress/cancellation.
 - Hardware-aware chat-model recommendations come from the supported catalog rather than a disconnected UI allowlist.
+- When no catalog chat model fits the detected memory budget, the smallest-model fallback remains a recommendation only; the picker and download list must not label it hardware-compatible.
 - Model removal uses the managed Ollama API/path and never accepts arbitrary filesystem deletion targets.
 - `nomic-embed-text` is reserved for embeddings rather than selectable chat output.
 - Model/runtime operations are machine-scoped and should not be accidentally canceled by workspace lifecycle unless the operation itself depends on a workspace.

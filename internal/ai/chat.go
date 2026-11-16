@@ -27,6 +27,7 @@ const (
 
 // ChatClient calls the OpenAI-compatible Ollama chat completions endpoint.
 type ChatClient struct {
+	OutputLanguage func() (string, error)
 	Host           string
 	HTTPClient     *http.Client
 	CompletionsURL string // test override; validated as a literal loopback URL
@@ -112,7 +113,11 @@ func (c *ChatClient) CompleteStream(ctx context.Context, modelID, instructions, 
 		return "", sanitizedChatError("ollama preflight", err)
 	}
 
-	payload, err := marshalChatCompletionRequest(modelID, instructions, document, onDelta != nil)
+	prompt, err := c.requestSystemPrompt()
+	if err != nil {
+		return "", err
+	}
+	payload, err := marshalChatCompletionRequest(modelID, instructions, document, prompt, onDelta != nil)
 	if err != nil {
 		return "", fmt.Errorf("marshal chat completion request failed")
 	}
@@ -165,11 +170,11 @@ func buildUserContent(instructions, document string) string {
 	return b.String()
 }
 
-func marshalChatCompletionRequest(modelID, instructions, document string, stream bool) ([]byte, error) {
+func marshalChatCompletionRequest(modelID, instructions, document, prompt string, stream bool) ([]byte, error) {
 	return json.Marshal(chatCompletionRequest{
 		Model: modelID,
 		Messages: []chatCompletionMessage{
-			{Role: "system", Content: systemPrompt},
+			{Role: "system", Content: prompt},
 			{Role: "user", Content: buildUserContent(instructions, document)},
 		},
 		Stream: stream,
