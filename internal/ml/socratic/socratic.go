@@ -1,13 +1,11 @@
 // Package socratic is the Socratic predictive model of the ML track (Front B,
 // RF09–RF11 in Logbook-ML docs/specs/ml-track.md): Qwen3-1.7B fine-tuned with QLoRA
 // on role-inverted SocraticChat, published as a GGUF that Ollama pulls. The
-// app's Socratic mode exists only once this model is downloaded.
+// app's Socratic mode uses it once it is downloaded and otherwise falls back to
+// the selected chat model with the current Socratic instruction.
 package socratic
 
-import (
-	"errors"
-	"strings"
-)
+import "strings"
 
 const (
 	// Mode is the chat mode this model drives (chat.ModeSocratic).
@@ -25,9 +23,6 @@ const (
 	Published = false
 )
 
-// ErrModelMissing means Socratic mode was asked for without the model.
-var ErrModelMissing = errors.New("download the Socratic model in Settings → AI and Chat to use Socratic mode")
-
 // Installed reports whether the Socratic model is among the installed Ollama tags.
 func Installed(installed []string) bool {
 	for _, name := range installed {
@@ -39,13 +34,12 @@ func Installed(installed []string) bool {
 }
 
 // ChatModel returns the model a chat turn in mode must use: the Socratic
-// model in Socratic mode, otherwise the selected one.
+// model in Socratic mode when it is installed, otherwise the selected one.
+// Without the Socratic model, Socratic mode keeps working with the selected
+// chat model and the current Socratic instruction (ADR 0030).
 func ChatModel(mode, selected string, installed []string) (string, error) {
-	if mode != Mode {
+	if mode != Mode || !Installed(installed) {
 		return selected, nil
-	}
-	if !Installed(installed) {
-		return "", ErrModelMissing
 	}
 	return ModelID, nil
 }

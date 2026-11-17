@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {MLBadge} from '../ml/MLBadge';
-import {SOCRATIC_MODE_HINT, useSocraticModel} from '../ml/socraticModel';
 import {useStickToBottom} from '../lib/chatScroll';
 import {
   ConfirmChatStudyFlashcards,
@@ -132,10 +131,6 @@ const modeLabels: Record<ChatMode, string> = {
 export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = '', onQuizStarted}: SideChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
-  const socraticModel = useSocraticModel();
-  useEffect(() => {
-    if (mode === 'socratic' && !socraticModel.installed) setMode('ask');
-  }, [mode, socraticModel.installed]);
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
@@ -550,8 +545,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
             className={`${studyTabBase} ${chatTouchTarget} ${mode === chatMode ? studyTabActive : ''}`}
             type="button"
             aria-pressed={mode === chatMode}
-            disabled={!ollamaReady || (chatMode === 'socratic' && !socraticModel.installed)}
-            title={chatMode === 'socratic' && !socraticModel.installed ? SOCRATIC_MODE_HINT : undefined}
+            disabled={!ollamaReady}
             aria-label={modeLabels[chatMode]}
             onClick={() => setMode(chatMode)}
           >
