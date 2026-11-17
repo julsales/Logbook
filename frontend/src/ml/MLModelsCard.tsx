@@ -128,7 +128,7 @@ function SocraticModelRow() {
           <span className={settingDesc}>
             {model.installed
               ? 'Installed. Socratic mode in chat uses this model.'
-              : `A tutor model fine-tuned to answer with guiding questions (Qwen3-1.7B, about ${model.weightGB || 1.4} GB). Turns on Socratic mode in chat.`}
+              : `A tutor model fine-tuned to answer with guiding questions (Qwen3-1.7B, about ${model.weightGB || 1.4} GB). Socratic mode in chat uses it instead of the selected chat model.`}
           </span>
           {!model.installed && !model.published ? <span className={settingDesc}>Not published yet: the model is still being trained.</span> : null}
           {error ? <span className={`${settingDesc} text-[var(--danger)]`} role="alert">{error}</span> : null}

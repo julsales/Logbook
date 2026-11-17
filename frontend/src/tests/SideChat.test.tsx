@@ -880,23 +880,13 @@ describe('SideChat auto-scroll', () => {
 });
 
 describe('SideChat Socratic mode', () => {
-  it('keeps Socratic mode off until the Socratic model is downloaded', async () => {
+  it('keeps Socratic mode available without the Socratic model', async () => {
     mocks.socraticModelStatus.mockResolvedValue({id: 'hf.co/x/socratic:Q4_K_M', published: true, installed: false, weightGB: 1.4});
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
-    await waitFor(() => {
-      expect(mocks.socraticModelStatus).toHaveBeenCalled();
-    });
-    const socratic = screen.getByRole('button', {name: 'Socratic'});
-    expect(socratic).toBeDisabled();
-    expect(socratic).toHaveAttribute('title', expect.stringContaining('Download the Socratic model'));
-    expect(screen.getByRole('button', {name: 'Ask'})).toBeEnabled();
-  });
-
-  it('turns Socratic mode on once the model is installed', async () => {
-    mocks.socraticModelStatus.mockResolvedValue({id: 'hf.co/x/socratic:Q4_K_M', published: true, installed: true, weightGB: 1.4});
-    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
-    await waitFor(() => {
-      expect(screen.getByRole('button', {name: 'Socratic'})).toBeEnabled();
-    });
+    const socratic = await screen.findByRole('button', {name: 'Socratic'});
+    expect(socratic).toBeEnabled();
+    expect(socratic).not.toHaveAttribute('title');
+    await userEvent.click(socratic);
+    expect(socratic).toHaveAttribute('aria-pressed', 'true');
   });
 });

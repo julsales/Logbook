@@ -7,9 +7,6 @@ export type SocraticModelState = {id: string; published: boolean; installed: boo
 
 export const NO_SOCRATIC_MODEL: SocraticModelState = {id: '', published: false, installed: false, weightGB: 0};
 
-/** Shown on the Socratic mode button while the model is missing. */
-export const SOCRATIC_MODE_HINT = 'Download the Socratic model in Settings → AI and Chat to use Socratic mode.';
-
 export function normalizeSocraticModel(raw: unknown): SocraticModelState {
   if (!raw || typeof raw !== 'object') return NO_SOCRATIC_MODEL;
   const rec = raw as Record<string, unknown>;
@@ -30,8 +27,9 @@ export async function loadSocraticModel(): Promise<SocraticModelState> {
 }
 
 /**
- * State of the Socratic model. Socratic mode is available only once it is
- * installed; a finished or removed download refreshes it.
+ * State of the Socratic model. Socratic mode uses it once it is installed and
+ * otherwise falls back to the selected chat model; a finished or removed
+ * download refreshes it.
  */
 export function useSocraticModel() {
   const [model, setModel] = useState<SocraticModelState>(NO_SOCRATIC_MODEL);

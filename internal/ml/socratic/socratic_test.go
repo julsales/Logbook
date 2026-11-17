@@ -1,9 +1,6 @@
 package socratic
 
-import (
-	"errors"
-	"testing"
-)
+import "testing"
 
 func TestChatModelUsesTheSocraticModelOnlyInSocraticMode(t *testing.T) {
 	installed := []string{"qwen3:8b", ModelID}
@@ -17,10 +14,10 @@ func TestChatModelUsesTheSocraticModelOnlyInSocraticMode(t *testing.T) {
 	}
 }
 
-func TestSocraticModeNeedsTheDownloadedModel(t *testing.T) {
-	_, err := ChatModel("socratic", "qwen3:8b", []string{"qwen3:8b"})
-	if !errors.Is(err, ErrModelMissing) {
-		t.Fatalf("error = %v, want ErrModelMissing", err)
+func TestSocraticModeFallsBackToTheSelectedModelWithoutTheDownload(t *testing.T) {
+	got, err := ChatModel("socratic", "qwen3:8b", []string{"qwen3:8b"})
+	if err != nil || got != "qwen3:8b" {
+		t.Fatalf("socratic mode without the model = %q, %v; want the selected model", got, err)
 	}
 }
 
