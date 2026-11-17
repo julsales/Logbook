@@ -8,14 +8,15 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 | --- | --- |
 | [`../README.md`](../README.md) | Current capabilities plus setup, test, build, packaging, and release commands. |
 | [`../AGENTS.md`](../AGENTS.md) | Repository-wide agent/engineering rules and context-loading policy. |
-| [`../CONTEXT.md`](../CONTEXT.md) | Living human-confirmed project decisions and shared terminology. |
+| [`../CONTEXT.md`](../CONTEXT.md) | Short index of the decisions in force and shared terminology. |
+| [`decisions/`](decisions/README.md) | One ADR per durable decision, including superseded ones. |
 | [`../specs/README.md`](../specs/README.md) | Router to focused current product/business/technical specs. |
 | [`../DESIGN.md`](../DESIGN.md) | Design tokens and visual-system rules. |
 | [`ml.md`](ml.md) | ML track: what lives here and what lives in Logbook-ML, with examples; how a trained model reaches the app; where each evaluation runs. |
 
 ## Academic proposal
 
-The SR1-revised project proposal (CESAR School, Grupo 5), the ML contract (`docs/specs/ml-track.md`), the model training, its data, MLflow and the ML dashboard live in [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML). This repository keeps what the app runs: `internal/ml/`, `app_ml.go`, `frontend/src/ml/`, and the offline command line `cmd/logbook-ml` (data generation, classifier features, packing the downloadable ENEM model, RAG and chat evaluation; see [`rag/README.md`](rag/README.md)). The Socratic model's evaluation (RF10) measures the model on its own and lives in Logbook-ML. The full split, with examples, is in [`ml.md`](ml.md).
+The ML track's proposal (SR1 revision, CESAR School, Grupo 5), its contract (`docs/specs/ml-track.md`), the course requirements, the model training and its data live in [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML). This repository keeps the app side of the downloadable models and the offline commands that need the app's code; [`ml.md`](ml.md) is the single page on what goes where.
 
 ## Current specs vs history
 
@@ -27,7 +28,18 @@ Dated files under `specs/**/changelog/` preserve decision/rationale history. Com
 
 ## User decisions
 
-`CONTEXT.md` is the durable bridge between user conversations and repository documentation. When the user/maintainer makes a lasting product, UX, architecture, scope, workflow, or terminology decision, agents must update `CONTEXT.md` and the relevant focused spec in the same change. Replaced decisions should be marked superseded instead of silently disappearing.
+Each durable decision from the user/maintainer is an ADR in [`decisions/`](decisions/README.md), and `CONTEXT.md` lists the ones in force. A new decision is a new ADR; a changed decision supersedes the old ADR instead of editing it. The rules are in `AGENTS.md`.
+
+## Kinds of documentation
+
+Each document has one job, following the [Diátaxis](https://diataxis.fr/) split:
+
+| Kind | Where |
+| --- | --- |
+| Getting started (tutorial) | [`../README.md`](../README.md): setup, run, test, build |
+| How-to guides | [`rag/README.md`](rag/README.md) (RAG evaluation), [`agents/`](agents/) (issue tracker, triage, domain workflow) |
+| Reference | [`../specs/`](../specs/README.md) (current contracts), [`../DESIGN.md`](../DESIGN.md) (design tokens) |
+| Explanation | [`ml.md`](ml.md) (the ML repository split), [`decisions/`](decisions/README.md) (why each decision was made) |
 
 ## Contributor and agent workflows
 

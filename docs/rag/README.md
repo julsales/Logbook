@@ -2,11 +2,11 @@
 
 Os comandos reutilizam os serviços reais do app. Os testes usam um servidor Ollama simulado e dados **sintéticos**; seus números não demonstram as metas acadêmicas. Os templates versionados contêm **40 + 20 consultas candidatas sintéticas, sem gabarito e sem revisão humana**. A equipe precisa revisá-las ou substituí-las e julgar relevância.
 
-Contrato e fórmulas: [`specs/technical/rag-evaluation.md`](../../specs/technical/rag-evaluation.md). Dependência: RF01 / PR #112. Não precisa esperar RF02, classificador ou benchmark de latência.
+Contrato e fórmulas: [`specs/technical/rag-evaluation.md`](../../specs/technical/rag-evaluation.md). Dependência: a importação do ENEM do RF01 (`enem-import`). Não precisa esperar RF02, classificador ou benchmark de latência.
 
 ## 1. Preparar os corpora em um workspace de experimento
 
-Rode os comandos na raiz do Logbook. Os resultados vão para a pasta `data/` do clone do Logbook-ML (`LOGBOOK_ML_DATA`, por padrão `../Logbook-ML/data`), de onde o Logbook-ML só os importa para o MLflow, o dashboard e o relatório. O workspace do experimento é `data/workspace.sqlite3` de lá, nunca o workspace real do aluno. Com Ollama local e os modelos já instalados, importe o ENEM pelo procedimento RF01 do README do Logbook-ML. Importe uma pasta de Markdown autorizada para o corpus do chat:
+Rode os comandos na raiz do Logbook. Os resultados vão para a pasta `data/` do clone do Logbook-ML (`LOGBOOK_ML_DATA`, por padrão `../Logbook-ML/data`), de onde o Logbook-ML só os importa para o MLflow, o dashboard e o relatório. O workspace do experimento é `data/workspace.sqlite3` de lá, nunca o workspace real do aluno. Com Ollama local e os modelos já instalados, importe o ENEM pelo procedimento da seção RF01 de [`docs/README.md` do Logbook-ML](https://github.com/Logbook-Team/Logbook-ML/blob/main/docs/README.md). Importe uma pasta de Markdown autorizada para o corpus do chat:
 
 ```powershell
 go run ./cmd/logbook-ml rag-index -dir "C:\caminho\corpus-curado"
@@ -57,8 +57,8 @@ go run ./cmd/logbook-ml rag-score -run ../Logbook-ML/data/rag-run-01/run.json -a
 
 O agregador recusa planilhas incompletas, ids repetidos, avaliador duplicado, campos fora da escala, julgamentos de outra execução e evidência alterada. Exige julgamento de toda referência exibida. Fidelidade é conservadora: ambos precisam concordar com o apoio ao conteúdo. Relevância e precisão das referências usam os dois avaliadores; divergências de fidelidade aparecem no relatório.
 
-Após integrar #104, o avaliador usa o mesmo construtor de idioma do app, congela a preferência por execução e registra o código em `output_language`. Sobre a base RF01 anterior a #104, esse campo fica vazio e a execução usa o prompt dessa versão, sem declarar suporte à nova configuração de idioma.
+O avaliador usa o mesmo construtor de idioma do app, congela a preferência por execução e registra o código em `output_language`. Execuções antigas, de antes da configuração de idioma, têm esse campo vazio.
 
 As metas são Hit@8 >= 0,80 e MRR >= 0,50 **em cada recuperador**, fidelidade >= 0,80, precisão das referências >= 0,80 e relevância média >= 4/5. O relatório agregado contém métricas, hashes, ids e procedência, sem conteúdo das notas ou respostas. Resultados abaixo da meta são resultados válidos: registre-os e investigue as falhas sem modificar gabaritos para melhorar a pontuação.
 
-**Estado inicial:** ferramenta e fixtures testáveis; corpus final, consultas aprovadas, execução local e dois julgamentos humanos pendentes. Nenhum resultado acadêmico é reivindicado por este PR.
+**Estado inicial:** ferramenta e fixtures testáveis; corpus final, consultas aprovadas, execução local e dois julgamentos humanos pendentes. Nenhum resultado acadêmico é reivindicado ainda.

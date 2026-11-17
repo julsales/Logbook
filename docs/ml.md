@@ -1,6 +1,6 @@
 # ML track: what lives here and what lives in Logbook-ML
 
-The ML track is split between two repositories in the Logbook-Team organization (decided 2026-11-16, see `CONTEXT.md`).
+The ML track is split between two repositories in the Logbook-Team organization (decided 2026-11-16, [ADR 0026](decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md)).
 
 - **[Logbook-ML](https://github.com/Logbook-Team/Logbook-ML) trains the models.** It holds the data, the Python training, MLflow, the ML dashboard, Docker Compose, the course documents and the evaluation of the models themselves. It does not import or run any code from this repository.
 - **Logbook (this repository) runs the models.** Everything the app executes stays here in Go and TypeScript: model inference, the model download, the ML screens, and the offline commands that need the app's code (`cmd/logbook-ml`).
@@ -20,7 +20,7 @@ The rule of thumb: if the code runs inside the app, or needs the app's code to r
 | Downloading the ENEM model, verifying its sha256, turning the ENEM features on | Logbook `internal/ml/enemmodel`, `app_ml.go`, `frontend/src/ml/` | App code. |
 | Fine-tuning the Socratic model (QLoRA on Qwen3-1.7B) and exporting the GGUF | Logbook-ML `src/socratic/` | Training, in Python with PyTorch. |
 | Evaluating the Socratic model against the base `qwen3:1.7b` (RF10) | Logbook-ML `src/socratic/avaliacao.py` | It measures the model, not the app, by calling Ollama directly with the same message the app's Socratic mode sends. Its result goes into MLflow with the training. |
-| Socratic mode in the chat, enabled only when the Socratic model is installed | Logbook `internal/ml/socratic`, `internal/chat` and their tests | App behaviour. |
+| Socratic mode in the chat: the Socratic model when installed, otherwise the selected chat model with the current instruction | Logbook `internal/ml/socratic`, `internal/chat` and their tests | App behaviour. |
 | Evaluating the app's RAG and general chat (`rag-eval`, `rag-score`) and timing it on a machine (`bench`) | Logbook `cmd/logbook-ml` | Uses the app's retrievers and chat service. Writes result files into Logbook-ML `data/`. |
 | MLflow experiments, Model Registry, promotion rules, the ML dashboard, the EDA notebook, the SBC report | Logbook-ML `src/mlflow/`, `app/`, `notebooks/`, `reports/` | They only read training reports and the result files above. |
 | ENEM dataset files, labelled data, frozen runs | Logbook-ML `data/` | Training data never comes into this repository. |

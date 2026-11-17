@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// A workspace folder moved as a whole (ml/experiments -> data) must keep
+// A workspace folder moved as a whole (for example from the old
+// ml/experiments to Logbook-ML data/) must keep
 // working: its files folder follows the database instead of the old path.
 func TestOpenExperimentWorkspaceFollowsMovedFolder(t *testing.T) {
 	root := t.TempDir()
