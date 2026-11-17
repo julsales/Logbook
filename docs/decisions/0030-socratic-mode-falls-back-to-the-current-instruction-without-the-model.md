@@ -15,4 +15,4 @@
 
 ## Consequences
 
-- On 2026-11-16 the app code still follows the old wording: `socratic.ChatModel` returns `ErrModelMissing` without the model, and the note chat and general chat disable the Socratic button. The code has to change to match this decision.
+- PR #151 (2026-11-10) had made the app disable Socratic mode without the model, from a misreading of the intent; PR #169 restores the fallback in `internal/ml/socratic` and the chat screens.
