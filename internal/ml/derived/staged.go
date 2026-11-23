@@ -47,6 +47,9 @@ type Signals struct {
 	// CommandAgrees is the verifier's judgment, once per item, that the
 	// alternatives complete the command with no adjustment; nil when not judged.
 	CommandAgrees *bool `json:"commandAgrees,omitempty"`
+	// KeepsArea is the verifier's judgment that the command tests the skill of
+	// the area (not only reading the statement); nil when not judged.
+	KeepsArea *bool `json:"keepsArea,omitempty"`
 }
 
 // Rejected is an assembled item a check discarded, kept for analysis.
@@ -108,7 +111,7 @@ func (g StagedGenerator) Generate(ctx context.Context, base enem.Question, split
 	defer func() { result.Seconds = now().Sub(started).Seconds() }()
 
 	support, _ := SplitStem(base.Stem)
-	questions, err := g.questions(callCtx, model, document)
+	questions, err := g.questions(callCtx, model, base.Area, document)
 	if err != nil {
 		if ctx.Err() != nil {
 			return Generation{}, ctx.Err()
@@ -148,19 +151,19 @@ func failure(ctx context.Context, err error) string {
 
 // questions asks for the three questions, retrying once: with reasoning on, a
 // reply occasionally ends inside the reasoning and comes back empty.
-func (g StagedGenerator) questions(ctx context.Context, model, document string) ([]stagedQuestion, error) {
+func (g StagedGenerator) questions(ctx context.Context, model string, area enem.Area, document string) ([]stagedQuestion, error) {
 	var questions []stagedQuestion
 	var err error
 	for attempt := 0; attempt < 2; attempt++ {
-		if questions, err = g.askQuestions(ctx, model, document); err == nil || ctx.Err() != nil {
+		if questions, err = g.askQuestions(ctx, model, area, document); err == nil || ctx.Err() != nil {
 			break
 		}
 	}
 	return questions, err
 }
 
-func (g StagedGenerator) askQuestions(ctx context.Context, model, document string) ([]stagedQuestion, error) {
-	reply, err := g.Completer.CompleteJSON(ctx, model, stagedQuestionInstructions, document, questionSchema, true)
+func (g StagedGenerator) askQuestions(ctx context.Context, model string, area enem.Area, document string) ([]stagedQuestion, error) {
+	reply, err := g.Completer.CompleteJSON(ctx, model, questionInstructions(area), document, questionSchema, true)
 	if err != nil {
 		return nil, fmt.Errorf("model error: %w", err)
 	}
@@ -201,7 +204,7 @@ func (g StagedGenerator) assemble(ctx context.Context, model string, base enem.Q
 	var reasons []string
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
-		reply, err := g.Completer.CompleteJSON(ctx, model, stagedDistractorInstructions, b.String(), distractorSchema, true)
+		reply, err := g.Completer.CompleteJSON(ctx, model, distractorInstructions(base.Area), b.String(), distractorSchema, true)
 		if err != nil {
 			lastErr = fmt.Errorf("model error: %w", err)
 			if ctx.Err() != nil {
@@ -277,8 +280,11 @@ func (g StagedGenerator) build(model string, base enem.Question, support string,
 			reasons[i] = "command ends mid-sentence"
 		}
 		found := QuoteIn(q.Trecho, support)
-		if reasons[i] == "" && !found && q.Expressao == "" {
+		if reasons[i] == "" && quoteRequired(base.Area) && !found && q.Expressao == "" {
 			reasons[i] = "cited passage is not in the support text"
+		}
+		if reasons[i] == "" && copiedFromSupport(support, options) {
+			reasons[i] = "alternative copies the support text"
 		}
 		for _, o := range options {
 			used[foldKey(o)] = true
@@ -459,4 +465,32 @@ func danglingCommand(command string) bool {
 	}
 	words := strings.Fields(strings.ToLower(command))
 	return danglingWords[strings.Trim(words[len(words)-1], ",;()\"'“”")]
+}
+
+// copyRunWords is how many consecutive words an alternative may share with the
+// support text before it counts as copied. Real paraphrases share a few words
+// (names, terms); a run of eight is a sentence lifted from the text.
+const copyRunWords = 8
+
+// copiedFromSupport reports whether any option shares a run of copyRunWords or
+// more consecutive words with the support text, ignoring case, accents and
+// punctuation.
+func copiedFromSupport(support string, options []string) bool {
+	words := foldedWords(support)
+	if len(words) < copyRunWords {
+		return false
+	}
+	runs := make(map[string]bool, len(words))
+	for i := 0; i+copyRunWords <= len(words); i++ {
+		runs[strings.Join(words[i:i+copyRunWords], " ")] = true
+	}
+	for _, option := range options {
+		w := foldedWords(option)
+		for i := 0; i+copyRunWords <= len(w); i++ {
+			if runs[strings.Join(w[i:i+copyRunWords], " ")] {
+				return true
+			}
+		}
+	}
+	return false
 }

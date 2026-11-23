@@ -20,17 +20,19 @@ type Verifier struct {
 
 const verifyInstructions = `Você é um revisor de itens do ENEM. Leia o texto-base, o comando e as cinco alternativas.
 Primeiro, julgue UMA vez o item inteiro: "concorda_com_comando" é verdadeiro só se o comando é uma frase completa (pergunta ou termina em ":" ou "...") e TODAS as cinco alternativas têm a mesma forma gramatical e completam o comando sem nenhum ajuste (por exemplo, comando sobre a intenção do autor com alternativas iniciadas por verbo no infinitivo; comando terminado em artigo ou preposição com alternativas iniciadas por substantivo).
+Depois, também UMA vez para o item: "mantem_a_area" é falso quando a área é Matemática ou Ciências da Natureza e o comando só testa a leitura do enunciado, sem exigir cálculo, modelagem ou aplicação de um conceito da área; nas demais áreas é verdadeiro quando o comando exige interpretar o texto.
 Para CADA alternativa, decida se ela responde corretamente ao comando, considerando o texto-base e o conhecimento escolar. Seja rigoroso: uma alternativa defensável também conta como correta.
-Responda só com o JSON pedido, com "concorda_com_comando" e exatamente 5 julgamentos, na ordem A, B, C, D, E.`
+Responda só com o JSON pedido, com "concorda_com_comando", "mantem_a_area" e exatamente 5 julgamentos, na ordem A, B, C, D, E.`
 
 var verifySchema = schemaObject(map[string]any{
 	"concorda_com_comando": map[string]any{"type": "boolean"},
+	"mantem_a_area":        map[string]any{"type": "boolean"},
 	"julgamentos": schemaArray(schemaObject(map[string]any{
 		"letra":   map[string]any{"type": "string", "enum": []string{"A", "B", "C", "D", "E"}},
 		"correta": map[string]any{"type": "boolean"},
 		"motivo":  schemaString,
 	}, "letra", "correta", "motivo"), Alternatives),
-}, "concorda_com_comando", "julgamentos")
+}, "concorda_com_comando", "mantem_a_area", "julgamentos")
 
 // selfCheckReasons are the rejections the verifier may overturn.
 var selfCheckReasons = []string{"self-check chose another letter", "self-check saw more than one correct alternative", errNoVerdict.Error()}
@@ -63,7 +65,8 @@ func (v Verifier) Verify(ctx context.Context, g Generation) (Generation, error) 
 	out := g
 	out.Pairs, out.Rejected = nil, kept
 	for _, item := range candidates {
-		correct, agrees, err := v.judge(ctx, item)
+		j, err := v.judge(ctx, g.Area, item)
+		correct, agrees := j.correct, j.agrees
 		if ctx.Err() != nil {
 			return Generation{}, ctx.Err()
 		}
@@ -72,11 +75,14 @@ func (v Verifier) Verify(ctx context.Context, g Generation) (Generation, error) 
 		}
 		item.Signals.Verifier, item.Signals.VerifierCorrect = v.Model, correct
 		item.Signals.CommandAgrees = agrees
+		item.Signals.KeepsArea = j.keepsArea
 		switch {
 		case err != nil:
 			out.Rejected = append(out.Rejected, Rejected{Pair: item, Reason: "verifier failed"})
 		case agrees != nil && !*agrees:
 			out.Rejected = append(out.Rejected, Rejected{Pair: item, Reason: "command and alternatives do not agree grammatically"})
+		case j.keepsArea != nil && !*j.keepsArea:
+			out.Rejected = append(out.Rejected, Rejected{Pair: item, Reason: "command does not test the skill of the area"})
 		case len(correct) == 1 && correct[0] == item.Key:
 			out.Pairs = append(out.Pairs, item)
 		case len(correct) == 0:
@@ -90,33 +96,40 @@ func (v Verifier) Verify(ctx context.Context, g Generation) (Generation, error) 
 	return out, nil
 }
 
-// judge returns the letters judged correct and, when the verifier answered it,
-// whether the alternatives agree with the command.
-func (v Verifier) judge(ctx context.Context, item Pair) ([]string, *bool, error) {
+// judgement is the verifier's verdict on one item: the letters judged correct
+// and the per-item judgments, nil when the verifier did not answer them.
+type judgement struct {
+	correct   []string
+	agrees    *bool // the alternatives complete the command with no adjustment
+	keepsArea *bool // the command tests the skill of the area
+}
+
+func (v Verifier) judge(ctx context.Context, area string, item Pair) (judgement, error) {
 	var b strings.Builder
-	b.WriteString("Texto-base:\n" + item.Context + "\n\nComando: " + item.Question + "\n")
+	b.WriteString("Área: " + areaLabel(area) + "\n\nTexto-base:\n" + item.Context + "\n\nComando: " + item.Question + "\n")
 	for i, a := range item.Alternatives {
 		fmt.Fprintf(&b, "%c) %s\n", 'A'+i, a)
 	}
 	reply, err := v.Completer.CompleteJSON(ctx, v.Model, verifyInstructions, b.String(), verifySchema, true)
 	if err != nil {
-		return nil, nil, err
+		return judgement{}, err
 	}
 	var verdict struct {
 		Concorda    *bool `json:"concorda_com_comando"`
+		MantemArea  *bool `json:"mantem_a_area"`
 		Julgamentos []struct {
 			Letra   string `json:"letra"`
 			Correta bool   `json:"correta"`
 		} `json:"julgamentos"`
 	}
 	if err := json.Unmarshal([]byte(reply), &verdict); err != nil || len(verdict.Julgamentos) != Alternatives {
-		return nil, nil, fmt.Errorf("verifier reply: %v", err)
+		return judgement{}, fmt.Errorf("verifier reply: %v", err)
 	}
-	var correct []string
-	for _, j := range verdict.Julgamentos {
-		if j.Correta {
-			correct = append(correct, j.Letra)
+	j := judgement{agrees: verdict.Concorda, keepsArea: verdict.MantemArea}
+	for _, x := range verdict.Julgamentos {
+		if x.Correta {
+			j.correct = append(j.correct, x.Letra)
 		}
 	}
-	return correct, verdict.Concorda, nil
+	return j, nil
 }

@@ -53,9 +53,9 @@ type stagedCompleter struct {
 func (s *stagedCompleter) CompleteJSON(_ context.Context, _, instructions, document string, _ any, think bool) (string, error) {
 	s.calls = append(s.calls, think)
 	switch instructions {
-	case stagedQuestionInstructions:
+	case questionInstructions(enem.AreaNatureza), questionInstructions(enem.AreaHumanas):
 		return s.questions, nil
-	case stagedDistractorInstructions:
+	case distractorInstructions(enem.AreaNatureza), distractorInstructions(enem.AreaHumanas):
 		return s.distractors, nil
 	default:
 		return s.solve(document), nil
@@ -182,7 +182,7 @@ func TestStagedGenerateRejectsAnswersWithoutTheirPassage(t *testing.T) {
 	invented := strings.Replace(stagedQuestions, `"trecho":"Qual organela produz ATP"`, `"trecho":"uma frase que não existe no texto"`, 1)
 	completer := &stagedCompleter{questions: invented, distractors: stagedDistractorsOK,
 		solve: solveCorrectly("Mitocôndria.", "5500 litros por minuto", "Ribossomo.")}
-	got, _ := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("2023-q1", enem.AreaNatureza, 2023), SplitDev, "qwen3:4b")
+	got, _ := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("2023-q1", enem.AreaHumanas, 2023), SplitDev, "qwen3:4b")
 	if len(got.Rejected) != 1 || got.Rejected[0].Reason != "cited passage is not in the support text" {
 		t.Fatalf("rejected = %+v", got.Rejected)
 	}
@@ -225,7 +225,7 @@ func TestStagedGenerateRejectsCommandCutMidSentenceWithInfinitiveAlternatives(t 
  {"distratores":["Complexo de Golgi","Centrossomo","Parede celular","Membrana plasmática"]}]`
 	completer := &stagedCompleter{questions: questions, distractors: distractors,
 		solve: solveCorrectly("Ribossomo.", "Mitocôndria.")}
-	got, err := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("2023-q1", enem.AreaNatureza, 2023), SplitDev, "qwen3:4b")
+	got, err := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("2023-q1", enem.AreaHumanas, 2023), SplitDev, "qwen3:4b")
 	if err != nil {
 		t.Fatal(err)
 	}

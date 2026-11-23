@@ -9,6 +9,7 @@ import (
 type verdictCompleter struct {
 	correct   map[string]string // question -> letters judged correct
 	disagrees map[string]bool   // question -> command and alternatives do not agree
+	offArea   map[string]bool   // question -> command does not test the skill of the area
 }
 
 func (v verdictCompleter) CompleteJSON(_ context.Context, _, _, document string, _ any, _ bool) (string, error) {
@@ -28,7 +29,13 @@ func (v verdictCompleter) CompleteJSON(_ context.Context, _, _, document string,
 			agrees = "false"
 		}
 	}
-	return `{"concorda_com_comando":` + agrees + `,"julgamentos":[` + strings.Join(parts, ",") + `]}`, nil
+	keeps := "true"
+	for q := range v.offArea {
+		if strings.Contains(document, q) {
+			keeps = "false"
+		}
+	}
+	return `{"concorda_com_comando":` + agrees + `,"mantem_a_area":` + keeps + `,"julgamentos":[` + strings.Join(parts, ",") + `]}`, nil
 }
 
 func pair(q, key string) Pair {
@@ -88,4 +95,38 @@ func TestVerifyRejectsItemsWhoseAlternativesDoNotCompleteTheCommand(t *testing.T
 	if agrees := got.Rejected[0].Signals.CommandAgrees; agrees == nil || *agrees {
 		t.Fatalf("CommandAgrees = %v, want recorded false", agrees)
 	}
+}
+
+func TestVerifyRejectsExactScienceItemsThatOnlyTestReading(t *testing.T) {
+	g := Generation{FormatValid: true, Area: "matematica", Pairs: []Pair{pair("calcula", "B"), pair("so leitura", "B")}}
+	v := Verifier{Model: "deepseek", Completer: verdictCompleter{
+		correct: map[string]string{"calcula": "B", "so leitura": "B"},
+		offArea: map[string]bool{"so leitura": true},
+	}}
+	got, err := v.Verify(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Pairs) != 1 || got.Pairs[0].Question != "calcula" || got.Pairs[0].Signals.KeepsArea == nil || !*got.Pairs[0].Signals.KeepsArea {
+		t.Fatalf("kept = %+v", got.Pairs)
+	}
+	if len(got.Rejected) != 1 || got.Rejected[0].Reason != "command does not test the skill of the area" || *got.Rejected[0].Signals.KeepsArea {
+		t.Fatalf("rejected = %+v", got.Rejected)
+	}
+}
+
+func TestVerifierTellsTheModelWhichAreaTheItemBelongsTo(t *testing.T) {
+	var seen string
+	c := capture{&seen}
+	_, _ = Verifier{Model: "m", Completer: c}.Verify(context.Background(), Generation{FormatValid: true, Area: "natureza", Pairs: []Pair{pair("q", "A")}})
+	if !strings.Contains(seen, "Ciências da Natureza") {
+		t.Fatalf("document = %q, want the area label", seen)
+	}
+}
+
+type capture struct{ document *string }
+
+func (c capture) CompleteJSON(_ context.Context, _, _, document string, _ any, _ bool) (string, error) {
+	*c.document = document
+	return "{}", nil
 }
