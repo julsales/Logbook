@@ -15,7 +15,8 @@ The rule of thumb: if the code runs inside the app, or needs the app's code to r
 | Running that classifier on a derived question in the app | Logbook `internal/ml/validity` | The app implements the model in Go from the JSON that training exports. |
 | Checking that Go and scikit-learn give the same probability | both: Logbook-ML `src/enem/paridade.py` writes the fixture, Logbook `internal/ml/validity/testdata/sklearn-paridade.json` and its Go test check it | The fixture is the contract between the two. |
 | Computing the classifier features from labelled questions (`classify-features`) | Logbook `cmd/logbook-ml` | Uses the app's embeddings and ENEM retrieval. Writes `features.jsonl` into Logbook-ML `data/`. |
-| Generating derived questions and labeling sheets (`derive-*`, `label-*`) | Logbook `cmd/logbook-ml` | Uses the app's question generator. |
+| Generating the training dataset of derived questions in batch | Logbook-ML `src/geracao/` | Generating training data is an ML task. Logbook-ML is the source of the prompts ([its ADR 0013](https://github.com/Logbook-Team/Logbook-ML/blob/main/docs/decisions/0013-dataset-generation-lives-here-prompts-are-sourced-here.md)); a prompt that worked is copied into this repository's generator by its own pull request, when wanted. The two may differ. |
+| Labeling sheets (`label-*`) and older derived batches (`derive-*`) | Logbook `cmd/logbook-ml` | Uses the app's question generator. |
 | Packing the classifier and ENEM questions into `enem-model.json.gz` (`enem-model-pack`) | Logbook `cmd/logbook-ml` | The file format is the app's. |
 | Downloading the ENEM model, verifying its sha256, turning the ENEM features on | Logbook `internal/ml/enemmodel`, `app_ml.go`, `frontend/src/ml/` | App code. |
 | Fine-tuning the Socratic model (QLoRA on Qwen3-1.7B) and exporting the GGUF | Logbook-ML `src/socratic/` | Training, in Python with PyTorch. |
