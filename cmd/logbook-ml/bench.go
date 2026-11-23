@@ -138,7 +138,7 @@ func timeTutorReply(ctx context.Context, completer derived.Completer, model stri
 func runPlanBPack(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("planb-pack", flag.ContinueOnError)
 	baseIn := fs.String("base", defaultBasePath, "base questions from derive-sample")
-	in := fs.String("in", defaultDerivedPath, "generations JSONL from derive-generate")
+	in := fs.String("in", defaultDerivedPath, "generations JSONL written by Logbook-ML (src/geracao/geracao.py gerar)")
 	model := fs.String("model", planBModel, "model whose generations go into the pack")
 	n := fs.Int("n", 20, "base questions in the pack")
 	seed := fs.Uint64("seed", 20261020, "selection seed")
@@ -167,7 +167,7 @@ func runPlanBPack(args []string, stdout io.Writer) error {
 		}
 	}
 	if len(eligible) < *n {
-		return fmt.Errorf("only %d eligible base questions for %s, need %d; run derive-generate first", len(eligible), *model, *n)
+		return fmt.Errorf("only %d eligible base questions for %s, need %d; generate them in Logbook-ML first (src/geracao/geracao.py gerar)", len(eligible), *model, *n)
 	}
 	if err := os.MkdirAll(*out, 0o700); err != nil {
 		return err

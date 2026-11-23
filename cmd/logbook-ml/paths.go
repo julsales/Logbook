@@ -22,5 +22,3 @@ func mlDataDir() string {
 // mlData is the default path of a file in the Logbook-ML data folder.
 func mlData(name string) string { return filepath.Join(mlDataDir(), name) }
 
-// mlEnvFile is the .env at the root of the Logbook-ML clone (OPENROUTER_API_KEY).
-func mlEnvFile() string { return filepath.Join(filepath.Dir(mlDataDir()), ".env") }
