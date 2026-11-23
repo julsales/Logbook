@@ -15,6 +15,7 @@ Cada questão derivada deve:
 - cobrar o mesmo conteúdo da questão base;
 - poder ser respondida sem ver a questão base: se a pergunta depende de um texto, situação ou dados, inclua esse contexto na própria pergunta, de forma resumida;
 - ter 5 alternativas, curtas e objetivas, com uma única alternativa correta;
+- ter um comando completo (pergunta ou frase terminada em ":") e alternativas que completam o comando sem ajuste gramatical, todas com a mesma forma (por exemplo, todas iniciadas por verbo no infinitivo);
 - ter 4 distratores plausíveis: erros comuns de quem não domina o conteúdo, nunca absurdos nem repetidos;
 - não contradizer o gabarito da questão base;
 - não citar a questão base nem o texto base.

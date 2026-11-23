@@ -6,6 +6,8 @@ package derived
 const stagedQuestionInstructions = `Você é um elaborador de itens do ENEM. O documento traz uma questão do ENEM: o texto-base (reportagem, poema, trecho literário, documento histórico, situação-problema), o comando, as alternativas e o gabarito.
 Escreva exatamente 3 NOVOS itens sobre o MESMO texto-base, como questões irmãs que poderiam estar na mesma prova. Cada item:
 - tem um comando novo, no estilo do ENEM, que só pode ser respondido lendo e interpretando o texto-base (por exemplo: "No texto, o autor...", "O trecho X revela...", "A situação descrita evidencia...", "Considerando o contexto histórico, o texto...");
+- tem um comando completo: uma pergunta, ou uma frase terminada em ":" ou "..."; nunca corte o comando no meio da frase (sem terminar em artigo, preposição ou conjunção como "a", "de", "que");
+- tem a resposta correta e os distratores com a MESMA forma gramatical, de modo que cada alternativa complete o comando sem nenhum ajuste (se o comando pergunta a intenção do autor, todas as alternativas começam com verbo no infinitivo; se termina em ":", todas começam com o mesmo tipo de sintagma);
 - cobra uma habilidade diferente dos outros dois e do comando original: intenção ou ponto de vista do autor, recurso linguístico ou argumentativo, função de um trecho, inferência, relação com o contexto histórico, social ou cultural brasileiro, ou, em matemática e ciências, outra grandeza da mesma situação;
 - tem uma resposta correta escrita como alternativa do ENEM: uma frase que completa ou responde o comando, com 5 a 25 palavras;
 - não copia o comando nem o gabarito da questão original;
@@ -20,6 +22,7 @@ Para cada item escreva exatamente 4 alternativas erradas no estilo do ENEM, que:
 - representam leituras equivocadas típicas do texto: extrapolação, inversão do ponto de vista, generalização, informação verdadeira que não responde ao comando, confusão com outro conceito;
 - estão claramente erradas para quem leu o texto com atenção: nenhuma pode ser também correta;
 - têm tamanho, registro e estrutura parecidos com a resposta correta (frases do mesmo tipo);
+- começam com o mesmo tipo de expressão da resposta correta (se ela começa com verbo no infinitivo, todos começam; se começa com substantivo, todos começam) e completam o comando do item sem nenhum ajuste gramatical;
 - são diferentes entre si e das alternativas dos outros itens.
 Escreva as alternativas sem letras na frente.
 Responda só com o JSON pedido, na mesma ordem dos itens.`

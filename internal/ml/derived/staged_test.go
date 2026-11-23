@@ -187,3 +187,49 @@ func TestStagedGenerateRejectsAnswersWithoutTheirPassage(t *testing.T) {
 		t.Fatalf("rejected = %+v", got.Rejected)
 	}
 }
+
+func TestDanglingCommandDetectsCommandsCutMidSentence(t *testing.T) {
+	for _, c := range []string{
+		"Em que organela ocorre a respiração celular?",
+		"A manifestação exerce a função de:",
+		"O autor retoma o passado com a finalidade de...",
+		"O texto apresenta uma crítica.",
+		"O autor recorre à metáfora para destacar o seu",
+	} {
+		if danglingCommand(c) {
+			t.Errorf("danglingCommand(%q) = true, want false", c)
+		}
+	}
+	for _, c := range []string{
+		"No texto, o autor usa o exemplo com a finalidade de intensificar a",
+		"A manifestação exerce função de",
+		"O trecho revela que",
+		"Para o autor, a cidade e",
+		"  O texto critica o uso de  ",
+	} {
+		if !danglingCommand(c) {
+			t.Errorf("danglingCommand(%q) = false, want true", c)
+		}
+	}
+}
+
+// Pilot item 2: the command stops before a feminine noun, but every
+// alternative starts with an infinitive verb.
+func TestStagedGenerateRejectsCommandCutMidSentenceWithInfinitiveAlternatives(t *testing.T) {
+	questions := `[{"habilidade":"intenção","comando":"No texto, o autor utiliza a comparação com a finalidade de intensificar a","resposta":"Destacar a gravidade do problema social","trecho":"Qual organela produz ATP","justificativa":"x","expressao":"","unidade":""},
+ {"habilidade":"b","comando":"Que organela sintetiza proteínas?","resposta":"Ribossomo","trecho":"organela produz ATP","justificativa":"x","expressao":"","unidade":""},
+ {"habilidade":"c","comando":"Em que organela ocorre a respiração celular aeróbica?","resposta":"mitocôndria","trecho":"Qual organela produz ATP","justificativa":"x","expressao":"","unidade":""}]`
+	distractors := `[
+ {"distratores":["Mostrar a opinião do leitor","Ilustrar um fato histórico","Explicar o conceito científico","Defender a tese contrária"]},
+ {"distratores":["Centríolo","Peroxissomo","Cloroplasto","Retículo liso"]},
+ {"distratores":["Complexo de Golgi","Centrossomo","Parede celular","Membrana plasmática"]}]`
+	completer := &stagedCompleter{questions: questions, distractors: distractors,
+		solve: solveCorrectly("Ribossomo.", "Mitocôndria.")}
+	got, err := StagedGenerator{Completer: completer}.Generate(context.Background(), baseQuestion("2023-q1", enem.AreaNatureza, 2023), SplitDev, "qwen3:4b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Pairs) != 2 || len(got.Rejected) != 1 || got.Rejected[0].Reason != "command ends mid-sentence" {
+		t.Fatalf("pairs = %d, rejected = %+v; want the cut command rejected as ending mid-sentence", len(got.Pairs), got.Rejected)
+	}
+}
