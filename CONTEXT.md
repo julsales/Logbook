@@ -36,6 +36,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) The ENEM model and the Socratic model are downloads. The ENEM model turns its features on; the Socratic model upgrades Socratic mode, which otherwise uses the current instruction ([0030](docs/decisions/0030-socratic-mode-falls-back-to-the-current-instruction-without-the-model.md)).
 - [0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md) Training lives in Logbook-ML; this repository runs the models. What goes where: [`docs/ml.md`](docs/ml.md).
 - [0017](docs/decisions/0017-rag-evaluation.md) RAG evaluation protocol (RF08), with human raters only.
+- [0031](docs/decisions/0031-derived-question-command-and-alternatives-must-agree.md) Derived questions: complete command, alternatives share one grammatical form that completes it.
 
 **Repository and workflow**
 - [0003](docs/decisions/0003-documentation-and-agent-context.md) Focused specs, history kept for reference only.

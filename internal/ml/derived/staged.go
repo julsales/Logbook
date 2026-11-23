@@ -44,6 +44,9 @@ type Signals struct {
 	// the verifier judged correct (the item passes with exactly the key).
 	Verifier        string   `json:"verifier,omitempty"`
 	VerifierCorrect []string `json:"verifierCorrect,omitempty"`
+	// CommandAgrees is the verifier's judgment, once per item, that the
+	// alternatives complete the command with no adjustment; nil when not judged.
+	CommandAgrees *bool `json:"commandAgrees,omitempty"`
 }
 
 // Rejected is an assembled item a check discarded, kept for analysis.
@@ -270,6 +273,9 @@ func (g StagedGenerator) build(model string, base enem.Question, support string,
 			options = append(options, StyleAlternative(alternativeLetter.ReplaceAllString(d, "")))
 		}
 		reasons[i] = structuralReason(options, exam, used)
+		if reasons[i] == "" && danglingCommand(q.Pergunta) {
+			reasons[i] = "command ends mid-sentence"
+		}
 		found := QuoteIn(q.Trecho, support)
 		if reasons[i] == "" && !found && q.Expressao == "" {
 			reasons[i] = "cited passage is not in the support text"
@@ -431,3 +437,26 @@ func StyleAlternative(a string) string {
 }
 
 var numericAlternative = regexp.MustCompile(`^-?[0-9]`)
+
+// danglingWords are function words that cannot end a sentence in Portuguese:
+// articles, prepositions, conjunctions and the relative "que". A command that
+// ends in one without final punctuation was cut mid-sentence, so no
+// alternative can complete it. The list is deliberately small.
+var danglingWords = map[string]bool{
+	"a": true, "o": true, "as": true, "os": true, "um": true, "uma": true,
+	"de": true, "da": true, "do": true, "das": true, "dos": true,
+	"em": true, "na": true, "no": true, "nas": true, "nos": true,
+	"para": true, "por": true, "pela": true, "pelo": true, "com": true,
+	"que": true, "e": true, "ou": true, "ao": true, "à": true,
+}
+
+// danglingCommand reports whether the command ends in a dangling function
+// word. A command ending in "?", ":", "." or "..." is complete.
+func danglingCommand(command string) bool {
+	command = strings.TrimSpace(command)
+	if command == "" || strings.ContainsAny(command[len(command)-1:], "?:.!…") {
+		return false
+	}
+	words := strings.Fields(strings.ToLower(command))
+	return danglingWords[strings.Trim(words[len(words)-1], ",;()\"'“”")]
+}
