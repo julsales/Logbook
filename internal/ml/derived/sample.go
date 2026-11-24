@@ -56,33 +56,3 @@ func StratifiedSample(questions []enem.Question, n int, seed uint64) []enem.Ques
 	}
 	return sample
 }
-
-// BuildSplits draws the development sample from devYears and the test sample
-// from testYears. The two year sets must not overlap, so the test edition is
-// a later window that development never sees.
-func BuildSplits(questions []enem.Question, devYears, testYears []int, devN, testN int, seed uint64) []BaseQuestion {
-	dev := StratifiedSample(filterYears(questions, devYears), devN, seed)
-	test := StratifiedSample(filterYears(questions, testYears), testN, seed)
-	out := make([]BaseQuestion, 0, len(dev)+len(test))
-	for _, q := range dev {
-		out = append(out, BaseQuestion{Split: SplitDev, Question: q})
-	}
-	for _, q := range test {
-		out = append(out, BaseQuestion{Split: SplitTest, Question: q})
-	}
-	return out
-}
-
-func filterYears(questions []enem.Question, years []int) []enem.Question {
-	allowed := map[int]bool{}
-	for _, year := range years {
-		allowed[year] = true
-	}
-	var out []enem.Question
-	for _, q := range questions {
-		if allowed[q.Year] {
-			out = append(out, q)
-		}
-	}
-	return out
-}

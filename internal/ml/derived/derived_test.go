@@ -215,44 +215,6 @@ func TestSummarizeComputesRatesAndTargetsPerModel(t *testing.T) {
 	}
 }
 
-func TestBuildSplitsIsStratifiedDeterministicAndLeakFree(t *testing.T) {
-	var questions []enem.Question
-	for _, year := range []int{2022, 2023, 2024} {
-		for _, area := range enem.Areas {
-			n := 40
-			if area == enem.AreaMatematica && year == 2024 {
-				n = 5 // scarce area hands its share to the others
-			}
-			for i := 0; i < n; i++ {
-				questions = append(questions, baseQuestion(fmt.Sprintf("%d-%s-%d", year, area, i), area, year))
-			}
-		}
-	}
-	splits := BuildSplits(questions, []int{2022, 2023}, []int{2024}, 100, 48, 7)
-	again := BuildSplits(questions, []int{2022, 2023}, []int{2024}, 100, 48, 7)
-	if len(splits) != 148 {
-		t.Fatalf("len = %d, want 148", len(splits))
-	}
-	perArea := map[string]map[enem.Area]int{SplitDev: {}, SplitTest: {}}
-	for i, item := range splits {
-		if item.Question.ID != again[i].Question.ID {
-			t.Fatal("same seed produced a different sample")
-		}
-		if item.Split == SplitDev && item.Question.Year == 2024 || item.Split == SplitTest && item.Question.Year != 2024 {
-			t.Fatalf("split leak: %+v", item)
-		}
-		perArea[item.Split][item.Question.Area]++
-	}
-	for _, area := range enem.Areas {
-		if perArea[SplitDev][area] != 25 {
-			t.Fatalf("dev %s = %d, want 25", area, perArea[SplitDev][area])
-		}
-	}
-	if perArea[SplitTest][enem.AreaMatematica] != 5 || perArea[SplitTest][enem.AreaLinguagens] != 15 {
-		t.Fatalf("test per area = %+v", perArea[SplitTest])
-	}
-}
-
 func TestSummarizeSeparatesDevelopmentFromTest(t *testing.T) {
 	reports := Summarize([]Generation{
 		{Model: "qwen3:4b", Split: SplitDev, FormatValid: true, Diverse: true},

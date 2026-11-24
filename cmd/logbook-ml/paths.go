@@ -21,4 +21,3 @@ func mlDataDir() string {
 
 // mlData is the default path of a file in the Logbook-ML data folder.
 func mlData(name string) string { return filepath.Join(mlDataDir(), name) }
-
