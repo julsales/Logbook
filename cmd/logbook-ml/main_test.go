@@ -74,12 +74,6 @@ func TestDeriveReportPrintsPerModelTable(t *testing.T) {
 	}
 }
 
-func TestDeriveGenerateRejectsUnknownModel(t *testing.T) {
-	if err := run([]string{"derive-generate", "-models", "evil://x"}, &bytes.Buffer{}); err == nil {
-		t.Fatal("derive-generate(bad model) error = nil")
-	}
-}
-
 func TestDeriveSampleRejectsNegativeCounts(t *testing.T) {
 	for _, flag := range []string{"-dev", "-test"} {
 		dir := t.TempDir()
@@ -114,13 +108,6 @@ func TestDeriveSampleFailsWithoutReplacingWhenASplitIsShort(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(out); string(got) != "previous complete sample\n" {
 		t.Fatalf("existing sample replaced: %q", got)
-	}
-}
-
-func TestParseModelsDropsRepeats(t *testing.T) {
-	got, err := parseModels("qwen3:4b, qwen3:4b,qwen3:1.7b")
-	if err != nil || strings.Join(got, ",") != "qwen3:4b,qwen3:1.7b" {
-		t.Fatalf("parseModels = %v, %v", got, err)
 	}
 }
 

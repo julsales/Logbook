@@ -31,7 +31,7 @@ func init() {
 func runLabelExport(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("label-export", flag.ContinueOnError)
 	basePath := fs.String("base", defaultBasePath, "base questions from derive-sample")
-	derivedPath := fs.String("derived", defaultDerivedPath, "generations from derive-generate")
+	derivedPath := fs.String("derived", defaultDerivedPath, "generations written by Logbook-ML (src/geracao/geracao.py gerar)")
 	outDir := fs.String("out", filepath.Dir(defaultItemsPath), "output directory")
 	annotators := fs.String("annotators", "a,b", "comma-separated annotator names, one sheet each")
 	pilot := fs.Int("pilot", 0, "also write pilot sheets with N randomly drawn items, the same for every annotator (0 = none)")
