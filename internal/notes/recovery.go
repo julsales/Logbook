@@ -58,8 +58,9 @@ func (s *Service) RestoreCachedCopy(id int64) (Note, error) {
 		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, relativePath, previousBody, createdFile, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return resolveUpdateCommit(current.DB(), note, hash, metadata.FilesPath, relativePath, previousBody, createdFile, err)
+		return s.changedOnSuccess(resolveUpdateCommit(current.DB(), note, hash, metadata.FilesPath, relativePath, previousBody, createdFile, err))
 	}
+	s.changed()
 	return updated, nil
 }
 
@@ -127,8 +128,9 @@ func (s *Service) RelinkFromPath(id int64, sourcePath string) (Note, error) {
 		return Note{}, rollbackUpdatedNote(tx, metadata.FilesPath, note.SourcePath, previousBody, createdFile, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return resolveUpdateCommit(current.DB(), note, hash, metadata.FilesPath, note.SourcePath, previousBody, createdFile, err)
+		return s.changedOnSuccess(resolveUpdateCommit(current.DB(), note, hash, metadata.FilesPath, note.SourcePath, previousBody, createdFile, err))
 	}
+	s.changed()
 	return updated, nil
 }
 

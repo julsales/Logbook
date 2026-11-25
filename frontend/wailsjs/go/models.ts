@@ -57,11 +57,11 @@ export namespace ai {
 	export class LanguageOption {
 	    code: string;
 	    name: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LanguageOption(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.code = source["code"];
@@ -72,18 +72,18 @@ export namespace ai {
 	    selected: string;
 	    resolved: string;
 	    options: LanguageOption[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LanguageSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.selected = source["selected"];
 	        this.resolved = source["resolved"];
 	        this.options = this.convertValues(source["options"], LanguageOption);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -306,6 +306,45 @@ export namespace generalchat {
 	        this.body = source["body"];
 	        this.createdAt = source["createdAt"];
 	        this.citations = this.convertValues(source["citations"], Citation);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace main {
+	
+	export class RAGStatus {
+	    IndexedNotes: number;
+	    PendingSources: number;
+	    Sync: rag.SyncState;
+	
+	    static createFrom(source: any = {}) {
+	        return new RAGStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.IndexedNotes = source["IndexedNotes"];
+	        this.PendingSources = source["PendingSources"];
+	        this.Sync = this.convertValues(source["Sync"], rag.SyncState);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -592,6 +631,29 @@ export namespace quizzes {
 
 }
 
+export namespace rag {
+	
+	export class SyncState {
+	    Status: string;
+	    Done: number;
+	    Total: number;
+	    Message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SyncState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Status = source["Status"];
+	        this.Done = source["Done"];
+	        this.Total = source["Total"];
+	        this.Message = source["Message"];
+	    }
+	}
+
+}
+
 export namespace review {
 	
 	export class DueCard {
@@ -659,6 +721,29 @@ export namespace review {
 
 }
 
+export namespace socratic {
+	
+	export class Status {
+	    id: string;
+	    published: boolean;
+	    installed: boolean;
+	    weightGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.published = source["published"];
+	        this.installed = source["installed"];
+	        this.weightGB = source["weightGB"];
+	    }
+	}
+
+}
+
 export namespace sourcedocs {
 	
 	export class Document {
@@ -679,29 +764,6 @@ export namespace sourcedocs {
 	        this.relPath = source["relPath"];
 	        this.contentHash = source["contentHash"];
 	        this.createdAt = source["createdAt"];
-	    }
-	}
-
-}
-
-export namespace socratic {
-	
-	export class Status {
-	    id: string;
-	    published: boolean;
-	    installed: boolean;
-	    weightGB: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new Status(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.published = source["published"];
-	        this.installed = source["installed"];
-	        this.weightGB = source["weightGB"];
 	    }
 	}
 

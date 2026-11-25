@@ -44,3 +44,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0032](0032-the-training-dataset-is-generated-in-logbook-ml.md) | The training dataset is generated in Logbook-ML | 2026-11-23 | Accepted |
 | [0033](0033-sampling-and-labeling-commands-moved-to-logbook-ml.md) | Sampling and labeling commands moved to Logbook-ML | 2026-11-24 | Accepted |
 | [0034](0034-rag-scoring-and-plan-b-pack-moved-to-logbook-ml.md) | RAG scoring and the plan B pack moved to Logbook-ML | 2026-11-26 | Accepted |
+| [0033](0033-notes-are-indexed-incrementally-in-the-background.md) | Notes are indexed incrementally in the background | 2026-11-25 | Accepted |

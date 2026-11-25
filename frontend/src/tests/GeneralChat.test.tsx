@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   steerGeneralChat: vi.fn(),
   confirmChatFlashcards: vi.fn(),
   proposeChatAction: vi.fn(),
+  getRAGStatus: vi.fn(),
+  reindexKnowledge: vi.fn(),
 }));
 
 vi.mock('../lib/wailsEvents', async () => {
@@ -30,10 +32,12 @@ vi.mock('../lib/wailsEvents', async () => {
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   ConfirmChatFlashcards: mocks.confirmChatFlashcards,
+  GetRAGStatus: mocks.getRAGStatus,
   ListChatMessages: mocks.listChatMessages,
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
   ListChatModelChoices: mocks.listChatModelChoices,
   ProposeChatAction: mocks.proposeChatAction,
+  ReindexKnowledge: mocks.reindexKnowledge,
   RecommendedChatModel: mocks.recommendedChatModel,
   SelectedChatModel: mocks.selectedChatModel,
   SetSelectedChatModel: mocks.setSelectedChatModel,
@@ -63,6 +67,8 @@ afterEach(() => {
   mocks.startGeneralChat.mockResolvedValue('job-g1');
   mocks.steerGeneralChat.mockResolvedValue('job-g2');
   mocks.startChat.mockResolvedValue('job-1');
+  mocks.getRAGStatus.mockResolvedValue({IndexedNotes: 0, PendingSources: 0});
+  mocks.reindexKnowledge.mockResolvedValue(undefined);
 });
 
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
@@ -73,6 +79,8 @@ mocks.listGeneralChatMessages.mockResolvedValue([]);
 mocks.listChatMessages.mockResolvedValue([]);
 mocks.startGeneralChat.mockResolvedValue('job-g1');
 mocks.startChat.mockResolvedValue('job-1');
+mocks.getRAGStatus.mockResolvedValue({IndexedNotes: 0, PendingSources: 0});
+mocks.reindexKnowledge.mockResolvedValue(undefined);
 
 describe('GeneralChat empty state', () => {
   it('shows the library empty state when there are no messages', async () => {

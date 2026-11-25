@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 
 	"logbook/internal/ai"
 	"logbook/internal/notes"
@@ -18,7 +19,9 @@ type workspaceProvider interface {
 type Service struct {
 	workspaces workspaceProvider
 	embedder   Embedder
+	notes      NoteSource
 	logger     *slog.Logger
+	syncMu     sync.Mutex
 }
 
 func NewService(workspaces workspaceProvider, logger *slog.Logger) *Service {

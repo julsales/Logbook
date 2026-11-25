@@ -9,6 +9,7 @@ import {studyactions} from '../models';
 import {enemstudy} from '../models';
 import {summaries} from '../models';
 import {ai} from '../models';
+import {main} from '../models';
 import {sourcedocs} from '../models';
 import {chat} from '../models';
 import {review} from '../models';
@@ -82,6 +83,8 @@ export function GetNote(arg1:number):Promise<notes.Note>;
 
 export function GetNoteSummary(arg1:number):Promise<summaries.Summary>;
 
+export function GetRAGStatus():Promise<main.RAGStatus>;
+
 export function GetRecoverySnapshot(arg1:string):Promise<notes.RecoverySnapshot>;
 
 export function GetSourceDocumentText(arg1:number):Promise<string>;
@@ -147,6 +150,8 @@ export function RecommendedChatModel():Promise<string>;
 export function ReconcileAllNotes():Promise<notes.ReconcileResult>;
 
 export function ReconcileNote(arg1:number):Promise<notes.Note>;
+
+export function ReindexKnowledge():Promise<void>;
 
 export function RelinkNoteFromPath(arg1:number,arg2:string):Promise<notes.Note>;
 
