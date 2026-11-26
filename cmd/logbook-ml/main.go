@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"sort"
-	"strings"
 )
 
 type command struct {
@@ -60,20 +59,4 @@ func usage(w io.Writer) {
 		fmt.Fprintf(w, "  %-18s %s\n", name, commands[name].summary)
 	}
 	fmt.Fprintln(w, "\nRun 'logbook-ml <command> -h' for flags.")
-}
-
-func splitInts(raw string) ([]int, error) {
-	var out []int
-	for _, part := range strings.Split(raw, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		var value int
-		if _, err := fmt.Sscanf(part, "%d", &value); err != nil {
-			return nil, fmt.Errorf("invalid number %q", part)
-		}
-		out = append(out, value)
-	}
-	return out, nil
 }

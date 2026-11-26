@@ -7,10 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"regexp"
 	"runtime"
-	"strings"
 	"time"
 
 	"logbook/internal/ai"
@@ -24,8 +21,6 @@ const (
 	tutorTargetSeconds  = 10.0
 	tutorStudentMessage = "Não sei por onde começar esta questão. Pode me ajudar?"
 )
-
-var unsafeFileChars = regexp.MustCompile(`[^a-z0-9_]+`)
 
 type benchMachine struct {
 	OS     string  `json:"os"`
@@ -54,7 +49,6 @@ type benchReport struct {
 
 func init() {
 	register("bench", "time derived questions and tutor replies on this machine (LOG-24)", runBench)
-	register("planb-pack", "write the demo plan B pack as importable Markdown notes (LOG-24)", runPlanBPack)
 }
 
 func runBench(args []string, stdout io.Writer) error {
@@ -133,68 +127,4 @@ func timeTutorReply(ctx context.Context, completer derived.Completer, model stri
 	started := time.Now()
 	_, err = completer.Complete(ctx, model, instructions, document)
 	return time.Since(started).Seconds(), err
-}
-
-func runPlanBPack(args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("planb-pack", flag.ContinueOnError)
-	baseIn := fs.String("base", defaultBasePath, "base questions drawn by Logbook-ML (src/geracao/geracao.py amostra)")
-	in := fs.String("in", defaultDerivedPath, "generations JSONL written by Logbook-ML (src/geracao/geracao.py gerar)")
-	model := fs.String("model", planBModel, "model whose generations go into the pack")
-	n := fs.Int("n", 20, "base questions in the pack")
-	seed := fs.Uint64("seed", 20261020, "selection seed")
-	out := fs.String("out", mlData("plan-b"), "output folder of Markdown notes")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	bases, err := readJSONL[derived.BaseQuestion](*baseIn, false)
-	if err != nil {
-		return err
-	}
-	generations, err := readJSONL[derived.Generation](*in, false)
-	if err != nil {
-		return err
-	}
-	usable := map[string]derived.Generation{}
-	for _, g := range generations {
-		if g.Model == *model && g.FormatValid && g.Diverse {
-			usable[g.BaseID] = g
-		}
-	}
-	var eligible []enem.Question
-	for _, base := range bases {
-		if _, ok := usable[base.Question.ID]; ok {
-			eligible = append(eligible, base.Question)
-		}
-	}
-	if len(eligible) < *n {
-		return fmt.Errorf("only %d eligible base questions for %s, need %d; generate them in Logbook-ML first (src/geracao/geracao.py gerar)", len(eligible), *model, *n)
-	}
-	if err := os.MkdirAll(*out, 0o700); err != nil {
-		return err
-	}
-	for _, question := range derived.StratifiedSample(eligible, *n, *seed) {
-		note, err := planBNote(question, usable[question.ID])
-		if err != nil {
-			return err
-		}
-		name := string(question.Area) + "-" + strings.Trim(unsafeFileChars.ReplaceAllString(strings.ToLower(question.ID), "-"), "-") + ".md"
-		if err := os.WriteFile(filepath.Join(*out, name), []byte(note), 0o600); err != nil {
-			return err
-		}
-	}
-	fmt.Fprintf(stdout, "wrote %d plan B notes to %s\n", *n, *out)
-	return nil
-}
-
-func planBNote(question enem.Question, generation derived.Generation) (string, error) {
-	document, err := derived.Document(question)
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "# ENEM %d · %s · %s\n\n%s\n## Questões derivadas (%s, conteúdo sintético)\n", question.Year, question.Area, question.ID, document, generation.Model)
-	for _, pair := range generation.Pairs {
-		fmt.Fprintf(&b, "\nQ: %s\nA: %s\n", strings.TrimSpace(pair.Question), strings.TrimSpace(pair.Answer))
-	}
-	return b.String(), nil
 }

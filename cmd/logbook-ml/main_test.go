@@ -38,16 +38,6 @@ func TestENEMImportStoresQuestionsInExperimentWorkspace(t *testing.T) {
 	}
 }
 
-func TestParseFilter(t *testing.T) {
-	filter, err := parseFilter("2022, 2023", "Matemática")
-	if err != nil || len(filter.Years) != 2 || filter.Area != "matematica" {
-		t.Fatalf("parseFilter = %+v, %v", filter, err)
-	}
-	if _, err := parseFilter("", "artes"); err == nil {
-		t.Fatal("parseFilter(artes) error = nil")
-	}
-}
-
 func TestTrimUnfinishedTailKeepsCompleteRecords(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "derived.jsonl")
 	if err := os.WriteFile(path, []byte("{\"model\":\"a\"}\n{\"model\":\"b\""), 0o600); err != nil {
@@ -75,28 +65,6 @@ func TestReadJSONLStillRejectsMalformedMiddleRecords(t *testing.T) {
 	}
 	if _, err := readJSONL[struct{ Model string }](path, true); err == nil {
 		t.Fatal("readJSONL(malformed middle) error = nil")
-	}
-}
-
-func TestRetrieveDefaultsToDevelopmentEditions(t *testing.T) {
-	filter, err := parseFilter(defaultDevYears, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, year := range filter.Years {
-		if year == 2024 {
-			t.Fatalf("default retrieval years %v include the 2024 test edition", filter.Years)
-		}
-	}
-	want := map[int]bool{2009: true, 2017: true, 2022: true, 2023: true, 2025: true}
-	got := map[int]bool{}
-	for _, year := range filter.Years {
-		got[year] = true
-	}
-	for year := range want {
-		if !got[year] {
-			t.Fatalf("default retrieval years = %v, want the development editions including %d", filter.Years, year)
-		}
 	}
 }
 

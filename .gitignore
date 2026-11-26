@@ -81,13 +81,11 @@ workspaces/
 storage/
 
 
-# The ML track moved to Logbook-Team/Logbook-ML (2026-11-16). Local leftovers of
-# the old ml/ folder (workspace, downloads, MLflow, private RAG evidence) stay
-# ignored here until copied with logbook-ml's src/mlflow/migrar_do_logbook.py.
-/ml/
-/ml-experiments/
 __pycache__/
 *.pyc
 
 # Locally built CLI binaries
 /logbook-ml
+
+# Raw output of scripts/eval-study-tools; only the readable study-tool-eval.md is versioned (ADR 0034)
+/scripts/eval-study-tools/results/study-tool-eval.json
