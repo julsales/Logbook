@@ -2,6 +2,7 @@ package validity
 
 import (
 	"context"
+	"slices"
 
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
@@ -58,7 +59,16 @@ func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.
 	}
 	model := f.classifier.ID()
 	for i, x := range features {
-		invalid, p := f.classifier.Invalid(x)
+		if f.classifier.NeedsLexical() {
+			// A pair the lexical features cannot read (no alternatives or key) stays
+			// unfiltered: the quiz is never blocked by a question the model cannot score.
+			lexical, err := LexicalFeatures(base, pairs[i])
+			if err != nil {
+				continue
+			}
+			x = slices.Concat(x, lexical)
+		}
+		invalid, p := f.classifier.Invalid(f.classifier.vector(x))
 		verdicts[i] = Verdict{Decision: DecisionApproved, PInvalid: p, Model: model}
 		if invalid {
 			verdicts[i].Decision = DecisionRejected

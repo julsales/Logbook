@@ -9,6 +9,13 @@ import (
 // Classifier is the trained questao_valida filter. It is trained in
 // Logbook-ML (src/enem/treino.py) and exported in this JSON shape; the app
 // only runs it. Exactly one model field is set.
+//
+// FeatureNames is the model's own list of inputs, in the order it was trained
+// on. The app knows the embedding features (FeatureNames, package variable) and
+// the lexical features (LexicalNames) by name and builds the vector the model
+// asks for, so a model that uses only the embeddings and one that adds the
+// lexical features both load. A name this build does not know is refused,
+// because that model was trained for a newer app.
 type Classifier struct {
 	Family       string    `json:"family"`
 	Params       string    `json:"params"`
@@ -18,7 +25,18 @@ type Classifier struct {
 	KNN          *KNN      `json:"knn,omitempty"`
 	Tree         *Tree     `json:"tree,omitempty"`
 	Forest       *Forest   `json:"forest,omitempty"`
+	Boosting     *Boosting `json:"boosting,omitempty"`
 }
+
+// featureColumns maps every feature this build computes to its column in the
+// full vector: the embedding features, then the lexical ones.
+var featureColumns = func() map[string]int {
+	columns := map[string]int{}
+	for i, name := range slices.Concat(FeatureNames, LexicalNames) {
+		columns[name] = i
+	}
+	return columns
+}()
 
 // LoadClassifier decodes an exported classifier and checks it is usable.
 func LoadClassifier(data []byte) (Classifier, error) {
@@ -29,13 +47,51 @@ func LoadClassifier(data []byte) (Classifier, error) {
 	if c.model() == nil {
 		return Classifier{}, fmt.Errorf("classifier has no model")
 	}
-	if !slices.Equal(c.FeatureNames, FeatureNames) {
-		return Classifier{}, fmt.Errorf("classifier expects features %v, this build computes %v", c.FeatureNames, FeatureNames)
+	if err := c.checkFeatures(); err != nil {
+		return Classifier{}, err
 	}
-	if err := c.validate(len(FeatureNames)); err != nil {
+	if err := c.validate(len(c.FeatureNames)); err != nil {
 		return Classifier{}, err
 	}
 	return c, nil
+}
+
+func (c Classifier) checkFeatures() error {
+	if len(c.FeatureNames) == 0 {
+		return fmt.Errorf("classifier lists no features")
+	}
+	seen := map[string]bool{}
+	for _, name := range c.FeatureNames {
+		if _, known := featureColumns[name]; !known {
+			return fmt.Errorf("classifier uses feature %q, which this build does not compute; the model was trained for a newer app", name)
+		}
+		if seen[name] {
+			return fmt.Errorf("classifier lists feature %q twice", name)
+		}
+		seen[name] = true
+	}
+	return nil
+}
+
+// NeedsLexical reports whether the model reads any lexical feature, which
+// means scoring a pair needs its alternatives and key.
+func (c Classifier) NeedsLexical() bool {
+	for _, name := range c.FeatureNames {
+		if featureColumns[name] >= len(FeatureNames) {
+			return true
+		}
+	}
+	return false
+}
+
+// vector picks the model's features, by name and in its order, out of the
+// full vector (embedding features, then lexical ones).
+func (c Classifier) vector(full []float64) []float64 {
+	x := make([]float64, len(c.FeatureNames))
+	for i, name := range c.FeatureNames {
+		x[i] = full[featureColumns[name]]
+	}
+	return x
 }
 
 // ID names the classifier as stored with each verdict ("family params").
@@ -51,6 +107,8 @@ func (c Classifier) model() Model {
 		return c.Tree
 	case c.Forest != nil:
 		return c.Forest
+	case c.Boosting != nil:
+		return c.Boosting
 	default:
 		return nil
 	}

@@ -58,6 +58,24 @@ func TestDecodeRejectsAClassifierFromAnotherFeatureSet(t *testing.T) {
 	}
 }
 
+func TestDecodeKeepsAModelThatUsesLexicalFeaturesAndBoosting(t *testing.T) {
+	b := sampleBundle()
+	names := append(append([]string{}, validity.FeatureNames...), validity.LexicalNames...)
+	b.Classifier = &validity.Classifier{
+		Family: "lightgbm", Params: "n_estimators=100", Threshold: 0.4, FeatureNames: names,
+		Boosting: &validity.Boosting{Bias: -1, Trees: []*validity.BoostNode{
+			{Feature: len(validity.FeatureNames) + 4, Threshold: 0.5, Left: &validity.BoostNode{Value: -0.2}, Right: &validity.BoostNode{Value: 1.5}},
+		}},
+	}
+	got, err := Decode(bytes.NewReader(encoded(t, b)))
+	if err != nil {
+		t.Fatalf("Decode() error = %v; a model with the lexical features and boosting must load", err)
+	}
+	if !got.Classifier.NeedsLexical() || got.Classifier.ID() != "lightgbm n_estimators=100" {
+		t.Fatalf("classifier = %+v", got.Classifier)
+	}
+}
+
 func TestDecodeNeedsQuestions(t *testing.T) {
 	b := sampleBundle()
 	b.Questions = nil

@@ -36,6 +36,19 @@ func (c Classifier) validate(d int) error {
 			}
 		}
 		return nil
+	case c.Boosting != nil:
+		if len(c.Boosting.Trees) == 0 {
+			return errors.New("boosting model has no trees")
+		}
+		for _, root := range c.Boosting.Trees {
+			if root == nil {
+				return errors.New("boosting model has an empty tree")
+			}
+			if err := root.validate(d); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
 		return errors.New("classifier has no model")
 	}
@@ -79,6 +92,24 @@ func (n *TreeNode) validate(d int) error {
 	}
 	if n.Feature < 0 || n.Feature >= d {
 		return fmt.Errorf("decision tree splits on feature %d, want 0..%d", n.Feature, d-1)
+	}
+	if err := n.Left.validate(d); err != nil {
+		return err
+	}
+	return n.Right.validate(d)
+}
+
+// validate accepts a leaf (no children) or a split with both children on an
+// existing feature and a threshold that is a number.
+func (n *BoostNode) validate(d int) error {
+	if n.Left == nil && n.Right == nil {
+		return nil
+	}
+	if n.Left == nil || n.Right == nil {
+		return errors.New("boosting split has a single child")
+	}
+	if n.Feature < 0 || n.Feature >= d {
+		return fmt.Errorf("boosting splits on feature %d, want 0..%d", n.Feature, d-1)
 	}
 	if err := n.Left.validate(d); err != nil {
 		return err

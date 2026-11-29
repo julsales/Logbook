@@ -97,10 +97,10 @@ func TestForestAveragesItsTrees(t *testing.T) {
 	}
 }
 
-// TestClassifiersScoreLikeScikitLearn loads classifiers exported by the
+// TestClassifiersScoreLikeTheirLibrary loads classifiers exported by the
 // training in Logbook-ML (src/enem/paridade.py) and checks that the app gives
-// the same P(invalid) scikit-learn gave for the same rows.
-func TestClassifiersScoreLikeScikitLearn(t *testing.T) {
+// the same P(invalid) that scikit-learn, LightGBM and XGBoost gave for the same rows.
+func TestClassifiersScoreLikeTheirLibrary(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "sklearn-paridade.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +110,7 @@ func TestClassifiersScoreLikeScikitLearn(t *testing.T) {
 		Models []struct {
 			Classifier json.RawMessage `json:"classifier"`
 			Proba      []float64       `json:"proba"`
+			Tolerance  float64         `json:"tolerance"`
 		} `json:"models"`
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil {
@@ -123,12 +124,12 @@ func TestClassifiersScoreLikeScikitLearn(t *testing.T) {
 		}
 		families[c.Family] = true
 		for i, row := range fixture.Rows {
-			if got := c.Proba(row); math.Abs(got-m.Proba[i]) > 1e-9 {
-				t.Fatalf("%s row %d: P(invalid) = %v, scikit-learn %v", c.ID(), i, got, m.Proba[i])
+			if got := c.Proba(row); math.Abs(got-m.Proba[i]) > m.Tolerance {
+				t.Fatalf("%s row %d: P(invalid) = %v, library %v (tolerance %g)", c.ID(), i, got, m.Proba[i], m.Tolerance)
 			}
 		}
 	}
-	for _, family := range []string{"logistic_regression", "knn", "decision_tree", "random_forest"} {
+	for _, family := range []string{"logistic_regression", "knn", "decision_tree", "random_forest", "lightgbm", "xgboost"} {
 		if !families[family] {
 			t.Errorf("fixture has no %s model", family)
 		}
