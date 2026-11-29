@@ -4,6 +4,21 @@ Your paperlike study log. Import notes, keep them editable as Markdown, and turn
 
 Logbook is a desktop app built with **Wails v2**, a **Go** backend, **React/TypeScript** frontend, and **SQLite** for app-managed state. Note bodies remain Markdown files; SQLite stores indexes, tags, imports, flashcards, review history, AI caches, retrieval data, and settings.
 
+## What lives in each repository
+
+Logbook is split across two repositories in the Logbook-Team organization ([ADR 0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md)).
+
+| | **Logbook** (this repository) | **[Logbook-ML](https://github.com/Logbook-Team/Logbook-ML)** |
+| --- | --- | --- |
+| What it is | The app and everything the app runs | The training of the two downloadable models |
+| Language | Go and TypeScript | Python |
+| Holds | The desktop app. The ML features inside it: model download, classifier inference (`internal/ml/validity`), ENEM study, Socratic mode and the ML screens (`frontend/src/ml/`). The app's own question generator (`internal/ml/derived`). `cmd/logbook-ml`, the offline commands that need the app's code (`classify-features`, `enem-model-pack`, `rag-eval`, `bench`). | Data and labeling, with the labeling app. Batch generation of the training dataset, which is the source of the question prompts. The commands that only read result files: scoring the RAG answer sheets and the demo plan B pack. Training of the ENEM classifier and the Socratic model. The evaluation of the models themselves. MLflow and the Model Registry. The dashboard. The Airflow DAGs and the inference API the course requires. Notebooks and the course report. Docker Compose. |
+| Never holds | Training code, training data, MLflow, Python ML dependencies | Code from Logbook: it does not import or depend on it |
+
+Rule of thumb: if the code runs inside the app, or needs the app's code to run, it belongs in Logbook. If it trains a model, measures a model on its own, or only reads result files, it belongs in Logbook-ML.
+
+The two repositories meet in files, not in code. Logbook-ML trains the classifier and exports it (`validity-model.json`). Logbook packs it with the ENEM questions (`enem-model-pack`), the model is published on Hugging Face, and the app downloads it. The commands in `cmd/logbook-ml` write their results to the `data/` folder of Logbook-ML. [`docs/ml.md`](./docs/ml.md) has a table of examples, the release flow and where each evaluation lives.
+
 ## Current capabilities
 
 The original phase plan has been completed far enough that the repository now documents the product by capability instead of by implementation phase.
@@ -19,9 +34,7 @@ The original phase plan has been completed far enough that the repository now do
 - Two optional downloadable predictive models (ML track): the ENEM model, which brings ENEM-derived quizzes and flashcards, and the Socratic model, which Socratic mode uses when installed (without it, the mode uses the selected chat model with the Socratic instruction).
 - Linux AppImage and Windows NSIS packaging, plus version-tagged GitHub Releases.
 
-## ML track
-
-Model training lives in a separate repository, [Logbook-Team/Logbook-ML](https://github.com/Logbook-Team/Logbook-ML): data, Python training, MLflow, the ML dashboard and the evaluation of the models themselves. This repository runs the trained models: the classifier inference in Go (`internal/ml/validity`), the model downloads, Socratic mode, the ML screens, and the offline command line `cmd/logbook-ml` that needs the app's code (for example `enem-model-pack`, `classify-features`, `rag-eval`). [`docs/ml.md`](./docs/ml.md) has a table of what goes where, how a trained model reaches the app, and where each evaluation lives.
+## Where to find the rules
 
 Repository rules: [`AGENTS.md`](./AGENTS.md). Documentation map: [`docs/README.md`](./docs/README.md). Durable product and architecture specs live under [`specs/`](./specs/). Design tokens: [`DESIGN.md`](./DESIGN.md).
 
