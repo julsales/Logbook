@@ -31,8 +31,8 @@ func init() {
 
 func runClassifyFeatures(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("classify-features", flag.ContinueOnError)
-	labelledPath := fs.String("labelled", defaultLabelledPath, "labelled dataset from label-merge")
-	basePath := fs.String("base", defaultBasePath, "base questions from derive-sample")
+	labelledPath := fs.String("labelled", defaultLabelledPath, "labelled dataset from Logbook-ML (src/geracao/rotulagem.py juntar)")
+	basePath := fs.String("base", defaultBasePath, "base questions drawn by Logbook-ML (src/geracao/geracao.py amostra)")
 	out := fs.String("out", defaultFeaturesPath, "feature JSONL")
 	if err := fs.Parse(args); err != nil {
 		return err

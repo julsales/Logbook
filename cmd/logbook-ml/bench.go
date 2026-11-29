@@ -59,7 +59,7 @@ func init() {
 
 func runBench(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("bench", flag.ContinueOnError)
-	in := fs.String("base", defaultBasePath, "base questions from derive-sample")
+	in := fs.String("base", defaultBasePath, "base questions drawn by Logbook-ML (src/geracao/geracao.py amostra)")
 	model := fs.String("model", planBModel, "Ollama model to time")
 	n := fs.Int("n", 10, "base questions to time")
 	out := fs.String("out", mlData("bench.json"), "JSON report")
@@ -137,7 +137,7 @@ func timeTutorReply(ctx context.Context, completer derived.Completer, model stri
 
 func runPlanBPack(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("planb-pack", flag.ContinueOnError)
-	baseIn := fs.String("base", defaultBasePath, "base questions from derive-sample")
+	baseIn := fs.String("base", defaultBasePath, "base questions drawn by Logbook-ML (src/geracao/geracao.py amostra)")
 	in := fs.String("in", defaultDerivedPath, "generations JSONL written by Logbook-ML (src/geracao/geracao.py gerar)")
 	model := fs.String("model", planBModel, "model whose generations go into the pack")
 	n := fs.Int("n", 20, "base questions in the pack")

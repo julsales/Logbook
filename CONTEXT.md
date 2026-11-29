@@ -38,6 +38,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0017](docs/decisions/0017-rag-evaluation.md) RAG evaluation protocol (RF08), with human raters only.
 - [0031](docs/decisions/0031-derived-question-command-and-alternatives-must-agree.md) Derived questions: complete command, alternatives share one grammatical form that completes it.
 - [0032](docs/decisions/0032-the-training-dataset-is-generated-in-logbook-ml.md) The training dataset is generated in Logbook-ML; this repository keeps only the runtime generator.
+- [0033](docs/decisions/0033-sampling-and-labeling-commands-moved-to-logbook-ml.md) Sampling, report and labeling commands moved to Logbook-ML; `classify-features` and `bench` stay.
 
 **Repository and workflow**
 - [0003](docs/decisions/0003-documentation-and-agent-context.md) Focused specs, history kept for reference only.

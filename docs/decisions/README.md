@@ -42,3 +42,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0030](0030-socratic-mode-falls-back-to-the-current-instruction-without-the-model.md) | Socratic mode falls back to the current instruction without the model | 2026-11-16 | Accepted |
 | [0031](0031-derived-question-command-and-alternatives-must-agree.md) | Derived question command and alternatives must agree | 2026-11-23 | Accepted |
 | [0032](0032-the-training-dataset-is-generated-in-logbook-ml.md) | The training dataset is generated in Logbook-ML | 2026-11-23 | Accepted |
+| [0033](0033-sampling-and-labeling-commands-moved-to-logbook-ml.md) | Sampling and labeling commands moved to Logbook-ML | 2026-11-24 | Accepted |
