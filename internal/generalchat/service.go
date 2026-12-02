@@ -41,10 +41,14 @@ const (
 	// Relevance filter for retrieved chunks (cosine scores of prefixed
 	// nomic-embed-text, see rag.IndexModelKey). Hits under minNoteScore, or
 	// weaker than the top hit by more than noteScoreMargin, are neither sent
-	// nor cited. Both values are provisional until a calibration on prefixed
-	// nomic-embed-text scores confirms them.
-	minNoteScore    = 0.5
-	noteScoreMargin = 0.12
+	// nor cited. Set from a calibration on prefixed nomic-embed-text with
+	// Portuguese study notes: relevant pairs scored 0.57-0.79, small talk at
+	// most 0.49, off-topic questions up to 0.65 (they overlap relevant hits,
+	// so the prompt also tells the model to ignore unrelated notes). At
+	// 0.60/0.10 two of 22 relevant chunks were lost (each the weaker chunk
+	// of its note), no small-talk hit and 11 of 48 off-topic hits were kept.
+	minNoteScore    = 0.60
+	noteScoreMargin = 0.10
 )
 
 type workspaceProvider interface {
