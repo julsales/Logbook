@@ -57,11 +57,11 @@ export namespace ai {
 	export class LanguageOption {
 	    code: string;
 	    name: string;
-	
+
 	    static createFrom(source: any = {}) {
 	        return new LanguageOption(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.code = source["code"];
@@ -72,18 +72,18 @@ export namespace ai {
 	    selected: string;
 	    resolved: string;
 	    options: LanguageOption[];
-	
+
 	    static createFrom(source: any = {}) {
 	        return new LanguageSettings(source);
 	    }
-	
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.selected = source["selected"];
 	        this.resolved = source["resolved"];
 	        this.options = this.convertValues(source["options"], LanguageOption);
 	    }
-	
+
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -721,29 +721,6 @@ export namespace review {
 
 }
 
-export namespace socratic {
-	
-	export class Status {
-	    id: string;
-	    published: boolean;
-	    installed: boolean;
-	    weightGB: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new Status(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.published = source["published"];
-	        this.installed = source["installed"];
-	        this.weightGB = source["weightGB"];
-	    }
-	}
-
-}
-
 export namespace sourcedocs {
 	
 	export class Document {
@@ -764,6 +741,29 @@ export namespace sourcedocs {
 	        this.relPath = source["relPath"];
 	        this.contentHash = source["contentHash"];
 	        this.createdAt = source["createdAt"];
+	    }
+	}
+
+}
+
+export namespace socratic {
+	
+	export class Status {
+	    id: string;
+	    published: boolean;
+	    installed: boolean;
+	    weightGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.published = source["published"];
+	        this.installed = source["installed"];
+	        this.weightGB = source["weightGB"];
 	    }
 	}
 
