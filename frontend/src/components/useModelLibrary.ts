@@ -167,6 +167,9 @@ export function useModelLibrary(active: boolean) {
       const next = String(payload?.next ?? '');
       if (status === 'done' && next) {
         // The same job goes on with the embedding model; keep it cancelable.
+        // Its row lives under More models, so show it with its progress and Stop.
+        setMoreOpen(true);
+        setFilter('');
         setPulling(next);
         setProgress({model: next, percent: -1, status: 'Starting…'});
         void loadModels();
