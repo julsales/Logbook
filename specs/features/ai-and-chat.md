@@ -2,6 +2,7 @@
 
 ## Local AI
 
+- Settings exposes a Context size choice (Auto, 8k, 16k, 32k, 64k tokens) stored as the workspace `ai.context` key and shows the window the selected chat model gets ([0039](../../docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md)).
 - Settings exposes a bounded AI output language list plus Auto. The workspace SQLite `ai.language` key stores the override; Auto follows OS locale with English fallback. New requests resolve language once; existing edited artifacts are preserved.
 - The fixed system directive applies to text completions, native tool calls, and schema-constrained study proposals. It overrides conflicting chat pre-prompts without changing the note guard or translating protocol/schema fields.
 - Model labels in Settings (active model and downloads) distinguish documented language support from unverified support; the corner model picker does not show language fit. Recommendations prioritize documented support within the existing hardware budget; an explicit active model is retained.
@@ -28,7 +29,7 @@
 ## General chat and retrieval
 
 - General chat is the cross-note RAG surface over indexed note chunks.
-- General chat is a conversation ([0037](../../docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md)): each reply sees up to 20 earlier messages of the current conversation (within a size budget), keeps following the name, preferences and instructions given earlier, answers the latest message, and answers greetings or small talk without summarizing the notes. The chat pre-prompt sits in the system message below the fixed rules and above the output language. New chat starts an empty conversation; earlier ones stay stored but are not shown or sent.
+- General chat is a conversation ([0037](../../docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md)): each reply sees the newest earlier messages of the current conversation (20 messages and 8,000 characters at an 8k window, more in larger windows) plus a rolling summary of older ones ([0038](../../docs/decisions/0038-long-general-chats-are-compacted-into-a-rolling-summary.md)), keeps following the name, preferences and instructions given earlier, answers the latest message, and answers greetings or small talk without summarizing the notes. The chat pre-prompt sits in the system message below the fixed rules and above the output language. New chat starts an empty conversation; earlier ones stay stored but are not shown or sent.
 - Answers are grounded in retrieved context and retain citations to supporting sources. The UI shows one citation chip per source.
 - Supplemental Markdown/TXT/PDF knowledge-base documents may participate in general-chat retrieval without becoming ordinary editable notes.
 - General RAG remains separate from note-specific side-chat context.

@@ -65,7 +65,9 @@ func TestSend_historyKeepsTheLatestMessagesUpToTheCount(t *testing.T) {
 	completer := &fakeCompleter{reply: "ok"}
 	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
 
-	for i := 1; i <= 12; i++ {
+	// Eleven sends: the last one sees exactly historyMessages earlier messages,
+	// the most compaction allows before folding them into the summary.
+	for i := 1; i <= 11; i++ {
 		if _, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, fmt.Sprintf("m%d", i)); err != nil {
 			t.Fatalf("Send(m%d) error = %v", i, err)
 		}
@@ -74,13 +76,17 @@ func TestSend_historyKeepsTheLatestMessagesUpToTheCount(t *testing.T) {
 	if len(history) != historyMessages {
 		t.Fatalf("history = %d messages, want %d", len(history), historyMessages)
 	}
-	if history[0].Content != "m2" || history[len(history)-2].Content != "m11" {
-		t.Fatalf("history = %+v, want exchanges m2..m11 in order", history)
+	if history[0].Content != "m1" || history[len(history)-2].Content != "m10" {
+		t.Fatalf("history = %+v, want exchanges m1..m10 in order", history)
+	}
+	if completer.calls != 11 {
+		t.Fatalf("completer calls = %d, want 11 replies and no summary yet", completer.calls)
 	}
 }
 
-func TestSend_historyStaysWithinTheCharacterBudget(t *testing.T) {
-	completer := &fakeCompleter{reply: strings.Repeat("r", historyMessageRunes+50)}
+// When the summary call fails, history still stays within the budget.
+func TestSend_historyStaysWithinTheCharacterBudgetWhenCompactionFails(t *testing.T) {
+	completer := &compactingCompleter{reply: strings.Repeat("r", historyMessageRunes+50), summaryErr: errSummaryDown}
 	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
 
 	for i := 1; i <= 8; i++ {
@@ -88,7 +94,7 @@ func TestSend_historyStaysWithinTheCharacterBudget(t *testing.T) {
 			t.Fatalf("Send(m%d) error = %v", i, err)
 		}
 	}
-	history := completer.lastConversation.History
+	history := completer.lastReply.History
 	total := 0
 	for _, turn := range history {
 		size := len([]rune(turn.Content))

@@ -142,8 +142,8 @@ func TestChatClient_Complete_usesNativeChatWithContextWindowAndKeepAlive(t *test
 		t.Fatalf("stream = %v (present %v), want explicit false", stream, ok)
 	}
 	options, _ := captured["options"].(map[string]any)
-	if options["num_ctx"] != float64(ChatContextTokens) {
-		t.Fatalf("options.num_ctx = %v, want %d", options["num_ctx"], ChatContextTokens)
+	if options["num_ctx"] != float64(MinContextTokens) {
+		t.Fatalf("options.num_ctx = %v, want %d", options["num_ctx"], MinContextTokens)
 	}
 	if captured["keep_alive"] != ChatKeepAlive {
 		t.Fatalf("keep_alive = %v, want %q", captured["keep_alive"], ChatKeepAlive)

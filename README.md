@@ -196,6 +196,10 @@ scripts/                      CI, packaging, release, and smoke helpers
 - **TXT / Markdown files:** native file picker; imported content becomes an editable note.
 - **PDF:** selectable-text PDFs can become editable Markdown or supplemental AI source documents depending on the flow. Image-only PDFs remain unsupported without OCR.
 
+## Local AI memory tips
+
+Chat sends a context window sized for your model and GPU (Settings, Context size; Auto by default). If you run Ollama yourself and want larger windows on a small GPU, start it with `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`: the KV cache then takes about half the memory with very small precision loss (see the [Ollama FAQ](https://docs.ollama.com/faq)). `ollama ps` shows the context and whether the model runs on the GPU.
+
 ## Security baseline
 
 - App-managed SQLite data lives in user-scoped application storage with restrictive permissions.

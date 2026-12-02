@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"logbook/internal/ai"
@@ -41,6 +42,7 @@ const (
 
 type App struct {
 	language      *ai.LanguageService
+	contextWindow *ai.ContextService
 	ctx           context.Context
 	chat          *chat.Service
 	enemStudy     *enemstudy.Service
@@ -84,7 +86,9 @@ func newApp(logger *slog.Logger) *App {
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	language := ai.NewLanguageService(workspaces)
-	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved}
+	// Probing runs nvidia-smi, so the context window reads it once per run.
+	contextWindow := ai.NewContextService(workspaces, sync.OnceValue(ai.ProbeHardware))
+	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved, ContextTokens: contextWindow.TokensFor}
 	aiCompleter := chat.ChatClientAdapter{Client: completer}
 	chatService := chat.NewService(workspaces, noteService, aiCompleter, logger)
 	quizService := quizzes.NewService(workspaces)
@@ -105,27 +109,28 @@ func newApp(logger *slog.Logger) *App {
 		appDataRoot = ""
 	}
 	app := &App{
-		language:     language,
-		chat:         chatService,
-		enemStudy:    enemStudy,
-		export:       export.NewService(noteService, workspaces, flashcardService),
-		flashcards:   flashcardService,
-		generalchat:  generalChatService,
-		ingest:       ingest.NewService(noteService, workspaces),
-		logger:       logger,
-		notes:        noteService,
-		picked:       appinfra.NewPickedPaths(),
-		quizzes:      quizService,
-		rag:          ragService,
-		ragSync:      ragSync,
-		review:       reviewService,
-		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
-		sourcedocs:   sourcedocsService,
-		studyactions: studyactionsService,
-		studystats:   studystats.NewService(workspaces),
-		summaries:    summaries.NewService(workspaces, noteService, aiCompleter, logger),
-		tags:         tags.NewService(workspaces),
-		workspaces:   workspaces,
+		language:      language,
+		contextWindow: contextWindow,
+		chat:          chatService,
+		enemStudy:     enemStudy,
+		export:        export.NewService(noteService, workspaces, flashcardService),
+		flashcards:    flashcardService,
+		generalchat:   generalChatService,
+		ingest:        ingest.NewService(noteService, workspaces),
+		logger:        logger,
+		notes:         noteService,
+		picked:        appinfra.NewPickedPaths(),
+		quizzes:       quizService,
+		rag:           ragService,
+		ragSync:       ragSync,
+		review:        reviewService,
+		runtime:       ai.NewDefaultRuntime(appDataRoot, logger),
+		sourcedocs:    sourcedocsService,
+		studyactions:  studyactionsService,
+		studystats:    studystats.NewService(workspaces),
+		summaries:     summaries.NewService(workspaces, noteService, aiCompleter, logger),
+		tags:          tags.NewService(workspaces),
+		workspaces:    workspaces,
 	}
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetTypedStudyTools(completer, studytoolsService)
@@ -135,6 +140,7 @@ func newApp(logger *slog.Logger) *App {
 	generalChatService.SetEmit(func(event string, payload any) {
 		app.emitEvent(event, payload)
 	})
+	generalChatService.SetContextWindow(contextWindow.TokensFor)
 	ragSync.SetEmit(app.emitEvent)
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
@@ -919,7 +925,28 @@ func (a *App) languageService() *ai.LanguageService {
 	return ai.NewLanguageService(a.workspaces)
 }
 func (a *App) GetAILanguage() (ai.LanguageSettings, error) { return a.languageService().Settings() }
-func (a *App) SetAILanguage(code string) error             { return a.languageService().Save(code) }
+
+// GetAIContext reports the chat context window: the stored choice (0 = Auto)
+// and the window the selected chat model gets.
+func (a *App) GetAIContext() (ai.ContextSettings, error) {
+	if a.contextWindow == nil {
+		return ai.ContextSettings{}, fmt.Errorf("AI context setting is not ready")
+	}
+	model, err := a.SelectedChatModel()
+	if err != nil {
+		return ai.ContextSettings{}, err
+	}
+	return a.contextWindow.Settings(model), nil
+}
+
+// SetAIContext stores the chat context window in tokens; 0 means Auto.
+func (a *App) SetAIContext(tokens int) error {
+	if a.contextWindow == nil {
+		return fmt.Errorf("AI context setting is not ready")
+	}
+	return a.contextWindow.Save(tokens)
+}
+func (a *App) SetAILanguage(code string) error { return a.languageService().Save(code) }
 func (a *App) outputLanguage() string {
 	code, err := a.languageService().Resolved()
 	if err != nil {

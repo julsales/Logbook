@@ -6,16 +6,25 @@ import (
 )
 
 const (
-	// ChatContextTokens is the context window requested for text chat. Ollama's
-	// default (2048 or 4096 tokens, depending on version and VRAM) is smaller
-	// than a general-chat prompt with retrieved notes and history, and Ollama
-	// then drops the start of the prompt: the system prompt, the language
-	// directive and the task instructions.
-	ChatContextTokens = 8192
 	// ChatKeepAlive keeps the chat model loaded between study turns, so a
 	// follow-up neither reloads the model nor loses its prompt cache.
 	ChatKeepAlive = "30m"
 )
+
+// contextTokens is the num_ctx sent for modelID. Ollama's default (4096
+// tokens, or 2048 on older versions) is smaller than a general-chat prompt
+// with notes and history, and Ollama then drops the start of the prompt: the
+// system prompt, the language directive and the instructions. Every request
+// to one model must send the same value, or Ollama reloads the model.
+func (c *ChatClient) contextTokens(modelID string) int {
+	if c == nil || c.ContextTokens == nil {
+		return MinContextTokens
+	}
+	if tokens := c.ContextTokens(modelID); tokens >= MinContextTokens {
+		return tokens
+	}
+	return MinContextTokens
+}
 
 // ollamaChatRequest is the native /api/chat request. Only the native API
 // accepts per-request options such as num_ctx; the OpenAI-compatible endpoint

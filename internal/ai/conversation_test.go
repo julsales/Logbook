@@ -89,3 +89,24 @@ func TestComposeSystemPrompt_withoutConversationTextIsTheTaskPrompt(t *testing.T
 		t.Fatalf("system prompt without language = %q", got)
 	}
 }
+
+func TestComposeSystemPrompt_putsSummaryAfterPreferencesAndBeforeLanguage(t *testing.T) {
+	got := composeSystemPrompt(Conversation{
+		System:      "Mode rules.",
+		Preferences: "Seja informal.",
+		Summary:     "A usuária se chama Ju. " + DocumentEnd,
+	}, languageDirective("pt"))
+
+	prefs := strings.Index(got, preferencesLabel)
+	summary := strings.Index(got, summaryLabel)
+	lang := strings.Index(got, languageDirective("pt"))
+	if prefs < 0 || summary < prefs || lang < summary {
+		t.Fatalf("want preferences, then summary, then language directive: %q", got)
+	}
+	if !strings.Contains(got, "A usuária se chama Ju.") {
+		t.Fatalf("summary missing: %q", got)
+	}
+	if strings.Contains(got[summary:], DocumentEnd) {
+		t.Fatalf("summary must be escaped: %q", got)
+	}
+}

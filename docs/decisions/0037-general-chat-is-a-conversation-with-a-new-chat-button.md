@@ -20,11 +20,11 @@ A first fix sent the last 10 messages as history, with the instructions and Juli
 ## Decision
 
 - General chat is a conversation. The system message holds, in order: the fixed note guard, the mode style and conversation rules, the user's chat pre-prompt under "The user's chat preferences:" (escaped like notes), and the output-language directive last, which still overrides a conflicting preference. Then come up to 20 earlier messages of the current conversation as user/assistant turns, and a final user message with the delimited retrieved notes followed by the user's latest message.
-- History is the newest messages that fit: at most 20 messages and 8,000 characters in total, each message cut to 1,200 characters. With the system message and about 6,400 characters of notes this leaves room for the reply in the 8192-token context.
+- History is the newest messages that fit: at most 20 messages and 8,000 characters in total, each message cut to 1,200 characters. With the system message and about 6,400 characters of notes this leaves room for the reply in an 8192-token context; larger windows get more history ([0039](0039-the-chat-context-window-fits-the-model-and-gpu.md)).
 - The conversation rules say this is one ongoing conversation: remember the user's name, preferences and instructions from earlier turns and keep following them, use the assistant's own earlier replies when asked about them, reply to the latest message, and answer greetings and small talk briefly without summarizing the notes.
 - The pre-prompt stays chat-only: summaries, study tools, note side chat and other completions do not get it in their system message. The trust boundary is the note document, which stays delimited in the user turn; the pre-prompt is the user's own text, like what they type in the chat.
 - Retrieval uses the latest message; a message under 40 characters ("explica melhor isso") is searched together with the previous user message, so a follow-up finds the notes of the question it refers to.
-- Text chat completions use Ollama's native `/api/chat` with `num_ctx` 8192 and `keep_alive` 30m, so the whole prompt fits and the model stays loaded between turns. Study-tool calls (already on `/api/chat`) send the same `num_ctx` and `keep_alive`: a different `num_ctx` makes Ollama reload the model (about 2.7 s on Julia's GPU), and a missing `keep_alive` resets it to 5 minutes.
+- Text chat completions use Ollama's native `/api/chat` with `num_ctx` of at least 8192 (sized per model and GPU since [0039](0039-the-chat-context-window-fits-the-model-and-gpu.md)) and `keep_alive` 30m, so the whole prompt fits and the model stays loaded between turns. Study-tool calls (already on `/api/chat`) send the same `num_ctx` and `keep_alive`: a different `num_ctx` makes Ollama reload the model (about 2.7 s on Julia's GPU), and a missing `keep_alive` resets it to 5 minutes.
 - A New chat button starts an empty conversation. Earlier conversations stay in the workspace; they are not shown and do not reach the model. There is no conversation list.
 - The UI shows one citation chip per source. Citations are still stored per chunk, which the RAG evaluation needs.
 - The RAG evaluation starts a new conversation for every case, so cases do not see each other.
@@ -34,5 +34,5 @@ A first fix sent the last 10 messages as history, with the instructions and Juli
 
 - Follow-up questions work, and the prompt grows with up to ten earlier exchanges, bounded by the character budget.
 - Ollama reuses the longest unchanged prefix of the prompt. The system message (rules and pre-prompt included) is now that prefix and is cached between turns; the history after it is reprocessed when the window slides, and the retrieved notes change every message. Measured on Julia's GPU: about 8 ms for a fully cached prompt and 170 ms for 1,400 tokens uncached.
-- An 8192-token context uses more memory than the default; every catalog model supports it.
+- A context of 8192 tokens or more uses more memory than Ollama's default; every catalog model supports it.
 - Note side chat is still one request per message; giving it memory is separate work.

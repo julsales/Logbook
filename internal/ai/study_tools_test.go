@@ -65,8 +65,8 @@ func TestChatClient_ProposeWithToolCalling_returnsCandidateAndMetrics(t *testing
 		t.Fatalf("options = %#v, want temperature 0", request["options"])
 	}
 	// Same context and keep-alive as text chat, or Ollama reloads the model.
-	if options["num_ctx"] != float64(ChatContextTokens) || request["keep_alive"] != ChatKeepAlive {
-		t.Fatalf("num_ctx = %v, keep_alive = %v, want %d and %q", options["num_ctx"], request["keep_alive"], ChatContextTokens, ChatKeepAlive)
+	if options["num_ctx"] != float64(MinContextTokens) || request["keep_alive"] != ChatKeepAlive {
+		t.Fatalf("num_ctx = %v, keep_alive = %v, want %d and %q", options["num_ctx"], request["keep_alive"], MinContextTokens, ChatKeepAlive)
 	}
 	tools, ok := request["tools"].([]any)
 	if !ok || len(tools) != 2 {
@@ -183,8 +183,8 @@ func TestChatClient_ProposeWithStructuredOutput_returnsCandidateAndSchema(t *tes
 		t.Fatalf("options = %#v, want temperature 0", request["options"])
 	}
 	// Same context and keep-alive as text chat, or Ollama reloads the model.
-	if options["num_ctx"] != float64(ChatContextTokens) || request["keep_alive"] != ChatKeepAlive {
-		t.Fatalf("num_ctx = %v, keep_alive = %v, want %d and %q", options["num_ctx"], request["keep_alive"], ChatContextTokens, ChatKeepAlive)
+	if options["num_ctx"] != float64(MinContextTokens) || request["keep_alive"] != ChatKeepAlive {
+		t.Fatalf("num_ctx = %v, keep_alive = %v, want %d and %q", options["num_ctx"], request["keep_alive"], MinContextTokens, ChatKeepAlive)
 	}
 }
 

@@ -212,18 +212,63 @@ func (r *repository) listMessages() ([]Message, error) {
 	return messages, nil
 }
 
-// recentTurns returns up to limit of the latest messages of the current
-// conversation, oldest first. Each message is trimmed to historyMessageRunes
-// and, newest first, messages are kept while their total stays within
-// budgetRunes, so a long chat cannot crowd out the retrieved notes.
-func (r *repository) recentTurns(limit, budgetRunes int) ([]ai.Turn, error) {
+// conversation returns the current thread with its rolling summary.
+func (r *repository) conversation() (conversationState, error) {
 	threadID, err := r.getOrCreateThread()
 	if err != nil {
-		return nil, err
+		return conversationState{}, err
 	}
+	state := conversationState{threadID: threadID}
+	if err := r.db.QueryRow(
+		`SELECT summary, summary_through_message_id FROM general_chat_threads WHERE id = ?`, threadID,
+	).Scan(&state.summary, &state.summaryThrough); err != nil {
+		return conversationState{}, fmt.Errorf("load general chat summary: %w", err)
+	}
+	return state, nil
+}
+
+func (r *repository) saveSummary(threadID int64, summary string, throughMessageID int64) error {
+	if _, err := r.db.Exec(
+		`UPDATE general_chat_threads SET summary = ?, summary_through_message_id = ?, updated_at = ? WHERE id = ?`,
+		summary, throughMessageID, time.Now().UTC().Format(time.RFC3339Nano), threadID,
+	); err != nil {
+		return fmt.Errorf("save general chat summary: %w", err)
+	}
+	return nil
+}
+
+// messagesAfter returns the thread's messages newer than afterID, oldest first.
+func (r *repository) messagesAfter(threadID, afterID int64) ([]storedMessage, error) {
 	rows, err := r.db.Query(
-		`SELECT role, body FROM general_chat_messages WHERE thread_id = ? ORDER BY id DESC LIMIT ?`,
-		threadID, limit,
+		`SELECT id, role, body FROM general_chat_messages WHERE thread_id = ? AND id > ? ORDER BY id ASC`,
+		threadID, afterID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query general chat messages: %w", err)
+	}
+	defer rows.Close()
+	var messages []storedMessage
+	for rows.Next() {
+		var m storedMessage
+		if err := rows.Scan(&m.id, &m.role, &m.body); err != nil {
+			return nil, fmt.Errorf("scan general chat message: %w", err)
+		}
+		messages = append(messages, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate general chat messages: %w", err)
+	}
+	return messages, nil
+}
+
+// recentTurns returns up to limit of the latest messages after the summary,
+// oldest first. Each message is trimmed to historyMessageRunes and, newest
+// first, messages are kept while their total stays within budgetRunes, so a
+// long chat cannot crowd out the retrieved notes.
+func (r *repository) recentTurns(state conversationState, limit, budgetRunes int) ([]ai.Turn, error) {
+	rows, err := r.db.Query(
+		`SELECT role, body FROM general_chat_messages WHERE thread_id = ? AND id > ? ORDER BY id DESC LIMIT ?`,
+		state.threadID, state.summaryThrough, limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("query general chat history: %w", err)

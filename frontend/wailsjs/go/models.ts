@@ -26,6 +26,24 @@ export namespace ai {
 	        this.weightGB = source["weightGB"];
 	    }
 	}
+	export class ContextSettings {
+	    selected: number;
+	    resolved: number;
+	    model: string;
+	    options: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ContextSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.selected = source["selected"];
+	        this.resolved = source["resolved"];
+	        this.model = source["model"];
+	        this.options = source["options"];
+	    }
+	}
 	export class DownloadableModel {
 	    id: string;
 	    languageFit: string;

@@ -100,7 +100,7 @@ func (c *ChatClient) ProposeWithToolCalling(ctx context.Context, modelID string,
 		),
 		Stream:    false,
 		Tools:     studyToolDefinitions(),
-		Options:   studyToolOptions{Temperature: 0, NumCtx: ChatContextTokens},
+		Options:   studyToolOptions{Temperature: 0, NumCtx: c.contextTokens(modelID)},
 		KeepAlive: ChatKeepAlive,
 	}
 
@@ -162,7 +162,7 @@ func (c *ChatClient) ProposeWithStructuredOutput(ctx context.Context, modelID st
 		),
 		Stream:    false,
 		Format:    studyCandidateSchema(kind),
-		Options:   studyToolOptions{Temperature: 0, NumCtx: ChatContextTokens},
+		Options:   studyToolOptions{Temperature: 0, NumCtx: c.contextTokens(modelID)},
 		KeepAlive: ChatKeepAlive,
 	}
 	response, metrics, err := c.doStudyToolRequest(ctx, modelID, "structured_output", payload)

@@ -118,6 +118,10 @@ export function GenerateNoteSummary(arg1, arg2) {
   return window['go']['main']['App']['GenerateNoteSummary'](arg1, arg2);
 }
 
+export function GetAIContext() {
+  return window['go']['main']['App']['GetAIContext']();
+}
+
 export function GetAILanguage() {
   return window['go']['main']['App']['GetAILanguage']();
 }
@@ -308,6 +312,10 @@ export function RestoreCachedCopy(arg1) {
 
 export function SelectedChatModel() {
   return window['go']['main']['App']['SelectedChatModel']();
+}
+
+export function SetAIContext(arg1) {
+  return window['go']['main']['App']['SetAIContext'](arg1);
 }
 
 export function SetAILanguage(arg1) {
