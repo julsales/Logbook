@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"logbook/internal/ai"
 	"logbook/internal/chatmemory"
@@ -19,7 +20,7 @@ import (
 const (
 	prepromptSettingKey = "chat.preprompt"
 	noSourcesDocument   = "No indexed sources were retrieved for this question."
-	smallTalkDocument   = "No notes were searched: the latest message is small talk."
+	noWordsDocument     = "No notes were searched: the latest message has no words."
 	requestTimeout      = 2 * time.Minute
 	// shortFollowUpRunes: a latest message shorter than this ("explica melhor
 	// isso") is searched together with the previous user message, so the
@@ -166,9 +167,12 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	}
 	history := recall.History
 
+	// Small talk ("kkkk", "valeu") goes through retrieval and scores under
+	// minNoteScore, so it gets no notes; only a message without words
+	// (emoji or punctuation) is not searched at all.
 	var hits []rag.Hit
-	document := smallTalkDocument
-	if !isSmallTalk(trimmed) {
+	document := noWordsDocument
+	if hasWords(trimmed) {
 		hits, err = s.retrieveHits(ctx, retrievalQuery(trimmed, history))
 		if err != nil {
 			if s.logger != nil {
@@ -337,22 +341,32 @@ func (s *Service) ListMessages() ([]Message, error) {
 }
 
 // retrievalQuery searches a short follow-up together with the earlier user
-// messages it may refer to: newest first, skipping small talk, until the text
-// reaches shortFollowUpRunes or followUpTurns messages were added. "tem ctz?"
-// after "nenhuma delas?" still finds the question both refer to. A longer
-// message is searched on its own.
+// messages it may refer to. It walks back through up to followUpTurns of
+// them and stops at the first one of at least shortFollowUpRunes, the
+// question the follow-up is about, or once the joined text reaches
+// shortFollowUpRunes. "tem ctz?" after "nenhuma delas?" still finds the
+// question both refer to. A longer message is searched on its own.
 func retrievalQuery(message string, history []ai.Turn) string {
 	parts := []string{message}
 	size := len([]rune(message))
 	for i := len(history) - 1; i >= 0 && size < shortFollowUpRunes && len(parts) <= followUpTurns; i-- {
 		turn := history[i]
-		if turn.Role != ai.RoleUser || isSmallTalk(turn.Content) {
+		if turn.Role != ai.RoleUser {
 			continue
 		}
 		parts = append([]string{turn.Content}, parts...)
-		size += len([]rune(turn.Content))
+		runes := len([]rune(turn.Content))
+		size += runes
+		if runes >= shortFollowUpRunes {
+			break
+		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+// hasWords reports whether the message has a letter or digit.
+func hasWords(message string) bool {
+	return strings.IndexFunc(message, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
 }
 
 // relevantHits keeps the hits at or above minNoteScore and within

@@ -16,47 +16,6 @@ import (
 	"logbook/internal/rag"
 )
 
-func TestIsSmallTalk(t *testing.T) {
-	cases := map[string]bool{
-		"kkkkkkkkkkkkkkkkkkkkkkkkk": true,
-		"KKKK":                      true,
-		"kkkkj":                     true,
-		"hahaha":                    true,
-		"hehe":                      true,
-		"rsrs":                      true,
-		"kkk rsrs":                  true,
-		"😂😂":                        true,
-		"?!":                        true,
-		"massa":                     true,
-		"Massa!!":                   true,
-		"valeuuu":                   true,
-		"vlw":                       true,
-		"Obrigada.":                 true,
-		"olá":                       true,
-		"Oi!":                       true,
-		"e aí?":                     true,
-		"bom dia":                   true,
-		"blz":                       true,
-		"okkk":                      true,
-		"thank you!":                true,
-		"uhum":                      true,
-		"sim":                       false,
-		"não":                       false,
-		"tem ctz?":                  false,
-		"nenhuma delas?":            false,
-		"e eu perguntei?":           false,
-		"oi, o que é mitocôndria?":  false,
-		"kiwi":                      false,
-		"massa atômica":             false,
-		"2+2":                       false,
-	}
-	for message, want := range cases {
-		if got := isSmallTalk(message); got != want {
-			t.Errorf("isSmallTalk(%q) = %v, want %v", message, got, want)
-		}
-	}
-}
-
 func userTurns(messages ...string) []ai.Turn {
 	var turns []ai.Turn
 	for _, m := range messages {
@@ -65,12 +24,15 @@ func userTurns(messages ...string) []ai.Turn {
 	return turns
 }
 
-func TestRetrievalQuery_walksBackPastShortAndSmallTalkTurns(t *testing.T) {
-	history := userTurns("e a guerra mundial tem a ver com banana?", "kkkk", "nenhuma delas?")
-	got := retrievalQuery("tem ctz?", history)
-	want := "e a guerra mundial tem a ver com banana?\nnenhuma delas?\ntem ctz?"
-	if got != want {
-		t.Fatalf("retrievalQuery = %q, want %q", got, want)
+func TestRetrievalQuery_walksBackToTheQuestionAFollowUpRefersTo(t *testing.T) {
+	const question = "e a guerra mundial tem a ver com banana?"
+	history := userTurns("massa", "kkkkkkkkkkkkkkkkkkkkkkkkk", question, "nenhuma delas?")
+	if got, want := retrievalQuery("tem ctz?", history), question+"\nnenhuma delas?\ntem ctz?"; got != want {
+		t.Fatalf("retrievalQuery(tem ctz?) = %q, want %q", got, want)
+	}
+	history = append(history, userTurns("tem ctz?")...)
+	if got, want := retrievalQuery("e eu perguntei?", history), question+"\nnenhuma delas?\ntem ctz?\ne eu perguntei?"; got != want {
+		t.Fatalf("retrievalQuery(e eu perguntei?) = %q, want %q", got, want)
 	}
 }
 
@@ -104,23 +66,41 @@ func TestRelevantHits_dropsWeakAndDistantHits(t *testing.T) {
 	}
 }
 
-func TestSend_smallTalkSkipsRetrievalAndCitations(t *testing.T) {
-	retriever := &fakeRetriever{hits: photosynthesisHits()}
+// Small talk scored 0.45-0.49 against study notes in the calibration, under
+// minNoteScore, so it is searched but gets no notes and no citations.
+func TestSend_smallTalkGetsNoNotesOrCitations(t *testing.T) {
+	retriever := &fakeRetriever{hits: []rag.Hit{{SourceKind: rag.SourceKindNote, SourceID: 1, Title: "Fotossíntese", Text: "FOTO_TEXT", Score: 0.47}}}
 	completer := &fakeCompleter{reply: "haha"}
 	service, _, fixture := newTestService(t, retriever, completer, nil)
 
-	got, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, "kkkkkk")
+	for _, message := range []string{"kkkk", "massa", "oi", "valeu"} {
+		got, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, message)
+		if err != nil {
+			t.Fatalf("Send(%q) error = %v", message, err)
+		}
+		if completer.lastDocument != noSourcesDocument || len(got.Citations) != 0 {
+			t.Fatalf("Send(%q): document = %q, citations = %+v; want no notes", message, completer.lastDocument, got.Citations)
+		}
+	}
+	if n := countCitations(t, fixture.DB()); n != 0 {
+		t.Fatalf("small talk stored %d citations", n)
+	}
+}
+
+func TestSend_messageWithoutWordsSkipsRetrieval(t *testing.T) {
+	retriever := &fakeRetriever{hits: photosynthesisHits()}
+	completer := &fakeCompleter{reply: "😄"}
+	service, _, fixture := newTestService(t, retriever, completer, nil)
+
+	got, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, "😂😂 !!")
 	if err != nil {
 		t.Fatalf("Send() error = %v", err)
 	}
-	if retriever.calls != 0 {
-		t.Fatalf("Retrieve calls = %d, want 0 for small talk", retriever.calls)
-	}
-	if completer.lastDocument != smallTalkDocument {
-		t.Fatalf("document = %q, want %q", completer.lastDocument, smallTalkDocument)
+	if retriever.calls != 0 || completer.lastDocument != noWordsDocument {
+		t.Fatalf("Retrieve calls = %d, document = %q; want no search", retriever.calls, completer.lastDocument)
 	}
 	if len(got.Citations) != 0 || countCitations(t, fixture.DB()) != 0 {
-		t.Fatalf("small talk stored citations: %+v", got.Citations)
+		t.Fatalf("emoji-only message stored citations: %+v", got.Citations)
 	}
 }
 
@@ -159,7 +139,8 @@ func countCitations(t *testing.T, db *sql.DB) int {
 	return n
 }
 
-// scriptRetriever records each query and always returns the same ranked hits.
+// scriptRetriever records each query. Queries about the war get the ranked
+// hits; anything else gets them at small-talk scores.
 type scriptRetriever struct {
 	mu      sync.Mutex
 	queries []string
@@ -170,6 +151,14 @@ func (r *scriptRetriever) Retrieve(_ context.Context, query string, _ int) ([]ra
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.queries = append(r.queries, query)
+	if !strings.Contains(query, "guerra") {
+		// Small talk against study notes, as in the calibration.
+		low := append([]rag.Hit(nil), r.hits...)
+		for i := range low {
+			low[i].Score = 0.47
+		}
+		return low, nil
+	}
 	return append([]rag.Hit(nil), r.hits...), nil
 }
 
@@ -237,10 +226,10 @@ func TestSend_regressionSmallTalkAndFollowUpsStayOnTheConversation(t *testing.T)
 		}
 	}
 
-	if len(retriever.queries) != 4 {
-		t.Fatalf("retrieval queries = %q, want none for the two small-talk messages", retriever.queries)
+	if len(retriever.queries) != len(messages) {
+		t.Fatalf("retrieval queries = %q, want one per message", retriever.queries)
 	}
-	for _, q := range retriever.queries[2:] {
+	for _, q := range retriever.queries[3:] {
 		if !strings.Contains(q, question) {
 			t.Fatalf("follow-up query %q lost the question it refers to", q)
 		}
