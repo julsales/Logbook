@@ -129,3 +129,48 @@ func (m *Forest) Proba(x []float64) float64 {
 	}
 	return sum / float64(len(m.Trees))
 }
+
+// Boosting is a gradient-boosted ensemble (LightGBM or XGBoost): P(invalid) is
+// the sigmoid of the bias plus the value of the leaf each tree reaches. The
+// learning rate is already inside the leaf values.
+type Boosting struct {
+	Trees []*BoostNode `json:"trees"`
+	Bias  float64      `json:"bias"`
+}
+
+// BoostNode is a split or, without children, a leaf holding Value. A split
+// sends a row left when feature <= Threshold (LightGBM, compared as float64)
+// or, with Strict, when float32(feature) < float32(Threshold) (XGBoost).
+type BoostNode struct {
+	Feature   int        `json:"feature"`
+	Threshold float64    `json:"threshold"`
+	Strict    bool       `json:"strict"`
+	Left      *BoostNode `json:"left,omitempty"`
+	Right     *BoostNode `json:"right,omitempty"`
+	Value     float64    `json:"value"`
+}
+
+func (n *BoostNode) leaf(x []float64) float64 {
+	for n.Left != nil {
+		var left bool
+		if n.Strict {
+			left = float32(x[n.Feature]) < float32(n.Threshold)
+		} else {
+			left = x[n.Feature] <= n.Threshold
+		}
+		if left {
+			n = n.Left
+		} else {
+			n = n.Right
+		}
+	}
+	return n.Value
+}
+
+func (m *Boosting) Proba(x []float64) float64 {
+	sum := m.Bias
+	for _, tree := range m.Trees {
+		sum += tree.leaf(x)
+	}
+	return sigmoid(sum)
+}
