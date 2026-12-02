@@ -3,6 +3,7 @@ import {MLBadge} from '../ml/MLBadge';
 import {useStickToBottom} from '../lib/chatScroll';
 import {
   ListGeneralChatMessages,
+  NewGeneralChat,
   SelectedChatModel,
   StartGeneralChat,
   SteerGeneralChat,
@@ -20,6 +21,7 @@ import {
   generalChatColumn,
   generalChatPage,
   primaryButton,
+  secondaryButton,
   studyTabActive,
   studyTabBase,
 } from './classes';
@@ -214,6 +216,19 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     }
   }
 
+  async function handleNewChat() {
+    try {
+      await NewGeneralChat();
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not start a new chat.');
+      return;
+    }
+    loadEpochRef.current += 1;
+    setMessages([]);
+    setErrorText('');
+    setNotice('');
+  }
+
   return (
     <section className={generalChatPage} aria-label="General chat" data-testid="general-chat-page">
       <div className={generalChatColumn}>
@@ -250,6 +265,14 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
               {chatMode === 'socratic' ? <> <MLBadge title="Uses the downloadable Socratic model" /></> : null}
             </button>
           ))}
+          <button
+            className={`${secondaryButton} ml-auto`}
+            type="button"
+            disabled={status !== 'idle' || messages.length === 0}
+            onClick={() => { void handleNewChat(); }}
+          >
+            New chat
+          </button>
         </div>
 
         <div ref={messagesContainerRef} className={generalChatMessages} aria-label="General chat messages" aria-busy={status !== 'idle'} onScroll={onMessagesScroll}>
@@ -321,14 +344,22 @@ function normalizeMessages(raw: unknown): ChatMessage[] {
   });
 }
 
+// The backend keeps one citation per retrieved chunk; the reader needs one chip per source.
 function normalizeCitations(raw: unknown): Citation[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((item) => {
+  const seen = new Set<string>();
+  const citations: Citation[] = [];
+  for (const item of raw) {
     const record = item as Record<string, unknown>;
-    return {
+    const citation = {
       sourceKind: String(record.SourceKind ?? record.sourceKind ?? ''),
       sourceId: Number(record.SourceID ?? record.sourceId ?? 0),
       title: String(record.Title ?? record.title ?? ''),
     };
-  });
+    const key = `${citation.sourceKind}:${citation.sourceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    citations.push(citation);
+  }
+  return citations;
 }

@@ -128,8 +128,19 @@ func TestRAGEvalPipelineUsesRealServicesAndRequiresHumanSheets(t *testing.T) {
 				vectors[i] = []float32{1, 0, 0}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"embeddings": vectors})
-		case "/v1/chat/completions":
-			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": "ATP stores energy."}}}})
+		case "/api/chat":
+			var request struct {
+				Messages []json.RawMessage `json:"messages"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+				t.Error(err)
+				return
+			}
+			// Each case is a fresh conversation: system prompt and the question only.
+			if len(request.Messages) != 2 {
+				t.Errorf("eval chat request carried %d messages, want 2 (no history from other cases)", len(request.Messages))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": "ATP stores energy."}, "done": true})
 		default:
 			t.Errorf("unexpected model path %s", r.URL.Path)
 			http.NotFound(w, r)

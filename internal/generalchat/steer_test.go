@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"logbook/internal/ai"
 	"logbook/internal/steer"
 )
 
@@ -17,11 +18,9 @@ type steeringCompleter struct {
 	documents    []string
 }
 
-func (c *steeringCompleter) Complete(context.Context, string, string, string) (string, error) {
-	return "unused", nil
-}
-
-func (c *steeringCompleter) CompleteStream(ctx context.Context, _, instructions, document string, onDelta func(string)) (string, error) {
+func (c *steeringCompleter) Converse(ctx context.Context, _ string, conv ai.Conversation, onDelta func(string)) (string, error) {
+	instructions := conv.Instructions + "\n\n" + conv.Message
+	document := conv.Document
 	c.mu.Lock()
 	c.instructions = append(c.instructions, instructions)
 	c.documents = append(c.documents, document)

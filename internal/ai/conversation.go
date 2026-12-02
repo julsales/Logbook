@@ -1,0 +1,75 @@
+package ai
+
+import "strings"
+
+const (
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+
+	// latestMessageLabel introduces the user's current message after the
+	// reference material, where small local models give it the most weight.
+	latestMessageLabel = "User's latest message:"
+	// preferencesLabel introduces the user's own chat pre-prompt in the system
+	// message, below the fixed rules and above the language directive.
+	preferencesLabel = "The user's chat preferences:"
+)
+
+// Turn is one earlier message of a conversation.
+type Turn struct {
+	Role    string
+	Content string
+}
+
+// Conversation is a chat request. History holds earlier turns, oldest first.
+// System is trusted app text for the system message, and Preferences is the
+// user's own chat pre-prompt, placed in the system message below it. Both stay
+// empty for one-shot tasks. Instructions are trusted task text sent in the
+// final user turn, Document is delimited reference material, and Message, when
+// set, is the user's current message and is sent after the document.
+type Conversation struct {
+	History      []Turn
+	System       string
+	Preferences  string
+	Instructions string
+	Document     string
+	Message      string
+}
+
+func composeSystemPrompt(conv Conversation, languageDirective string) string {
+	parts := []string{systemPrompt}
+	if system := strings.TrimSpace(conv.System); system != "" {
+		parts = append(parts, system)
+	}
+	if prefs := strings.TrimSpace(conv.Preferences); prefs != "" {
+		// The pre-prompt is user text: escape it like notes so it cannot forge
+		// note markers or chat-template tokens.
+		parts = append(parts, preferencesLabel+"\n"+escapeDocumentDelimiters(prefs))
+	}
+	if languageDirective != "" {
+		parts = append(parts, languageDirective)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func conversationMessages(conv Conversation, prompt string) []chatCompletionMessage {
+	messages := make([]chatCompletionMessage, 0, len(conv.History)+2)
+	messages = append(messages, chatCompletionMessage{Role: "system", Content: prompt})
+	for _, turn := range conv.History {
+		content := strings.TrimSpace(turn.Content)
+		if content == "" || (turn.Role != RoleUser && turn.Role != RoleAssistant) {
+			continue
+		}
+		// Earlier turns may echo note text, so they get the same escaping.
+		messages = append(messages, chatCompletionMessage{Role: turn.Role, Content: escapeDocumentDelimiters(content)})
+	}
+	return append(messages, chatCompletionMessage{Role: RoleUser, Content: buildConversationContent(conv)})
+}
+
+func buildConversationContent(conv Conversation) string {
+	content := buildUserContent(conv.Instructions, conv.Document)
+	message := strings.TrimSpace(conv.Message)
+	if message == "" {
+		return content
+	}
+	return content + "\n\n" + latestMessageLabel + "\n" + escapeDocumentDelimiters(message)
+}

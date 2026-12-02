@@ -123,6 +123,8 @@ export function ListTagsForNote(arg1:number):Promise<Array<tags.Tag>>;
 
 export function LogFilePath():Promise<string>;
 
+export function NewGeneralChat():Promise<void>;
+
 export function OllamaReady():Promise<boolean>;
 
 export function OpenDefaultWorkspace():Promise<workspace.WorkspaceMetadata>;

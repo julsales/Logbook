@@ -88,7 +88,7 @@ func TestLanguageDirectiveAcrossCompletionAndBothStudyProtocols(t *testing.T) {
 		if !strings.Contains(request.Messages[1].Content, DocumentBegin) || !strings.Contains(request.Messages[1].Content, DocumentEnd) {
 			t.Error("lost note guard")
 		}
-		if r.URL.Path == "/v1/chat/completions" {
+		if r.URL.Path == "/api/chat" {
 			writeTestCompletion(w, "Resposta")
 			return
 		}

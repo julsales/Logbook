@@ -82,6 +82,15 @@ func (r *Run) Steered() bool {
 	return r.steered
 }
 
+// OnDelta returns the sink that records streamed text for a later steer, or
+// nil when there is no run, so callers do not stream.
+func (r *Run) OnDelta() func(string) {
+	if r == nil {
+		return nil
+	}
+	return r.append
+}
+
 func (r *Run) append(delta string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

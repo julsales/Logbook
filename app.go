@@ -800,6 +800,14 @@ func (a *App) SteerGeneralChat(jobID, modelID, mode, message string) (string, er
 	return a.generalchat.StartSteer(context.Background(), jobID, modelID, mode, message)
 }
 
+// NewGeneralChat starts a new, empty general-chat conversation.
+func (a *App) NewGeneralChat() error {
+	if a.generalchat == nil {
+		return fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.NewConversation()
+}
+
 func (a *App) ListGeneralChatMessages() ([]generalchat.Message, error) {
 	if a.generalchat == nil {
 		return nil, fmt.Errorf("general chat service is not ready")

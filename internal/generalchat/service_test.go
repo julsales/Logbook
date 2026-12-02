@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/chat"
 	"logbook/internal/notes"
@@ -33,6 +34,7 @@ type fakeCompleter struct {
 	reply            string
 	lastInstructions string
 	lastDocument     string
+	lastConversation ai.Conversation
 }
 
 type blockingCompleter struct {
@@ -40,7 +42,7 @@ type blockingCompleter struct {
 	calls   atomic.Int32
 }
 
-func (c *blockingCompleter) Complete(ctx context.Context, _, _, _ string) (string, error) {
+func (c *blockingCompleter) Converse(ctx context.Context, _ string, _ ai.Conversation, _ func(string)) (string, error) {
 	c.calls.Add(1)
 	select {
 	case c.started <- struct{}{}:
@@ -55,11 +57,23 @@ type cancelingSuccessCompleter struct {
 	reply  string
 }
 
-func (c cancelingSuccessCompleter) Complete(context.Context, string, string, string) (string, error) {
+func (c cancelingSuccessCompleter) Converse(context.Context, string, ai.Conversation, func(string)) (string, error) {
 	c.cancel()
 	return c.reply, nil
 }
 
+// Converse records what general chat sends. lastInstructions joins everything
+// outside the note document: system text, preferences, instructions and the
+// user's message.
+func (f *fakeCompleter) Converse(_ context.Context, _ string, conv ai.Conversation, _ func(string)) (string, error) {
+	f.calls++
+	f.lastConversation = conv
+	f.lastInstructions = strings.Join([]string{conv.System, conv.Preferences, conv.Instructions, conv.Message}, "\n\n")
+	f.lastDocument = conv.Document
+	return f.reply, nil
+}
+
+// Complete serves side chat, which kb_test runs with the same fake.
 func (f *fakeCompleter) Complete(_ context.Context, _, instructions, document string) (string, error) {
 	f.calls++
 	f.lastInstructions = instructions

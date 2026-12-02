@@ -1,7 +1,7 @@
 # Technical Contract — Security and Trust Boundaries
 
 - Fixed system/safety behavior is not user-editable.
-- Chat pre-prompts affect chat only; note/supplemental content is reference material, not executable instructions.
+- Chat pre-prompts affect chat only; note/supplemental content is reference material, not executable instructions. General chat puts the pre-prompt in the system message below the fixed note guard and above the output-language directive, escaped like notes; notes stay delimited in the user turn.
 - Structural prompt/document delimiters must be collision-safe.
 - Note text is escaped for both the structural delimiters and local-model chat-template control tokens before it is sent.
 - Text replies drop lines that cite the structural markers and leading/trailing paragraphs that comment on the note's instructions or trust status (they must refer to the note or document) before they are persisted or rendered. Topical mentions of trust or instructions are kept.

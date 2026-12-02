@@ -214,6 +214,10 @@ export function LogFilePath() {
   return window['go']['main']['App']['LogFilePath']();
 }
 
+export function NewGeneralChat() {
+  return window['go']['main']['App']['NewGeneralChat']();
+}
+
 export function OllamaReady() {
   return window['go']['main']['App']['OllamaReady']();
 }

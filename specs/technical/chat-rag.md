@@ -18,7 +18,8 @@
 - General-chat retrieval first flushes pending indexing for up to 15 seconds (`rag.FreshRetriever`), so a note saved moments ago is found; if the pass fails or times out it retrieves from what is already indexed.
 - `GetRAGStatus` and `ReindexKnowledge` back the status line and the Reindex button in general chat. Reindex drops note chunks and embeddings and rebuilds them; source documents are not touched.
 - Query-time retrieval embeds the query, scores stored vectors in Go, returns bounded top hits, and keeps source metadata for citations.
-- General-chat answers persist citations to the retrieved sources used for the turn.
+- General-chat answers persist citations to the retrieved sources used for the turn, one per retrieved chunk.
+- A general-chat request is: a system message (note guard, mode style and conversation rules, the chat pre-prompt under "The user's chat preferences:", output-language directive last), then the newest earlier messages of the current thread (newest thread in `general_chat_threads`; at most 20 messages and 8,000 characters, each cut to 1,200) as user/assistant turns, then one user message with the delimited retrieved notes and, last, the user's latest message. Retrieval uses the latest message, plus the previous user message when the latest is under 40 characters. Earlier turns and the pre-prompt get the same delimiter and chat-template escaping as notes.
 - Supplemental KB documents do not automatically become editable notes.
 
 Historical implementation details such as earlier default retrieval limits/tests are available in `../history/phase-5/` when debugging, but current code/tests and this contract own current behavior.

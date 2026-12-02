@@ -3,12 +3,15 @@ package generalchat
 import (
 	"context"
 
+	"logbook/internal/ai"
 	"logbook/internal/rag"
 )
 
-// Completer generates replies from trusted instructions and untrusted retrieved text.
+// Completer generates replies from earlier turns, trusted instructions,
+// untrusted retrieved text and the user's current message. It streams deltas
+// to onDelta when it is set.
 type Completer interface {
-	Complete(ctx context.Context, modelID, instructions, document string) (string, error)
+	Converse(ctx context.Context, modelID string, conv ai.Conversation, onDelta func(string)) (string, error)
 }
 
 // Retriever returns cited chunks for a general-chat query.

@@ -28,7 +28,8 @@
 ## General chat and retrieval
 
 - General chat is the cross-note RAG surface over indexed note chunks.
-- Answers are grounded in retrieved context and retain citations to supporting sources.
+- General chat is a conversation ([0037](../../docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md)): each reply sees up to 20 earlier messages of the current conversation (within a size budget), keeps following the name, preferences and instructions given earlier, answers the latest message, and answers greetings or small talk without summarizing the notes. The chat pre-prompt sits in the system message below the fixed rules and above the output language. New chat starts an empty conversation; earlier ones stay stored but are not shown or sent.
+- Answers are grounded in retrieved context and retain citations to supporting sources. The UI shows one citation chip per source.
 - Supplemental Markdown/TXT/PDF knowledge-base documents may participate in general-chat retrieval without becoming ordinary editable notes.
 - General RAG remains separate from note-specific side-chat context.
 

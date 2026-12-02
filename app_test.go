@@ -899,6 +899,10 @@ func (c *stalledCompleter) Complete(ctx context.Context, _, _, _ string) (string
 	}
 }
 
+func (c *stalledCompleter) Converse(ctx context.Context, modelID string, conv ai.Conversation, _ func(string)) (string, error) {
+	return c.Complete(ctx, modelID, conv.Instructions, conv.Document)
+}
+
 func TestAIBindingsDeadlineAndLifecycleCancellation(t *testing.T) {
 	actions := []struct {
 		name string
