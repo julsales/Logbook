@@ -171,6 +171,9 @@ func (a *App) startup(ctx context.Context) {
 		if err := a.runtime.Start(startCtx); err != nil {
 			a.logger.Warn("ollama runtime start deferred")
 		}
+		if status := a.runtime.VersionStatus(); status.Outdated {
+			a.emitEvent("ollama:version", status)
+		}
 	}()
 }
 
@@ -675,6 +678,12 @@ func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
 
 func (a *App) OllamaReady() bool {
 	return a.runtime != nil && a.runtime.Ready()
+}
+
+// OllamaVersionStatus reports whether a reused system Ollama is older than
+// the app supports.
+func (a *App) OllamaVersionStatus() ai.OllamaVersionStatus {
+	return a.runtime.VersionStatus()
 }
 
 func (a *App) RecommendedChatModel() string {

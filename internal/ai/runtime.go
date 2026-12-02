@@ -53,6 +53,8 @@ type Runtime struct {
 	process   ProcessHandle
 	ready     bool
 	startWait chan struct{}
+	// version is the result of checking a reused system Ollama.
+	version OllamaVersionStatus
 }
 
 func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {
@@ -144,6 +146,9 @@ func (r *Runtime) startOnce(ctx context.Context, install bool, onProgress func(I
 		r.ready = true
 		r.mu.Unlock()
 		r.logger.Info("ollama runtime ready", "host", host)
+		// Reused, not started by the app: tell the user when it is too old
+		// instead of silently switching to the bundled Ollama.
+		r.checkSystemVersion(ctx, healthURL)
 		return nil
 	}
 
