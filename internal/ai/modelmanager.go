@@ -123,15 +123,9 @@ func (m *ModelManager) runPull(ctx context.Context, runtime *Runtime, jobID, mod
 		return
 	}
 
-	err := runtime.NewPuller().PullOne(ctx, modelID, func(pp PullProgress) {
-		m.emitEvent("model:pull", map[string]any{
-			"model":     pp.Model,
-			"status":    pp.Status,
-			"completed": pp.Completed,
-			"total":     pp.Total,
-		})
-	})
-	if err != nil {
+	puller := runtime.NewPuller()
+	embed := m.embedFollowUp(ctx, puller, modelID)
+	if err := puller.PullOne(ctx, modelID, m.progress); err != nil {
 		status := "error"
 		if ctx.Err() != nil {
 			status = "canceled"
@@ -139,7 +133,62 @@ func (m *ModelManager) runPull(ctx context.Context, runtime *Runtime, jobID, mod
 		m.emitEvent("model:pull", map[string]any{"model": modelID, "status": status})
 		return
 	}
-	m.emitEvent("model:pull", map[string]any{"model": modelID, "status": "done"})
+	done := map[string]any{"model": modelID, "status": "done"}
+	if embed != "" {
+		// The job goes on with the embedding model; the UI keeps the job.
+		done["next"] = embed
+	}
+	m.emitEvent("model:pull", done)
+	if embed != "" {
+		m.pullEmbed(ctx, puller, modelID)
+	}
+}
+
+// embedFollowUp returns EmbedModel when a chat model is pulled and the
+// embedding model is missing: without it general chat cannot retrieve notes
+// and note indexing waits. It returns "" when the embedding model is the one
+// pulled, is installed, or the installed list cannot be read.
+func (m *ModelManager) embedFollowUp(ctx context.Context, puller *Puller, modelID string) string {
+	if modelID == EmbedModel {
+		return ""
+	}
+	installed, err := puller.ListInstalled(ctx)
+	if err != nil {
+		m.logger.Warn("model pull could not list installed models", "err", err)
+		return ""
+	}
+	if modelInstalled(installed, EmbedModel) {
+		return ""
+	}
+	return EmbedModel
+}
+
+// pullEmbed pulls the embedding model after chatID in the same job. A failure
+// leaves chatID installed and is reported on the embedding model.
+func (m *ModelManager) pullEmbed(ctx context.Context, puller *Puller, chatID string) {
+	err := puller.PullOne(ctx, EmbedModel, m.progress)
+	switch {
+	case err == nil:
+		m.emitEvent("model:pull", map[string]any{"model": EmbedModel, "status": "done"})
+	case ctx.Err() != nil:
+		m.emitEvent("model:pull", map[string]any{"model": EmbedModel, "status": "canceled"})
+	default:
+		m.logger.Warn("embedding model pull failed after chat model", "model", chatID, "err", err)
+		m.emitEvent("model:pull", map[string]any{
+			"model":   EmbedModel,
+			"status":  "error",
+			"message": fmt.Sprintf("%s is installed, but the note indexing model %s could not be downloaded. Download it under Note indexing.", chatID, EmbedModel),
+		})
+	}
+}
+
+func (m *ModelManager) progress(pp PullProgress) {
+	m.emitEvent("model:pull", map[string]any{
+		"model":     pp.Model,
+		"status":    pp.Status,
+		"completed": pp.Completed,
+		"total":     pp.Total,
+	})
 }
 
 func (m *ModelManager) forget(jobID string) {

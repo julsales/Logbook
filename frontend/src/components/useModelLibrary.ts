@@ -29,6 +29,7 @@ type PullPayload = {
   completed?: number;
   total?: number;
   message?: string;
+  next?: string;
 };
 
 export type PullProgress = {
@@ -163,6 +164,14 @@ export function useModelLibrary(active: boolean) {
       const model = String(payload?.model ?? '');
       const status = String(payload?.status ?? '');
       if (!model) return;
+      const next = String(payload?.next ?? '');
+      if (status === 'done' && next) {
+        // The same job goes on with the embedding model; keep it cancelable.
+        setPulling(next);
+        setProgress({model: next, percent: -1, status: 'Starting…'});
+        void loadModels();
+        return;
+      }
       if (status === 'done' || status === 'canceled') {
         setPulling('');
         setPullJob('');

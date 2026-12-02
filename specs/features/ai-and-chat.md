@@ -8,6 +8,7 @@
 - Model labels in Settings (active model and downloads) distinguish documented language support from unverified support; the corner model picker does not show language fit. Recommendations prioritize documented support within the existing hardware budget; an explicit active model is retained.
 - Logbook uses a local Ollama runtime and recommends compatible chat models from detected hardware/catalog metadata.
 - Users can download, cancel, select, and remove supported models from the app.
+- Downloading a chat model also downloads the note indexing model (`nomic-embed-text`) when it is missing, so general chat can search notes. Its progress shows after the chat model; Stop cancels it; if it fails, the chat model stays installed and an error says the indexing model can be downloaded under Note indexing.
 - First-time engine/model installation is user-triggered work, not an unconditional app-start download.
 - If local AI is unavailable, AI surfaces fail gracefully without breaking non-AI study workflows.
 - Note summaries are editable and regenerated on demand/content change rather than silently replacing user edits.
