@@ -815,6 +815,22 @@ func (a *App) NewGeneralChat() error {
 	return a.generalchat.NewConversation()
 }
 
+// ListGeneralChats lists the general-chat conversations, latest activity first.
+func (a *App) ListGeneralChats() ([]generalchat.Conversation, error) {
+	if a.generalchat == nil {
+		return nil, fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.ListConversations()
+}
+
+// OpenGeneralChat reopens an earlier general-chat conversation.
+func (a *App) OpenGeneralChat(id int64) error {
+	if a.generalchat == nil {
+		return fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.OpenConversation(id)
+}
+
 func (a *App) ListGeneralChatMessages() ([]generalchat.Message, error) {
 	if a.generalchat == nil {
 		return nil, fmt.Errorf("general chat service is not ready")

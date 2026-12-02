@@ -111,6 +111,8 @@ export function ListFlashcards(arg1:number):Promise<Array<flashcards.Flashcard>>
 
 export function ListGeneralChatMessages():Promise<Array<generalchat.Message>>;
 
+export function ListGeneralChats():Promise<Array<generalchat.Conversation>>;
+
 export function ListNotes():Promise<Array<notes.Summary>>;
 
 export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
@@ -130,6 +132,8 @@ export function NewGeneralChat():Promise<void>;
 export function OllamaReady():Promise<boolean>;
 
 export function OpenDefaultWorkspace():Promise<workspace.WorkspaceMetadata>;
+
+export function OpenGeneralChat(arg1:number):Promise<void>;
 
 export function OpenWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 

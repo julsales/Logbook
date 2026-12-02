@@ -276,6 +276,29 @@ func (s *Service) NewConversation() error {
 	return newRepository(current.DB()).createThread()
 }
 
+// ListConversations returns the conversations that have messages, latest
+// activity first, and the current one even while it is empty.
+func (s *Service) ListConversations() ([]Conversation, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	return newRepository(current.DB()).listConversations()
+}
+
+// OpenConversation makes an earlier conversation the current one: later
+// sends continue its history and summary. Refused while a reply generates.
+func (s *Service) OpenConversation(threadID int64) error {
+	if s.running.Load() {
+		return ErrSendInProgress
+	}
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	return newRepository(current.DB()).openConversation(threadID)
+}
+
 func (s *Service) ListMessages() ([]Message, error) {
 	current, err := s.currentWorkspace()
 	if err != nil {

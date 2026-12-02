@@ -189,6 +189,49 @@ PRAGMA user_version = 9;
 	}
 }
 
+func TestOpenWorkspaceKeepsGeneralChatThreadsOnOpenOrderMigration(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "version10.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	for _, migration := range sqlitemigrations.Migrations {
+		if migration.Version > 10 {
+			break
+		}
+		if _, err := db.Exec(migration.SQL); err != nil {
+			t.Fatalf("apply migration %d: %v", migration.Version, err)
+		}
+	}
+	if _, err := db.Exec(`
+INSERT INTO general_chat_threads (id, summary) VALUES (1, '- old'), (2, '');
+INSERT INTO general_chat_messages (thread_id, role, body) VALUES (1, 'user', 'first'), (2, 'user', 'second');
+PRAGMA user_version = 10;
+`); err != nil {
+		t.Fatalf("prepare version 10 data: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	var threads, opened, messages int
+	var summary string
+	if err := workspace.DB().QueryRow(
+		`SELECT COUNT(*), SUM(opened_order), (SELECT COUNT(*) FROM general_chat_messages), (SELECT summary FROM general_chat_threads WHERE id = 1) FROM general_chat_threads`,
+	).Scan(&threads, &opened, &messages, &summary); err != nil {
+		t.Fatalf("read general chat threads: %v", err)
+	}
+	if threads != 2 || opened != 0 || messages != 2 || summary != "- old" {
+		t.Fatalf("threads = %d, opened_order sum = %d, messages = %d, summary = %q; want both threads kept with order 0", threads, opened, messages, summary)
+	}
+}
+
 func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T) {
 	workspacePath := filepath.Join(t.TempDir(), "partial.sqlite3")
 	db, err := sql.Open(sqliteDriverName, workspacePath)

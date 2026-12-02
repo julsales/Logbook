@@ -16,3 +16,14 @@ type Message struct {
 	CreatedAt string     `json:"createdAt"`
 	Citations []Citation `json:"citations,omitempty"`
 }
+
+// Conversation is one general-chat thread in the conversation list.
+type Conversation struct {
+	ID int64 `json:"id"`
+	// Title is the start of the first user message, empty before one is sent.
+	Title        string `json:"title"`
+	CreatedAt    string `json:"createdAt"`
+	UpdatedAt    string `json:"updatedAt"`
+	MessageCount int    `json:"messageCount"`
+	Current      bool   `json:"current"`
+}

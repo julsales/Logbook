@@ -3,7 +3,9 @@ import {MLBadge} from '../ml/MLBadge';
 import {useStickToBottom} from '../lib/chatScroll';
 import {
   ListGeneralChatMessages,
+  ListGeneralChats,
   NewGeneralChat,
+  OpenGeneralChat,
   SelectedChatModel,
   StartGeneralChat,
   SteerGeneralChat,
@@ -20,6 +22,10 @@ import {
   citationList,
   generalChatColumn,
   generalChatPage,
+  modelPickerList,
+  modelPickerMenu,
+  modelPickerOption,
+  modelPickerOptionActive,
   primaryButton,
   secondaryButton,
   studyTabActive,
@@ -70,6 +76,13 @@ type ErrorPayload = {
   JobID?: string;
 };
 
+type Conversation = {
+  id: number;
+  title: string;
+  updatedAt: string;
+  current: boolean;
+};
+
 type GeneralChatProps = {
   ollamaReady: boolean;
 };
@@ -89,6 +102,8 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [modelID, setModelID] = useState('gemma3:4b');
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const {status, error: stopError, blocked, begin, started, failed, finish, stop, idle} = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
   const loadEpochRef = useRef(0);
@@ -108,6 +123,14 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     } catch {
       if (loadEpochRef.current !== epoch) return;
       setErrorText('Could not load chat history.');
+    }
+  }, []);
+
+  const loadConversations = useCallback(async () => {
+    try {
+      setConversations(normalizeConversations(await ListGeneralChats()));
+    } catch {
+      setConversations([]);
     }
   }, []);
 
@@ -194,7 +217,10 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         if (outcome.current) setErrorText(outcome.message ?? 'Chat failed.');
       }
       // Token events are unordered, so show the persisted transcript once a reply ends.
-      if (outcome.kind === 'done' && outcome.current) void loadMessages();
+      if (outcome.kind === 'done' && outcome.current) {
+        void loadMessages();
+        if (historyOpen) void loadConversations();
+      }
     });
     if (!run) return;
     const steerJob = run.previousJobId;
@@ -227,6 +253,26 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     setMessages([]);
     setErrorText('');
     setNotice('');
+    if (historyOpen) void loadConversations();
+  }
+
+  function toggleHistory() {
+    if (!historyOpen) void loadConversations();
+    setHistoryOpen(!historyOpen);
+  }
+
+  async function handleOpenConversation(id: number) {
+    try {
+      await OpenGeneralChat(id);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : 'Could not open the conversation.');
+      return;
+    }
+    setHistoryOpen(false);
+    loadEpochRef.current += 1;
+    setErrorText('');
+    setNotice('');
+    await loadMessages();
   }
 
   return (
@@ -265,8 +311,38 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
               {chatMode === 'socratic' ? <> <MLBadge title="Uses the downloadable Socratic model" /></> : null}
             </button>
           ))}
+          <div className="relative ml-auto">
+            <button
+              className={secondaryButton}
+              type="button"
+              aria-expanded={historyOpen}
+              disabled={status !== 'idle'}
+              onClick={toggleHistory}
+            >
+              History
+            </button>
+            {historyOpen && status === 'idle' ? (
+              <div className={modelPickerMenu}>
+                <ul className={modelPickerList} aria-label="Conversation history">
+                  {conversations.map((conversation) => (
+                    <li key={conversation.id}>
+                      <button
+                        className={`${modelPickerOption} ${conversation.current ? modelPickerOptionActive : ''}`}
+                        type="button"
+                        aria-current={conversation.current ? 'true' : undefined}
+                        onClick={() => { void handleOpenConversation(conversation.id); }}
+                      >
+                        <span>{conversation.title || 'Untitled'}</span>
+                        <span className="text-[0.6875rem] text-[var(--text-secondary)]">{formatDate(conversation.updatedAt)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
           <button
-            className={`${secondaryButton} ml-auto`}
+            className={secondaryButton}
             type="button"
             disabled={status !== 'idle' || messages.length === 0}
             onClick={() => { void handleNewChat(); }}
@@ -362,4 +438,22 @@ function normalizeCitations(raw: unknown): Citation[] {
     citations.push(citation);
   }
   return citations;
+}
+
+function normalizeConversations(raw: unknown): Conversation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const record = item as Record<string, unknown>;
+    return {
+      id: Number(record.id ?? record.ID ?? 0),
+      title: String(record.title ?? record.Title ?? ''),
+      updatedAt: String(record.updatedAt ?? record.UpdatedAt ?? ''),
+      current: Boolean(record.current ?? record.Current),
+    };
+  });
+}
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : date.toLocaleDateString();
 }
