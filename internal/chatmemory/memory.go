@@ -65,7 +65,10 @@ type Memory struct {
 
 // Recall is what a send carries of the conversation so far.
 type Recall struct {
-	Summary string
+	// ThreadID is the thread the summary and history come from; a send
+	// stores its exchange there even if another thread becomes current.
+	ThreadID int64
+	Summary  string
 	// History holds the earlier messages after the summary, oldest first.
 	History []ai.Turn
 }
@@ -94,7 +97,7 @@ func (m Memory) Recall(ctx context.Context, store Store, modelID string, context
 			messages = messages[len(older):]
 		}
 	}
-	return Recall{Summary: summary, History: recentTurns(messages, limits)}, nil
+	return Recall{ThreadID: state.ThreadID, Summary: summary, History: recentTurns(messages, limits)}, nil
 }
 
 func (m Memory) summarize(ctx context.Context, store Store, modelID string, state State, older []Message) (string, bool) {

@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	"logbook/internal/ai"
 )
 
 func send(t *testing.T, service *Service, message string) {
@@ -159,5 +162,88 @@ func TestCurrentConversation_fallsBackToTheNewestThreadOnOldWorkspaces(t *testin
 	}
 	if got := listConversations(t, service); !got[0].Current || got[0].Title != "nova" {
 		t.Fatalf("conversations = %+v, want the newest current", got)
+	}
+}
+
+// gateCompleter blocks each reply until release is closed.
+type gateCompleter struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (c *gateCompleter) Converse(ctx context.Context, _ string, _ ai.Conversation, _ func(string)) (string, error) {
+	select {
+	case c.entered <- struct{}{}:
+	default:
+	}
+	select {
+	case <-c.release:
+		return "resposta", nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func TestOpenConversation_refusedWhileAStartedSendRuns(t *testing.T) {
+	completer := &blockingCompleter{started: make(chan struct{}, 1)}
+	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
+	if _, err := service.StartSend(context.Background(), "llama3.2:3b", ModeAsk, "olá"); err != nil {
+		t.Fatalf("StartSend() error = %v", err)
+	}
+	select {
+	case <-completer.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("send never reached the model")
+	}
+
+	id := listConversations(t, service)[0].ID
+	if err := service.OpenConversation(id); err != ErrSendInProgress {
+		t.Fatalf("OpenConversation() during a send = %v, want ErrSendInProgress", err)
+	}
+	if err := service.NewConversation(); err != ErrSendInProgress {
+		t.Fatalf("NewConversation() during a send = %v, want ErrSendInProgress", err)
+	}
+}
+
+// A send stores its exchange in the conversation it read its memory from,
+// even when another one becomes current before the reply arrives.
+func TestSend_storesTheExchangeInTheConversationItStartedOn(t *testing.T) {
+	gate := &gateCompleter{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	service, _, fixture := newTestService(t, &fakeRetriever{}, &fakeCompleter{reply: "ok"}, nil)
+	send(t, service, "primeira")
+	first := listConversations(t, service)[0].ID
+	if err := service.NewConversation(); err != nil {
+		t.Fatalf("NewConversation() error = %v", err)
+	}
+	second := listConversations(t, service)[0].ID
+
+	service.completer = gate
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, "segunda")
+		done <- err
+	}()
+	select {
+	case <-gate.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("send never reached the model")
+	}
+	if err := service.OpenConversation(first); err != nil {
+		t.Fatalf("OpenConversation() error = %v", err)
+	}
+	close(gate.release)
+	if err := <-done; err != nil {
+		t.Fatalf("Send() error = %v", err)
+	}
+
+	var thread int64
+	if err := fixture.DB().QueryRow(`SELECT thread_id FROM general_chat_messages WHERE body = 'segunda'`).Scan(&thread); err != nil {
+		t.Fatalf("read message thread: %v", err)
+	}
+	if thread != second {
+		t.Fatalf("exchange stored in thread %d, want %d where the send started", thread, second)
+	}
+	if messages, err := service.ListMessages(); err != nil || len(messages) != 2 || messages[0].Body != "primeira" {
+		t.Fatalf("current conversation = %+v, %v; want the reopened first one untouched", messages, err)
 	}
 }

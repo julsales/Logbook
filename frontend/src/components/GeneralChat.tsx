@@ -103,6 +103,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Set while the current conversation's messages could not be loaded:
+  // sending stays off so a reply cannot land in a conversation not shown.
+  const [transcriptFailed, setTranscriptFailed] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const {status, error: stopError, blocked, begin, started, failed, finish, stop, idle} = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
@@ -120,11 +123,18 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       const raw = await ListGeneralChatMessages();
       if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
+      setTranscriptFailed(false);
     } catch {
       if (loadEpochRef.current !== epoch) return;
+      setTranscriptFailed(true);
       setErrorText('Could not load chat history.');
     }
   }, []);
+
+  async function retryLoadMessages() {
+    setErrorText('');
+    await loadMessages();
+  }
 
   const loadConversations = useCallback(async () => {
     try {
@@ -197,11 +207,11 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     };
   }, [finish, idle, loadMessages]);
 
-  const sendDisabled = blocked || !ollamaReady || !input.trim();
+  const sendDisabled = blocked || !ollamaReady || !input.trim() || transcriptFailed;
 
   async function handleSend() {
     const text = input.trim();
-    if (!text || !ollamaReady) return;
+    if (!text || !ollamaReady || transcriptFailed) return;
     const pendingUserId = -(++pendingSeqRef.current);
     const run = begin((outcome) => {
       if (outcome.stopped && outcome.kind !== 'done') {
@@ -251,6 +261,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     }
     loadEpochRef.current += 1;
     setMessages([]);
+    setTranscriptFailed(false);
     setErrorText('');
     setNotice('');
     if (historyOpen) void loadConversations();
@@ -270,6 +281,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     }
     setHistoryOpen(false);
     loadEpochRef.current += 1;
+    // The backend switched: never keep showing the previous transcript.
+    setMessages([]);
+    setTranscriptFailed(true);
     setErrorText('');
     setNotice('');
     await loadMessages();
@@ -289,7 +303,17 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
         ) : null}
 
         {errorText || stopError ? (
-          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText || stopError}</p>
+          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">
+            {errorText || stopError}
+            {transcriptFailed ? (
+              <>
+                {' '}
+                <button className={secondaryButton} type="button" onClick={() => { void retryLoadMessages(); }}>
+                  Try again
+                </button>
+              </>
+            ) : null}
+          </p>
         ) : null}
 
         {notice && !errorText && !stopError ? (

@@ -22,7 +22,9 @@ func newRepository(db *sql.DB) *repository {
 	return &repository{db: db}
 }
 
-func (r *repository) persistTurn(ctx context.Context, mode, userBody, assistantBody string, citations []Citation) (Message, error) {
+// persistTurn stores the exchange in threadID, the thread the send read its
+// memory from, even if another conversation was opened meanwhile.
+func (r *repository) persistTurn(ctx context.Context, threadID int64, mode, userBody, assistantBody string, citations []Citation) (Message, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Message{}, fmt.Errorf("begin general chat persist: %w", err)
@@ -30,10 +32,6 @@ func (r *repository) persistTurn(ctx context.Context, mode, userBody, assistantB
 	defer func() { _ = tx.Rollback() }()
 
 	store := txStore{ctx: ctx, db: tx}
-	threadID, err := store.getOrCreateThread()
-	if err != nil {
-		return Message{}, err
-	}
 	if _, err := store.insertMessage(threadID, "user", mode, userBody); err != nil {
 		return Message{}, err
 	}

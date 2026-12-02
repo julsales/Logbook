@@ -525,7 +525,7 @@ func TestPersistTurn_rejectsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := newRepository(fixture.DB()).persistTurn(ctx, ModeAsk, "question", "answer", nil)
+	_, err := newRepository(fixture.DB()).persistTurn(ctx, 1, ModeAsk, "question", "answer", nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("persistTurn() error = %v, want context.Canceled", err)
 	}

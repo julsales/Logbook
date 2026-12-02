@@ -243,6 +243,31 @@ describe('GeneralChat citations and streaming', () => {
     expect(screen.getByText('atual')).toBeInTheDocument();
   });
 
+  it('clears the old transcript and blocks sending when a reopened conversation cannot load', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue([{id: 5, role: 'user', body: 'atual'}]);
+    mocks.listGeneralChats.mockResolvedValue([{id: 1, title: 'Antiga', updatedAt: '', current: false}]);
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    expect(await screen.findByText('atual')).toBeInTheDocument();
+
+    mocks.listGeneralChatMessages.mockRejectedValueOnce(new Error('db busy'));
+    await user.click(screen.getByRole('button', {name: 'History'}));
+    await user.click(await screen.findByRole('button', {name: /Antiga/}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load chat history.');
+    expect(mocks.openGeneralChat).toHaveBeenCalledWith(1);
+    expect(screen.queryByText('atual')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('General chat message'), 'pergunta');
+    expect(screen.getByRole('button', {name: 'Send'})).toBeDisabled();
+
+    mocks.listGeneralChatMessages.mockResolvedValue([{id: 1, role: 'user', body: 'antiga pergunta'}]);
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
+
+    expect(await screen.findByText('antiga pergunta')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Send'})).toBeEnabled();
+  });
+
   it('disables history while a reply is generating', async () => {
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);

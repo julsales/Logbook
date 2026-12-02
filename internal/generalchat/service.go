@@ -180,7 +180,7 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	}
 
 	citations := citationsFromHits(hits)
-	assistant, err := repo.persistTurn(ctx, mode, trimmed, reply, citations)
+	assistant, err := repo.persistTurn(ctx, recall.ThreadID, mode, trimmed, reply, citations)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("general chat persist failed", "model", modelID)
@@ -266,9 +266,12 @@ func (s *Service) startSend(ctx context.Context, modelID, mode, message string, 
 // NewConversation starts an empty conversation. Earlier conversations stay in
 // the workspace but no longer show or reach the model.
 func (s *Service) NewConversation() error {
-	if s.running.Load() {
+	// Hold the send flag so a send cannot start while the current
+	// conversation changes.
+	if !s.running.CompareAndSwap(false, true) {
 		return ErrSendInProgress
 	}
+	defer s.running.Store(false)
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return err
@@ -289,9 +292,12 @@ func (s *Service) ListConversations() ([]Conversation, error) {
 // OpenConversation makes an earlier conversation the current one: later
 // sends continue its history and summary. Refused while a reply generates.
 func (s *Service) OpenConversation(threadID int64) error {
-	if s.running.Load() {
+	// Hold the send flag so a send cannot start while the current
+	// conversation changes.
+	if !s.running.CompareAndSwap(false, true) {
 		return ErrSendInProgress
 	}
+	defer s.running.Store(false)
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return err
