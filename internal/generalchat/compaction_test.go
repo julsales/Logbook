@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"logbook/internal/ai"
+	"logbook/internal/chatmemory"
 	"logbook/internal/rag"
 )
 
@@ -24,7 +25,7 @@ type compactingCompleter struct {
 }
 
 func (c *compactingCompleter) Converse(_ context.Context, _ string, conv ai.Conversation, onDelta func(string)) (string, error) {
-	if conv.System == summarizerSystem {
+	if conv.System == chatmemory.SummarizerSystem {
 		c.summaries = append(c.summaries, conv)
 		if onDelta != nil {
 			return "", errors.New("summary calls must not stream into the reply")
@@ -63,15 +64,15 @@ func TestSend_compactsOlderMessagesIntoASummaryPastTheTrigger(t *testing.T) {
 		t.Fatalf("summary input misses the older messages: %q", doc)
 	}
 	if strings.Contains(doc, "Student: m8\n") {
-		t.Fatalf("summary input must leave the newest %d messages verbatim: %q", keepVerbatimMessages, doc)
+		t.Fatalf("summary input must leave the newest %d messages verbatim: %q", chatmemory.KeepVerbatimMessages, doc)
 	}
 
 	reply := completer.lastReply
 	if reply.Summary != "- A usuária se chama Ju." {
 		t.Fatalf("reply summary = %q", reply.Summary)
 	}
-	if len(reply.History) != keepVerbatimMessages || reply.History[0].Content != "m8" {
-		t.Fatalf("reply history = %+v, want the %d messages after the summary", reply.History, keepVerbatimMessages)
+	if len(reply.History) != chatmemory.KeepVerbatimMessages || reply.History[0].Content != "m8" {
+		t.Fatalf("reply history = %+v, want the %d messages after the summary", reply.History, chatmemory.KeepVerbatimMessages)
 	}
 
 	var stored string
@@ -133,17 +134,6 @@ func TestSend_keepsThePreviousSummaryWhenTheSummaryCallFails(t *testing.T) {
 	}
 }
 
-func TestSend_capsTheStoredSummary(t *testing.T) {
-	completer := &compactingCompleter{reply: "ok", summary: strings.Repeat("s", summaryMaxRunes+200)}
-	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
-
-	sendAll(t, service, 1, 12)
-
-	if got := len([]rune(completer.lastReply.Summary)); got > summaryMaxRunes+1 {
-		t.Fatalf("summary = %d runes, want at most %d", got, summaryMaxRunes+1)
-	}
-}
-
 func TestNewConversation_startsWithoutTheOldSummary(t *testing.T) {
 	completer := &compactingCompleter{reply: "ok", summary: "- resumo antigo"}
 	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
@@ -156,37 +146,6 @@ func TestNewConversation_startsWithoutTheOldSummary(t *testing.T) {
 
 	if completer.lastReply.Summary != "" || len(completer.lastReply.History) != 0 {
 		t.Fatalf("new chat got summary %q and %d history messages, want none", completer.lastReply.Summary, len(completer.lastReply.History))
-	}
-}
-
-func TestSummarizerDocument_cutsLongMessagesAndLabelsSpeakers(t *testing.T) {
-	doc := summarizerDocument("", []storedMessage{
-		{role: ai.RoleUser, body: "me chama de Ju"},
-		{role: ai.RoleAssistant, body: strings.Repeat("x", historyMessageRunes+100)},
-	})
-	if !strings.Contains(doc, "Current summary:\n(empty)") || !strings.Contains(doc, "Student: me chama de Ju") {
-		t.Fatalf("document = %q", doc)
-	}
-	if strings.Count(doc, "x") > historyMessageRunes {
-		t.Fatalf("assistant message not cut: %d runes", strings.Count(doc, "x"))
-	}
-}
-
-func TestLimitsFor_growsHistoryWithTheContextWindow(t *testing.T) {
-	cases := []struct {
-		tokens int
-		want   historyLimits
-	}{
-		{4096, historyLimits{messages: 20, runes: 8000, keepVerbatim: 8}},
-		{8192, historyLimits{messages: 20, runes: 8000, keepVerbatim: 8}},
-		{16384, historyLimits{messages: 40, runes: 8000 + 8192*3, keepVerbatim: 16}},
-		{32768, historyLimits{messages: 60, runes: maxHistoryRunes, keepVerbatim: 24}},
-		{65536, historyLimits{messages: 60, runes: maxHistoryRunes, keepVerbatim: 24}},
-	}
-	for _, tc := range cases {
-		if got := limitsFor(tc.tokens); got != tc.want {
-			t.Fatalf("limitsFor(%d) = %+v, want %+v", tc.tokens, got, tc.want)
-		}
 	}
 }
 
@@ -237,9 +196,9 @@ func TestSend_largeRetrievedNotesDoNotTriggerCompaction(t *testing.T) {
 // After a summary, history sits at half its budget or less, so the next
 // summary waits several exchanges even when every reply is long.
 func TestSend_compactionLeavesRoomSoItDoesNotRunEveryTurn(t *testing.T) {
-	completer := &compactingCompleter{reply: strings.Repeat("r", historyMessageRunes), summary: "- resumo"}
+	completer := &compactingCompleter{reply: strings.Repeat("r", chatmemory.MessageRunes), summary: "- resumo"}
 	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
-	limits := limitsFor(ai.MinContextTokens)
+	limits := chatmemory.LimitsFor(ai.MinContextTokens)
 
 	sent := 0
 	for len(completer.summaries) == 0 {
@@ -253,8 +212,8 @@ func TestSend_compactionLeavesRoomSoItDoesNotRunEveryTurn(t *testing.T) {
 	for _, turn := range completer.lastReply.History {
 		total += len([]rune(turn.Content))
 	}
-	if total > limits.runes/2 || len(completer.lastReply.History)%2 != 0 {
-		t.Fatalf("history after a summary = %d runes in %d messages, want at most %d in whole exchanges", total, len(completer.lastReply.History), limits.runes/2)
+	if total > limits.Runes/2 || len(completer.lastReply.History)%2 != 0 {
+		t.Fatalf("history after a summary = %d runes in %d messages, want at most %d in whole exchanges", total, len(completer.lastReply.History), limits.Runes/2)
 	}
 
 	first := sent

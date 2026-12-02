@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"logbook/internal/ai"
+	"logbook/internal/chatmemory"
 	"logbook/internal/rag"
 )
 
@@ -65,7 +66,7 @@ func TestSend_historyKeepsTheLatestMessagesUpToTheCount(t *testing.T) {
 	completer := &fakeCompleter{reply: "ok"}
 	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
 
-	// Eleven sends: the last one sees exactly historyMessages earlier messages,
+	// Eleven sends: the last one sees exactly the 20 earlier messages of the 8k window,
 	// the most compaction allows before folding them into the summary.
 	for i := 1; i <= 11; i++ {
 		if _, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, fmt.Sprintf("m%d", i)); err != nil {
@@ -73,8 +74,8 @@ func TestSend_historyKeepsTheLatestMessagesUpToTheCount(t *testing.T) {
 		}
 	}
 	history := completer.lastConversation.History
-	if len(history) != historyMessages {
-		t.Fatalf("history = %d messages, want %d", len(history), historyMessages)
+	if len(history) != chatmemory.LimitsFor(ai.MinContextTokens).Messages {
+		t.Fatalf("history = %d messages, want %d", len(history), chatmemory.LimitsFor(ai.MinContextTokens).Messages)
 	}
 	if history[0].Content != "m1" || history[len(history)-2].Content != "m10" {
 		t.Fatalf("history = %+v, want exchanges m1..m10 in order", history)
@@ -86,7 +87,7 @@ func TestSend_historyKeepsTheLatestMessagesUpToTheCount(t *testing.T) {
 
 // When the summary call fails, history still stays within the budget.
 func TestSend_historyStaysWithinTheCharacterBudgetWhenCompactionFails(t *testing.T) {
-	completer := &compactingCompleter{reply: strings.Repeat("r", historyMessageRunes+50), summaryErr: errSummaryDown}
+	completer := &compactingCompleter{reply: strings.Repeat("r", chatmemory.MessageRunes+50), summaryErr: errSummaryDown}
 	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
 
 	for i := 1; i <= 8; i++ {
@@ -98,13 +99,13 @@ func TestSend_historyStaysWithinTheCharacterBudgetWhenCompactionFails(t *testing
 	total := 0
 	for _, turn := range history {
 		size := len([]rune(turn.Content))
-		if size > historyMessageRunes+1 {
-			t.Fatalf("history message = %d runes, want at most %d", size, historyMessageRunes+1)
+		if size > chatmemory.MessageRunes+1 {
+			t.Fatalf("history message = %d runes, want at most %d", size, chatmemory.MessageRunes+1)
 		}
 		total += size
 	}
-	if total > historyBudgetRunes {
-		t.Fatalf("history = %d runes, want at most %d", total, historyBudgetRunes)
+	if total > chatmemory.LimitsFor(ai.MinContextTokens).Runes {
+		t.Fatalf("history = %d runes, want at most %d", total, chatmemory.LimitsFor(ai.MinContextTokens).Runes)
 	}
 	// Seven earlier exchanges of ~1,200 runes each: only the newest six fit.
 	if len(history) != 12 || history[0].Content != "m2" || history[len(history)-2].Content != "m7" {

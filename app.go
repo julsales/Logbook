@@ -140,6 +140,7 @@ func newApp(logger *slog.Logger) *App {
 	generalChatService.SetEmit(func(event string, payload any) {
 		app.emitEvent(event, payload)
 	})
+	chatService.SetContextWindow(contextWindow.TokensFor)
 	generalChatService.SetContextWindow(contextWindow.TokensFor)
 	ragSync.SetEmit(app.emitEvent)
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {

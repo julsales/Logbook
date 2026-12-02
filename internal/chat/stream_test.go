@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/notes"
 	"logbook/internal/testing/dbtest"
@@ -51,7 +52,7 @@ type errorCompleter struct {
 	err error
 }
 
-func (e *errorCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+func (e *errorCompleter) Converse(context.Context, string, ai.Conversation, func(string)) (string, error) {
 	return "", e.err
 }
 
@@ -69,7 +70,7 @@ func newBlockingCompleter(reply string) *blockingCompleter {
 	}
 }
 
-func (b *blockingCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+func (b *blockingCompleter) Converse(ctx context.Context, _ string, _ ai.Conversation, _ func(string)) (string, error) {
 	select {
 	case <-b.entered:
 		// already signaled

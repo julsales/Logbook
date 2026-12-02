@@ -32,6 +32,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0037](docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md) General chat sends the last messages as history, puts the new message last, runs on Ollama `/api/chat` with a fixed per-model context and 30m keep-alive, and has New chat.
 - [0038](docs/decisions/0038-long-general-chats-are-compacted-into-a-rolling-summary.md) Long general chats fold older messages into a rolling summary; the newest 8 stay verbatim.
 - [0039](docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md) Chat `num_ctx` is Auto (8k-32k by model and GPU memory) or a Settings choice; history scales with it.
+- [0040](docs/decisions/0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) The note chat sends its earlier messages and a rolling summary like the general chat; the note goes fresh each time.
 - [0005](docs/decisions/0005-managed-background-processes.md) Managed subprocesses open no console windows on Windows.
 
 **Machine learning**

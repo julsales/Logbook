@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"logbook/internal/ai"
 	"logbook/internal/flashcards"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
@@ -21,8 +22,7 @@ const plantedPrepromptToken = "PLANTED_PREPROMPT_TOKEN_xyz"
 type callRecorder struct {
 	summaryDocs         []string
 	summaryInstructions []string
-	chatInstructions    []string
-	chatDocs            []string
+	chatConvs           []ai.Conversation
 	studyDocs           []string
 	studyInstructions   []string
 }
@@ -32,9 +32,8 @@ type chatCompleter struct {
 	reply string
 }
 
-func (c *chatCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
-	c.rec.chatInstructions = append(c.rec.chatInstructions, instructions)
-	c.rec.chatDocs = append(c.rec.chatDocs, document)
+func (c *chatCompleter) Converse(_ context.Context, _ string, conv ai.Conversation, _ func(string)) (string, error) {
+	c.rec.chatConvs = append(c.rec.chatConvs, conv)
 	return c.reply, nil
 }
 
@@ -92,27 +91,23 @@ func TestSetPreprompt_thenSend_putsPrepromptInInstructionsNotDocument(t *testing
 	if _, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, userMessage, ""); err != nil {
 		t.Fatalf("Send() error = %v", err)
 	}
-	if len(rec.chatInstructions) != 1 {
-		t.Fatalf("chat instructions calls = %d, want 1", len(rec.chatInstructions))
+	if len(rec.chatConvs) != 1 {
+		t.Fatalf("chat calls = %d, want 1", len(rec.chatConvs))
 	}
-	instructions := rec.chatInstructions[0]
-	if !strings.Contains(instructions, plantedPrepromptToken) {
-		t.Fatalf("instructions must contain preprompt: %q", instructions)
+	conv := rec.chatConvs[0]
+	// The pre-prompt is user text: it goes in Preferences, below the trusted
+	// rules, never in System or the note document.
+	if conv.Preferences != plantedPrepromptToken {
+		t.Fatalf("preferences = %q, want the preprompt", conv.Preferences)
 	}
-	if !strings.Contains(instructions, stylePrefixAsk) {
-		t.Fatalf("instructions must contain style prefix: %q", instructions)
+	if strings.Contains(conv.System, plantedPrepromptToken) || !strings.Contains(conv.System, stylePrefixAsk) {
+		t.Fatalf("system = %q, want the style prefix without the preprompt", conv.System)
 	}
-	if !strings.Contains(instructions, userMessage) {
-		t.Fatalf("instructions must contain user message: %q", instructions)
+	if conv.Message != userMessage {
+		t.Fatalf("message = %q, want %q", conv.Message, userMessage)
 	}
-	if len(rec.chatDocs) != 1 {
-		t.Fatalf("chat document calls = %d, want 1", len(rec.chatDocs))
-	}
-	if rec.chatDocs[0] != noteBody {
-		t.Fatalf("document = %q, want %q", rec.chatDocs[0], noteBody)
-	}
-	if strings.Contains(rec.chatDocs[0], plantedPrepromptToken) {
-		t.Fatalf("document must not contain preprompt: %q", rec.chatDocs[0])
+	if conv.Document != noteBody {
+		t.Fatalf("document = %q, want %q", conv.Document, noteBody)
 	}
 }
 
@@ -211,13 +206,13 @@ func TestEmptyPreprompt_isNoOp(t *testing.T) {
 		t.Fatalf("Create() note error = %v", err)
 	}
 
-	wantInstructions := stylePrefixAsk + "\n\n" + userMessage
+	wantSystem := stylePrefixAsk + "\n\n" + conversationRules
 
 	if _, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, userMessage, ""); err != nil {
 		t.Fatalf("Send() without SetPreprompt error = %v", err)
 	}
-	if rec.chatInstructions[0] != wantInstructions {
-		t.Fatalf("unset preprompt instructions = %q, want %q", rec.chatInstructions[0], wantInstructions)
+	if conv := rec.chatConvs[0]; conv.System != wantSystem || conv.Preferences != "" || conv.Message != userMessage {
+		t.Fatalf("unset preprompt conversation = %+v", conv)
 	}
 
 	got, err := service.GetPreprompt()
@@ -228,18 +223,15 @@ func TestEmptyPreprompt_isNoOp(t *testing.T) {
 		t.Fatalf("GetPreprompt() = %q, want empty", got)
 	}
 
-	rec.chatInstructions = nil
+	rec.chatConvs = nil
 	if err := service.SetPreprompt(""); err != nil {
 		t.Fatalf("SetPreprompt(\"\") error = %v", err)
 	}
 	if _, err := service.Send(context.Background(), note.ID, "gemma3:4b", ModeAsk, userMessage, ""); err != nil {
 		t.Fatalf("Send() after empty SetPreprompt error = %v", err)
 	}
-	if rec.chatInstructions[0] != wantInstructions {
-		t.Fatalf("empty preprompt instructions = %q, want %q", rec.chatInstructions[0], wantInstructions)
-	}
-	if strings.Contains(rec.chatInstructions[0], plantedPrepromptToken) {
-		t.Fatalf("instructions must not contain preprompt token: %q", rec.chatInstructions[0])
+	if conv := rec.chatConvs[0]; conv.System != wantSystem || conv.Preferences != "" || conv.Message != userMessage {
+		t.Fatalf("empty preprompt conversation = %+v", conv)
 	}
 }
 
