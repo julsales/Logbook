@@ -415,6 +415,85 @@ describe('Settings wireframe', () => {
     });
   });
 
+  it('follows a chat model download with the embedding model in the same job', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:4b'}));
+    await waitFor(() => {
+      expect(mocks.startModelPull).toHaveBeenCalledWith('qwen3:4b');
+    });
+
+    mocks.listDownloadableModels.mockResolvedValue(
+      catalog.map((model) => (model.id === 'qwen3:4b' ? {...model, installed: true} : model)),
+    );
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'done', next: 'nomic-embed-text'});
+    await waitFor(() => {
+      expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:4b')).toBeInTheDocument();
+    });
+
+    emitWailsEvent('model:pull', {model: 'nomic-embed-text', status: 'pulling', completed: 30, total: 100});
+    expect(await screen.findByRole('progressbar', {name: 'Downloading nomic-embed-text'})).toHaveAttribute('aria-valuenow', '30');
+    await user.click(screen.getByRole('button', {name: 'Stop downloading nomic-embed-text'}));
+    await waitFor(() => {
+      expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-pull');
+    });
+
+    mocks.listDownloadableModels.mockResolvedValue(
+      catalog.map((model) => (model.id === 'qwen3:4b' || model.embed ? {...model, installed: true} : model)),
+    );
+    emitWailsEvent('model:pull', {model: 'nomic-embed-text', status: 'done'});
+    await waitFor(() => {
+      expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('nomic-embed-text')).toBeInTheDocument();
+    });
+  });
+
+  it('shows the embedding download after the active chat model even with More models closed', async () => {
+    const user = userEvent.setup();
+    mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:4b for chat'}));
+    expect(screen.getByRole('button', {name: /More models/})).toHaveAttribute('aria-expanded', 'false');
+
+    mocks.listDownloadableModels.mockResolvedValue(
+      catalog.map((model) => (model.id === 'qwen3:4b' ? {...model, installed: true} : model)),
+    );
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'done', next: 'nomic-embed-text'});
+    emitWailsEvent('model:pull', {model: 'nomic-embed-text', status: 'pulling', completed: 30, total: 100});
+
+    const progress = await screen.findByRole('progressbar', {name: 'Downloading nomic-embed-text'});
+    expect(progress).toBeVisible();
+    expect(progress).toHaveAttribute('aria-valuenow', '30');
+    const stop = screen.getByRole('button', {name: 'Stop downloading nomic-embed-text'});
+    expect(stop).toBeVisible();
+    await user.click(stop);
+    await waitFor(() => {
+      expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-pull');
+    });
+  });
+
+  it('keeps the chat model installed when the embedding model download fails', async () => {
+    const user = userEvent.setup();
+    await openAI(user);
+
+    await user.click(await screen.findByRole('button', {name: 'More models (4)'}));
+    await user.click(screen.getByRole('button', {name: 'Install qwen3:4b'}));
+    mocks.listDownloadableModels.mockResolvedValue(
+      catalog.map((model) => (model.id === 'qwen3:4b' ? {...model, installed: true} : model)),
+    );
+    emitWailsEvent('model:pull', {model: 'qwen3:4b', status: 'done', next: 'nomic-embed-text'});
+    emitWailsEvent('model:pull', {
+      model: 'nomic-embed-text',
+      status: 'error',
+      message: 'qwen3:4b is installed, but the note indexing model nomic-embed-text could not be downloaded.',
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('qwen3:4b is installed, but the note indexing model');
+    expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:4b')).toBeInTheDocument();
+  });
+
   it('offers a filter only once the extra catalog gets long', async () => {
     const user = userEvent.setup();
     await openAI(user);
