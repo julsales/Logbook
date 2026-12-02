@@ -190,6 +190,10 @@ export function ListGeneralChatMessages() {
   return window['go']['main']['App']['ListGeneralChatMessages']();
 }
 
+export function ListGeneralChats() {
+  return window['go']['main']['App']['ListGeneralChats']();
+}
+
 export function ListNotes() {
   return window['go']['main']['App']['ListNotes']();
 }
@@ -228,6 +232,10 @@ export function OllamaReady() {
 
 export function OpenDefaultWorkspace() {
   return window['go']['main']['App']['OpenDefaultWorkspace']();
+}
+
+export function OpenGeneralChat(arg1) {
+  return window['go']['main']['App']['OpenGeneralChat'](arg1);
 }
 
 export function OpenWorkspace(arg1) {

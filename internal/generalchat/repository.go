@@ -22,7 +22,9 @@ func newRepository(db *sql.DB) *repository {
 	return &repository{db: db}
 }
 
-func (r *repository) persistTurn(ctx context.Context, mode, userBody, assistantBody string, citations []Citation) (Message, error) {
+// persistTurn stores the exchange in threadID, the thread the send read its
+// memory from, even if another conversation was opened meanwhile.
+func (r *repository) persistTurn(ctx context.Context, threadID int64, mode, userBody, assistantBody string, citations []Citation) (Message, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Message{}, fmt.Errorf("begin general chat persist: %w", err)
@@ -30,10 +32,6 @@ func (r *repository) persistTurn(ctx context.Context, mode, userBody, assistantB
 	defer func() { _ = tx.Rollback() }()
 
 	store := txStore{ctx: ctx, db: tx}
-	threadID, err := store.getOrCreateThread()
-	if err != nil {
-		return Message{}, err
-	}
 	if _, err := store.insertMessage(threadID, "user", mode, userBody); err != nil {
 		return Message{}, err
 	}
@@ -62,8 +60,8 @@ func (r *repository) getOrCreateThread() (int64, error) {
 
 func (s txStore) getOrCreateThread() (int64, error) {
 	var threadID int64
-	// The newest thread is the current conversation; New chat adds one.
-	err := s.db.QueryRowContext(s.ctx, `SELECT id FROM general_chat_threads ORDER BY id DESC LIMIT 1`).Scan(&threadID)
+	// The current conversation is the one opened or created last (ADR 0041).
+	err := s.db.QueryRowContext(s.ctx, `SELECT id FROM general_chat_threads ORDER BY opened_order DESC, id DESC LIMIT 1`).Scan(&threadID)
 	if err == nil {
 		return threadID, nil
 	}
@@ -81,7 +79,8 @@ func (r *repository) createThread() error {
 func (s txStore) createThread() (int64, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := s.db.ExecContext(s.ctx,
-		`INSERT INTO general_chat_threads (created_at, updated_at) VALUES (?, ?)`,
+		`INSERT INTO general_chat_threads (created_at, updated_at, opened_order)
+		 VALUES (?, ?, (SELECT COALESCE(MAX(opened_order), 0) + 1 FROM general_chat_threads))`,
 		now, now,
 	)
 	if err != nil {

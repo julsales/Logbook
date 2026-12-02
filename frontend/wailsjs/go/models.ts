@@ -302,6 +302,28 @@ export namespace generalchat {
 	        this.title = source["title"];
 	    }
 	}
+	export class Conversation {
+	    id: number;
+	    title: string;
+	    createdAt: string;
+	    updatedAt: string;
+	    messageCount: number;
+	    current: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Conversation(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.messageCount = source["messageCount"];
+	        this.current = source["current"];
+	    }
+	}
 	export class Message {
 	    id: number;
 	    threadId: number;
