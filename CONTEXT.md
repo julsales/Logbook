@@ -40,7 +40,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0032](docs/decisions/0032-the-training-dataset-is-generated-in-logbook-ml.md) The training dataset is generated in Logbook-ML; this repository keeps only the runtime generator.
 - [0033](docs/decisions/0033-sampling-and-labeling-commands-moved-to-logbook-ml.md) Sampling, report and labeling commands moved to Logbook-ML; `classify-features` and `bench` stay.
 - [0034](docs/decisions/0034-rag-scoring-and-plan-b-pack-moved-to-logbook-ml.md) `rag-score` and `planb-pack` moved to Logbook-ML; `enem-retrieve` removed.
-- [0033](docs/decisions/0033-notes-are-indexed-incrementally-in-the-background.md) Notes are chunked and embedded incrementally in the background when created, edited, imported or deleted.
+- [0035](docs/decisions/0035-notes-are-indexed-incrementally-in-the-background.md) Notes are chunked and embedded incrementally in the background when created, edited, imported or deleted.
 
 **Repository and workflow**
 - [0003](docs/decisions/0003-documentation-and-agent-context.md) Focused specs, history kept for reference only.

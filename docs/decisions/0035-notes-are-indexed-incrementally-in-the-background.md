@@ -1,4 +1,4 @@
-# 0033. Notes are indexed incrementally in the background
+# 0035. Notes are indexed incrementally in the background
 
 - Status: Accepted
 - Date: 2026-11-25
