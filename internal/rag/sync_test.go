@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"logbook/internal/ai"
 	"logbook/internal/notes"
 )
 
@@ -182,8 +181,8 @@ func TestSyncNotes_reembedsWhenEmbeddingModelChanges(t *testing.T) {
 		t.Fatalf("Embedded = %d, want 1", report.Embedded)
 	}
 	got := listNoteEmbeddings(t, fixture, note.ID)
-	if len(got) == 0 || got[0].modelID != ai.EmbedModel {
-		t.Fatalf("embeddings = %+v, want model %q", got, ai.EmbedModel)
+	if len(got) == 0 || got[0].modelID != IndexModelKey {
+		t.Fatalf("embeddings = %+v, want key %q", got, IndexModelKey)
 	}
 }
 

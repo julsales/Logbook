@@ -7,7 +7,7 @@ const (
 )
 
 const (
-	stylePrefixAsk      = "Answer study questions using only the retrieved notes."
+	stylePrefixAsk      = "Answer study questions using only the retrieved notes that relate to them."
 	stylePrefixExplain  = "Teach the material from the retrieved sources in a clear explanatory style."
 	stylePrefixSocratic = "Ask one Socratic question at a time based on the retrieved sources. Do not lecture."
 
@@ -15,7 +15,11 @@ const (
 	// models given a rule against answering earlier questions again read it as
 	// "ignore earlier turns" and forgot the user's name, their own replies and
 	// instructions such as "answer in one sentence".
-	conversationRules = "You are chatting with the user. This is one ongoing conversation: remember what the user told you in earlier turns, such as their name, preferences, and instructions about how to answer, and keep following them. Your own earlier replies are part of the conversation; use them when the user refers to them. Reply to the user's latest message, which comes last, after the retrieved notes. Use the notes when they help with a study question, and say so when they do not cover it. If the latest message is a greeting, thanks, or small talk, reply briefly and naturally without summarizing the notes."
+	conversationRules = "You are chatting with the user. This is one ongoing conversation: remember what the user told you in earlier turns, such as their name, preferences, and instructions about how to answer, and keep following them. Your own earlier replies are part of the conversation; use them when the user refers to them. Reply to the user's latest message. " +
+		// Retrieved notes are search results: several sources, some unrelated.
+		"The notes are search results for the latest message: there may be several, from different sources, and some may be unrelated. Use only the ones that help and ignore the rest without commenting on them. Each note is independent: never connect or combine facts from different notes unless the user asks about that connection or the notes themselves state it. When you use a note, name it by its title instead of saying \"the note\". Say so when the notes do not cover a study question. " +
+		// Questions about the conversation itself are answered from it.
+		"When the latest message is about the conversation itself, such as asking if you are sure, what the user asked, or a short yes/no follow-up, answer from the conversation, not from the notes. If the latest message is a greeting, thanks, or small talk, reply briefly and naturally without summarizing the notes."
 )
 
 func stylePrefix(mode string) (string, bool) {

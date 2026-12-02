@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"logbook/internal/ai"
 	"logbook/internal/notes"
 )
 
@@ -89,7 +88,7 @@ func (s *Service) SyncNotes(ctx context.Context, progress SyncProgress) (SyncRep
 		step()
 	}
 
-	missing, err := repo.sourcesMissingEmbedding(ai.EmbedModel)
+	missing, err := repo.sourcesMissingEmbedding(IndexModelKey)
 	if err != nil {
 		return report, err
 	}
@@ -201,11 +200,11 @@ func (s *Service) IndexStatus() (IndexStatus, error) {
 		return IndexStatus{}, err
 	}
 	repo := newRepository(current.DB())
-	indexed, err := repo.countEmbeddedSources(SourceKindNote, ai.EmbedModel)
+	indexed, err := repo.countEmbeddedSources(SourceKindNote, IndexModelKey)
 	if err != nil {
 		return IndexStatus{}, err
 	}
-	missing, err := repo.sourcesMissingEmbedding(ai.EmbedModel)
+	missing, err := repo.sourcesMissingEmbedding(IndexModelKey)
 	if err != nil {
 		return IndexStatus{}, err
 	}

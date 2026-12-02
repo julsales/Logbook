@@ -32,8 +32,14 @@ func TestConversationMessages_sendsHistoryAsTurnsBeforeTheCurrentRequest(t *test
 	if end < 0 || msg < end {
 		t.Fatalf("current message must follow the document so it is read last: %q", last)
 	}
-	if !strings.HasSuffix(last, latestMessageLabel+"\noi") {
-		t.Fatalf("current message is not labeled at the end: %q", last)
+	if !strings.HasPrefix(last, latestMessageLabel+"\noi\n\n") {
+		t.Fatalf("current message does not open the final turn: %q", last)
+	}
+	if !strings.HasSuffix(last, replyReminder+"\n"+replyLabel+"\noi") {
+		t.Fatalf("current message is not repeated after the notes with the reminder: %q", last)
+	}
+	if begin := strings.Index(last, DocumentBegin); begin < len(latestMessageLabel) {
+		t.Fatalf("notes must come between the two copies of the message: %q", last)
 	}
 }
 
@@ -54,7 +60,7 @@ func TestConversationMessages_escapesHistoryAndDropsUnknownRoles(t *testing.T) {
 	if strings.Contains(got[1].Content, DocumentEnd) || strings.Contains(got[1].Content, "<|") {
 		t.Fatalf("history turn not escaped: %q", got[1].Content)
 	}
-	if strings.Contains(got[2].Content, latestMessageLabel) {
+	if strings.Contains(got[2].Content, latestMessageLabel) || strings.Contains(got[2].Content, replyLabel) {
 		t.Fatalf("request without a message must not add the label: %q", got[2].Content)
 	}
 }

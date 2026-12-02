@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"path"
 	"strings"
-
-	"logbook/internal/ai"
 )
 
 // EvaluationCorpus returns the indexed embedding corpus for annotation and
@@ -19,7 +17,7 @@ func (s *Service) EvaluationCorpus() ([]Hit, error) {
 		return nil, err
 	}
 	repo := newRepository(current.DB())
-	chunks, err := repo.listEmbeddedChunks(ai.EmbedModel)
+	chunks, err := repo.listEmbeddedChunks(IndexModelKey)
 	if err != nil {
 		return nil, err
 	}

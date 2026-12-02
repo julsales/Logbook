@@ -129,8 +129,8 @@ func TestEmbedNote_persistsBlobsForNewChunks(t *testing.T) {
 		t.Fatalf("stored embeddings = %d, want %d", len(stored), len(chunks))
 	}
 	for _, row := range stored {
-		if row.modelID != ai.EmbedModel {
-			t.Fatalf("model_id = %q, want %q", row.modelID, ai.EmbedModel)
+		if row.modelID != IndexModelKey {
+			t.Fatalf("model_id = %q, want the index key %q", row.modelID, IndexModelKey)
 		}
 		if row.dims != 4 {
 			t.Fatalf("dims = %d, want 4", row.dims)
