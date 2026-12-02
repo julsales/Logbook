@@ -41,10 +41,14 @@ type studyToolChatRequest struct {
 	Tools    []studyToolDefinition   `json:"tools,omitempty"`
 	Format   any                     `json:"format,omitempty"`
 	Options  studyToolOptions        `json:"options"`
+	// KeepAlive and NumCtx match text chat, so switching between chat and study
+	// tools neither reloads the model nor shortens how long it stays loaded.
+	KeepAlive string `json:"keep_alive,omitempty"`
 }
 
 type studyToolOptions struct {
 	Temperature float64 `json:"temperature"`
+	NumCtx      int     `json:"num_ctx"`
 }
 
 type studyToolDefinition struct {
@@ -94,9 +98,10 @@ func (c *ChatClient) ProposeWithToolCalling(ctx context.Context, modelID string,
 			"Create exactly one typed study proposal by calling the provided "+toolName+" function. Do not answer with prose.",
 			document, prompt,
 		),
-		Stream:  false,
-		Tools:   studyToolDefinitions(),
-		Options: studyToolOptions{Temperature: 0},
+		Stream:    false,
+		Tools:     studyToolDefinitions(),
+		Options:   studyToolOptions{Temperature: 0, NumCtx: c.contextTokens(modelID)},
+		KeepAlive: ChatKeepAlive,
 	}
 
 	response, metrics, err := c.doStudyToolRequest(ctx, modelID, "tool_calling", payload)
@@ -155,9 +160,10 @@ func (c *ChatClient) ProposeWithStructuredOutput(ctx context.Context, modelID st
 			fmt.Sprintf("Return exactly one typed %s study proposal as JSON matching the provided schema. The kind field must be %q. Do not include prose.", kind, kind),
 			document, prompt,
 		),
-		Stream:  false,
-		Format:  studyCandidateSchema(kind),
-		Options: studyToolOptions{Temperature: 0},
+		Stream:    false,
+		Format:    studyCandidateSchema(kind),
+		Options:   studyToolOptions{Temperature: 0, NumCtx: c.contextTokens(modelID)},
+		KeepAlive: ChatKeepAlive,
 	}
 	response, metrics, err := c.doStudyToolRequest(ctx, modelID, "structured_output", payload)
 	if err != nil {

@@ -23,3 +23,7 @@ func (a ChatClientAdapter) Complete(ctx context.Context, modelID, instructions, 
 func (a ChatClientAdapter) CompleteStream(ctx context.Context, modelID, instructions, document string, onDelta func(string)) (string, error) {
 	return a.Client.CompleteStream(ctx, modelID, instructions, document, onDelta)
 }
+
+func (a ChatClientAdapter) Converse(ctx context.Context, modelID string, conv ai.Conversation, onDelta func(string)) (string, error) {
+	return a.Client.CompleteConversation(ctx, modelID, conv, onDelta)
+}

@@ -75,6 +75,8 @@ export function ExportTxt(arg1:number,arg2:string):Promise<void>;
 
 export function GenerateNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
 
+export function GetAIContext():Promise<ai.ContextSettings>;
+
 export function GetAILanguage():Promise<ai.LanguageSettings>;
 
 export function GetChatPreprompt():Promise<string>;
@@ -123,6 +125,8 @@ export function ListTagsForNote(arg1:number):Promise<Array<tags.Tag>>;
 
 export function LogFilePath():Promise<string>;
 
+export function NewGeneralChat():Promise<void>;
+
 export function OllamaReady():Promise<boolean>;
 
 export function OpenDefaultWorkspace():Promise<workspace.WorkspaceMetadata>;
@@ -168,6 +172,8 @@ export function ReorderFlashcards(arg1:number,arg2:Array<number>):Promise<void>;
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
 export function SelectedChatModel():Promise<string>;
+
+export function SetAIContext(arg1:number):Promise<void>;
 
 export function SetAILanguage(arg1:string):Promise<void>;
 

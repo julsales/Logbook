@@ -46,3 +46,6 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0034](0034-rag-scoring-and-plan-b-pack-moved-to-logbook-ml.md) | RAG scoring and the plan B pack moved to Logbook-ML | 2026-11-26 | Accepted |
 | [0035](0035-notes-are-indexed-incrementally-in-the-background.md) | Notes are indexed incrementally in the background | 2026-11-25 | Accepted |
 | [0036](0036-the-enem-model-declares-its-features-and-the-app-computes-them.md) | The ENEM model declares its features and the app computes them | 2026-11-29 | Accepted |
+| [0037](0037-general-chat-is-a-conversation-with-a-new-chat-button.md) | General chat is a conversation, with a New chat button | 2026-12-02 | Accepted |
+| [0038](0038-long-general-chats-are-compacted-into-a-rolling-summary.md) | Long general chats are compacted into a rolling summary | 2026-12-02 | Accepted |
+| [0039](0039-the-chat-context-window-fits-the-model-and-gpu.md) | The chat context window fits the model and the GPU | 2026-12-02 | Accepted |

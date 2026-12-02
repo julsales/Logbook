@@ -4,6 +4,7 @@
 - Native OS locale resolution lives in `internal/platform`; preference persistence and fixed system directives live in `internal/ai`. Chat and both study protocols share the same directive builder, and changes apply on the next request.
 - Managed Ollama is loopback-only (`127.0.0.1:11434`); never bind it to `0.0.0.0`.
 - A healthy compatible Ollama already running on loopback may be reused.
+- Text chat completions (chats, summaries, study actions) and study-tool calls use native `/api/chat` with the same `num_ctx` for a given model (Auto: the largest of 8k/16k/32k whose f16 KV cache fits next to the weights in GPU memory, or half of RAM capped at 16k on CPU; or the Settings choice, capped by the model; [0039](../../docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md)) and `keep_alive` (30m). The OpenAI-compatible endpoint cannot set the context window, the server default truncates long prompts from the start, and a different `num_ctx` between requests reloads the model ([0037](../../docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md)).
 - When the managed engine is absent, the pinned official Ollama release is installed into app-managed storage on a user-triggered model pull; ordinary startup must not trigger an engine download.
 - Engine/model downloads are allowlist/checksum constrained and expose progress/cancellation.
 - Hardware-aware chat-model recommendations come from the supported catalog rather than a disconnected UI allowlist.

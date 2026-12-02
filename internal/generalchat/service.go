@@ -19,6 +19,29 @@ const (
 	prepromptSettingKey = "chat.preprompt"
 	noSourcesDocument   = "No indexed sources were retrieved for this question."
 	requestTimeout      = 2 * time.Minute
+	// At the minimum window (ai.MinContextTokens, 8192) the prompt must fit or
+	// Ollama drops its start; larger windows scale history (limitsFor). At roughly 3.5 characters per token: system message with the
+	// pre-prompt ~2,000 chars (~600 tokens), history up to historyBudgetRunes
+	// (~2,300 tokens), retrieved notes ~6,400 chars (~1,800 tokens), which
+	// leaves over 3,000 tokens for the latest message and the reply.
+	//
+	// historyMessages caps the earlier messages sent with a new one: the last
+	// ten exchanges. With ten messages a name given in the second exchange
+	// was forgotten by the eighth.
+	historyMessages = 20
+	// historyBudgetRunes caps the history's total size; the newest messages
+	// are kept first.
+	historyBudgetRunes = 8000
+	// shortFollowUpRunes: a latest message shorter than this ("explica melhor
+	// isso") is searched together with the previous user message, so the
+	// follow-up retrieves the notes of the question it refers to.
+	shortFollowUpRunes = 40
+	// notesBudgetRunes caps the retrieved notes sent with one message: the
+	// default eight chunks of up to rag.MaxChunkRunes plus their titles. Notes
+	// are rebuilt for each send and never stored as history, so they never
+	// count toward compaction; past the budget the lowest-ranked chunks are
+	// dropped (and the last one cut) instead.
+	notesBudgetRunes = rag.DefaultRetrieveLimit*rag.MaxChunkRunes + 400
 )
 
 type workspaceProvider interface {
@@ -38,6 +61,9 @@ type Service struct {
 	jobs       JobStarter
 	running    atomic.Bool
 	runs       steer.Registry
+	// contextWindow returns the num_ctx the completer sends for a model, so
+	// history can grow with it. nil means ai.MinContextTokens.
+	contextWindow func(modelID string) int
 }
 
 func NewService(workspaces workspaceProvider, retriever Retriever, completer Completer, logger *slog.Logger) *Service {
@@ -55,6 +81,18 @@ func (s *Service) SetEmit(emit func(event string, payload any)) {
 
 func (s *Service) SetJobStarter(jobs JobStarter) {
 	s.jobs = jobs
+}
+
+// SetContextWindow tells the service which context window each model gets.
+func (s *Service) SetContextWindow(tokens func(modelID string) int) {
+	s.contextWindow = tokens
+}
+
+func (s *Service) contextTokens(modelID string) int {
+	if s.contextWindow == nil {
+		return ai.MinContextTokens
+	}
+	return s.contextWindow(modelID)
 }
 
 func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Message, error) {
@@ -103,28 +141,52 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	if cont.Instruction != "" {
 		prompt = cont.Instruction
 	}
-	instructions, ok := buildInstructions(mode, prompt, strings.TrimSpace(preprompt))
+	system, ok := systemInstructions(mode)
 	if !ok {
 		return s.failSend(jobID, "general chat send failed", ErrUnknownMode)
+	}
+	if s.completer == nil {
+		return s.failSend(jobID, "general chat send failed", fmt.Errorf("completer not configured"))
+	}
+	state, err := repo.conversation()
+	if err != nil {
+		return s.failSend(jobID, "general chat send failed", err)
 	}
 
 	if s.logger != nil {
 		s.logger.Info("general chat send started", "model", modelID)
 	}
 
-	hits, err := s.retrieveHits(ctx, trimmed)
+	limits := limitsFor(s.contextTokens(modelID))
+	summary := s.compact(ctx, repo, modelID, state, limits)
+	if summary != state.summary {
+		state, err = repo.conversation()
+		if err != nil {
+			return s.failSend(jobID, "general chat send failed", err)
+		}
+	}
+	history, err := repo.recentTurns(state, limits.messages, limits.runes)
+	if err != nil {
+		return s.failSend(jobID, "general chat send failed", err)
+	}
+
+	hits, err := s.retrieveHits(ctx, retrievalQuery(trimmed, history))
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
 		}
 		return s.failSend(jobID, "general chat retrieve failed", err)
 	}
+	hits = fitNotes(hits, notesBudgetRunes)
 
-	document := buildDocument(hits)
-	if s.completer == nil {
-		return s.failSend(jobID, "general chat send failed", fmt.Errorf("completer not configured"))
-	}
-	reply, err := steer.Complete(ctx, s.completer, run, modelID, instructions, cont.Document(document))
+	reply, err := s.completer.Converse(ctx, modelID, ai.Conversation{
+		History:     history,
+		System:      system,
+		Preferences: strings.TrimSpace(preprompt),
+		Summary:     state.summary,
+		Document:    cont.Document(buildDocument(hits)),
+		Message:     prompt,
+	}, run.OnDelta())
 	if run.Steered() {
 		ctx = context.WithoutCancel(ctx)
 		reply, err = steer.Superseded(run.Partial()), nil
@@ -223,12 +285,39 @@ func (s *Service) startSend(ctx context.Context, modelID, mode, message string, 
 	return id, nil
 }
 
+// NewConversation starts an empty conversation. Earlier conversations stay in
+// the workspace but no longer show or reach the model.
+func (s *Service) NewConversation() error {
+	if s.running.Load() {
+		return ErrSendInProgress
+	}
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	return newRepository(current.DB()).createThread()
+}
+
 func (s *Service) ListMessages() ([]Message, error) {
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return nil, err
 	}
 	return newRepository(current.DB()).listMessages()
+}
+
+// retrievalQuery searches a short follow-up together with the previous user
+// message; a longer message is searched on its own.
+func retrievalQuery(message string, history []ai.Turn) string {
+	if len([]rune(message)) >= shortFollowUpRunes {
+		return message
+	}
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Role == ai.RoleUser {
+			return history[i].Content + "\n" + message
+		}
+	}
+	return message
 }
 
 func (s *Service) retrieveHits(ctx context.Context, query string) ([]rag.Hit, error) {
@@ -256,6 +345,27 @@ func (s *Service) currentWorkspace() (*workspace.Workspace, error) {
 		return nil, fmt.Errorf("workspace not open")
 	}
 	return current, nil
+}
+
+// fitNotes keeps the highest-ranked hits whose titles and text fit the budget,
+// cutting the first one that does not fit; the rest are dropped.
+func fitNotes(hits []rag.Hit, budget int) []rag.Hit {
+	out := make([]rag.Hit, 0, len(hits))
+	used := 0
+	for _, hit := range hits {
+		size := len([]rune(strings.TrimSpace(hit.Title))) + len([]rune(hit.Text)) + 2
+		if used+size > budget {
+			room := budget - used - len([]rune(strings.TrimSpace(hit.Title))) - 3
+			if room > 0 {
+				hit.Text = truncateRunes(hit.Text, room)
+				out = append(out, hit)
+			}
+			break
+		}
+		used += size
+		out = append(out, hit)
+	}
+	return out
 }
 
 func buildDocument(hits []rag.Hit) string {

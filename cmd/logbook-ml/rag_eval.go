@@ -242,6 +242,11 @@ func generateRAGAnswers(ctx context.Context, provider staticWorkspace, ragServic
 	capture := &capturingRetriever{service: ragService}
 	service := generalchat.NewService(provider, capture, chat.ChatClientAdapter{Client: client}, nil)
 	for _, c := range cases {
+		// Cases are independent questions; general chat would otherwise send the
+		// earlier cases along as conversation history.
+		if err := service.NewConversation(); err != nil {
+			return nil, errors.New("answer generation failed; incomplete evaluation withheld")
+		}
 		requestCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		message, err := service.Send(requestCtx, model, generalchat.ModeAsk, c.Query)
 		cancel()

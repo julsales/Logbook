@@ -10,6 +10,7 @@ import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 const mocks = vi.hoisted(() => ({
   listChatMessages: vi.fn(),
   listGeneralChatMessages: vi.fn(),
+  newGeneralChat: vi.fn(),
   recommendedChatModel: vi.fn(),
   selectedChatModel: vi.fn(),
   listChatModelChoices: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   GetRAGStatus: mocks.getRAGStatus,
   ListChatMessages: mocks.listChatMessages,
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
+  NewGeneralChat: mocks.newGeneralChat,
   ListChatModelChoices: mocks.listChatModelChoices,
   ProposeChatAction: mocks.proposeChatAction,
   ReindexKnowledge: mocks.reindexKnowledge,
@@ -69,6 +71,7 @@ afterEach(() => {
   mocks.startChat.mockResolvedValue('job-1');
   mocks.getRAGStatus.mockResolvedValue({IndexedNotes: 0, PendingSources: 0});
   mocks.reindexKnowledge.mockResolvedValue(undefined);
+  mocks.newGeneralChat.mockResolvedValue(undefined);
 });
 
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
@@ -135,6 +138,55 @@ describe('GeneralChat citations and streaming', () => {
     expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
     expect(screen.getByText('Cells')).toBeInTheDocument();
     expect(screen.getByRole('list', {name: 'Citations'})).toBeInTheDocument();
+  });
+
+  it('shows one citation chip per source even when several chunks of it were retrieved', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue([
+      {id: 1, role: 'user', body: 'Fotossíntese?'},
+      {id: 2, role: 'assistant', body: 'Fase clara.', citations: [
+        {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
+        {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
+        {title: '2 Guerra Mundial', sourceKind: 'note', sourceId: 2},
+        {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
+      ]},
+    ]);
+
+    render(<GeneralChat ollamaReady />);
+
+    const list = await screen.findByRole('list', {name: 'Citations'});
+    expect(Array.from(list.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Fotossíntese', '2 Guerra Mundial']);
+  });
+
+  it('starts a new chat that clears the visible conversation', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue([
+      {id: 1, role: 'user', body: 'oi'},
+      {id: 2, role: 'assistant', body: 'Oi!'},
+    ]);
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    expect(await screen.findByText('Oi!')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'New chat'}));
+
+    expect(mocks.newGeneralChat).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText('Oi!')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', {name: 'New chat'})).toBeDisabled();
+  });
+
+  it('keeps the conversation when a new chat cannot start', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue([
+      {id: 1, role: 'user', body: 'oi'},
+      {id: 2, role: 'assistant', body: 'Oi!'},
+    ]);
+    mocks.newGeneralChat.mockRejectedValue(new Error('general chat send already in progress'));
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    expect(await screen.findByText('Oi!')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'New chat'}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('general chat send already in progress');
+    expect(screen.getByText('Oi!')).toBeInTheDocument();
   });
 
   it('appends generalchat tokens and ignores chat tokens', async () => {

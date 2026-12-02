@@ -35,6 +35,8 @@ vi.mock('../lib/wailsEvents', async () => {
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   GetAILanguage: vi.fn().mockResolvedValue({selected: "", resolved: "en", options: [{code:"",name:"Auto (system language)"},{code:"en",name:"English"}]}),
+  GetAIContext: vi.fn().mockResolvedValue({selected: 0, resolved: 8192, model: "gemma3:4b", options: [8192, 16384, 32768, 65536]}),
+  SetAIContext: vi.fn().mockResolvedValue(undefined),
   SetAILanguage: vi.fn().mockResolvedValue(undefined),
   ListDownloadableModels: mocks.listDownloadableModels,
   StartModelPull: mocks.startModelPull,

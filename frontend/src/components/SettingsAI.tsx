@@ -43,6 +43,7 @@ import {
 import type {DownloadableModel, PullProgress} from './useModelLibrary';
 import {useModelLibrary} from './useModelLibrary';
 import {LanguageSettings} from './LanguageSettings';
+import {ContextSettings} from './ContextSettings';
 import {DownloadIcon} from './DownloadIcon';
 import {MLModelsCard} from '../ml/MLModelsCard';
 
@@ -286,6 +287,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
     <section aria-labelledby="settings-ai">
       <h3 className={settingsSectionTitle} id="settings-ai">AI and Chat</h3>
       <LanguageSettings />
+      <ContextSettings />
 
       <div className={settingsCard}>
         <h4 className={settingsCardHeader}>Active Model</h4>

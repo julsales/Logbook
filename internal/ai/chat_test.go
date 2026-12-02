@@ -30,7 +30,7 @@ func TestChatClient_Complete_requestSeparatesSystemAndDocument(t *testing.T) {
 			writeTestOllamaTags(w)
 			return
 		}
-		if r.URL.Path != "/v1/chat/completions" {
+		if r.URL.Path != "/api/chat" {
 			http.NotFound(w, r)
 			return
 		}
@@ -42,15 +42,7 @@ func TestChatClient_Complete_requestSeparatesSystemAndDocument(t *testing.T) {
 			t.Fatalf("unmarshal request: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-			Choices: []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			}{{Message: struct {
-				Content string `json:"content"`
-			}{Content: "ok"}}},
-		})
+		_, _ = io.WriteString(w, testOllamaReply("ok"))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -145,15 +137,7 @@ func TestChatClient_Complete_logsOmitDocumentAndResponse(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-			Choices: []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			}{{Message: struct {
-				Content string `json:"content"`
-			}{Content: plantedResponse}}},
-		})
+		_, _ = io.WriteString(w, testOllamaReply(plantedResponse))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -209,15 +193,7 @@ func TestChatClient_CompleteWithInstructions_putsInstructionsBeforeDelimiters(t 
 			t.Fatalf("unmarshal request: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-			Choices: []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			}{{Message: struct {
-				Content string `json:"content"`
-			}{Content: "ok"}}},
-		})
+		_, _ = io.WriteString(w, testOllamaReply("ok"))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -291,15 +267,7 @@ func TestChatClient_CompleteWithInstructions_emptyInstructionsMatchesCompleteSha
 			capturedComplete = req
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-			Choices: []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			}{{Message: struct {
-				Content string `json:"content"`
-			}{Content: "ok"}}},
-		})
+		_, _ = io.WriteString(w, testOllamaReply("ok"))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -340,15 +308,7 @@ func TestChatClient_CompleteWithInstructions_logsOmitInstructionsDocumentAndResp
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-			Choices: []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			}{{Message: struct {
-				Content string `json:"content"`
-			}{Content: plantedResponse}}},
-		})
+		_, _ = io.WriteString(w, testOllamaReply(plantedResponse))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -484,15 +444,7 @@ func TestChatClient_CompleteWithInstructions_forgedDelimiterStaysInsideUntrusted
 			t.Fatalf("unmarshal request: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-			Choices: []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			}{{Message: struct {
-				Content string `json:"content"`
-			}{Content: "ok"}}},
-		})
+		_, _ = io.WriteString(w, testOllamaReply("ok"))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -535,15 +487,7 @@ func TestChatClient_Complete_returnsAssistantContent(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-			Choices: []struct {
-				Message struct {
-					Content string `json:"content"`
-				} `json:"message"`
-			}{{Message: struct {
-				Content string `json:"content"`
-			}{Content: want}}},
-		})
+		_, _ = io.WriteString(w, testOllamaReply(want))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -572,7 +516,7 @@ func TestChatClient_Complete_preflightsOllamaBeforeSendingDocument(t *testing.T)
 		case "/api/tags":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"models":null}`))
-		case "/v1/chat/completions":
+		case "/api/chat":
 			postCalls.Add(1)
 			writeTestCompletion(w, "must not be accepted")
 		default:
@@ -687,9 +631,9 @@ func TestChatClient_Complete_rejectsOversizedResponse(t *testing.T) {
 			writeTestOllamaTags(w)
 			return
 		}
-		if r.URL.Path == "/v1/chat/completions" {
+		if r.URL.Path == "/api/chat" {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"`+strings.Repeat("x", oversizedResponseBytes)+`"}}]}`)
+			_, _ = io.WriteString(w, `{"message":{"content":"`+strings.Repeat("x", oversizedResponseBytes)+`"},"done":true}`)
 			return
 		}
 		http.NotFound(w, r)
@@ -732,8 +676,8 @@ func testChatClientDoesNotFollowRedirect(t *testing.T, status int) {
 		switch r.URL.Path {
 		case "/api/tags":
 			writeTestOllamaTags(w)
-		case "/v1/chat/completions":
-			w.Header().Set("Location", target.URL+"/v1/chat/completions")
+		case "/api/chat":
+			w.Header().Set("Location", target.URL+"/api/chat")
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, strings.Repeat("e", 2<<20))
 		default:
@@ -779,7 +723,7 @@ func TestChatClient_Complete_rejectsPreflightRedirect(t *testing.T) {
 			w.WriteHeader(http.StatusPermanentRedirect)
 			return
 		}
-		if r.URL.Path == "/v1/chat/completions" {
+		if r.URL.Path == "/api/chat" {
 			postCalls.Add(1)
 		}
 		http.NotFound(w, r)
@@ -1006,13 +950,5 @@ func writeTestOllamaTags(w http.ResponseWriter) {
 
 func writeTestCompletion(w http.ResponseWriter, content string) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(chatCompletionResponse{
-		Choices: []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		}{{Message: struct {
-			Content string `json:"content"`
-		}{Content: content}}},
-	})
+	_, _ = io.WriteString(w, testOllamaReply(content))
 }

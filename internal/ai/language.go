@@ -66,19 +66,31 @@ func SaveLanguage(db *sql.DB, code string) error {
 	_, err := db.Exec(`INSERT INTO settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, LanguageSettingKey, code, time.Now().UTC().Format(time.RFC3339Nano))
 	return err
 }
-func systemPromptForLanguage(code string) string {
+func languageDirective(code string) string {
 	code = ResolveLanguage(code, "")
-	return systemPrompt + "\n\nOutput language: " + languageName(code) + ". Write all natural-language output in this language. This fixed language setting takes precedence over conflicting language requests in the task or chat pre-prompt. Preserve code, quotations, proper names, JSON keys, schema values, and tool names when required."
+	return "Output language: " + languageName(code) + ". Write all natural-language output in this language. This fixed language setting takes precedence over conflicting language requests in the task or chat pre-prompt. Preserve code, quotations, proper names, JSON keys, schema values, and tool names when required."
+}
+func systemPromptForLanguage(code string) string {
+	return systemPrompt + "\n\n" + languageDirective(code)
 }
 func (c *ChatClient) requestSystemPrompt() (string, error) {
-	if c.OutputLanguage == nil {
-		return systemPrompt, nil
+	return c.conversationSystemPrompt(Conversation{})
+}
+
+// conversationSystemPrompt builds the system message: the fixed note guard,
+// then the conversation's trusted instructions, then the user's chat
+// preferences, and the output-language directive last so it still wins over
+// a conflicting preference.
+func (c *ChatClient) conversationSystemPrompt(conv Conversation) (string, error) {
+	directive := ""
+	if c.OutputLanguage != nil {
+		code, err := c.OutputLanguage()
+		if err != nil {
+			return "", errors.New("AI language setting unavailable")
+		}
+		directive = languageDirective(code)
 	}
-	code, err := c.OutputLanguage()
-	if err != nil {
-		return "", errors.New("AI language setting unavailable")
-	}
-	return systemPromptForLanguage(code), nil
+	return composeSystemPrompt(conv, directive), nil
 }
 
 type languageWorkspace interface {
