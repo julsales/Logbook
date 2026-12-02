@@ -24,6 +24,7 @@ import {
   studyTabBase,
 } from './classes';
 import {MarkdownView} from './MarkdownView';
+import {KnowledgeIndexStatus} from './KnowledgeIndexStatus';
 import {ModelPicker} from './ModelPicker';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {useChatGeneration} from './useChatGeneration';
@@ -216,7 +217,8 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   return (
     <section className={generalChatPage} aria-label="General chat" data-testid="general-chat-page">
       <div className={generalChatColumn}>
-        <div className="flex items-center justify-end">
+        <div className="flex items-center justify-between gap-2">
+          <KnowledgeIndexStatus />
           <ModelPicker />
         </div>
         {!ollamaReady ? (

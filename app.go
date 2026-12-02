@@ -34,6 +34,9 @@ import (
 
 const (
 	runtimeStartupTimeout = 30 * time.Second
+	// ragFlushTimeout bounds how long a general-chat question waits for pending
+	// note indexing before it retrieves from what is already indexed.
+	ragFlushTimeout = 15 * time.Second
 )
 
 type App struct {
@@ -52,6 +55,7 @@ type App struct {
 	picked        *appinfra.PickedPaths
 	quizzes       *quizzes.Service
 	rag           *rag.Service
+	ragSync       *rag.AutoSync
 	review        *review.Service
 	runtime       *ai.Runtime
 	sourceImports *appinfra.SourceImports
@@ -86,7 +90,10 @@ func newApp(logger *slog.Logger) *App {
 	quizService := quizzes.NewService(workspaces)
 	ragService := rag.NewService(workspaces, logger)
 	ragService.SetEmbedder(completer)
-	generalChatService := generalchat.NewService(workspaces, ragService, aiCompleter, logger)
+	ragService.SetNotes(noteService)
+	ragSync := rag.NewAutoSync(ragService, nil, logger)
+	noteService.SetOnChange(ragSync.Notify)
+	generalChatService := generalchat.NewService(workspaces, rag.FreshRetriever{Service: ragService, Sync: ragSync, MaxWait: ragFlushTimeout}, aiCompleter, logger)
 	sourcedocsService := sourcedocs.NewService(workspaces, logger)
 	sourcedocsService.SetKBIndexer(ragService)
 	studyactionsService := studyactions.NewService(workspaces, noteService, aiCompleter, logger)
@@ -110,6 +117,7 @@ func newApp(logger *slog.Logger) *App {
 		picked:       appinfra.NewPickedPaths(),
 		quizzes:      quizService,
 		rag:          ragService,
+		ragSync:      ragSync,
 		review:       reviewService,
 		runtime:      ai.NewDefaultRuntime(appDataRoot, logger),
 		sourcedocs:   sourcedocsService,
@@ -127,6 +135,7 @@ func newApp(logger *slog.Logger) *App {
 	generalChatService.SetEmit(func(event string, payload any) {
 		app.emitEvent(event, payload)
 	})
+	ragSync.SetEmit(app.emitEvent)
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
@@ -166,6 +175,9 @@ func (a *App) shutdown(ctx context.Context) {
 	if a.models != nil {
 		a.models.CancelAllAndWait()
 	}
+	if a.ragSync != nil {
+		a.ragSync.Stop()
+	}
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
@@ -194,6 +206,9 @@ func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
 	a.watcher.Stop()
 	if err := a.watcher.Start(metadata.FilesPath, metadata.Path); err != nil {
 		a.logger.Warn("start reconciliation watcher", "error", err.Error())
+	}
+	if a.ragSync != nil {
+		a.ragSync.Start()
 	}
 }
 
@@ -269,6 +284,9 @@ func (a *App) CloseWorkspace() error {
 	if a.ops != nil {
 		a.ops.CancelAllAndWait()
 		a.ops.SetWorkspace("")
+	}
+	if a.ragSync != nil {
+		a.ragSync.Stop()
 	}
 	if a.watcher != nil {
 		a.watcher.Stop()

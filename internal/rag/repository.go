@@ -176,3 +176,93 @@ func (r *repository) sourceTitle(sourceKind string, sourceID int64) string {
 	}
 	return title
 }
+
+type sourceRef struct {
+	Kind string
+	ID   int64
+}
+
+// sourceHashes maps each indexed source of a kind to the content hash its
+// chunks were built from.
+func (r *repository) sourceHashes(sourceKind string) (map[int64]string, error) {
+	rows, err := r.db.Query(
+		`SELECT source_id, MIN(source_hash) FROM rag_chunks WHERE source_kind = ? GROUP BY source_id`,
+		sourceKind,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list rag source hashes: %w", err)
+	}
+	defer rows.Close()
+
+	hashes := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var hash string
+		if err := rows.Scan(&id, &hash); err != nil {
+			return nil, fmt.Errorf("scan rag source hash: %w", err)
+		}
+		hashes[id] = hash
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate rag source hashes: %w", err)
+	}
+	return hashes, nil
+}
+
+// sourcesMissingEmbedding lists sources with at least one chunk that has no
+// vector for modelID.
+func (r *repository) sourcesMissingEmbedding(modelID string) ([]sourceRef, error) {
+	rows, err := r.db.Query(
+		`SELECT DISTINCT c.source_kind, c.source_id
+		 FROM rag_chunks c
+		 LEFT JOIN rag_embeddings e ON e.chunk_id = c.id AND e.model_id = ?
+		 WHERE e.chunk_id IS NULL
+		 ORDER BY c.source_kind, c.source_id`,
+		modelID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list sources missing embeddings: %w", err)
+	}
+	defer rows.Close()
+
+	var refs []sourceRef
+	for rows.Next() {
+		var ref sourceRef
+		if err := rows.Scan(&ref.Kind, &ref.ID); err != nil {
+			return nil, fmt.Errorf("scan source missing embeddings: %w", err)
+		}
+		refs = append(refs, ref)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate sources missing embeddings: %w", err)
+	}
+	return refs, nil
+}
+
+// countEmbeddedSources counts sources of a kind whose chunks all have a vector
+// for modelID.
+func (r *repository) countEmbeddedSources(sourceKind string, modelID string) (int, error) {
+	var count int
+	err := r.db.QueryRow(
+		`SELECT COUNT(*) FROM (
+		   SELECT c.source_id
+		   FROM rag_chunks c
+		   LEFT JOIN rag_embeddings e ON e.chunk_id = c.id AND e.model_id = ?
+		   WHERE c.source_kind = ?
+		   GROUP BY c.source_id
+		   HAVING SUM(CASE WHEN e.chunk_id IS NULL THEN 1 ELSE 0 END) = 0
+		 )`,
+		modelID, sourceKind,
+	).Scan(&count)
+	if err != nil {
+		return 0, fmt.Errorf("count embedded sources: %w", err)
+	}
+	return count, nil
+}
+
+func (r *repository) deleteKind(sourceKind string) error {
+	if _, err := r.db.Exec(`DELETE FROM rag_chunks WHERE source_kind = ?`, sourceKind); err != nil {
+		return fmt.Errorf("delete rag kind: %w", err)
+	}
+	return nil
+}

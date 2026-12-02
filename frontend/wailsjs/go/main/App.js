@@ -134,6 +134,10 @@ export function GetNoteSummary(arg1) {
   return window['go']['main']['App']['GetNoteSummary'](arg1);
 }
 
+export function GetRAGStatus() {
+  return window['go']['main']['App']['GetRAGStatus']();
+}
+
 export function GetRecoverySnapshot(arg1) {
   return window['go']['main']['App']['GetRecoverySnapshot'](arg1);
 }
@@ -264,6 +268,10 @@ export function ReconcileAllNotes() {
 
 export function ReconcileNote(arg1) {
   return window['go']['main']['App']['ReconcileNote'](arg1);
+}
+
+export function ReindexKnowledge() {
+  return window['go']['main']['App']['ReindexKnowledge']();
 }
 
 export function RelinkNoteFromPath(arg1, arg2) {

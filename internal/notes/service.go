@@ -24,6 +24,29 @@ type workspaceProvider interface {
 type Service struct {
 	workspaces workspaceProvider
 	saveMu     sync.Mutex
+	onChange   func()
+}
+
+// SetOnChange registers a callback fired after any successful change to note
+// content: create, edit, delete, import or reconciliation with the files on
+// disk. It must be cheap and non-blocking, and is set once at wiring time.
+func (s *Service) SetOnChange(fn func()) {
+	s.onChange = fn
+}
+
+func (s *Service) changed() {
+	if s.onChange != nil {
+		s.onChange()
+	}
+}
+
+// changedOnSuccess notifies listeners when a mutation that may have been
+// recovered after a commit error ended without error.
+func (s *Service) changedOnSuccess(note Note, err error) (Note, error) {
+	if err == nil {
+		s.changed()
+	}
+	return note, err
 }
 
 func NewService(workspaces workspaceProvider) *Service {
@@ -80,8 +103,9 @@ func (s *Service) createWithSource(title string, body string, source string) (No
 		return Note{}, rollbackCreatedNote(tx, metadata.FilesPath, relativePath, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err)
+		return s.changedOnSuccess(resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err))
 	}
+	s.changed()
 	return result, nil
 }
 
@@ -146,8 +170,9 @@ func (s *Service) createWithSourceAndPath(title string, body string, source stri
 		return Note{}, rollbackCreatedNote(tx, metadata.FilesPath, relativePath, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err)
+		return s.changedOnSuccess(resolveCreateCommit(current.DB(), created.ID, contentHash, metadata.FilesPath, relativePath, err))
 	}
+	s.changed()
 	return result, nil
 }
 
@@ -197,6 +222,7 @@ func (s *Service) Get(id int64) (Note, error) {
 		if err := repo.markReconciled(id, FileOK); err != nil {
 			return Note{}, err
 		}
+		s.changed()
 		return repo.get(updated.ID)
 	}
 	if note.FileStatus != FileOK {
@@ -273,8 +299,10 @@ func (s *Service) UpdateWithHash(req SaveRequest) (SaveResult, error) {
 		if resolveErr != nil {
 			return SaveResult{}, recoverHashSaveCommit(resolveErr, recoverySnapshot)
 		}
+		s.changed()
 		return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
 	}
+	s.changed()
 	return SaveResult{Note: updated, Outcome: outcome, RecoverySnapshot: recoverySnapshot}, nil
 }
 
@@ -428,6 +456,7 @@ func (s *Service) Delete(id int64) error {
 	if err := tx.Commit(); err != nil {
 		return recoverMutation(err, restoreStagedFile(stagedPath, metadata.FilesPath, note.SourcePath))
 	}
+	s.changed()
 	if stagedPath != "" {
 		if err := os.RemoveAll(filepath.Join(trashDir, fmt.Sprintf("%d", note.ID))); err != nil {
 			return fmt.Errorf("note deleted but staged file cleanup failed: %w", err)
@@ -495,6 +524,7 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 		if err := repo.markReconciled(id, FileOK); err != nil {
 			return Note{}, err
 		}
+		s.changed()
 		return repo.get(updated.ID)
 	}
 	if err := repo.markReconciled(id, FileOK); err != nil {
@@ -603,6 +633,9 @@ func (s *Service) ReconcileAll() (ReconcileResult, error) {
 		}
 	}
 
+	if result.Reconciled > 0 {
+		s.changed()
+	}
 	return result, nil
 }
 
