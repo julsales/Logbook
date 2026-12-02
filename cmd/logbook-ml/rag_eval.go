@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"time"
 
 	"logbook/internal/ai"
@@ -50,7 +49,6 @@ func (run ragEvalRun) fingerprint() string {
 
 func init() {
 	register("rag-eval", "evaluate both retrieval corpora and prepare two human rating sheets (RF08)", runRAGEval)
-	register("rag-score", "score two complete human RAG judgment sheets (RF08)", runRAGScore)
 }
 
 func chunkKey(hit rag.Hit) string {
@@ -311,68 +309,5 @@ func prepareRAGAnnotation(out string, enemCases, chatCases []rageval.Case, quest
 		return err
 	}
 	_, err := fmt.Fprintln(stdout, "Annotation inventory prepared. Queries are unjudged; no academic metrics were computed.")
-	return err
-}
-
-func runRAGScore(args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("rag-score", flag.ContinueOnError)
-	runPath := fs.String("run", "", "local run.json evidence bundle")
-	aPath := fs.String("a", "", "first human sheet CSV or JSONL")
-	bPath := fs.String("b", "", "second human sheet CSV or JSONL")
-	out := fs.String("out", mlData("rag-report.json"), "new aggregate report file")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if *runPath == "" || *aPath == "" || *bPath == "" {
-		return errors.New("-run, -a and -b are required")
-	}
-	var run ragEvalRun
-	if err := readEvalJSON(*runPath, &run); err != nil {
-		return err
-	}
-	if run.ID == "" || run.ID != run.fingerprint() {
-		return errors.New("run evidence fingerprint differs")
-	}
-	if run.CitationProtocol != citationProtocol {
-		return errors.New("citation protocol changed; generate a new evaluation run")
-	}
-	if len(run.Answers) != 20 || run.ENEM.Queries != 40 || run.Chat.Queries != 20 {
-		return errors.New("incomplete RF08 experiment")
-	}
-	a, err := readJudgments(*aPath)
-	if err != nil {
-		return err
-	}
-	b, err := readJudgments(*bPath)
-	if err != nil {
-		return err
-	}
-	human, err := rageval.ScoreHuman(run.ID, run.Answers, a, b)
-	if err != nil {
-		return err
-	}
-	retrievalOK := run.ENEM.HitAt8 >= .8 && run.ENEM.MRR >= .5 && run.Chat.HitAt8 >= .8 && run.Chat.MRR >= .5
-	meets := retrievalOK && human.Faithfulness >= .8 && human.CitationPrecision >= .8 && human.MeanRelevance >= 4 && human.Citations > 0
-	report := struct {
-		RunID            string                  `json:"run_id"`
-		Revision         string                  `json:"revision"`
-		EmbeddingModel   string                  `json:"embedding_model"`
-		ChatModel        string                  `json:"chat_model"`
-		OutputLanguage   string                  `json:"output_language"`
-		CorpusKind       string                  `json:"corpus_kind"`
-		Corpora          map[string]string       `json:"corpus_fingerprints"`
-		CorpusSizes      map[string]int          `json:"corpus_sizes"`
-		Queries          string                  `json:"query_fingerprint"`
-		Preprompt        string                  `json:"chat_preprompt_fingerprint"`
-		ENEM             rageval.RetrievalReport `json:"enem"`
-		Chat             rageval.RetrievalReport `json:"general_chat"`
-		Human            rageval.HumanReport     `json:"human"`
-		TargetsMet       bool                    `json:"targets_met"`
-		CitationProtocol string                  `json:"citation_protocol"`
-	}{run.ID, run.Revision, run.EmbedModel, run.ChatModel, run.OutputLanguage, run.CorpusKind, run.Corpora, run.CorpusSizes, run.QueryFingerprint, run.PrepromptFingerprint, run.ENEM, run.Chat, human, meets, run.CitationProtocol + ": two humans independently align displayed turn-level references to verbatim answer claims and source excerpts. Precision measures reference support under human alignment, not model-produced inline citation accuracy or claim coverage. Unaligned references are unsupported; retrieved-only sources are excluded from the denominator."}
-	if err := writeEvalJSON(*out, report); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(stdout, "Faithfulness=%.4f citation precision=%.4f mean relevance=%.4f; targets met=%s\n", human.Faithfulness, human.CitationPrecision, human.MeanRelevance, strconv.FormatBool(meets))
 	return err
 }

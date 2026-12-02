@@ -51,8 +51,10 @@ O protocolo `turn-reference-human-alignment-v2` distingue contexto recuperado, r
 
 ## 5. Agregar e verificar as metas
 
+A correção das planilhas só lê arquivos de resultado, então roda no Logbook-ML (ADR 0034), a partir de um clone dele:
+
 ```powershell
-go run ./cmd/logbook-ml rag-score -run ../Logbook-ML/data/rag-run-01/run.json -a ../Logbook-ML/data/rag-run-01/rater-a.csv -b ../Logbook-ML/data/rag-run-01/rater-b.csv -out ../Logbook-ML/data/rag-report-01.json
+python src/rag/pontuar.py --run data/rag-run-01/run.json --a data/rag-run-01/rater-a.csv --b data/rag-run-01/rater-b.csv --saida data/rag-report-01.json
 ```
 
 O agregador recusa planilhas incompletas, ids repetidos, avaliador duplicado, campos fora da escala, julgamentos de outra execução e evidência alterada. Exige julgamento de toda referência exibida. Fidelidade é conservadora: ambos precisam concordar com o apoio ao conteúdo. Relevância e precisão das referências usam os dois avaliadores; divergências de fidelidade aparecem no relatório.

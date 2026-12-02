@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,60 +82,5 @@ func TestBenchReportsMachineDeriveAndTutorLatency(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "derive") || !strings.Contains(stdout.String(), "tutor") {
 		t.Fatalf("stdout = %q", stdout.String())
-	}
-}
-
-func TestPlanBPackWritesStratifiedImportableNotes(t *testing.T) {
-	dir := t.TempDir()
-	base := filepath.Join(dir, "base.jsonl")
-	var questions []enem.Question
-	var generations []derived.Generation
-	pairs := []derived.Pair{{Question: "Pergunta 1?", Answer: "Resposta 1"}, {Question: "Pergunta 2?", Answer: "Resposta 2"}, {Question: "Pergunta 3?", Answer: "Resposta 3"}}
-	for _, area := range enem.Areas {
-		for i := 0; i < 2; i++ {
-			q := testQuestion(fmt.Sprintf("2023/%s_%d", area, i), area)
-			questions = append(questions, q)
-			generations = append(generations, derived.Generation{BaseID: q.ID, Area: string(area), Model: "qwen3:1.7b", Pairs: pairs, FormatValid: true, Diverse: true, Synthetic: true})
-		}
-	}
-	invalid := testQuestion("2023/bad", enem.AreaNatureza)
-	questions = append(questions, invalid)
-	generations = append(generations,
-		derived.Generation{BaseID: invalid.ID, Model: "qwen3:1.7b", FormatValid: false},
-		derived.Generation{BaseID: questions[0].ID, Model: "qwen3:4b", Pairs: pairs, FormatValid: true, Diverse: true},
-	)
-	writeBaseFile(t, base, questions...)
-	in := filepath.Join(dir, "derived.jsonl")
-	if err := writeJSONL(in, generations); err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(dir, "pack")
-
-	if err := run([]string{"planb-pack", "-base", base, "-in", in, "-n", "4", "-out", out}, &bytes.Buffer{}); err != nil {
-		t.Fatalf("planb-pack error = %v", err)
-	}
-
-	files, err := filepath.Glob(filepath.Join(out, "*.md"))
-	if err != nil || len(files) != 4 {
-		t.Fatalf("pack files = %v, %v", files, err)
-	}
-	areas := map[string]bool{}
-	for _, file := range files {
-		body, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text := string(body)
-		if strings.Contains(text, "2023/bad") || !strings.Contains(text, "Gabarito: C) c") || !strings.Contains(text, "Q: Pergunta 1?\nA: Resposta 1") || !strings.Contains(text, "qwen3:1.7b") {
-			t.Fatalf("note %s = %q", filepath.Base(file), text)
-		}
-		areas[strings.SplitN(filepath.Base(file), "-", 2)[0]] = true
-	}
-	if len(areas) != len(enem.Areas) {
-		t.Fatalf("pack areas = %v, want all %d areas", areas, len(enem.Areas))
-	}
-
-	if err := run([]string{"planb-pack", "-base", base, "-in", in, "-n", "20", "-out", filepath.Join(dir, "short")}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "8 eligible") {
-		t.Fatalf("planb-pack short error = %v", err)
 	}
 }

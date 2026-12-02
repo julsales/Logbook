@@ -8,7 +8,6 @@ import (
 
 var (
 	defaultBasePath     = mlData("base-questions.jsonl")
-	defaultDerivedPath  = mlData("derived.jsonl")
 	defaultLabelledPath = mlData("labelled.jsonl")
 )
 
