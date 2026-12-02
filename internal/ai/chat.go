@@ -36,6 +36,8 @@ type ChatClient struct {
 	CompletionsURL string // test override; validated as a literal loopback URL
 	EmbedURL       string // test override
 	Logger         *slog.Logger
+	// Used, when set, records every model a request is sent to.
+	Used *UsedModels
 }
 
 type chatCompletionRequest struct {
@@ -127,6 +129,7 @@ func (c *ChatClient) CompleteConversation(ctx context.Context, modelID string, c
 	if c.logger() != nil {
 		c.logger().Info("chat completion started", "model", modelID)
 	}
+	c.Used.add(modelID)
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
