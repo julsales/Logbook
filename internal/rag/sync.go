@@ -106,8 +106,9 @@ func (s *Service) SyncNotes(ctx context.Context, progress SyncProgress) (SyncRep
 }
 
 // staleNotes returns the ids of notes whose stored hash differs from the
-// current one (or that were never indexed), and the ids of indexed notes that
-// no longer exist.
+// current one (or that were never indexed and have text), and the ids of
+// indexed notes that no longer exist. A blank note with no stored chunks is
+// up to date.
 func (s *Service) staleNotes(repo *repository) (stale []int64, removed []int64, err error) {
 	summaries, err := s.notes.List()
 	if err != nil {
@@ -128,9 +129,20 @@ func (s *Service) staleNotes(repo *repository) (stale []int64, removed []int64, 
 			}
 			hash = hashBody(note.BodyMarkdown)
 		}
-		if stored[summary.ID] != hash {
-			stale = append(stale, summary.ID)
+		storedHash, indexed := stored[summary.ID]
+		if storedHash == hash {
+			continue
 		}
+		if !indexed {
+			blank, err := s.isBlankNote(summary.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			if blank {
+				continue
+			}
+		}
+		stale = append(stale, summary.ID)
 	}
 	for id := range stored {
 		if _, ok := seen[id]; !ok {
@@ -138,6 +150,17 @@ func (s *Service) staleNotes(repo *repository) (stale []int64, removed []int64, 
 		}
 	}
 	return stale, removed, nil
+}
+
+// isBlankNote reports whether a note has no indexable text. A blank note
+// stores no chunks, so it never has a stored hash; without this check it would
+// look stale on every pass.
+func (s *Service) isBlankNote(id int64) (bool, error) {
+	note, err := s.notes.Get(id)
+	if err != nil {
+		return false, fmt.Errorf("read note for indexing: %w", err)
+	}
+	return strings.TrimSpace(note.BodyMarkdown) == "", nil
 }
 
 func (s *Service) reindexNote(repo *repository, id int64) error {

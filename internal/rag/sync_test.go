@@ -232,3 +232,53 @@ func TestResetNoteIndex_forcesFullRebuild(t *testing.T) {
 func saveRequest(note notes.Note, body string) notes.SaveRequest {
 	return notes.SaveRequest{ID: note.ID, Title: note.Title, BodyMarkdown: body, ExpectedContentHash: note.ContentHash}
 }
+
+func TestSyncNotes_doesNotReindexUnchangedBlankNote(t *testing.T) {
+	service, noteService, _ := newTestService(t)
+	service.embedder = &recordingEmbedder{dims: 4}
+	service.SetNotes(noteService)
+	if _, err := noteService.Create("Empty", "  \n\t\n"); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := service.SyncNotes(context.Background(), nil); err != nil {
+		t.Fatalf("first SyncNotes() error = %v", err)
+	}
+
+	report, err := service.SyncNotes(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("second SyncNotes() error = %v", err)
+	}
+	if report.Indexed != 0 {
+		t.Fatalf("Indexed = %d, want 0 for an unchanged blank note", report.Indexed)
+	}
+}
+
+func TestSyncNotes_dropsChunksOfNoteThatBecomesBlank(t *testing.T) {
+	service, noteService, fixture := newTestService(t)
+	service.embedder = &recordingEmbedder{dims: 4}
+	service.SetNotes(noteService)
+	note, err := noteService.Create("Cells", "Mitochondria produce ATP.")
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := service.SyncNotes(context.Background(), nil); err != nil {
+		t.Fatalf("first SyncNotes() error = %v", err)
+	}
+	if _, err := noteService.UpdateWithHash(saveRequest(note, "   ")); err != nil {
+		t.Fatalf("UpdateWithHash() error = %v", err)
+	}
+
+	if _, err := service.SyncNotes(context.Background(), nil); err != nil {
+		t.Fatalf("SyncNotes() error = %v", err)
+	}
+	if texts := listChunkTexts(t, fixture, note.ID); len(texts) != 0 {
+		t.Fatalf("chunks = %q, want none after the note became blank", texts)
+	}
+	report, err := service.SyncNotes(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("third SyncNotes() error = %v", err)
+	}
+	if report.Indexed != 0 {
+		t.Fatalf("Indexed = %d, want 0 once the blank note is up to date", report.Indexed)
+	}
+}
