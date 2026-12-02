@@ -49,3 +49,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0037](0037-general-chat-is-a-conversation-with-a-new-chat-button.md) | General chat is a conversation, with a New chat button | 2026-12-02 | Accepted |
 | [0038](0038-long-general-chats-are-compacted-into-a-rolling-summary.md) | Long general chats are compacted into a rolling summary | 2026-12-02 | Accepted |
 | [0039](0039-the-chat-context-window-fits-the-model-and-gpu.md) | The chat context window fits the model and the GPU | 2026-12-02 | Accepted |
+| [0040](0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) | The note chat remembers the conversation like the general chat | 2026-12-02 | Accepted |

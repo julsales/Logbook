@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"logbook/internal/ai"
+	"logbook/internal/chatmemory"
 	"logbook/internal/flashcards"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
@@ -40,6 +41,9 @@ type Service struct {
 	emit               func(event string, payload any)
 	jobs               JobStarter
 	runs               steer.Registry
+	// contextWindow returns the num_ctx the completer sends for a model, so
+	// history can grow with it. nil means ai.MinContextTokens.
+	contextWindow func(modelID string) int
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {
@@ -58,6 +62,18 @@ func (s *Service) SetEmit(emit func(event string, payload any)) {
 
 func (s *Service) SetJobStarter(jobs JobStarter) {
 	s.jobs = jobs
+}
+
+// SetContextWindow tells the service which context window each model gets.
+func (s *Service) SetContextWindow(tokens func(modelID string) int) {
+	s.contextWindow = tokens
+}
+
+func (s *Service) contextTokens(modelID string) int {
+	if s.contextWindow == nil {
+		return ai.MinContextTokens
+	}
+	return s.contextWindow(modelID)
 }
 
 func (s *Service) failSend(modelID string, noteID int64, jobID string, err error) (Message, error) {
@@ -117,7 +133,7 @@ func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message
 	if cont.Instruction != "" {
 		prompt = cont.Instruction
 	}
-	instructions, ok := buildInstructionsWithPreprompt(mode, prompt, preprompt)
+	system, ok := systemInstructions(mode)
 	if !ok {
 		return s.failSend(modelID, noteID, jobID, ErrUnknownMode)
 	}
@@ -129,12 +145,31 @@ func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message
 		}
 		return s.failSend(modelID, noteID, jobID, err)
 	}
+	if s.completer == nil {
+		return s.failSend(modelID, noteID, jobID, errors.New("completer not configured"))
+	}
 
 	if s.logger != nil {
 		s.logger.Info("chat send started", "model", modelID, "note_id", noteID)
 	}
 
-	reply, err := steer.Complete(ctx, s.completer, run, modelID, instructions, cont.Document(chatCtx.Document))
+	// The note or selection is rebuilt for each message and never stored, so
+	// only this note's chat messages make up history and count toward
+	// compaction.
+	memory := chatmemory.Memory{Completer: s.completer, Logger: s.logger, Name: "chat"}
+	recall, err := memory.Recall(ctx, noteThread{db: current.DB(), noteID: noteID}, modelID, s.contextTokens(modelID))
+	if err != nil {
+		return s.failSend(modelID, noteID, jobID, err)
+	}
+
+	reply, err := s.completer.Converse(ctx, modelID, ai.Conversation{
+		History:     recall.History,
+		System:      system,
+		Preferences: strings.TrimSpace(preprompt),
+		Summary:     recall.Summary,
+		Document:    cont.Document(chatCtx.Document),
+		Message:     prompt,
+	}, run.OnDelta())
 	if run.Steered() {
 		reply, err = steer.Superseded(run.Partial()), nil
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"logbook/internal/ai"
+	"logbook/internal/chatmemory"
 	"logbook/internal/rag"
 	"logbook/internal/steer"
 	"logbook/internal/workspace"
@@ -19,19 +20,6 @@ const (
 	prepromptSettingKey = "chat.preprompt"
 	noSourcesDocument   = "No indexed sources were retrieved for this question."
 	requestTimeout      = 2 * time.Minute
-	// At the minimum window (ai.MinContextTokens, 8192) the prompt must fit or
-	// Ollama drops its start; larger windows scale history (limitsFor). At roughly 3.5 characters per token: system message with the
-	// pre-prompt ~2,000 chars (~600 tokens), history up to historyBudgetRunes
-	// (~2,300 tokens), retrieved notes ~6,400 chars (~1,800 tokens), which
-	// leaves over 3,000 tokens for the latest message and the reply.
-	//
-	// historyMessages caps the earlier messages sent with a new one: the last
-	// ten exchanges. With ten messages a name given in the second exchange
-	// was forgotten by the eighth.
-	historyMessages = 20
-	// historyBudgetRunes caps the history's total size; the newest messages
-	// are kept first.
-	historyBudgetRunes = 8000
 	// shortFollowUpRunes: a latest message shorter than this ("explica melhor
 	// isso") is searched together with the previous user message, so the
 	// follow-up retrieves the notes of the question it refers to.
@@ -39,8 +27,9 @@ const (
 	// notesBudgetRunes caps the retrieved notes sent with one message: the
 	// default eight chunks of up to rag.MaxChunkRunes plus their titles. Notes
 	// are rebuilt for each send and never stored as history, so they never
-	// count toward compaction; past the budget the lowest-ranked chunks are
-	// dropped (and the last one cut) instead.
+	// count toward compaction (chatmemory sizes history per window); past the
+	// budget the lowest-ranked chunks are dropped (and the last one cut)
+	// instead.
 	notesBudgetRunes = rag.DefaultRetrieveLimit*rag.MaxChunkRunes + 400
 )
 
@@ -148,27 +137,16 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	if s.completer == nil {
 		return s.failSend(jobID, "general chat send failed", fmt.Errorf("completer not configured"))
 	}
-	state, err := repo.conversation()
-	if err != nil {
-		return s.failSend(jobID, "general chat send failed", err)
-	}
-
 	if s.logger != nil {
 		s.logger.Info("general chat send started", "model", modelID)
 	}
 
-	limits := limitsFor(s.contextTokens(modelID))
-	summary := s.compact(ctx, repo, modelID, state, limits)
-	if summary != state.summary {
-		state, err = repo.conversation()
-		if err != nil {
-			return s.failSend(jobID, "general chat send failed", err)
-		}
-	}
-	history, err := repo.recentTurns(state, limits.messages, limits.runes)
+	memory := chatmemory.Memory{Completer: s.completer, Logger: s.logger, Name: "general chat"}
+	recall, err := memory.Recall(ctx, repo, modelID, s.contextTokens(modelID))
 	if err != nil {
 		return s.failSend(jobID, "general chat send failed", err)
 	}
+	history := recall.History
 
 	hits, err := s.retrieveHits(ctx, retrievalQuery(trimmed, history))
 	if err != nil {
@@ -183,7 +161,7 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 		History:     history,
 		System:      system,
 		Preferences: strings.TrimSpace(preprompt),
-		Summary:     state.summary,
+		Summary:     recall.Summary,
 		Document:    cont.Document(buildDocument(hits)),
 		Message:     prompt,
 	}, run.OnDelta())
@@ -357,7 +335,7 @@ func fitNotes(hits []rag.Hit, budget int) []rag.Hit {
 		if used+size > budget {
 			room := budget - used - len([]rune(strings.TrimSpace(hit.Title))) - 3
 			if room > 0 {
-				hit.Text = truncateRunes(hit.Text, room)
+				hit.Text = chatmemory.TruncateRunes(hit.Text, room)
 				out = append(out, hit)
 			}
 			break

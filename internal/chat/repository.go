@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"logbook/internal/chatmemory"
 )
 
 type threadDatabase interface {
@@ -131,4 +133,61 @@ func (r *repository) listMessages(noteID int64) ([]Message, error) {
 		return []Message{}, nil
 	}
 	return messages, nil
+}
+
+// noteThread is the chatmemory.Store of one note's chat thread.
+type noteThread struct {
+	db     threadDatabase
+	noteID int64
+}
+
+// State returns the note's thread with its rolling summary, or a zero state
+// when the note has no chat yet (the thread is created with its first
+// exchange).
+func (n noteThread) State() (chatmemory.State, error) {
+	var state chatmemory.State
+	err := n.db.QueryRow(
+		`SELECT id, summary, summary_through_message_id FROM chat_threads WHERE note_id = ?`, n.noteID,
+	).Scan(&state.ThreadID, &state.Summary, &state.SummaryThrough)
+	if err == sql.ErrNoRows {
+		return chatmemory.State{}, nil
+	}
+	if err != nil {
+		return chatmemory.State{}, fmt.Errorf("load chat summary: %w", err)
+	}
+	return state, nil
+}
+
+// MessagesAfter returns the thread's messages newer than afterID, oldest first.
+func (n noteThread) MessagesAfter(threadID, afterID int64) ([]chatmemory.Message, error) {
+	rows, err := n.db.Query(
+		`SELECT id, role, body FROM chat_messages WHERE thread_id = ? AND id > ? ORDER BY id ASC`,
+		threadID, afterID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query chat history: %w", err)
+	}
+	defer rows.Close()
+	var messages []chatmemory.Message
+	for rows.Next() {
+		var m chatmemory.Message
+		if err := rows.Scan(&m.ID, &m.Role, &m.Body); err != nil {
+			return nil, fmt.Errorf("scan chat history: %w", err)
+		}
+		messages = append(messages, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate chat history: %w", err)
+	}
+	return messages, nil
+}
+
+func (n noteThread) SaveSummary(threadID int64, summary string, throughMessageID int64) error {
+	if _, err := n.db.Exec(
+		`UPDATE chat_threads SET summary = ?, summary_through_message_id = ?, updated_at = ? WHERE id = ?`,
+		summary, throughMessageID, time.Now().UTC().Format(time.RFC3339Nano), threadID,
+	); err != nil {
+		return fmt.Errorf("save chat summary: %w", err)
+	}
+	return nil
 }

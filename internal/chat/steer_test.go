@@ -7,26 +7,25 @@ import (
 	"testing"
 	"time"
 
+	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/steer"
 )
 
 type steeringCompleter struct {
-	mu           sync.Mutex
-	streamed     chan struct{}
-	instructions []string
-	documents    []string
+	mu        sync.Mutex
+	streamed  chan struct{}
+	messages  []string
+	systems   []string
+	documents []string
 }
 
-func (c *steeringCompleter) Complete(context.Context, string, string, string) (string, error) {
-	return "unused", nil
-}
-
-func (c *steeringCompleter) CompleteStream(ctx context.Context, _, instructions, document string, onDelta func(string)) (string, error) {
+func (c *steeringCompleter) Converse(ctx context.Context, _ string, conv ai.Conversation, onDelta func(string)) (string, error) {
 	c.mu.Lock()
-	c.instructions = append(c.instructions, instructions)
-	c.documents = append(c.documents, document)
-	first := len(c.instructions) == 1
+	c.messages = append(c.messages, conv.Message)
+	c.systems = append(c.systems, conv.System)
+	c.documents = append(c.documents, conv.Document)
+	first := len(c.messages) == 1
 	c.mu.Unlock()
 	if !first {
 		onDelta("Steered reply.")
@@ -47,7 +46,7 @@ func (c *steeringCompleter) docs() []string {
 func (c *steeringCompleter) calls() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return append([]string(nil), c.instructions...)
+	return append([]string(nil), c.messages...)
 }
 
 func TestStartSteer_interruptsInFlightSendAndCarriesPartial(t *testing.T) {
@@ -90,13 +89,13 @@ func TestStartSteer_interruptsInFlightSendAndCarriesPartial(t *testing.T) {
 	}
 	for _, want := range []string{"Explain mitochondria.", "Focus on ATP."} {
 		if !strings.Contains(calls[1], want) {
-			t.Fatalf("steered instructions %q missing %q", calls[1], want)
+			t.Fatalf("steered message %q missing %q", calls[1], want)
 		}
 	}
 	// The partial reply is model output: it belongs in the delimited document,
-	// never in the trusted instructions.
-	if strings.Contains(calls[1], "Mitochondria make") {
-		t.Fatalf("steered instructions %q must not carry the partial reply", calls[1])
+	// never in the message or the trusted system text.
+	if strings.Contains(calls[1], "Mitochondria make") || strings.Contains(completer.systems[1], "Mitochondria make") {
+		t.Fatalf("steered message %q must not carry the partial reply", calls[1])
 	}
 	if docs := completer.docs(); len(docs) != 2 || !strings.Contains(docs[1], "Mitochondria make") {
 		t.Fatalf("steered document %q must carry the partial reply", docs)
@@ -145,8 +144,8 @@ func TestStartSteer_finishedJobSendsPlainMessage(t *testing.T) {
 		t.Fatalf("StartSteer() error = %v", err)
 	}
 	waitForDone(t, rec, jobID)
-	if !strings.HasSuffix(completer.lastInstructions, "\n\nHello?") {
-		t.Fatalf("instructions = %q, want the plain message", completer.lastInstructions)
+	if completer.lastConv.Message != "Hello?" {
+		t.Fatalf("message = %q, want the plain message", completer.lastConv.Message)
 	}
 }
 

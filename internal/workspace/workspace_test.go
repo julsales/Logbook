@@ -144,6 +144,51 @@ PRAGMA user_version = 1;
 	}
 }
 
+func TestOpenWorkspaceAddsNoteChatSummaryToExistingThreads(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "version9.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	for _, migration := range sqlitemigrations.Migrations {
+		if migration.Version > 9 {
+			break
+		}
+		if _, err := db.Exec(migration.SQL); err != nil {
+			t.Fatalf("apply migration %d: %v", migration.Version, err)
+		}
+	}
+	if _, err := db.Exec(`
+INSERT INTO workspaces (id, name, path, files_path) VALUES (1, 'Existing', 'version9.sqlite3', 'files');
+INSERT INTO notes (id, title, body_markdown, source_type, source_path) VALUES (7, 'Cells', 'body', 'manual', '7-cells.md');
+INSERT INTO chat_threads (id, note_id) VALUES (3, 7);
+INSERT INTO chat_messages (thread_id, role, mode, body) VALUES (3, 'user', 'ask', 'Me chama de Ju.');
+PRAGMA user_version = 9;
+`); err != nil {
+		t.Fatalf("prepare version 9 data: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	var summary string
+	var through, messages int64
+	if err := workspace.DB().QueryRow(
+		`SELECT summary, summary_through_message_id, (SELECT COUNT(*) FROM chat_messages WHERE thread_id = 3) FROM chat_threads WHERE note_id = 7`,
+	).Scan(&summary, &through, &messages); err != nil {
+		t.Fatalf("read note chat thread: %v", err)
+	}
+	if summary != "" || through != 0 || messages != 1 {
+		t.Fatalf("thread = summary %q through %d with %d messages, want empty, 0 and the kept message", summary, through, messages)
+	}
+}
+
 func TestOpenWorkspaceCompletesPartiallyAppliedUnversionedMigration(t *testing.T) {
 	workspacePath := filepath.Join(t.TempDir(), "partial.sqlite3")
 	db, err := sql.Open(sqliteDriverName, workspacePath)

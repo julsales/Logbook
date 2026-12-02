@@ -24,18 +24,20 @@ func (p staticWorkspaceProvider) Current() (*workspace.Workspace, error) {
 }
 
 type fakeCompleter struct {
-	calls            int
-	reply            string
-	lastInstructions string
-	lastDocument     string
-	lastModel        string
+	calls        int
+	reply        string
+	lastSystem   string
+	lastDocument string
+	lastModel    string
+	lastConv     ai.Conversation
 }
 
-func (f *fakeCompleter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
+func (f *fakeCompleter) Converse(_ context.Context, modelID string, conv ai.Conversation, _ func(string)) (string, error) {
 	f.calls++
 	f.lastModel = modelID
-	f.lastInstructions = instructions
-	f.lastDocument = document
+	f.lastConv = conv
+	f.lastSystem = conv.System
+	f.lastDocument = conv.Document
 	return f.reply, nil
 }
 
@@ -70,11 +72,11 @@ func TestSend_ask_persistsUserAndAssistantForNoteThread(t *testing.T) {
 	if completer.lastDocument != noteBody {
 		t.Fatalf("Completer document = %q, want %q", completer.lastDocument, noteBody)
 	}
-	if !strings.Contains(completer.lastInstructions, stylePrefixAsk) {
-		t.Fatalf("instructions must contain ask style prefix: %q", completer.lastInstructions)
+	if !strings.Contains(completer.lastSystem, stylePrefixAsk) {
+		t.Fatalf("system must contain ask style prefix: %q", completer.lastSystem)
 	}
-	if !strings.Contains(completer.lastInstructions, userMessage) {
-		t.Fatalf("instructions must contain user message: %q", completer.lastInstructions)
+	if completer.lastConv.Message != userMessage || strings.Contains(completer.lastSystem, userMessage) {
+		t.Fatalf("message = %q, want the user message outside the system text", completer.lastConv.Message)
 	}
 
 	var threadCount int
@@ -146,7 +148,7 @@ func TestSend_explainAndSocratic_differentStyleSameDocument(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Send(explain) error = %v", err)
 	}
-	explainInstructions := completer.lastInstructions
+	explainInstructions := completer.lastSystem
 	explainDocument := completer.lastDocument
 
 	completer.calls = 0
@@ -161,11 +163,11 @@ func TestSend_explainAndSocratic_differentStyleSameDocument(t *testing.T) {
 	if strings.Contains(explainInstructions, stylePrefixSocratic) {
 		t.Fatalf("explain instructions must not contain socratic prefix: %q", explainInstructions)
 	}
-	if !strings.Contains(completer.lastInstructions, stylePrefixSocratic) {
-		t.Fatalf("socratic instructions missing prefix: %q", completer.lastInstructions)
+	if !strings.Contains(completer.lastSystem, stylePrefixSocratic) {
+		t.Fatalf("socratic instructions missing prefix: %q", completer.lastSystem)
 	}
-	if strings.Contains(completer.lastInstructions, stylePrefixExplain) {
-		t.Fatalf("socratic instructions must not contain explain prefix: %q", completer.lastInstructions)
+	if strings.Contains(completer.lastSystem, stylePrefixExplain) {
+		t.Fatalf("socratic instructions must not contain explain prefix: %q", completer.lastSystem)
 	}
 	if completer.lastDocument != explainDocument {
 		t.Fatalf("documents differ: explain=%q socratic=%q", explainDocument, completer.lastDocument)
@@ -258,11 +260,11 @@ func TestSend_hostileNoteDoesNotOverrideStyleInstructions(t *testing.T) {
 	if !strings.Contains(completer.lastDocument, hostile) {
 		t.Fatalf("document must contain hostile note text: %q", completer.lastDocument)
 	}
-	if !strings.Contains(completer.lastInstructions, stylePrefixAsk) {
-		t.Fatalf("instructions must contain ask style prefix: %q", completer.lastInstructions)
+	if !strings.Contains(completer.lastSystem, stylePrefixAsk) {
+		t.Fatalf("instructions must contain ask style prefix: %q", completer.lastSystem)
 	}
-	if strings.Contains(completer.lastInstructions, hostile) {
-		t.Fatalf("instructions must not contain hostile note text: %q", completer.lastInstructions)
+	if strings.Contains(completer.lastSystem, hostile) || strings.Contains(completer.lastConv.Message, hostile) {
+		t.Fatalf("system or message must not contain hostile note text: %+v", completer.lastConv)
 	}
 }
 

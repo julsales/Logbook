@@ -4,14 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"slices"
 	"time"
 
-	"logbook/internal/ai"
+	"logbook/internal/chatmemory"
 )
-
-// historyMessageRunes caps each earlier message sent back to the model.
-const historyMessageRunes = 1200
 
 type chatDatabase interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
@@ -212,22 +208,22 @@ func (r *repository) listMessages() ([]Message, error) {
 	return messages, nil
 }
 
-// conversation returns the current thread with its rolling summary.
-func (r *repository) conversation() (conversationState, error) {
+// State returns the current thread with its rolling summary.
+func (r *repository) State() (chatmemory.State, error) {
 	threadID, err := r.getOrCreateThread()
 	if err != nil {
-		return conversationState{}, err
+		return chatmemory.State{}, err
 	}
-	state := conversationState{threadID: threadID}
+	state := chatmemory.State{ThreadID: threadID}
 	if err := r.db.QueryRow(
 		`SELECT summary, summary_through_message_id FROM general_chat_threads WHERE id = ?`, threadID,
-	).Scan(&state.summary, &state.summaryThrough); err != nil {
-		return conversationState{}, fmt.Errorf("load general chat summary: %w", err)
+	).Scan(&state.Summary, &state.SummaryThrough); err != nil {
+		return chatmemory.State{}, fmt.Errorf("load general chat summary: %w", err)
 	}
 	return state, nil
 }
 
-func (r *repository) saveSummary(threadID int64, summary string, throughMessageID int64) error {
+func (r *repository) SaveSummary(threadID int64, summary string, throughMessageID int64) error {
 	if _, err := r.db.Exec(
 		`UPDATE general_chat_threads SET summary = ?, summary_through_message_id = ?, updated_at = ? WHERE id = ?`,
 		summary, throughMessageID, time.Now().UTC().Format(time.RFC3339Nano), threadID,
@@ -237,8 +233,8 @@ func (r *repository) saveSummary(threadID int64, summary string, throughMessageI
 	return nil
 }
 
-// messagesAfter returns the thread's messages newer than afterID, oldest first.
-func (r *repository) messagesAfter(threadID, afterID int64) ([]storedMessage, error) {
+// MessagesAfter returns the thread's messages newer than afterID, oldest first.
+func (r *repository) MessagesAfter(threadID, afterID int64) ([]chatmemory.Message, error) {
 	rows, err := r.db.Query(
 		`SELECT id, role, body FROM general_chat_messages WHERE thread_id = ? AND id > ? ORDER BY id ASC`,
 		threadID, afterID,
@@ -247,10 +243,10 @@ func (r *repository) messagesAfter(threadID, afterID int64) ([]storedMessage, er
 		return nil, fmt.Errorf("query general chat messages: %w", err)
 	}
 	defer rows.Close()
-	var messages []storedMessage
+	var messages []chatmemory.Message
 	for rows.Next() {
-		var m storedMessage
-		if err := rows.Scan(&m.id, &m.role, &m.body); err != nil {
+		var m chatmemory.Message
+		if err := rows.Scan(&m.ID, &m.Role, &m.Body); err != nil {
 			return nil, fmt.Errorf("scan general chat message: %w", err)
 		}
 		messages = append(messages, m)
@@ -259,49 +255,6 @@ func (r *repository) messagesAfter(threadID, afterID int64) ([]storedMessage, er
 		return nil, fmt.Errorf("iterate general chat messages: %w", err)
 	}
 	return messages, nil
-}
-
-// recentTurns returns up to limit of the latest messages after the summary,
-// oldest first. Each message is trimmed to historyMessageRunes and, newest
-// first, messages are kept while their total stays within budgetRunes, so a
-// long chat cannot crowd out the retrieved notes.
-func (r *repository) recentTurns(state conversationState, limit, budgetRunes int) ([]ai.Turn, error) {
-	rows, err := r.db.Query(
-		`SELECT role, body FROM general_chat_messages WHERE thread_id = ? AND id > ? ORDER BY id DESC LIMIT ?`,
-		state.threadID, state.summaryThrough, limit,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("query general chat history: %w", err)
-	}
-	defer rows.Close()
-	var turns []ai.Turn
-	used := 0
-	for rows.Next() {
-		var turn ai.Turn
-		if err := rows.Scan(&turn.Role, &turn.Content); err != nil {
-			return nil, fmt.Errorf("scan general chat history: %w", err)
-		}
-		turn.Content = truncateRunes(turn.Content, historyMessageRunes)
-		size := len([]rune(turn.Content))
-		if used+size > budgetRunes {
-			break
-		}
-		used += size
-		turns = append(turns, turn)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate general chat history: %w", err)
-	}
-	slices.Reverse(turns)
-	return turns, nil
-}
-
-func truncateRunes(text string, limit int) string {
-	runes := []rune(text)
-	if len(runes) <= limit {
-		return text
-	}
-	return string(runes[:limit]) + "…"
 }
 
 func (r *repository) getPreprompt() (string, error) {

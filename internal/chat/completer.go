@@ -6,9 +6,11 @@ import (
 	"logbook/internal/ai"
 )
 
-// Completer generates chat replies from trusted instructions and untrusted document text.
+// Completer generates replies from earlier turns, trusted instructions, the
+// untrusted note text and the user's current message. It streams deltas to
+// onDelta when it is set.
 type Completer interface {
-	Complete(ctx context.Context, modelID, instructions, document string) (string, error)
+	Converse(ctx context.Context, modelID string, conv ai.Conversation, onDelta func(string)) (string, error)
 }
 
 // ChatClientAdapter wraps ai.ChatClient for production wiring.
