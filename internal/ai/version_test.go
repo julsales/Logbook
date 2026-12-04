@@ -3,11 +3,14 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestVersionOlder(t *testing.T) {
@@ -139,5 +142,67 @@ func TestStart_ownedOllamaIsNotVersionChecked(t *testing.T) {
 	}
 	if versionAsked || rt.VersionStatus().Checked {
 		t.Fatalf("the app's own Ollama was version checked: %+v", rt.VersionStatus())
+	}
+}
+
+// Startup can fail (Ollama not running yet); the user then starts an old
+// Ollama and downloads a model. That later start must still be announced,
+// once per version.
+func TestStartForPull_announcesAnOutdatedOllamaFoundAfterStartupFailed(t *testing.T) {
+	var up atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !up.Load() {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/tags":
+			_, _ = io.WriteString(w, `{"models":[]}`)
+		case "/api/version":
+			_, _ = io.WriteString(w, `{"version":"0.5.7"}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	rt := NewRuntime(RuntimeConfig{
+		Host:               "127.0.0.1:11434",
+		HealthCheckURL:     srv.URL + "/api/tags",
+		HTTPClient:         srv.Client(),
+		HealthPollInterval: 10 * time.Millisecond,
+		HealthTimeout:      50 * time.Millisecond,
+		EnsureBinary: func(context.Context, string, func(InstallProgress)) (string, error) {
+			return "", errors.New("no engine")
+		},
+		Serve: func(context.Context, *Runtime) (ProcessHandle, error) {
+			return nil, errors.New("no engine")
+		},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	var announced []OllamaVersionStatus
+	rt.SetOutdatedHook(func(s OllamaVersionStatus) { announced = append(announced, s) })
+
+	if err := rt.Start(context.Background()); err == nil {
+		t.Fatal("Start() with no Ollama running = nil, want an error")
+	}
+	up.Store(true)
+	for i := 0; i < 2; i++ {
+		if err := rt.StartForPull(context.Background(), nil); err != nil {
+			t.Fatalf("StartForPull() error = %v", err)
+		}
+		_ = rt.Shutdown(context.Background())
+	}
+	if len(announced) != 1 || announced[0].Version != "0.5.7" || !announced[0].Outdated {
+		t.Fatalf("announced = %+v, want the outdated version once", announced)
+	}
+}
+
+func TestStart_doesNotAnnounceASupportedOllama(t *testing.T) {
+	srv := systemOllama(t, "0.12.3")
+	rt := NewRuntime(RuntimeConfig{Host: "127.0.0.1:11434", HealthCheckURL: srv.URL + "/api/tags", HTTPClient: srv.Client()}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	called := false
+	rt.SetOutdatedHook(func(OllamaVersionStatus) { called = true })
+	if err := rt.Start(context.Background()); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	if called {
+		t.Fatal("a supported Ollama was announced as outdated")
 	}
 }

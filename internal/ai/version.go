@@ -64,6 +64,26 @@ func (r *Runtime) checkSystemVersion(ctx context.Context, healthURL string) {
 	}
 	r.mu.Lock()
 	r.version = status
+	notify := r.onOutdated
+	announce := status.Outdated && notify != nil && status.Version != r.announced
+	if announce {
+		r.announced = status.Version
+	}
+	r.mu.Unlock()
+	if announce {
+		notify(status)
+	}
+}
+
+// SetOutdatedHook sets the function told when a reused Ollama is older than
+// MinOllamaVersion. It is called once per outdated version found, from any
+// start, never while holding the runtime lock.
+func (r *Runtime) SetOutdatedHook(hook func(OllamaVersionStatus)) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.onOutdated = hook
 	r.mu.Unlock()
 }
 

@@ -55,6 +55,10 @@ type Runtime struct {
 	startWait chan struct{}
 	// version is the result of checking a reused system Ollama.
 	version OllamaVersionStatus
+	// onOutdated hears about an outdated system Ollama once per version,
+	// whichever start (app startup or a model download) found it.
+	onOutdated func(OllamaVersionStatus)
+	announced  string
 }
 
 func NewRuntime(cfg RuntimeConfig, logger *slog.Logger) *Runtime {

@@ -143,6 +143,11 @@ func newApp(logger *slog.Logger) *App {
 	chatService.SetContextWindow(contextWindow.TokensFor)
 	generalChatService.SetContextWindow(contextWindow.TokensFor)
 	ragSync.SetEmit(app.emitEvent)
+	// Any start that reuses an outdated system Ollama (startup or a later
+	// model download) tells the UI, once per version.
+	app.runtime.SetOutdatedHook(func(status ai.OllamaVersionStatus) {
+		app.emitEvent("ollama:version", status)
+	})
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
@@ -170,9 +175,6 @@ func (a *App) startup(ctx context.Context) {
 		defer cancel()
 		if err := a.runtime.Start(startCtx); err != nil {
 			a.logger.Warn("ollama runtime start deferred")
-		}
-		if status := a.runtime.VersionStatus(); status.Outdated {
-			a.emitEvent("ollama:version", status)
 		}
 	}()
 }

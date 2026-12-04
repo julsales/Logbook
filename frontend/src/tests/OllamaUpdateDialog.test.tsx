@@ -58,4 +58,17 @@ describe('OllamaUpdateDialog', () => {
     emitWailsEvent('ollama:version', {checked: true, outdated: true, version: '0.6.2', minimum: '0.6.7'});
     expect(await screen.findByRole('dialog', {name: 'Update Ollama'})).toHaveTextContent('version 0.6.2');
   });
+
+  it('keeps the warning when the startup reply arrives after the event', async () => {
+    let reply: (value: unknown) => void = () => {};
+    mocks.ollamaVersionStatus.mockReturnValue(new Promise((resolve) => { reply = resolve; }));
+    render(<OllamaUpdateDialog />);
+
+    emitWailsEvent('ollama:version', {checked: true, outdated: true, version: '0.5.7', minimum: '0.6.7'});
+    expect(await screen.findByRole('dialog', {name: 'Update Ollama'})).toBeInTheDocument();
+
+    reply({checked: false, outdated: false, version: '', minimum: '0.6.7'});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole('dialog', {name: 'Update Ollama'})).toHaveTextContent('version 0.5.7');
+  });
 });

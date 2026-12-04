@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {OllamaVersionStatus} from '../../wailsjs/go/main/App';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 import {onWailsEvent} from '../lib/wailsEvents';
@@ -18,18 +18,23 @@ type VersionStatus = {
 export function OllamaUpdateDialog() {
   const [status, setStatus] = useState<VersionStatus | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  // An ollama:version event is newer than the status read on mount, which
+  // may still be the unchecked one when its reply arrives late.
+  const eventSeenRef = useRef(false);
 
   useEffect(() => {
     let active = true;
     try {
       void Promise.resolve(OllamaVersionStatus()).then((value) => {
-        if (active && value) setStatus(value);
+        if (active && value && !eventSeenRef.current) setStatus(value);
       }).catch(() => {});
     } catch {
       // Older bindings or tests without the method: nothing to show.
     }
     const unsubscribe = onWailsEvent<VersionStatus>('ollama:version', (value) => {
-      if (value) setStatus(value);
+      if (!value) return;
+      eventSeenRef.current = true;
+      setStatus(value);
     });
     return () => {
       active = false;
