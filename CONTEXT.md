@@ -34,6 +34,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0038](docs/decisions/0038-long-general-chats-are-compacted-into-a-rolling-summary.md) Long general chats fold older messages into a rolling summary; the newest 8 stay verbatim.
 - [0039](docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md) Chat `num_ctx` is Auto (8k-32k by model and GPU memory) or a Settings choice; history scales with it.
 - [0040](docs/decisions/0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) The note chat sends its earlier messages and a rolling summary like the general chat; the note goes fresh each time.
+- [0042](docs/decisions/0042-the-embed-model-comes-with-chat.md) Chat downloads add `nomic-embed-text`.
 - [0005](docs/decisions/0005-managed-background-processes.md) Managed subprocesses open no console windows on Windows.
 
 **Machine learning**

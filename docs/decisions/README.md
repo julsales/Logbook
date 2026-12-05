@@ -51,3 +51,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0039](0039-the-chat-context-window-fits-the-model-and-gpu.md) | The chat context window fits the model and the GPU | 2026-12-02 | Accepted |
 | [0040](0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) | The note chat remembers the conversation like the general chat | 2026-12-02 | Accepted |
 | [0041](0041-past-general-chats-can-be-reopened.md) | Past general chats can be reopened | 2026-12-02 | Accepted |
+| [0042](0042-the-embed-model-comes-with-chat.md) | The embedding model downloads with the chat model | 2026-12-02 | Accepted |
