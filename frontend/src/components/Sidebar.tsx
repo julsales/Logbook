@@ -1,10 +1,16 @@
 import {useState} from 'react';
 import {Icon} from './ui/Icon';
 import type {IconName} from './ui/Icon';
+import type {AppView} from './types';
 
 type SidebarProps = {
-  activeView?: 'notes' | 'review' | 'quiz' | 'chat' | 'settings';
+  activeView?: AppView;
   notesOpen?: boolean;
+  /** A dot while an import runs, a check when it ended and nobody looked. */
+  importBadge?: 'none' | 'running' | 'finished';
+  /** The Import button's name; it carries the count while the badge shows. */
+  importLabel?: string;
+  onToday?: () => void;
   onToggleNotes?: () => void;
   onChat?: () => void;
   onStudy?: () => void;
@@ -14,7 +20,10 @@ type SidebarProps = {
 
 type RailItem = {
   label: string;
+  /** The accessible name, when it says more than the label. */
+  name?: string;
   icon: IconName;
+  badge?: 'none' | 'running' | 'finished';
   current: boolean;
   expanded?: boolean;
   bottom?: boolean;
@@ -23,8 +32,11 @@ type RailItem = {
 
 /** The left rail: icons only, or icons with labels when expanded. */
 export function Sidebar({
-  activeView = 'notes',
+  activeView = 'today',
   notesOpen = false,
+  importBadge = 'none',
+  importLabel = 'Import',
+  onToday,
   onToggleNotes,
   onChat,
   onStudy,
@@ -32,17 +44,13 @@ export function Sidebar({
   onSettings,
 }: SidebarProps) {
   const [expanded, setExpanded] = useState(false);
+  const inNotes = activeView === 'notes' || activeView === 'notebooks' || activeView === 'notebook';
   const items: RailItem[] = [
-    {
-      label: 'Notes',
-      icon: 'note',
-      current: activeView === 'notes',
-      expanded: activeView === 'notes' ? notesOpen : undefined,
-      onClick: onToggleNotes,
-    },
+    {label: 'Today', icon: 'home', current: activeView === 'today', onClick: onToday},
+    {label: 'Notes', icon: 'note', current: inNotes, expanded: notesOpen, onClick: onToggleNotes},
     {label: 'Chat', icon: 'chat', current: activeView === 'chat', onClick: onChat},
     {label: 'Study', icon: 'study', current: activeView === 'review' || activeView === 'quiz', onClick: onStudy},
-    {label: 'Import', icon: 'download', current: false, onClick: onImports},
+    {label: 'Import', name: importLabel, icon: 'download', current: false, badge: importBadge, onClick: onImports},
     {label: 'Settings', icon: 'settings', current: activeView === 'settings', bottom: true, onClick: onSettings},
   ];
 
@@ -63,16 +71,22 @@ export function Sidebar({
           className={`lb-rb${item.bottom ? ' sp' : ''}`}
           type="button"
           key={item.label}
-          aria-label={item.label}
+          aria-label={item.name ?? item.label}
           aria-expanded={item.expanded}
           aria-current={item.current ? 'page' : undefined}
-          title={item.label}
+          title={item.name ?? item.label}
           onClick={item.onClick}
         >
           <Icon name={item.icon} />
           <span className="lb-rbl" aria-hidden="true">
             {item.label}
           </span>
+          {item.badge === 'running' ? <span className="lb-rbadge" aria-hidden="true" /> : null}
+          {item.badge === 'finished' ? (
+            <span className="lb-rbadge ok" aria-hidden="true">
+              <Icon name="check" small />
+            </span>
+          ) : null}
         </button>
       ))}
     </nav>

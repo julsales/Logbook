@@ -24,7 +24,8 @@ The two repositories meet in files, not in code. Logbook-ML trains the classifie
 The original phase plan has been completed far enough that the repository now documents the product by capability instead of by implementation phase.
 
 - Local workspaces with Markdown note CRUD, tags, reconciliation, and recovery.
-- Obsidian/Markdown, TXT, and selectable-text PDF import.
+- Notebooks: each folder of the workspace's Markdown folder is a notebook, its subfolders are sections, with colours, favourites and a Today screen.
+- Obsidian/Markdown, TXT, and selectable-text PDF import; a folder becomes notebooks.
 - TXT, PDF, Anki TSV compatibility, and real `.apkg` export.
 - Editable flashcards, FSRS review scheduling, history, and quizzes.
 - Local Ollama model management with hardware-aware model recommendations.
@@ -193,7 +194,7 @@ scripts/                      CI, packaging, release, and smoke helpers
 
 ## Import behavior
 
-- **Obsidian / Markdown folders:** native folder picker; import-only, source vault is never written.
+- **Obsidian / Markdown folders:** native folder picker; import-only, source vault is never written. The folder is copied into new notebooks (one per subfolder, or one for the whole folder) and never merged into an existing one.
 - **TXT / Markdown files:** native file picker; imported content becomes an editable note.
 - **PDF:** selectable-text PDFs can become editable Markdown or supplemental AI source documents depending on the flow. Image-only PDFs remain unsupported without OCR.
 

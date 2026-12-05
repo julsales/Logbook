@@ -18,6 +18,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0001](docs/decisions/0001-data-ownership-and-recovery.md) Markdown owns note bodies, SQLite owns app state; conflicts keep a recovery snapshot.
 - [0002](docs/decisions/0002-import-and-pdf-scope.md) Selectable-text PDF only; OCR is expansion scope.
 - [0047](docs/decisions/0047-first-run-setup-shows-once.md) First-run setup shows once
+- [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder
 
 **Study features**
 - [0006](docs/decisions/0006-agent-generated-study-artifacts.md) Models propose flashcards and quizzes through typed tools; nothing persists without confirmation.
@@ -30,11 +31,11 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0015](docs/decisions/0015-chat-generation-controls.md) Generation shows at once, can be stopped, and keeps running in the background.
 - [0016](docs/decisions/0016-ai-output-language.md) One AI output language for new chat replies and study artifacts.
 - [0019](docs/decisions/0019-chat-steer-mode.md) Sending while a reply generates steers it instead of queueing.
-- [0037](docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md) General chat sends the last messages as history, puts the new message last, runs on Ollama `/api/chat` with a fixed per-model context and 30m keep-alive, and has New chat.
+- [0037](docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md) General chat is a conversation, with a New chat button.
 - [0041](docs/decisions/0041-past-general-chats-can-be-reopened.md) General chat has a History list; reopening a conversation continues its history and summary.
 - [0038](docs/decisions/0038-long-general-chats-are-compacted-into-a-rolling-summary.md) Long general chats fold older messages into a rolling summary; the newest 8 stay verbatim.
-- [0039](docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md) Chat `num_ctx` is Auto (8k-32k by model and GPU memory) or a Settings choice; history scales with it.
-- [0040](docs/decisions/0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) The note chat sends its earlier messages and a rolling summary like the general chat; the note goes fresh each time.
+- [0039](docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md) The chat context window fits the model and the GPU.
+- [0040](docs/decisions/0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) The note chat remembers the conversation like the general chat.
 - [0042](docs/decisions/0042-the-embed-model-comes-with-chat.md) Chat downloads add `nomic-embed-text`.
 - [0005](docs/decisions/0005-managed-background-processes.md) Managed subprocesses open no console windows on Windows.
 

@@ -1,0 +1,47 @@
+import {useCallback, useRef, useState} from 'react';
+import {ListNotebooks, SetNotebookFavorite} from '../../../wailsjs/go/main/App';
+import type {Notebook} from '../../lib/notebooks';
+import {normalizeNotebook} from '../../lib/notebooks';
+
+export type NotebooksState = {
+  notebooks: Notebook[];
+  /** Reads the shelf again. It keeps the last shelf when the read fails. */
+  refresh: () => Promise<void>;
+  toggleFavorite: (notebook: Notebook) => Promise<void>;
+};
+
+/** The shelf of the open workspace. */
+export function useNotebooks(onError: (message: string) => void): NotebooksState {
+  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
+  const load = useRef(0);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+
+  const refresh = useCallback(async () => {
+    const run = ++load.current;
+    try {
+      const shelf = ((await ListNotebooks()) ?? []).map(normalizeNotebook);
+      if (run === load.current) setNotebooks(shelf);
+    } catch {
+      // The shelf is read alongside the notes, which report a closed or
+      // broken workspace themselves.
+    }
+  }, []);
+
+  const toggleFavorite = useCallback(
+    async (notebook: Notebook) => {
+      const favorite = !notebook.favorite;
+      // Show the star at once; the shelf is read again for the new order.
+      setNotebooks((current) => current.map((entry) => (entry === notebook ? {...entry, favorite} : entry)));
+      try {
+        await SetNotebookFavorite(notebook.name, favorite);
+      } catch (err) {
+        onErrorRef.current(err instanceof Error && err.message ? err.message : 'Could not change the favorite.');
+      }
+      await refresh();
+    },
+    [refresh],
+  );
+
+  return {notebooks, refresh, toggleFavorite};
+}

@@ -315,8 +315,10 @@ func TestImportDirectoryPreservesFolderStructure(t *testing.T) {
 		t.Fatalf("vault file %q not found: %v", vaultFilePath, err)
 	}
 
-	if !strings.Contains(note.SourcePath, "imports/obsidian/") || !strings.Contains(note.SourcePath, "Biology") || !strings.HasSuffix(note.SourcePath, "cells.md") {
-		t.Fatalf("note.SourcePath = %q, want namespaced imports/obsidian/.../Biology/cells.md", note.SourcePath)
+	// The imported folder is a notebook, and its subfolder a section.
+	want := filepath.Base(vaultDir) + "/Biology/cells.md"
+	if note.SourcePath != want {
+		t.Fatalf("note.SourcePath = %q, want %q", note.SourcePath, want)
 	}
 }
 

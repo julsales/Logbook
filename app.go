@@ -18,6 +18,7 @@ import (
 	"logbook/internal/ingest"
 	"logbook/internal/ml/enemstudy"
 	"logbook/internal/ml/studystats"
+	"logbook/internal/notebooks"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/preferences"
@@ -48,11 +49,13 @@ type App struct {
 	chat          *chat.Service
 	enemStudy     *enemstudy.Service
 	export        *export.Service
+	folderImports *appinfra.FolderImports
 	flashcards    *flashcards.Service
 	generalchat   *generalchat.Service
 	ingest        *ingest.Service
 	logger        *slog.Logger
 	models        *ai.ModelManager
+	notebooks     *notebooks.Service
 	notes         *notes.Service
 	ops           *appinfra.Operations
 	picked        *appinfra.PickedPaths
@@ -122,6 +125,7 @@ func newApp(logger *slog.Logger) *App {
 		flashcards:    flashcardService,
 		generalchat:   generalChatService,
 		ingest:        ingest.NewService(noteService, workspaces),
+		notebooks:     notebooks.NewService(workspaces, noteService),
 		logger:        logger,
 		notes:         noteService,
 		picked:        appinfra.NewPickedPaths(),
@@ -162,6 +166,7 @@ func newApp(logger *slog.Logger) *App {
 	enemStudy.SetEmit(app.emitEvent)
 	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
+	app.folderImports = appinfra.NewFolderImports(app.ops, app.ingest)
 	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocsService, app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {
 		app.emitEvent(event, payload)

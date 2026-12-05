@@ -7,13 +7,13 @@ import {WORKSPACE_ERROR} from '../lib/workspaceErrors';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const paths = {
-	logFile: 'C:\\Users\\TestUser\\AppData\\Roaming\\Logbook\\logs\\logbook.jsonl',
-	pdfImport: 'C:\\Users\\TestUser\\Downloads\\chapter.pdf',
-	markdownDir: 'C:\\Users\\TestUser\\Documents\\Study notes',
-	workspaceDB: 'C:\\Users\\TestUser\\AppData\\Roaming\\Logbook\\workspace.sqlite3',
-	markdownImport: 'C:\\Users\\TestUser\\Documents\\mitochondria.md',
-	obsidianVault: 'C:\\Users\\TestUser\\Documents\\Biology Vault',
-	obsidianNote: 'C:\\Users\\TestUser\\Documents\\Biology Vault\\Biology\\mitochondria.md',
+  logFile: 'C:\\Users\\TestUser\\AppData\\Roaming\\Logbook\\logs\\logbook.jsonl',
+  pdfImport: 'C:\\Users\\TestUser\\Downloads\\chapter.pdf',
+  markdownDir: 'C:\\Users\\TestUser\\Documents\\Study notes',
+  workspaceDB: 'C:\\Users\\TestUser\\AppData\\Roaming\\Logbook\\workspace.sqlite3',
+  markdownImport: 'C:\\Users\\TestUser\\Documents\\mitochondria.md',
+  obsidianVault: 'C:\\Users\\TestUser\\Documents\\Biology Vault',
+  obsidianNote: 'C:\\Users\\TestUser\\Documents\\Biology Vault\\Biology\\mitochondria.md',
 };
 
 const mocks = vi.hoisted(() => ({
@@ -33,6 +33,12 @@ const mocks = vi.hoisted(() => ({
   setInterfaceLanguage: vi.fn(async () => undefined),
   machineSummary: vi.fn(async () => ({ramGB: 16, vramGB: 8})),
   listNotes: vi.fn(),
+  listNotebooks: vi.fn(async (): Promise<unknown[]> => []),
+  availableNotebookName: vi.fn(async (name: string) => name),
+  createNotebook: vi.fn(),
+  createNoteInNotebook: vi.fn(),
+  deleteNotebook: vi.fn(),
+  setNotebookFavorite: vi.fn(async () => undefined),
   listTagsForNote: vi.fn(),
   logFilePath: vi.fn(),
   pickObsidianImportFolder: vi.fn(),
@@ -45,8 +51,8 @@ const mocks = vi.hoisted(() => ({
   openDefaultWorkspace: vi.fn(),
   removeNoteFromWorkspace: vi.fn(),
   restoreCachedCopy: vi.fn(),
-  startExport: vi.fn(async () => "job"),
-  startImport: vi.fn(async () => "job"),
+  startExport: vi.fn(async () => 'job'),
+  startImport: vi.fn(async () => 'job'),
   listFlashcards: vi.fn(async () => []),
   listReviewHistory: vi.fn(async () => []),
   listDueCards: vi.fn(async () => []),
@@ -78,12 +84,21 @@ const mocks = vi.hoisted(() => ({
   startModelPull: vi.fn(async () => 'job-pull'),
   getChatPreprompt: vi.fn(async () => ''),
   setChatPreprompt: vi.fn(async () => undefined),
-	startChat: vi.fn(async () => 'job-1'),
+  startChat: vi.fn(async () => 'job-1'),
   startGeneralChat: vi.fn(async () => 'job-g1'),
   listGeneralChatMessages: vi.fn(async () => []),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
 }));
+
+/**
+ * Renders the app and opens the notes drawer, for the tests that start by
+ * picking a note from the list.
+ */
+async function renderWithNotesOpen() {
+  render(<App />);
+  await userEvent.setup().click(await screen.findByRole('button', {name: 'Notes'}));
+}
 
 beforeAll(() => {
   const rect = {bottom: 0, height: 0, left: 0, right: 0, top: 0, width: 0, x: 0, y: 0, toJSON: () => ({})};
@@ -105,7 +120,14 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
-  GetAILanguage: vi.fn().mockResolvedValue({selected: "", resolved: "en", options: [{code:"",name:"Auto (system language)"},{code:"en",name:"English"}]}),
+  GetAILanguage: vi.fn().mockResolvedValue({
+    selected: '',
+    resolved: 'en',
+    options: [
+      {code: '', name: 'Auto (system language)'},
+      {code: 'en', name: 'English'},
+    ],
+  }),
   SetAILanguage: vi.fn().mockResolvedValue(undefined),
   AttachTag: mocks.attachTag,
   CreateNote: mocks.createNote,
@@ -134,6 +156,12 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SyncBodyTags: mocks.syncBodyTags,
   StartExport: mocks.startExport,
   StartImport: mocks.startImport,
+  ListNotebooks: mocks.listNotebooks,
+  AvailableNotebookName: mocks.availableNotebookName,
+  CreateNotebook: mocks.createNotebook,
+  CreateNoteInNotebook: mocks.createNoteInNotebook,
+  DeleteNotebook: mocks.deleteNotebook,
+  SetNotebookFavorite: mocks.setNotebookFavorite,
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: mocks.listReviewHistory,
   ListDueCards: mocks.listDueCards,
@@ -170,7 +198,12 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   RestoreCachedCopy: mocks.restoreCachedCopy,
   RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
   UpdateNoteWithHash: async (req: any) => {
-    const value = await mocks.updateNote(req.ID ?? req.id, req.Title ?? req.title, req.BodyMarkdown ?? req.bodyMarkdown, req.ExpectedContentHash ?? req.expectedContentHash);
+    const value = await mocks.updateNote(
+      req.ID ?? req.id,
+      req.Title ?? req.title,
+      req.BodyMarkdown ?? req.bodyMarkdown,
+      req.ExpectedContentHash ?? req.expectedContentHash,
+    );
     return value?.Outcome ? value : {Note: value, Outcome: 'saved', RecoverySnapshot: ''};
   },
 }));
@@ -186,11 +219,18 @@ afterEach(() => {
   mocks.setInterfaceLanguage.mockResolvedValue(undefined);
   mocks.machineSummary.mockResolvedValue({ramGB: 16, vramGB: 8});
   mocks.listNotes.mockResolvedValue([]);
+  mocks.listNotebooks.mockResolvedValue([]);
+  mocks.availableNotebookName.mockImplementation(async (name: string) => name);
+  mocks.setNotebookFavorite.mockResolvedValue(undefined);
   mocks.listTagsForNote.mockResolvedValue([]);
   mocks.deleteNote.mockResolvedValue(undefined);
   mocks.removeNoteFromWorkspace.mockResolvedValue(undefined);
   mocks.syncBodyTags.mockResolvedValue([]);
-  mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+  mocks.openDefaultWorkspace.mockResolvedValue({
+    Name: 'Test Workspace',
+    Path: paths.workspaceDB,
+    FilesPath: paths.markdownDir,
+  });
   mocks.createTag.mockResolvedValue(undefined);
   mocks.ollamaReady.mockResolvedValue(false);
   mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
@@ -215,7 +255,11 @@ afterEach(() => {
 mocks.logFilePath.mockResolvedValue(paths.logFile);
 mocks.listNotes.mockResolvedValue([]);
 mocks.listTagsForNote.mockResolvedValue([]);
-mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+mocks.openDefaultWorkspace.mockResolvedValue({
+  Name: 'Test Workspace',
+  Path: paths.workspaceDB,
+  FilesPath: paths.markdownDir,
+});
 mocks.ollamaReady.mockResolvedValue(false);
 mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
@@ -238,7 +282,7 @@ describe('Logbook app shell', () => {
       ])
       .mockRejectedValueOnce(new Error('database unavailable'));
 
-    render(<App />);
+    await renderWithNotesOpen();
     expect(await screen.findByRole('button', {name: /Stale note/i})).toBeInTheDocument();
 
     emitWailsEvent('import:done', {imported: 0});
@@ -256,7 +300,7 @@ describe('Logbook app shell', () => {
       .mockReturnValueOnce(staleRefresh)
       .mockRejectedValueOnce(new Error('workspace is not open'));
 
-    render(<App />);
+    await renderWithNotesOpen();
     await waitFor(() => expect(mocks.listNotes).toHaveBeenCalledTimes(1));
 
     emitWailsEvent('import:done', {imported: 1});
@@ -271,7 +315,11 @@ describe('Logbook app shell', () => {
   });
 
   it('recovers a missing note without leaving stale error state', async () => {
-    mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    mocks.openDefaultWorkspace.mockResolvedValue({
+      Name: 'Test Workspace',
+      Path: paths.workspaceDB,
+      FilesPath: paths.markdownDir,
+    });
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'cached body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
     ]);
@@ -295,7 +343,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
 
     expect(screen.getByRole('region', {name: 'Note recovery'})).toBeInTheDocument();
@@ -312,7 +360,11 @@ describe('Logbook app shell', () => {
   });
 
   it('removes a missing note once and closes its tab', async () => {
-    mocks.openDefaultWorkspace.mockResolvedValue({Name: 'Test Workspace', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    mocks.openDefaultWorkspace.mockResolvedValue({
+      Name: 'Test Workspace',
+      Path: paths.workspaceDB,
+      FilesPath: paths.markdownDir,
+    });
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'cached body', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
     ]);
@@ -326,7 +378,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(screen.getByRole('button', {name: 'Remove from workspace'}));
 
@@ -337,13 +389,23 @@ describe('Logbook app shell', () => {
     });
   });
 
-  it('starts an Obsidian import from the sidebar', async () => {
+  it('opens the import dialog from the sidebar without importing anything yet', async () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await user.click(await screen.findByRole('button', {name: 'Import'}));
+    const importButton = within(screen.getByRole('navigation', {name: 'Main'})).getByRole('button', {name: 'Import'});
+    await user.click(importButton);
 
-    expect(mocks.startImport).toHaveBeenCalledWith('obsidian');
+    const dialog = screen.getByRole('dialog', {name: 'Import'});
+    expect(within(dialog).getByRole('button', {name: /Obsidian vault or folder/})).toHaveFocus();
+    expect(within(dialog).getByRole('button', {name: /TXT or Markdown/})).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', {name: /PDF/})).toBeInTheDocument();
+    expect(mocks.startImport).not.toHaveBeenCalled();
+    expect(mocks.pickObsidianImportFolder).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', {name: 'Import'})).not.toBeInTheDocument();
+    expect(importButton).toHaveFocus();
   });
 
   it('renders the empty shell without placeholder or fake notes', async () => {
@@ -356,20 +418,22 @@ describe('Logbook app shell', () => {
     expect(screen.queryByRole('tab', {name: 'Library'})).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Search notes, tags, or text...')).not.toBeInTheDocument();
     const rail = screen.getByRole('navigation', {name: 'Main'});
-    expect(within(rail).getByRole('button', {name: 'Notes'})).toHaveAttribute('aria-current', 'page');
-    for (const name of ['Chat', 'Study', 'Import', 'Settings']) {
+    expect(within(rail).getByRole('button', {name: 'Today'})).toHaveAttribute('aria-current', 'page');
+    for (const name of ['Notes', 'Chat', 'Study', 'Import', 'Settings']) {
       expect(within(rail).getByRole('button', {name})).not.toHaveAttribute('aria-current');
     }
     expect(screen.queryByRole('button', {name: 'Exports'})).not.toBeInTheDocument();
-    expect(screen.getByRole('complementary', {name: 'Note list'})).toHaveTextContent('No notes yet');
-    expect(screen.getByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', {name: 'Note list'})).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'What are you studying?'})).toBeInTheDocument();
     expect(screen.queryByText('Mitochondria & Cellular Respiration')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', {name: 'Markdown editor'})).not.toBeInTheDocument();
     expect(screen.queryByText(/Please enter your name/i)).not.toBeInTheDocument();
   });
 
   it('shows recovery guidance when the saved workspace folder is unavailable', async () => {
-    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error(`${WORKSPACE_ERROR.FILES_DIR_UNAVAILABLE}: Access is denied.`));
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(
+      new Error(`${WORKSPACE_ERROR.FILES_DIR_UNAVAILABLE}: Access is denied.`),
+    );
 
     render(<App />);
 
@@ -434,7 +498,11 @@ describe('Logbook app shell', () => {
   it('finishes the first run by creating the workspace, saving the flag and opening the app', async () => {
     mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
-    mocks.createDefaultWorkspace.mockResolvedValue({Name: 'Biology', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    mocks.createDefaultWorkspace.mockResolvedValue({
+      Name: 'Biology',
+      Path: paths.workspaceDB,
+      FilesPath: paths.markdownDir,
+    });
     const user = userEvent.setup();
     render(<App />);
 
@@ -518,35 +586,95 @@ describe('Logbook app shell', () => {
 
   it('loads notes from the backend and renders them in the note list', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual', sourcePath: ''},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+        sourcePath: '',
+      },
     ]);
 
-    render(<App />);
+    await renderWithNotesOpen();
 
     expect(await screen.findByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
     expect(screen.queryByText('No notes yet')).not.toBeInTheDocument();
   });
 
-  it('shows vault folders inline in compact note rows', async () => {
+  it('groups the notes of the drawer under their notebooks and sections', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'obsidian', sourcePath: 'Biology/mitochondria.md'},
-      {id: 42, title: 'Bonds', preview: 'Covalent bonds.', updatedAt: '2026-07-06T12:01:00Z', source: 'obsidian', sourcePath: 'Chemistry/bonds.md'},
-      {id: 43, title: 'Notes', preview: 'Root notes.', updatedAt: '2026-07-06T12:02:00Z', source: 'manual', sourcePath: '43-notes.md'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'obsidian',
+        sourcePath: 'Biology/Cells/mitochondria.md',
+      },
+      {
+        id: 42,
+        title: 'Bonds',
+        preview: 'Covalent bonds.',
+        updatedAt: '2026-07-06T12:01:00Z',
+        source: 'obsidian',
+        sourcePath: 'Chemistry/bonds.md',
+      },
+      {
+        id: 43,
+        title: 'Reading list',
+        preview: 'Root notes.',
+        updatedAt: '2026-07-06T12:02:00Z',
+        source: 'manual',
+        sourcePath: '43-notes.md',
+      },
     ]);
+    mocks.listNotebooks.mockResolvedValue([
+      {
+        name: 'Biology',
+        color: 'petrol',
+        favorite: true,
+        loose: false,
+        noteCount: 1,
+        noteIds: [],
+        sections: [{name: 'Cells', noteIds: [41]}],
+      },
+      {name: 'Chemistry', color: 'coral', favorite: false, loose: false, noteCount: 1, noteIds: [42], sections: []},
+      {name: '', color: 'neutral', favorite: false, loose: true, noteCount: 1, noteIds: [43], sections: []},
+    ]);
+    const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
 
-    const mitochondria = await screen.findByRole('button', {name: /Mitochondria/i});
-    const bonds = screen.getByRole('button', {name: /Bonds/i});
+    const drawer = await screen.findByRole('complementary', {name: 'Note list'});
+    const biology = await within(drawer).findByRole('button', {name: 'Biology'});
+    // The first notebook with notes starts open; the others are closed.
+    expect(biology).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(within(drawer).getByRole('group', {name: 'Cells'})).getByRole('button', {name: 'Mitochondria'}),
+    ).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', {name: 'Bonds'})).not.toBeInTheDocument();
 
-    expect(within(mitochondria).getByText('Biology')).toBeInTheDocument();
-    expect(within(bonds).getByText('Chemistry')).toBeInTheDocument();
-    expect(screen.getByText('Root notes.')).toBeInTheDocument();
+    await user.click(within(drawer).getByRole('button', {name: 'Chemistry'}));
+    expect(within(drawer).getByRole('button', {name: 'Bonds'})).toBeInTheDocument();
+    await user.click(within(drawer).getByRole('button', {name: 'Loose notes'}));
+    expect(within(drawer).getByRole('button', {name: 'Reading list'})).toBeInTheDocument();
+
+    await user.click(biology);
+    expect(within(drawer).queryByRole('button', {name: 'Mitochondria'})).not.toBeInTheDocument();
+    // The tree has no counters.
+    expect(drawer).not.toHaveTextContent(/\d/);
   });
 
   it('renders the note as Markdown instead of a raw textarea', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -559,7 +687,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
 
     expect(mocks.getNote).toHaveBeenCalledWith(41);
@@ -567,14 +695,22 @@ describe('Logbook app shell', () => {
     expect(screen.queryByRole('button', {name: 'Back'})).not.toBeInTheDocument();
     expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Mitochondria');
     expect(screen.getByText('Created 2026-07-06 12:00 UTC')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('The **mitochondrion** powers the cell.');
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent(
+      'The **mitochondrion** powers the cell.',
+    );
     expect(screen.getByTestId('live-markdown-editor')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Edit markdown'})).not.toBeInTheDocument();
   });
 
   it('uses a live-preview Markdown editor instead of exposing separate block editors', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -596,7 +732,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
 
     const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});
@@ -608,29 +744,47 @@ describe('Logbook app shell', () => {
 
   it('keeps opened notes as separate tabs and switches between them', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
-      {id: 42, title: 'Plasma Membrane', preview: 'A phospholipid bilayer.', updatedAt: '2026-07-06T12:01:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
+      {
+        id: 42,
+        title: 'Plasma Membrane',
+        preview: 'A phospholipid bilayer.',
+        updatedAt: '2026-07-06T12:01:00Z',
+        source: 'manual',
+      },
     ]);
-    mocks.getNote.mockImplementation((id: number) => Promise.resolve(id === 42 ? {
-      ID: 42,
-      Title: 'Plasma Membrane',
-      BodyMarkdown: 'A phospholipid bilayer.',
-      Source: 'manual',
-      SourcePath: '42-plasma-membrane.md',
-      CreatedAt: '2026-07-06T12:01:00Z',
-      UpdatedAt: '2026-07-06T12:01:00Z',
-    } : {
-      ID: 41,
-      Title: 'Mitochondria',
-      BodyMarkdown: 'ATP powers the cell.',
-      Source: 'manual',
-      SourcePath: '41-mitochondria.md',
-      CreatedAt: '2026-07-06T12:00:00Z',
-      UpdatedAt: '2026-07-06T12:00:00Z',
-    }));
+    mocks.getNote.mockImplementation((id: number) =>
+      Promise.resolve(
+        id === 42
+          ? {
+              ID: 42,
+              Title: 'Plasma Membrane',
+              BodyMarkdown: 'A phospholipid bilayer.',
+              Source: 'manual',
+              SourcePath: '42-plasma-membrane.md',
+              CreatedAt: '2026-07-06T12:01:00Z',
+              UpdatedAt: '2026-07-06T12:01:00Z',
+            }
+          : {
+              ID: 41,
+              Title: 'Mitochondria',
+              BodyMarkdown: 'ATP powers the cell.',
+              Source: 'manual',
+              SourcePath: '41-mitochondria.md',
+              CreatedAt: '2026-07-06T12:00:00Z',
+              UpdatedAt: '2026-07-06T12:00:00Z',
+            },
+      ),
+    );
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     expect(screen.getByRole('tab', {name: 'Mitochondria'})).toHaveAttribute('aria-selected', 'true');
 
@@ -655,38 +809,60 @@ describe('Logbook app shell', () => {
     await user.click(screen.getByRole('button', {name: 'Close Mitochondria'}));
 
     expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
-    expect(await screen.findByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Today'})).toBeInTheDocument();
   });
 
   it('does not keep the previous note tags when switching notes from the workspace tabs', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: '2 Guerra mundial', preview: 'Allies and Axis.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
-      {id: 42, title: 'Fotossintese', preview: 'Chlorophyll captures light.', updatedAt: '2026-07-06T12:01:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: '2 Guerra mundial',
+        preview: 'Allies and Axis.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
+      {
+        id: 42,
+        title: 'Fotossintese',
+        preview: 'Chlorophyll captures light.',
+        updatedAt: '2026-07-06T12:01:00Z',
+        source: 'manual',
+      },
     ]);
-    mocks.getNote.mockImplementation((id: number) => Promise.resolve(id === 42 ? {
-      ID: 42,
-      Title: 'Fotossintese',
-      BodyMarkdown: 'Chlorophyll captures light.',
-      Source: 'manual',
-      SourcePath: '42-fotossintese.md',
-      CreatedAt: '2026-07-06T12:01:00Z',
-      UpdatedAt: '2026-07-06T12:01:00Z',
-    } : {
-      ID: 41,
-      Title: '2 Guerra mundial',
-      BodyMarkdown: 'Allies and Axis.',
-      Source: 'manual',
-      SourcePath: '41-2-guerra-mundial.md',
-      CreatedAt: '2026-07-06T12:00:00Z',
-      UpdatedAt: '2026-07-06T12:00:00Z',
-    }));
+    mocks.getNote.mockImplementation((id: number) =>
+      Promise.resolve(
+        id === 42
+          ? {
+              ID: 42,
+              Title: 'Fotossintese',
+              BodyMarkdown: 'Chlorophyll captures light.',
+              Source: 'manual',
+              SourcePath: '42-fotossintese.md',
+              CreatedAt: '2026-07-06T12:01:00Z',
+              UpdatedAt: '2026-07-06T12:01:00Z',
+            }
+          : {
+              ID: 41,
+              Title: '2 Guerra mundial',
+              BodyMarkdown: 'Allies and Axis.',
+              Source: 'manual',
+              SourcePath: '41-2-guerra-mundial.md',
+              CreatedAt: '2026-07-06T12:00:00Z',
+              UpdatedAt: '2026-07-06T12:00:00Z',
+            },
+      ),
+    );
     let resolveFotossinteseTags: (tags: unknown) => void = () => {};
-    mocks.listTagsForNote.mockImplementation((id: number) => (id === 42
-      ? new Promise((resolve) => { resolveFotossinteseTags = resolve; })
-      : Promise.resolve([{ID: 7, Name: 'historia', CreatedAt: '2026-07-06T12:00:00Z'}])));
+    mocks.listTagsForNote.mockImplementation((id: number) =>
+      id === 42
+        ? new Promise((resolve) => {
+            resolveFotossinteseTags = resolve;
+          })
+        : Promise.resolve([{ID: 7, Name: 'historia', CreatedAt: '2026-07-06T12:00:00Z'}]),
+    );
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /2 Guerra mundial/i}));
     expect(await screen.findByText('historia')).toBeInTheDocument();
 
@@ -707,7 +883,13 @@ describe('Logbook app shell', () => {
 
   it('shows a tags area with a plus button and creates a tag from typed input', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -721,7 +903,7 @@ describe('Logbook app shell', () => {
     mocks.createTag.mockResolvedValue({ID: 5, Name: 'biology', CreatedAt: '2026-07-06T12:00:00Z'});
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(await screen.findByRole('button', {name: 'Add tag'}));
     await user.type(screen.getByPlaceholderText('Type a tag'), 'biology');
@@ -736,7 +918,13 @@ describe('Logbook app shell', () => {
     const longTag = 'neuroanatomy-and-cell-biology';
     const limitedTag = longTag.slice(0, 24);
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -750,7 +938,7 @@ describe('Logbook app shell', () => {
     mocks.createTag.mockResolvedValue({ID: 5, Name: limitedTag, CreatedAt: '2026-07-06T12:00:00Z'});
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(await screen.findByRole('button', {name: 'Add tag'}));
     const tagInput = screen.getByPlaceholderText('Type a tag');
@@ -783,21 +971,27 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
-    const noteList = screen.getByRole('complementary', {name: 'Note list'});
-    expect(noteList).toHaveClass('translate-x-0');
-    await user.click(screen.getByRole('button', {name: 'New note'}));
+    await renderWithNotesOpen();
+    await user.click(
+      within(screen.getByRole('complementary', {name: 'Note list'})).getByRole('button', {name: 'New note'}),
+    );
     await replaceMarkdownEditorText(user, 'Fresh **note**');
 
     await waitFor(() => {
       expect(mocks.updateNote).toHaveBeenCalledWith(99, 'Untitled', 'Fresh **note**', '');
     });
-    expect(noteList).toHaveClass('-translate-x-full');
+    expect(screen.queryByRole('complementary', {name: 'Note list'})).not.toBeInTheDocument();
   });
 
   it('autosaves note edits without showing a save button', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -819,7 +1013,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, 'ATP stores energy.');
 
@@ -858,7 +1052,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, 'latest draft');
 
@@ -885,28 +1079,36 @@ describe('Logbook app shell', () => {
     let resolveFirstSave!: (value: unknown) => void;
     let resolveSecondSave!: (value: unknown) => void;
     mocks.updateNote
-      .mockImplementationOnce(() => new Promise((resolve) => {
-        resolveFirstSave = resolve;
-      }))
-      .mockImplementationOnce(() => new Promise((resolve) => {
-        resolveSecondSave = resolve;
-      }))
-      .mockImplementationOnce((_id, _title, bodyMarkdown, expectedContentHash) => Promise.resolve({
-        Note: {
-          ID: 41,
-          Title: 'Mitochondria',
-          BodyMarkdown: bodyMarkdown,
-          ContentHash: 'hash-3',
-          FileStatus: 'ok',
-          Source: 'manual',
-          SourcePath: '41-mitochondria.md',
-        },
-        Outcome: expectedContentHash === 'hash-2' ? 'saved' : 'conflict_resolved',
-        RecoverySnapshot: expectedContentHash === 'hash-2' ? '' : '.logbook/snapshots/41-false-conflict.md',
-      }));
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstSave = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecondSave = resolve;
+          }),
+      )
+      .mockImplementationOnce((_id, _title, bodyMarkdown, expectedContentHash) =>
+        Promise.resolve({
+          Note: {
+            ID: 41,
+            Title: 'Mitochondria',
+            BodyMarkdown: bodyMarkdown,
+            ContentHash: 'hash-3',
+            FileStatus: 'ok',
+            Source: 'manual',
+            SourcePath: '41-mitochondria.md',
+          },
+          Outcome: expectedContentHash === 'hash-2' ? 'saved' : 'conflict_resolved',
+          RecoverySnapshot: expectedContentHash === 'hash-2' ? '' : '.logbook/snapshots/41-false-conflict.md',
+        }),
+      );
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
 
     await replaceMarkdownEditorText(user, 'draft one');
@@ -984,7 +1186,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, 'unsaved draft');
 
@@ -998,6 +1200,8 @@ describe('Logbook app shell', () => {
 
     await user.click(screen.getByRole('button', {name: 'Notes'}));
     await user.click(screen.getByRole('button', {name: /Cell Membrane/i}));
+    // The switch is refused, so the drawer stays open over the unsaved note.
+    await user.click(screen.getByRole('button', {name: 'Close notes panel'}));
 
     expect(mocks.updateNote).toHaveBeenCalledTimes(1);
     expect(mocks.getNote).toHaveBeenCalledTimes(1);
@@ -1018,7 +1222,9 @@ describe('Logbook app shell', () => {
       SourcePath: '41-mitochondria.md',
     });
     let resolveFirst!: (value: unknown) => void;
-    const firstSave = new Promise((resolve) => { resolveFirst = resolve; });
+    const firstSave = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
     mocks.updateNote
       .mockImplementationOnce(() => firstSave)
       .mockResolvedValueOnce({
@@ -1032,7 +1238,7 @@ describe('Logbook app shell', () => {
       });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, 'first draft');
     await waitFor(() => expect(mocks.updateNote).toHaveBeenCalledTimes(1));
@@ -1056,7 +1262,13 @@ describe('Logbook app shell', () => {
 
   it('accepts Markdown heading commands in the live editor', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1078,7 +1290,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, '## Cell Notes');
 
@@ -1089,7 +1301,13 @@ describe('Logbook app shell', () => {
 
   it('renders level-one through level-three headings while keeping their Markdown source editable', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1100,7 +1318,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, '# Biology\n## Cell Notes\n### Energy');
 
@@ -1117,12 +1335,20 @@ describe('Logbook app shell', () => {
     expect(getComputedStyle(headingOne!).fontWeight).toBe('600');
     expect(getComputedStyle(headingTwo!).fontWeight).toBe('600');
     expect(getComputedStyle(headingThree!).fontWeight).toBe('600');
-    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent('# Biology## Cell Notes### Energy');
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent(
+      '# Biology## Cell Notes### Energy',
+    );
   });
 
   it('renders the complete text between single asterisks as emphasis', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1133,7 +1359,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await replaceMarkdownEditorText(user, '*ola*\nplain *mundo* text');
 
@@ -1165,7 +1391,13 @@ describe('Logbook app shell', () => {
       '[[Cell Biology]] ![[diagram.png]] #biology/cells',
     ].join('\n');
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Diagnostics', preview: 'Markdown diagnostics.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Diagnostics',
+        preview: 'Markdown diagnostics.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1177,10 +1409,12 @@ describe('Logbook app shell', () => {
       UpdatedAt: '2026-07-06T12:00:00Z',
     });
     mocks.listTagsForNote.mockResolvedValue([]);
-    mocks.createTag.mockImplementation((name: string) => Promise.resolve({ID: Math.random(), Name: name, CreatedAt: '2026-07-06T12:00:00Z'}));
+    mocks.createTag.mockImplementation((name: string) =>
+      Promise.resolve({ID: Math.random(), Name: name, CreatedAt: '2026-07-06T12:00:00Z'}),
+    );
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Diagnostics/i}));
 
     await waitFor(() => {
@@ -1208,7 +1442,13 @@ describe('Logbook app shell', () => {
 
   it('does not turn body hashtags into tags on autosave', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Cell Notes', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Cell Notes',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1231,7 +1471,7 @@ describe('Logbook app shell', () => {
     mocks.listTagsForNote.mockResolvedValue([]);
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Cell Notes/i}));
 
     expect(screen.queryByText('biology')).not.toBeInTheDocument();
@@ -1249,7 +1489,11 @@ describe('Logbook app shell', () => {
   it('imports a Markdown file during the first run and lists it when the app opens', async () => {
     mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
-    mocks.createDefaultWorkspace.mockResolvedValue({Name: 'My study notes', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    mocks.createDefaultWorkspace.mockResolvedValue({
+      Name: 'My study notes',
+      Path: paths.workspaceDB,
+      FilesPath: paths.markdownDir,
+    });
     mocks.importFile.mockResolvedValue({
       ID: 41,
       Title: 'Mitochondria',
@@ -1261,7 +1505,13 @@ describe('Logbook app shell', () => {
     });
     mocks.pickTXTImportFile.mockResolvedValue(paths.markdownImport);
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'markdown'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'markdown',
+      },
     ]);
     const user = userEvent.setup();
 
@@ -1284,13 +1534,17 @@ describe('Logbook app shell', () => {
 
     // The workspace already exists from the import, so it is not created twice.
     expect(mocks.createDefaultWorkspace).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Keep writing Mitochondria'})).toBeInTheDocument();
   });
 
   it('starts an Obsidian vault import in the first run and shows its progress once the app opens', async () => {
     mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
-    mocks.createDefaultWorkspace.mockResolvedValue({Name: 'My study notes', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    mocks.createDefaultWorkspace.mockResolvedValue({
+      Name: 'My study notes',
+      Path: paths.workspaceDB,
+      FilesPath: paths.markdownDir,
+    });
     mocks.listNotes.mockResolvedValue([]);
     mocks.startObsidianImport.mockResolvedValue(undefined);
     mocks.pickObsidianImportFolder.mockResolvedValue(paths.obsidianVault);
@@ -1320,7 +1574,13 @@ describe('Logbook app shell', () => {
 
   it('deletes a note with confirmation and removes it from tabs and list', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1333,7 +1593,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     expect(screen.getByRole('tab', {name: 'Mitochondria'})).toBeInTheDocument();
 
@@ -1345,17 +1605,29 @@ describe('Logbook app shell', () => {
     await waitFor(() => {
       expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
     });
-    expect(await screen.findByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Today'})).toBeInTheDocument();
   });
 
   it('filters notes by search text and source type from a filter menu', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
-      {id: 42, title: 'Plasma Membrane', preview: 'A phospholipid bilayer.', updatedAt: '2026-07-06T12:01:00Z', source: 'markdown'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
+      {
+        id: 42,
+        title: 'Plasma Membrane',
+        preview: 'A phospholipid bilayer.',
+        updatedAt: '2026-07-06T12:01:00Z',
+        source: 'markdown',
+      },
     ]);
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     expect(await screen.findByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: /Plasma Membrane/i})).toBeInTheDocument();
 
@@ -1364,8 +1636,8 @@ describe('Logbook app shell', () => {
     expect(screen.queryByRole('button', {name: /Plasma Membrane/i})).not.toBeInTheDocument();
 
     await user.clear(screen.getByPlaceholderText('Filter notes...'));
-    await user.click(screen.getByRole('button', {name: 'Filter: All'}));
-    await user.click(screen.getByRole('menuitem', {name: 'Markdown'}));
+    await user.click(screen.getByRole('button', {name: 'Filter by source'}));
+    await user.click(screen.getByRole('menuitemradio', {name: 'Markdown'}));
 
     expect(screen.queryByRole('button', {name: /Mitochondria/i})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: /Plasma Membrane/i})).toBeInTheDocument();
@@ -1375,7 +1647,7 @@ describe('Logbook app shell', () => {
     mocks.listNotes.mockResolvedValue(null);
     mocks.listTagsForNote.mockResolvedValue(null);
 
-    render(<App />);
+    await renderWithNotesOpen();
 
     await waitFor(() => {
       expect(screen.getByText('No notes yet')).toBeInTheDocument();
@@ -1384,7 +1656,13 @@ describe('Logbook app shell', () => {
 
   it('opens and closes the AI study panel from Study with AI', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1397,7 +1675,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
 
@@ -1411,7 +1689,13 @@ describe('Logbook app shell', () => {
 
   it('opens the chat tab from Ask AI with the chat title', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1424,7 +1708,7 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(screen.getByRole('button', {name: 'Ask AI'}));
 
@@ -1435,7 +1719,13 @@ describe('Logbook app shell', () => {
 
   it('wraps the note editor chrome so Study with AI does not overflow', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1447,7 +1737,7 @@ describe('Logbook app shell', () => {
       UpdatedAt: '2026-07-06T12:00:00Z',
     });
 
-    render(<App />);
+    await renderWithNotesOpen();
     await userEvent.setup().click(await screen.findByRole('button', {name: /Mitochondria/i}));
     const editor = screen.getByLabelText('Note editor');
     const header = editor.querySelector('header');
@@ -1499,14 +1789,24 @@ describe('Logbook app shell', () => {
     await user.click(await screen.findByRole('button', {name: 'Chat'}));
 
     expect(await screen.findByLabelText('General chat')).toBeInTheDocument();
-    expect(screen.getByText('Ask anything about your study material. Citations show which notes and references informed each answer.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Ask anything about your study material. Citations show which notes and references informed each answer.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Search across your library…')).toBeInTheDocument();
     expect(mocks.listGeneralChatMessages).toHaveBeenCalled();
   });
 
   it('keeps Ask AI side chat after visiting general chat', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1518,13 +1818,15 @@ describe('Logbook app shell', () => {
       UpdatedAt: '2026-07-06T12:00:00Z',
     });
     const user = userEvent.setup();
-    render(<App />);
+    await renderWithNotesOpen();
 
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(screen.getByRole('button', {name: 'Chat'}));
     expect(await screen.findByLabelText('General chat')).toBeInTheDocument();
 
+    // Notes leaves the chat for the open note, with the drawer over it.
     await user.click(screen.getByRole('button', {name: 'Notes'}));
+    await user.click(await screen.findByRole('button', {name: 'Mitochondria'}));
     await user.click(await screen.findByRole('button', {name: 'Ask AI'}));
 
     expect(screen.getByRole('heading', {name: 'Ask AI about this note'})).toBeInTheDocument();
@@ -1533,7 +1835,13 @@ describe('Logbook app shell', () => {
 
   it('automatically collapses the note list when selecting or opening a note', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1546,17 +1854,15 @@ describe('Logbook app shell', () => {
     });
     const user = userEvent.setup();
 
-    render(<App />);
-    const noteList = screen.getByRole('complementary', {name: 'Note list'});
-    expect(noteList).toHaveClass('translate-x-0');
+    await renderWithNotesOpen();
+    expect(screen.getByRole('complementary', {name: 'Note list'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Notes'})).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
 
     expect(mocks.getNote).toHaveBeenCalledWith(41);
-    expect(noteList).toHaveClass('-translate-x-full');
     await waitFor(() => {
-      expect(noteList).toHaveAttribute('aria-hidden', 'true');
-      expect(noteList).toHaveAttribute('inert');
+      expect(screen.queryByRole('complementary', {name: 'Note list'})).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Notes'})).toHaveAttribute('aria-expanded', 'false');
       expect(screen.getByLabelText('Note title')).toHaveFocus();
     });
@@ -1564,10 +1870,16 @@ describe('Logbook app shell', () => {
 
   it('moves focus to the Notes control when the list is closed from inside', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     const user = userEvent.setup();
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: 'Close notes panel'}));
     await waitFor(() => {
       expect(screen.getByRole('button', {name: 'Notes'})).toHaveFocus();
@@ -1576,7 +1888,13 @@ describe('Logbook app shell', () => {
 
   it('focuses the open study tab when a note is created away from the editor', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1597,7 +1915,7 @@ describe('Logbook app shell', () => {
       UpdatedAt: '2026-07-06T12:00:00Z',
     });
     const user = userEvent.setup();
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(await screen.findByRole('tab', {name: 'Flashcards'}));
     await user.click(screen.getByRole('button', {name: 'Notes'}));
@@ -1610,7 +1928,13 @@ describe('Logbook app shell', () => {
 
   it('renders an accessible trash icon for note deletion', async () => {
     mocks.listNotes.mockResolvedValue([
-      {id: 41, title: 'Mitochondria', preview: 'ATP powers the cell.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+      {
+        id: 41,
+        title: 'Mitochondria',
+        preview: 'ATP powers the cell.',
+        updatedAt: '2026-07-06T12:00:00Z',
+        source: 'manual',
+      },
     ]);
     mocks.getNote.mockResolvedValue({
       ID: 41,
@@ -1622,11 +1946,200 @@ describe('Logbook app shell', () => {
       UpdatedAt: '2026-07-06T12:00:00Z',
     });
     const user = userEvent.setup();
-    render(<App />);
+    await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
 
     const deleteBtn = screen.getByRole('button', {name: 'Delete note'});
     expect(deleteBtn.querySelector('svg')).toBeInTheDocument();
     expect(deleteBtn).not.toHaveTextContent('Delete');
+  });
+
+  describe('Today and notebooks', () => {
+    const biology = {
+      name: 'Biology',
+      color: 'petrol',
+      favorite: false,
+      loose: false,
+      noteCount: 1,
+      noteIds: [],
+      sections: [{name: 'Cells', noteIds: [41]}],
+    };
+    const loose = {name: '', color: 'neutral', favorite: false, loose: true, noteCount: 1, noteIds: [42], sections: []};
+
+    function withShelf() {
+      mocks.listNotes.mockResolvedValue([
+        {
+          id: 41,
+          title: 'Mitochondria',
+          preview: 'ATP powers the cell.',
+          updatedAt: '2026-07-06T12:00:00Z',
+          source: 'manual',
+          sourcePath: 'Biology/Cells/41-mitochondria.md',
+        },
+        {
+          id: 42,
+          title: 'Reading list',
+          preview: 'Books.',
+          updatedAt: '2026-07-05T12:00:00Z',
+          source: 'manual',
+          sourcePath: '42-reading-list.md',
+        },
+      ]);
+      mocks.listNotebooks.mockResolvedValue([biology, loose]);
+      mocks.listDueCards.mockResolvedValue([{noteId: 41}, {noteId: 41}, {noteId: 42}] as never);
+    }
+
+    it('opens on Today, which has its own place in the rail', async () => {
+      withShelf();
+      const user = userEvent.setup();
+      render(<App />);
+
+      expect(await screen.findByRole('heading', {level: 1, name: 'Today'})).toBeInTheDocument();
+      const rail = screen.getByRole('navigation', {name: 'Main'});
+      expect(
+        within(rail)
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Expand menu', 'Today', 'Notes', 'Chat', 'Study', 'Import', 'Settings']);
+      expect(within(rail).getByRole('button', {name: 'Today'})).toHaveAttribute('aria-current', 'page');
+      expect(await screen.findByRole('button', {name: 'Review 3 cards due Start'})).toBeInTheDocument();
+      expect(await screen.findByRole('button', {name: /^Mitochondria Notebook: Biology/})).toBeInTheDocument();
+
+      await user.click(within(rail).getByRole('button', {name: 'Settings'}));
+      expect(within(rail).getByRole('button', {name: 'Today'})).not.toHaveAttribute('aria-current');
+      await user.click(within(rail).getByRole('button', {name: 'Today'}));
+      expect(await screen.findByRole('heading', {level: 1, name: 'Today'})).toBeInTheDocument();
+    });
+
+    it('opens a notebook from Today and starts a note in the open section', async () => {
+      withShelf();
+      mocks.createNoteInNotebook.mockResolvedValue({
+        ID: 50,
+        Title: 'Untitled',
+        BodyMarkdown: '',
+        Source: 'manual',
+        SourcePath: 'Biology/Cells/50-untitled.md',
+      });
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', {name: 'Biology'}));
+      expect(await screen.findByRole('heading', {level: 1, name: 'Biology'})).toBeInTheDocument();
+      expect(await screen.findByText('1 note, 2 cards due')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('navigation', {name: 'Main'})).getByRole('button', {name: 'Notes'}),
+      ).toHaveAttribute('aria-current', 'page');
+
+      await user.click(screen.getByRole('tab', {name: 'Cells'}));
+      await user.click(screen.getByRole('button', {name: 'New note'}));
+      expect(mocks.createNoteInNotebook).toHaveBeenCalledWith('Biology', 'Cells', 'Untitled', '');
+      expect(await screen.findByRole('tab', {name: 'Untitled'})).toHaveAttribute('aria-selected', 'true');
+      expect(mocks.createNote).not.toHaveBeenCalled();
+    });
+
+    it('creates a notebook from the shelf and opens it', async () => {
+      withShelf();
+      mocks.createNotebook.mockResolvedValue({
+        name: 'Chemistry',
+        color: 'moss',
+        favorite: false,
+        loose: false,
+        noteCount: 0,
+        noteIds: [],
+        sections: [],
+      });
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', {name: 'All notebooks'}));
+      expect(await screen.findByRole('heading', {level: 1, name: 'Notebooks'})).toBeInTheDocument();
+      await user.click(screen.getByRole('button', {name: 'New notebook'}));
+      const dialog = screen.getByRole('dialog', {name: 'New notebook'});
+      await user.type(within(dialog).getByRole('textbox', {name: 'Name'}), 'Chemistry');
+      await user.click(within(dialog).getByRole('radio', {name: 'Moss'}));
+      mocks.listNotebooks.mockResolvedValue([
+        biology,
+        {name: 'Chemistry', color: 'moss', favorite: false, loose: false, noteCount: 0, noteIds: [], sections: []},
+        loose,
+      ]);
+      await user.click(within(dialog).getByRole('button', {name: 'Create notebook'}));
+
+      expect(mocks.createNotebook).toHaveBeenCalledWith('Chemistry', 'moss');
+      expect(await screen.findByRole('heading', {level: 1, name: 'Chemistry'})).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('deletes a notebook only after the confirmation and says when its folder stays', async () => {
+      withShelf();
+      mocks.deleteNotebook.mockResolvedValue({movedNotes: 1, folderKept: true});
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', {name: 'Biology'}));
+      await user.click(await screen.findByRole('button', {name: 'More actions'}));
+      await user.click(screen.getByRole('menuitem', {name: 'Delete notebook'}));
+      const dialog = screen.getByRole('dialog', {name: 'Delete Biology?'});
+      expect(dialog).toHaveTextContent('Its 1 note moves to Loose notes. No note is deleted.');
+      expect(mocks.deleteNotebook).not.toHaveBeenCalled();
+
+      await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(mocks.deleteNotebook).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', {name: 'More actions'}));
+      await user.click(screen.getByRole('menuitem', {name: 'Delete notebook'}));
+      await user.click(
+        within(screen.getByRole('dialog', {name: 'Delete Biology?'})).getByRole('button', {name: 'Delete notebook'}),
+      );
+
+      expect(mocks.deleteNotebook).toHaveBeenCalledWith('Biology');
+      expect(
+        await screen.findByText(/Biology still has files that are not notes, so its folder stays/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', {level: 1, name: 'Notebooks'})).toBeInTheDocument();
+    });
+
+    it('marks a favourite from Today and reads the shelf again', async () => {
+      withShelf();
+      const user = userEvent.setup();
+      render(<App />);
+
+      const star = await screen.findByRole('button', {name: 'Favorite Biology'});
+      expect(star).toHaveAttribute('aria-pressed', 'false');
+      mocks.listNotebooks.mockResolvedValue([{...biology, favorite: true}, loose]);
+      await user.click(star);
+
+      expect(mocks.setNotebookFavorite).toHaveBeenCalledWith('Biology', true);
+      await waitFor(() =>
+        expect(screen.getByRole('button', {name: 'Favorite Biology'})).toHaveAttribute('aria-pressed', 'true'),
+      );
+    });
+
+    it('opens the drawer over Today and closes it when a note is picked', async () => {
+      withShelf();
+      mocks.getNote.mockResolvedValue({
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'ATP',
+        Source: 'manual',
+        SourcePath: 'Biology/Cells/41-mitochondria.md',
+      });
+      const user = userEvent.setup();
+      render(<App />);
+      await screen.findByRole('heading', {level: 1, name: 'Today'});
+
+      const notesButton = screen.getByRole('button', {name: 'Notes'});
+      await user.click(notesButton);
+      const drawer = screen.getByRole('complementary', {name: 'Note list'});
+      expect(notesButton).toHaveAttribute('aria-expanded', 'true');
+      // Today stays behind the drawer, out of reach.
+      expect(screen.queryByRole('heading', {level: 1, name: 'Today'})).not.toBeInTheDocument();
+      expect(document.querySelector('.lb-view')).toHaveAttribute('inert');
+
+      await user.click(within(drawer).getByRole('button', {name: 'Mitochondria'}));
+      await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Note list'})).not.toBeInTheDocument());
+      expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Mitochondria');
+      expect(document.querySelector('.lb-view')).not.toHaveAttribute('inert');
+    });
   });
 });

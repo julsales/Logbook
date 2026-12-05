@@ -1,0 +1,180 @@
+import '@testing-library/jest-dom/vitest';
+import {cleanup, render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {useState} from 'react';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {NotesDrawer} from '../components/NotesDrawer';
+import {note, notebook, notes, shelf} from './notebookFixtures';
+
+afterEach(cleanup);
+
+type DrawerProps = Parameters<typeof NotesDrawer>[0];
+
+/** The drawer with the search and filter state its parent keeps. */
+function Harness(props: Partial<DrawerProps>) {
+  const [searchText, setSearchText] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  return (
+    <NotesDrawer
+      open
+      notes={notes}
+      notebooks={shelf}
+      searchText={searchText}
+      sourceFilter={sourceFilter}
+      onClose={vi.fn()}
+      onCreateNote={vi.fn()}
+      onOpenNote={vi.fn()}
+      onSearchChange={setSearchText}
+      onSourceFilterChange={setSourceFilter}
+      onAllNotebooks={vi.fn()}
+      onNewNotebook={vi.fn()}
+      {...props}
+    />
+  );
+}
+
+function noteTitles(): string[] {
+  return Array.from(document.querySelectorAll('.lb-tn')).map((row) => row.textContent ?? '');
+}
+
+describe('NotesDrawer', () => {
+  it('renders nothing while it is closed', () => {
+    render(<Harness open={false} />);
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('shows the notebooks as a tree, with the open note and its notebook expanded', () => {
+    render(<Harness activeNoteID={2} />);
+    const drawer = screen.getByRole('complementary', {name: 'Note list'});
+
+    const groups = ['Biology', 'History', 'Chemistry', 'Math', 'University', 'Loose notes'];
+    for (const name of groups) {
+      expect(within(drawer).getByRole('button', {name})).toHaveAttribute(
+        'aria-expanded',
+        name === 'Biology' ? 'true' : 'false',
+      );
+    }
+    // Notes directly in the notebook come first, then each section.
+    expect(noteTitles()).toEqual(['Reading plan', 'Cell respiration', 'Mitochondria', 'Photosynthesis']);
+    expect(
+      within(within(drawer).getByRole('group', {name: 'Plants'})).getByRole('button', {name: 'Photosynthesis'}),
+    ).toHaveAttribute('aria-current', 'true');
+    expect(within(drawer).getByRole('button', {name: 'Reading plan'})).not.toHaveAttribute('aria-current');
+  });
+
+  it('opens and closes a notebook, and shows no counters', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    const drawer = screen.getByRole('complementary', {name: 'Note list'});
+
+    await user.click(within(drawer).getByRole('button', {name: 'History'}));
+    expect(within(drawer).getByRole('button', {name: 'French Revolution'})).toBeInTheDocument();
+    await user.click(within(drawer).getByRole('button', {name: 'Biology'}));
+    expect(within(drawer).queryByRole('button', {name: 'Reading plan'})).not.toBeInTheDocument();
+    await user.click(within(drawer).getByRole('button', {name: 'Chemistry'}));
+    expect(
+      within(within(drawer).getByRole('group', {name: 'Chemistry'})).getByText('No notes yet'),
+    ).toBeInTheDocument();
+    expect(drawer).not.toHaveTextContent(/\d/);
+  });
+
+  it('picks a note and reports it, so the app can close the drawer', async () => {
+    const user = userEvent.setup();
+    const onOpenNote = vi.fn();
+    render(<Harness onOpenNote={onOpenNote} />);
+
+    await user.click(screen.getByRole('button', {name: 'Mitochondria'}));
+    expect(onOpenNote).toHaveBeenCalledWith(3);
+  });
+
+  it('searches titles and previews, opening every notebook that matches', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(screen.getByRole('searchbox', {name: 'Filter notes'}), 're');
+    expect(noteTitles()).toEqual([
+      'Reading plan',
+      'Cell respiration',
+      'French Revolution',
+      'Treaty of Versailles',
+      'Reading list',
+    ]);
+    expect(screen.queryByRole('button', {name: 'Chemistry'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'History'})).toHaveAttribute('aria-expanded', 'true');
+
+    await user.clear(screen.getByRole('searchbox', {name: 'Filter notes'}));
+    await user.type(screen.getByRole('searchbox', {name: 'Filter notes'}), 'about course');
+    expect(noteTitles()).toEqual(['Course plan']);
+
+    await user.clear(screen.getByRole('searchbox', {name: 'Filter notes'}));
+    await user.type(screen.getByRole('searchbox', {name: 'Filter notes'}), 'zzz');
+    expect(screen.getByText('No notes match this filter.')).toBeInTheDocument();
+  });
+
+  it('keeps the source filter behind an icon', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    const filter = screen.getByRole('button', {name: 'Filter by source'});
+    await user.click(filter);
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
+      'All sources',
+      'Written here',
+      'Markdown',
+      'Folder or Obsidian',
+      'TXT',
+      'PDF',
+    ]);
+    expect(screen.getByRole('menuitemradio', {name: 'All sources'})).toBeChecked();
+
+    await user.click(screen.getByRole('menuitemradio', {name: 'Folder or Obsidian'}));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(noteTitles()).toEqual(['French Revolution', 'Treaty of Versailles']);
+    expect(filter).toHaveAttribute('data-active', 'true');
+  });
+
+  it('closes with Esc and from the close button, and offers new note and notebooks', async () => {
+    const user = userEvent.setup();
+    const handlers = {onClose: vi.fn(), onCreateNote: vi.fn(), onAllNotebooks: vi.fn(), onNewNotebook: vi.fn()};
+    render(<Harness {...handlers} />);
+
+    await user.click(screen.getByRole('button', {name: 'New note'}));
+    expect(handlers.onCreateNote).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', {name: 'All notebooks'}));
+    expect(handlers.onAllNotebooks).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', {name: 'New notebook'}));
+    expect(handlers.onNewNotebook).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', {name: 'Close notes panel'}));
+    expect(handlers.onClose).toHaveBeenCalledTimes(1);
+    screen.getByRole('searchbox', {name: 'Filter notes'}).focus();
+    await user.keyboard('{Escape}');
+    expect(handlers.onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists a note the shelf does not know yet under Loose notes', () => {
+    render(<Harness notes={[note(77, 'Just created', '2026-11-04T10:00:00Z')]} notebooks={[]} />);
+
+    expect(screen.getByRole('button', {name: 'Loose notes'})).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', {name: 'Just created'})).toBeInTheDocument();
+  });
+
+  it('says so when the workspace has no notes', () => {
+    render(<Harness notes={[]} notebooks={[]} />);
+    expect(screen.getByText('No notes yet')).toBeInTheDocument();
+  });
+
+  it('does not mount every row of a very large notebook', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({length: 2000}, (_, index) =>
+      note(index + 1, `Note ${String(index + 1).padStart(4, '0')}`, '2026-01-01T00:00:00Z'),
+    );
+    const big = notebook({name: 'Vault', noteIds: many.map((entry) => entry.id)});
+    render(<Harness notes={many} notebooks={[big]} />);
+
+    expect(noteTitles().length).toBeLessThan(250);
+    await user.click(screen.getByRole('button', {name: 'Show 200 more'}));
+    expect(screen.getByRole('button', {name: 'Note 0400'})).toBeInTheDocument();
+    expect(noteTitles().length).toBeLessThan(450);
+  });
+});

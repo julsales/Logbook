@@ -1,0 +1,1044 @@
+/*
+ * Today, the notebooks, the notes drawer and the import dialog. Plain
+ * interface, no ruled paper: these screens organise work (DESIGN.md).
+ * Values come from the tokens; the shared controls are in ui.css.
+ */
+@layer components {
+  /* ---------- Notebook colours ---------- */
+  .lb-n0 {
+    --nbc: var(--nb0);
+  }
+  .lb-n1 {
+    --nbc: var(--nb1);
+  }
+  .lb-n2 {
+    --nbc: var(--nb2);
+  }
+  .lb-n3 {
+    --nbc: var(--nb3);
+  }
+  .lb-n4 {
+    --nbc: var(--nb4);
+  }
+  .lb-n5 {
+    --nbc: var(--nb5);
+  }
+  .lb-n6 {
+    --nbc: var(--nb6);
+  }
+  .lb-bk {
+    color: var(--nbc);
+  }
+  .lb-bk.m {
+    width: 32px;
+    height: 32px;
+    stroke-width: 1.6;
+  }
+  .lb-bk.l {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* ---------- Page ---------- */
+  .lb-view {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .lb-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden auto;
+  }
+  .lb-page {
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 48px 40px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    font: 400 16px/1.65 var(--ui);
+    color: var(--text);
+  }
+  .lb-page > .lb-ln {
+    align-self: flex-start;
+    margin-bottom: -24px;
+  }
+  .lb-ph {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .lb-pht {
+    flex: 1 1 240px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .lb-nbh {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .lb-nbh > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- Favourite star ---------- */
+  .lb-nbf {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--text2);
+    cursor: pointer;
+  }
+  .lb-nbf:hover {
+    background: var(--elevated);
+    color: var(--text);
+  }
+  .lb-nbf[aria-pressed='true'] .lb-i {
+    fill: currentColor;
+    color: var(--primary);
+  }
+  .lb-nbf:active {
+    transform: translateY(1px);
+  }
+
+  /* ---------- Today ---------- */
+  .lb-hgrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .lb-hk {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    padding: 32px 32px 32px 24px;
+    border-radius: var(--r-box);
+    background: var(--hkbg);
+    overflow: hidden;
+  }
+  .lb-hka {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .lb-hp {
+    min-height: 72px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+    color: var(--text);
+    font: 400 16px/1.5 var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-hp:hover {
+    background: var(--elevated);
+  }
+  .lb-hp:active {
+    transform: translateY(1px);
+  }
+  .lb-hp > .lb-i:first-child {
+    color: var(--primary);
+  }
+  .lb-hp > .lb-i:last-child {
+    color: var(--text2);
+  }
+  .lb-hpt {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .lb-hpt b {
+    font: 500 20px/1.3 var(--note);
+  }
+  .lb-hpt .lb-lbl {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The Start label inside the Review tile looks like the primary button but
+     the whole tile is the control. */
+  .lb-hp .lb-btn {
+    flex: none;
+    height: 40px;
+    padding: 0 16px;
+    pointer-events: none;
+  }
+  .lb-hki {
+    flex: none;
+    width: 220px;
+    height: 120px;
+  }
+  .lb-hki .p1 {
+    fill: var(--paper);
+    opacity: 0.7;
+  }
+  .lb-hki .p2 {
+    fill: var(--card);
+    filter: drop-shadow(0 2px 6px rgba(28, 35, 48, 0.1));
+  }
+  .lb-hki .l {
+    fill: none;
+    stroke: var(--line);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+  .lb-hki .m {
+    fill: none;
+    stroke: var(--margin);
+    stroke-width: 4;
+    stroke-linecap: round;
+  }
+  .lb-hki .c {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+  .lb-hki .d {
+    fill: var(--margin);
+  }
+  .lb-hki .o {
+    fill: none;
+    stroke: var(--primary);
+    stroke-width: 1.2;
+  }
+  .lb-hsec {
+    margin-top: 8px;
+  }
+  .lb-hsh {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  /* The notebooks strip: up to four notebooks and All notebooks. */
+  .lb-nbs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-top: 8px;
+    padding: 4px;
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+  }
+  .lb-nbi {
+    position: relative;
+    min-width: 0;
+    display: flex;
+  }
+  .lb-nbi + .lb-nbi::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    top: 12px;
+    bottom: 12px;
+    width: 1px;
+    background: var(--border);
+  }
+  .lb-nbm {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--text);
+    font: 400 16px var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-nbm:hover {
+    background: var(--elevated);
+  }
+  .lb-nbm:active {
+    transform: translateY(1px);
+  }
+  .lb-nbm > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-nbi .lb-nbm {
+    padding-right: 52px;
+  }
+  .lb-nbi .lb-nbf {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    margin-top: -22px;
+  }
+  .lb-nbm.all {
+    justify-content: space-between;
+    background: var(--hkbg);
+    font-weight: 600;
+  }
+  .lb-nbm.all:hover {
+    background: var(--rule);
+  }
+  .lb-nbs[data-count='0'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lb-nbs[data-count='1'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lb-nbs[data-count='2'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lb-nbs[data-count='3'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  /* Recent notes: cards with a band in the notebook colour. */
+  .lb-rg {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lb-rk {
+    position: relative;
+    width: 100%;
+    min-height: 132px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 52px 16px 14px;
+    border: 0;
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+    color: var(--text);
+    font: 400 16px/1.5 var(--ui);
+    text-align: left;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .lb-rks {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 40px;
+    background: color-mix(in srgb, var(--nbc) 22%, var(--card));
+  }
+  .lb-rk > .lb-i {
+    position: absolute;
+    top: 24px;
+    left: 14px;
+    width: 30px;
+    height: 30px;
+    padding: 3px;
+    border-radius: var(--r-ctl);
+    background: var(--card);
+  }
+  .lb-rk b {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-rk .lb-lbl {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-rk:hover {
+    box-shadow: var(--s2);
+  }
+  .lb-rk:hover b {
+    text-decoration: underline;
+  }
+  .lb-rk:active {
+    transform: translateY(1px);
+  }
+
+  /* First open after the setup: one question and two actions. */
+  .lb-emp {
+    width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 72px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    font: 400 16px/1.65 var(--ui);
+    color: var(--text);
+  }
+  .lb-prog {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  /* ---------- Lists of rows ---------- */
+  .lb-rl {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+    overflow: hidden;
+  }
+  .lb-rl li {
+    position: relative;
+  }
+  .lb-rl li > button:first-child {
+    width: 100%;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 16px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font: 400 16px var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-rl li:last-child > button:first-child {
+    border-bottom: 0;
+  }
+  .lb-rl li > button:first-child:hover {
+    background: var(--elevated);
+  }
+  .lb-rl li > button:first-child:hover > span:not(.lb-lbl) {
+    text-decoration: underline;
+  }
+  .lb-rl li > button:first-child:focus-visible {
+    outline-offset: -2px;
+  }
+  .lb-rl li > button > span:not(.lb-lbl) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-rl .lb-lbl {
+    margin-left: auto;
+    flex: none;
+  }
+  .lb-rl.nbl li > button:first-child {
+    min-height: 64px;
+    padding-right: 68px;
+    font-weight: 600;
+  }
+  .lb-rl.nbl .lb-lbl {
+    font-weight: 400;
+  }
+  .lb-rl.nbl .lb-nbf {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    margin-top: -22px;
+  }
+  .lb-rl-empty {
+    padding: 24px 16px;
+  }
+
+  /* ---------- One notebook: section tabs over the list ---------- */
+  .lb-dvs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .lb-dvt {
+    position: relative;
+    min-height: 48px;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: -1px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-top: 3px solid var(--line);
+    border-radius: var(--r-tab) var(--r-tab) 0 0;
+    background: var(--surface);
+    color: var(--text2);
+    font: 400 16px var(--ui);
+    cursor: pointer;
+  }
+  .lb-dvt > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-dvt:hover {
+    color: var(--text);
+  }
+  .lb-dvt[aria-selected='true'] {
+    z-index: 1;
+    border-color: var(--border);
+    border-top-color: var(--nbc);
+    border-bottom-color: var(--card);
+    background: var(--card);
+    color: var(--text);
+    font-weight: 600;
+  }
+  .lb-dvt.add {
+    padding: 0 12px;
+    border-top-color: transparent;
+    background: transparent;
+  }
+  .lb-rl.dvl {
+    border-top: 1px solid var(--border);
+    border-radius: 0 var(--r-box) var(--r-box) var(--r-box);
+  }
+  .lb-rl.dvl .rs {
+    margin-left: auto;
+    flex: 0 1 96px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-rl.dvl .rs + .lb-lbl {
+    margin-left: 0;
+    width: 64px;
+    text-align: right;
+  }
+  .lb-dvadd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card);
+  }
+  .lb-dvadd .lb-in {
+    flex: 1 1 200px;
+    width: auto;
+  }
+
+  /* ---------- Three-dot menu ---------- */
+  .lb-menu {
+    position: relative;
+    flex: none;
+  }
+  .lb-menu > .lb-ib .lb-i {
+    stroke-width: 3.5;
+  }
+  .lb-menup {
+    position: absolute;
+    z-index: 4;
+    top: calc(100% + 4px);
+    right: 0;
+    width: 256px;
+    max-width: calc(100vw - 32px);
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+    box-shadow: var(--s2);
+  }
+  .lb-menup button {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--text);
+    font: 400 16px var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-menup button:hover,
+  .lb-menup button[aria-checked='true'] {
+    background: var(--elevated);
+  }
+  .lb-menup button[aria-checked='true'] {
+    font-weight: 600;
+  }
+
+  /* ---------- Notes drawer ---------- */
+  .lb-dscrim {
+    position: absolute;
+    inset: 0;
+    z-index: 39;
+    background: var(--scrim);
+  }
+  .lb-drawer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 40;
+    width: 320px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    box-shadow: var(--s3);
+    font: 400 16px/1.5 var(--ui);
+    color: var(--text);
+  }
+  .lb-dh {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 8px 8px 16px;
+  }
+  .lb-dh h2 {
+    flex: 1 1 auto;
+    margin: 0;
+    font: 500 18px/1.3 var(--note);
+  }
+  .lb-dtools {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .lb-srch {
+    position: relative;
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .lb-srch .lb-i {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    color: var(--text2);
+    pointer-events: none;
+  }
+  .lb-srch .lb-in {
+    padding-left: 40px;
+  }
+  .lb-dtools .lb-ib[data-active='true'] {
+    background: var(--elevated);
+    color: var(--primary);
+  }
+  .lb-dtools .lb-menup {
+    top: calc(100% - 4px);
+    right: 8px;
+  }
+  .lb-dlist {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden auto;
+  }
+  .lb-nbd {
+    flex: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .lb-nbd > button {
+    width: 100%;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: 600 16px var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-nbd > button:hover {
+    background: var(--elevated);
+  }
+  .lb-nbd > button:focus-visible {
+    outline-offset: -2px;
+  }
+  .lb-nbd > button > .lb-i:first-child {
+    color: var(--text2);
+    transform: rotate(-90deg);
+    transition: transform 160ms ease;
+  }
+  .lb-nbd > button[aria-expanded='true'] > .lb-i:first-child {
+    transform: none;
+  }
+  .lb-nbd .ct {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-tsec {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0 16px 0 32px;
+    font-size: 15px;
+    color: var(--text2);
+  }
+  .lb-tn {
+    width: 100%;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    padding: 0 16px 0 32px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: 400 16px var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-tn.d2 {
+    padding-left: 56px;
+  }
+  .lb-tn > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-tn:hover,
+  .lb-tn[aria-current='true'] {
+    background: var(--elevated);
+  }
+  .lb-tn[aria-current='true'] {
+    font-weight: 600;
+  }
+  .lb-tn:focus-visible {
+    outline-offset: -2px;
+  }
+  .lb-dempty {
+    padding: 24px 16px;
+  }
+  .lb-dfoot {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border-top: 1px solid var(--border);
+  }
+  .lb-dfoot .lb-ln {
+    flex: 1 1 auto;
+    align-self: center;
+    padding-left: 8px;
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  /* ---------- Dialogs ---------- */
+  .lb-dlgh {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .lb-dlgh .lb-h2 {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .lb-dlg:focus {
+    outline: none;
+  }
+  .lb-dlg .lb-seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-self: stretch;
+  }
+  .lb-dlg .lb-seg label {
+    justify-content: center;
+    text-align: center;
+  }
+  .lb-swts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .lb-swt {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--nbc);
+    cursor: pointer;
+  }
+  .lb-swt input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .lb-swt:has(input:checked) {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  .lb-swt:has(input:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 4px;
+  }
+
+  /* ---------- Import dialog ---------- */
+  .lb-list.impl {
+    margin-top: 0;
+  }
+  .lb-list.impl .lb-act {
+    min-height: 80px;
+    padding: 12px 20px;
+    gap: 16px;
+  }
+  .lb-list.impl .lb-act b {
+    display: block;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .lb-list.impl .lb-act .lb-lbl {
+    display: block;
+    font-weight: 400;
+  }
+  .lb-impsay,
+  .lb-impp {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lb-tt2 {
+    color: var(--text);
+  }
+  .lb-impsk > button {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: 400 16px var(--ui);
+    cursor: pointer;
+  }
+  .lb-impsk > button .lb-i {
+    transition: transform 120ms ease;
+  }
+  .lb-impsk > button[aria-expanded='true'] .lb-i {
+    transform: rotate(180deg);
+  }
+  .lb-impsk ul {
+    max-height: 220px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow: hidden auto;
+  }
+  .lb-impsk li {
+    min-height: 44px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    border-top: 1px solid var(--border);
+    font-size: 16px;
+  }
+  .lb-impsk li > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .lb-progt.ind {
+    overflow: hidden;
+  }
+  .lb-progt.ind .lb-progv {
+    display: block;
+    width: 30%;
+    animation: lb-impind 1400ms cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+  @keyframes lb-impind {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
+
+  /* The badge on the rail's Import button: a dot while an import runs, a
+     check once it ended and the result was not opened yet. */
+  .lb-rbadge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 12px;
+    height: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--accent);
+    box-sizing: content-box;
+  }
+  .lb-rbadge.ok {
+    top: 4px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
+    color: var(--on-primary);
+    background: var(--primary);
+  }
+  .lb-rbadge.ok .lb-i {
+    width: 12px;
+    height: 12px;
+    stroke-width: 3;
+  }
+  @media (min-width: 641px) {
+    .lb-rail[data-expanded='true'] .lb-rbadge {
+      left: 30px;
+      right: auto;
+    }
+  }
+
+  /* ---------- Narrow windows ---------- */
+  @media (max-width: 980px) {
+    .lb-hki {
+      display: none;
+    }
+    .lb-hp.rev {
+      order: -1;
+    }
+    .lb-hk {
+      padding: 24px;
+    }
+    .lb-nbs,
+    .lb-nbs[data-count='3'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .lb-nbs > :nth-child(3n + 1)::before {
+      display: none;
+    }
+    /* All notebooks fills what is left of its row. */
+    .lb-nbs[data-count='3'] .lb-nbm.all {
+      grid-column: 1 / -1;
+    }
+    .lb-nbs[data-count='4'] .lb-nbm.all {
+      grid-column: span 2;
+    }
+    .lb-rg {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    .lb-page {
+      padding: 24px 16px 40px;
+      gap: 24px;
+    }
+    .lb-page > .lb-ln {
+      margin-bottom: -12px;
+    }
+    .lb-emp {
+      padding: 32px 16px;
+    }
+    .lb-hk {
+      padding: 16px;
+    }
+    .lb-hka {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lb-nbs,
+    .lb-nbs[data-count='2'],
+    .lb-nbs[data-count='3'] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .lb-nbs > :nth-child(3n + 1)::before {
+      display: block;
+    }
+    .lb-nbs > :nth-child(2n + 1)::before {
+      display: none;
+    }
+    .lb-nbs .lb-nbm.all,
+    .lb-nbs[data-count='3'] .lb-nbm.all,
+    .lb-nbs[data-count='4'] .lb-nbm.all {
+      grid-column: 1 / -1;
+    }
+    .lb-nbs[data-count='1'] .lb-nbm.all {
+      grid-column: auto;
+    }
+    .lb-rg {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lb-rk {
+      min-height: 0;
+    }
+    .lb-dvt {
+      padding: 0 12px;
+    }
+    .lb-rl.dvl .rs {
+      display: none;
+    }
+  }
+  @media (max-width: 480px) {
+    .lb-dlg .lb-seg {
+      grid-template-columns: 1fr;
+    }
+    .lb-dlg .lb-seg label + label {
+      border-left: 0;
+      border-top: 1px solid var(--border);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lb-progt.ind .lb-progv {
+      animation: none;
+      width: 100%;
+      opacity: 0.4;
+    }
+    .lb-nbd > button > .lb-i:first-child,
+    .lb-impsk > button .lb-i {
+      transition: none;
+    }
+  }
+}

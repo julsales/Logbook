@@ -117,61 +117,47 @@ func copyManagedPDF(sourcePath, managedPath string, create, replace atomicReader
 }
 
 func ExtractPDFText(path string) (string, error) {
-	f, err := platform.OpenRegularNoFollow(path)
+	payload, err := readPDFPayload(path)
 	if err != nil {
 		return "", err
+	}
+	return ExtractPDFTextBytes(payload)
+}
+
+// readPDFPayload reads a regular, bounded PDF file without following links.
+func readPDFPayload(path string) ([]byte, error) {
+	f, err := platform.OpenRegularNoFollow(path)
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close()
 
 	info, err := f.Stat()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if info.Size() > MaxPDFFileBytes {
-		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
+		return nil, fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
 	}
 
 	payload, err := io.ReadAll(io.LimitReader(f, MaxPDFFileBytes+1))
 	if err != nil {
-		return "", fmt.Errorf("read PDF: %w", err)
+		return nil, fmt.Errorf("read PDF: %w", err)
 	}
 	if int64(len(payload)) > MaxPDFFileBytes {
-		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
+		return nil, fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
 	}
-
-	return ExtractPDFTextBytes(payload)
+	return payload, nil
 }
 
 // ExtractPDFTextBytes parses a bounded snapshot without reopening a mutable path.
 func ExtractPDFTextBytes(payload []byte) (string, error) {
-	if int64(len(payload)) > MaxPDFFileBytes {
-		return "", fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
-	}
-	conf := model.NewDefaultConfiguration()
-	ctx, err := api.ReadContext(bytes.NewReader(payload), conf)
+	pages, err := extractPDFPages(payload)
 	if err != nil {
-		return "", fmt.Errorf("read PDF: %w", err)
-	}
-	if err := checkPDFPageLimit(ctx.PageCount); err != nil {
 		return "", err
 	}
 	var b strings.Builder
-	for i := 1; i <= ctx.PageCount; i++ {
-		r, err := pdfcpu.ExtractPageContent(ctx, i)
-		if err != nil {
-			return "", fmt.Errorf("extract PDF page %d: %w", i, err)
-		}
-		if r == nil {
-			continue
-		}
-		raw, err := readPDFPageContent(r)
-		if err != nil {
-			return "", fmt.Errorf("read PDF page %d: %w", i, err)
-		}
-		pageText, err := extractPDFTextLiterals(raw)
-		if err != nil {
-			return "", fmt.Errorf("decode PDF page %d text: %w", i, err)
-		}
+	for _, pageText := range pages {
 		if pageText != "" {
 			if err := appendExtractedText(&b, pageText); err != nil {
 				return "", err
@@ -185,6 +171,79 @@ func ExtractPDFTextBytes(payload []byte) (string, error) {
 		}
 	}
 	return strings.TrimSpace(b.String()), nil
+}
+
+// extractPDFPages returns the text of each page, empty for a page without
+// selectable text.
+func extractPDFPages(payload []byte) ([]string, error) {
+	if int64(len(payload)) > MaxPDFFileBytes {
+		return nil, fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
+	}
+	conf := model.NewDefaultConfiguration()
+	ctx, err := api.ReadContext(bytes.NewReader(payload), conf)
+	if err != nil {
+		return nil, fmt.Errorf("read PDF: %w", err)
+	}
+	if err := checkPDFPageLimit(ctx.PageCount); err != nil {
+		return nil, err
+	}
+	pages := make([]string, 0, ctx.PageCount)
+	for i := 1; i <= ctx.PageCount; i++ {
+		r, err := pdfcpu.ExtractPageContent(ctx, i)
+		if err != nil {
+			return nil, fmt.Errorf("extract PDF page %d: %w", i, err)
+		}
+		if r == nil {
+			pages = append(pages, "")
+			continue
+		}
+		raw, err := readPDFPageContent(r)
+		if err != nil {
+			return nil, fmt.Errorf("read PDF page %d: %w", i, err)
+		}
+		pageText, err := extractPDFTextLiterals(raw)
+		if err != nil {
+			return nil, fmt.Errorf("decode PDF page %d text: %w", i, err)
+		}
+		pages = append(pages, pageText)
+	}
+	return pages, nil
+}
+
+// PDFInfo says how much of a PDF can be imported as text.
+type PDFInfo struct {
+	Pages         int `json:"pages"`
+	PagesWithText int `json:"pagesWithText"`
+}
+
+// InspectPDF counts the pages of a PDF and those with selectable text,
+// under the same limits as an import. It changes nothing.
+func InspectPDF(path string) (PDFInfo, error) {
+	if _, err := validateImportPath(path); err != nil {
+		return PDFInfo{}, err
+	}
+	if strings.ToLower(filepath.Ext(path)) != ".pdf" {
+		return PDFInfo{}, fmt.Errorf("not a PDF file")
+	}
+	payload, err := readPDFPayload(path)
+	if err != nil {
+		return PDFInfo{}, err
+	}
+	pages, err := extractPDFPages(payload)
+	if err != nil {
+		return PDFInfo{}, err
+	}
+	return PDFInfo{Pages: len(pages), PagesWithText: countPagesWithText(pages)}, nil
+}
+
+func countPagesWithText(pages []string) int {
+	count := 0
+	for _, pageText := range pages {
+		if strings.TrimSpace(pageText) != "" {
+			count++
+		}
+	}
+	return count
 }
 
 func extractPDFText(path string) (string, error) {

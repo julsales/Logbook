@@ -263,3 +263,27 @@ func writeTestPDFPages(t *testing.T, path string, pageCount int, content string)
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 }
+
+func TestInspectPDFCountsPagesWithText(t *testing.T) {
+	if got := countPagesWithText([]string{"a", " \n", "", "b"}); got != 2 {
+		t.Fatalf("countPagesWithText() = %d, want 2", got)
+	}
+
+	scanned := filepath.Join(t.TempDir(), "scan.pdf")
+	writeTestPDFPages(t, scanned, 3, "q Q")
+	info, err := InspectPDF(scanned)
+	if err != nil {
+		t.Fatalf("InspectPDF(scan) error = %v", err)
+	}
+	if info.PagesWithText != 0 {
+		t.Fatalf("info = %+v, want no page with text", info)
+	}
+
+	notPDF := filepath.Join(t.TempDir(), "note.md")
+	if err := os.WriteFile(notPDF, []byte("x"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	if _, err := InspectPDF(notPDF); err == nil {
+		t.Fatal("InspectPDF(markdown) error = nil, want rejection")
+	}
+}

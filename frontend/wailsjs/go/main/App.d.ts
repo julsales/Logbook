@@ -4,14 +4,17 @@ import {notes} from '../models';
 import {quizzes} from '../models';
 import {flashcards} from '../models';
 import {workspace} from '../models';
+import {notebooks} from '../models';
 import {tags} from '../models';
 import {studyactions} from '../models';
 import {enemstudy} from '../models';
+import {main} from '../models';
+import {app} from '../models';
 import {summaries} from '../models';
 import {ai} from '../models';
 import {preferences} from '../models';
-import {main} from '../models';
 import {sourcedocs} from '../models';
+import {ingest} from '../models';
 import {chat} from '../models';
 import {review} from '../models';
 import {generalchat} from '../models';
@@ -19,6 +22,8 @@ import {socratic} from '../models';
 import {studystats} from '../models';
 
 export function AttachTag(arg1:number,arg2:number):Promise<void>;
+
+export function AvailableNotebookName(arg1:string):Promise<string>;
 
 export function CancelModelPull(arg1:string):Promise<void>;
 
@@ -46,6 +51,12 @@ export function CreateFlashcard(arg1:number,arg2:string,arg3:string):Promise<fla
 
 export function CreateNote(arg1:string,arg2:string):Promise<notes.Note>;
 
+export function CreateNoteInNotebook(arg1:string,arg2:string,arg3:string,arg4:string):Promise<notes.Note>;
+
+export function CreateNotebook(arg1:string,arg2:string):Promise<notebooks.Notebook>;
+
+export function CreateNotebookSection(arg1:string,arg2:string):Promise<void>;
+
 export function CreateTag(arg1:string):Promise<tags.Tag>;
 
 export function CreateWorkspace(arg1:string,arg2:string):Promise<workspace.WorkspaceMetadata>;
@@ -55,6 +66,8 @@ export function DefaultWorkspacePath():Promise<string>;
 export function DeleteFlashcard(arg1:number):Promise<void>;
 
 export function DeleteNote(arg1:number):Promise<void>;
+
+export function DeleteNotebook(arg1:string):Promise<notebooks.DeleteResult>;
 
 export function DetachTag(arg1:number,arg2:number):Promise<void>;
 
@@ -74,7 +87,11 @@ export function ExportJSON(arg1:number,arg2:string):Promise<void>;
 
 export function ExportMarkdown(arg1:number,arg2:string):Promise<void>;
 
+export function ExportNotebook(arg1:string):Promise<main.NotebookExport>;
+
 export function ExportTxt(arg1:number,arg2:string):Promise<void>;
+
+export function FolderImportResult(arg1:string):Promise<app.FolderImportOutcome>;
 
 export function GenerateNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
 
@@ -98,11 +115,17 @@ export function GetSourceDocumentText(arg1:number):Promise<string>;
 
 export function ImportFile(arg1:string):Promise<notes.Note>;
 
+export function ImportFileToNotebook(arg1:string,arg2:string):Promise<notes.Note>;
+
 export function ImportPDFFile(arg1:string):Promise<notes.Note>;
+
+export function ImportPDFToNotebook(arg1:string,arg2:string):Promise<notes.Note>;
 
 export function ImportSourceDocument(arg1:string):Promise<sourcedocs.Document>;
 
 export function IndexSourceDocument(arg1:number):Promise<void>;
+
+export function InspectPDFImport(arg1:string):Promise<ingest.PDFInfo>;
 
 export function ListChatMessages(arg1:number):Promise<Array<chat.Message>>;
 
@@ -120,6 +143,8 @@ export function ListGeneralChatMessages():Promise<Array<generalchat.Message>>;
 
 export function ListGeneralChats():Promise<Array<generalchat.Conversation>>;
 
+export function ListNotebooks():Promise<Array<notebooks.Notebook>>;
+
 export function ListNotes():Promise<Array<notes.Summary>>;
 
 export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
@@ -135,6 +160,8 @@ export function ListTagsForNote(arg1:number):Promise<Array<tags.Tag>>;
 export function LogFilePath():Promise<string>;
 
 export function MachineSummary():Promise<main.MachineSummary>;
+
+export function MoveNoteToNotebook(arg1:number,arg2:string,arg3:string):Promise<notes.Note>;
 
 export function NewGeneralChat():Promise<void>;
 
@@ -182,9 +209,13 @@ export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 
 export function RemoveSocraticModel():Promise<void>;
 
+export function RenameNotebook(arg1:string,arg2:string):Promise<notebooks.Notebook>;
+
 export function ReorderFlashcards(arg1:number,arg2:Array<number>):Promise<void>;
 
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
+
+export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;
 
 export function SelectedChatModel():Promise<string>;
 
@@ -195,6 +226,10 @@ export function SetAILanguage(arg1:string):Promise<void>;
 export function SetChatPreprompt(arg1:string):Promise<void>;
 
 export function SetInterfaceLanguage(arg1:string):Promise<void>;
+
+export function SetNotebookColor(arg1:string,arg2:string):Promise<void>;
+
+export function SetNotebookFavorite(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetSelectedChatModel(arg1:string):Promise<void>;
 
@@ -215,6 +250,8 @@ export function StartENEMModelDownload():Promise<string>;
 export function StartENEMQuiz(arg1:number):Promise<quizzes.StartResult>;
 
 export function StartExport(arg1:number,arg2:string):Promise<string>;
+
+export function StartFolderImport(arg1:string,arg2:string):Promise<string>;
 
 export function StartGeneralChat(arg1:string,arg2:string,arg3:string):Promise<string>;
 

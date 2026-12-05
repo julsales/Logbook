@@ -85,3 +85,15 @@ func ExportFileFilters(kind string) []runtime.FileFilter {
 		return nil
 	}
 }
+
+// PickNotebookExportFolder asks where an exported notebook folder should go.
+func PickNotebookExportFolder(ctx context.Context) (string, error) {
+	if ctx == nil {
+		return "", fmt.Errorf("app is not ready")
+	}
+
+	return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{
+		Title:                "Export Notebook To",
+		CanCreateDirectories: true,
+	})
+}

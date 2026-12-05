@@ -332,7 +332,9 @@ the sun button in the title bar, and it is remembered between launches.
 The tokens live in `frontend/src/styles/tokens.css` with the same names as
 here; the dark theme drops the `desk-` prefix because it overrides the same
 variables. `frontend/src/styles/ui.css` holds the shared classes built on
-them. Change a value in this file and in `tokens.css` in the same commit.
+them, and `frontend/src/styles/library.css` the classes of Today, the
+notebooks, the notes drawer and the import dialog. Change a value in this
+file and in `tokens.css` in the same commit.
 
 ## Colors
 
@@ -467,6 +469,12 @@ Next button arrives last, and the boat keeps a slow bob. Everything respects
 - `sheet`, `sheet-ground`: the ruled note sheet on the desk.
 - `ai-panel`: the AI drawer over a note.
 - `focus-ring`: a 2px outline, 2px away, on every focusable element.
+- Notebook marks: a book icon in the notebook colour (a note icon in neutral
+  for Loose notes), a star that fills in petrol for a favourite, section tabs
+  with a 3px top stripe in the notebook colour, and a band of the colour at
+  22% over a recent-note card.
+- Import badge: a petrol dot on the rail's Import button while an import
+  runs, a check when it ended and the result was not opened yet.
 
 Each component has a light and a `-desk` variant so the theme switch is
 explicit in the token file.

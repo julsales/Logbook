@@ -1,16 +1,14 @@
 package ingest
 
 import (
-	"context"
-	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
+	"logbook/internal/notebooks"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/workspace"
@@ -22,6 +20,7 @@ type workspaceProvider interface {
 
 type Service struct {
 	notes            *notes.Service
+	shelf            *notebooks.Service
 	workspaces       workspaceProvider
 	pdfTextExtractor func(string) (string, error)
 }
@@ -36,6 +35,7 @@ type Progress struct {
 func NewService(noteService *notes.Service, workspaces workspaceProvider) *Service {
 	return &Service{
 		notes:            noteService,
+		shelf:            notebooks.NewService(workspaces, noteService),
 		workspaces:       workspaces,
 		pdfTextExtractor: ExtractPDFText,
 	}
@@ -68,79 +68,29 @@ func (s *Service) ImportFile(sourcePath string) (notes.Note, error) {
 	return imported, nil
 }
 
-func vaultNamespace(sourceDir string) string {
-	sum := sha256.Sum256([]byte(filepath.Clean(sourceDir)))
-	return fmt.Sprintf("%x", sum[:8])
+// ImportFileInto imports a text or Markdown file as a note in notebook. The
+// empty name is Loose notes.
+func (s *Service) ImportFileInto(sourcePath string, notebook string) (notes.Note, error) {
+	return s.importInto(notebook, func() (notes.Note, error) { return s.ImportFile(sourcePath) })
 }
 
-func (s *Service) ImportDirectory(sourceDir string, emit func(Progress)) (int, error) {
-	return s.ImportDirectoryContext(context.Background(), sourceDir, emit)
+// ImportPDFInto imports a PDF's text as a note in notebook.
+func (s *Service) ImportPDFInto(sourcePath string, notebook string) (notes.Note, error) {
+	return s.importInto(notebook, func() (notes.Note, error) { return s.ImportPDF(sourcePath) })
 }
 
-func (s *Service) ImportDirectoryContext(ctx context.Context, sourceDir string, emit func(Progress)) (int, error) {
-	resolvedSourceDir, err := validateImportPath(sourceDir)
+// importInto checks the notebook before anything is copied, so a wrong name
+// never leaves a stray note behind.
+func (s *Service) importInto(notebook string, importNote func() (notes.Note, error)) (notes.Note, error) {
+	folder, err := s.shelf.Folder(notebook, "")
 	if err != nil {
-		return 0, err
+		return notes.Note{}, err
 	}
-
-	current, err := s.workspaces.Current()
-	if err != nil {
-		return 0, err
+	imported, err := importNote()
+	if err != nil || folder == "" {
+		return imported, err
 	}
-	metadata, err := current.Metadata()
-	if err != nil {
-		return 0, err
-	}
-	resolvedFilesDir, err := filepath.EvalSymlinks(metadata.FilesPath)
-	if err != nil {
-		resolvedFilesDir = metadata.FilesPath
-	}
-
-	if strings.HasPrefix(resolvedSourceDir+string(filepath.Separator), resolvedFilesDir+string(filepath.Separator)) ||
-		strings.HasPrefix(resolvedFilesDir+string(filepath.Separator), resolvedSourceDir+string(filepath.Separator)) ||
-		resolvedSourceDir == resolvedFilesDir {
-		return 0, fmt.Errorf("import source must not overlap with workspace files directory")
-	}
-
-	markdownFiles, err := collectMarkdownFiles(sourceDir)
-	if err != nil {
-		return 0, err
-	}
-
-	for index, sourcePath := range markdownFiles {
-		if err := ctx.Err(); err != nil {
-			return index, err
-		}
-		body, readErr := readImportFile(sourcePath)
-		if readErr != nil {
-			return index, readErr
-		}
-
-		vaultRelative, relErr := filepath.Rel(sourceDir, sourcePath)
-		if relErr != nil {
-			return index, fmt.Errorf("compute vault-relative path: %w", relErr)
-		}
-		display := filepath.ToSlash(vaultRelative)
-		if emit != nil {
-			emit(Progress{
-				Current:     index + 1,
-				CurrentFile: display,
-				Kind:        "obsidian",
-				Total:       len(markdownFiles),
-			})
-		}
-
-		managedRelative := filepath.ToSlash(filepath.Join("imports", "obsidian", vaultNamespace(resolvedSourceDir), vaultRelative))
-		_, importErr := s.notes.CreateImportedWithPath(deriveTitle(sourcePath), string(body), "obsidian", managedRelative)
-		if importErr != nil {
-			return index, importErr
-		}
-		if err := s.recordImport("obsidian-note", display); err != nil {
-			return index, err
-		}
-	}
-
-	return len(markdownFiles), nil
+	return s.notes.MoveToFolder(imported.ID, folder)
 }
 
 func (s *Service) recordImport(kind string, sourcePath string) error {
@@ -194,38 +144,6 @@ func deriveTitle(path string) string {
 		return "Imported Note"
 	}
 	return strings.Join(parts, " ")
-}
-
-func collectMarkdownFiles(sourceDir string) ([]string, error) {
-	var markdownFiles []string
-	err := filepath.WalkDir(sourceDir, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if platform.IsSymlinkOrReparse(path, entry) {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if entry.IsDir() {
-			if entry.Name() == ".logbook" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-
-		ext := strings.ToLower(filepath.Ext(path))
-		if ext == ".md" || ext == ".markdown" {
-			markdownFiles = append(markdownFiles, path)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("scan obsidian vault: %w", err)
-	}
-	slices.Sort(markdownFiles)
-	return markdownFiles, nil
 }
 
 func validateImportPath(raw string) (string, error) {

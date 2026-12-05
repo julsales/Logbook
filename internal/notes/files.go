@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -91,8 +92,8 @@ func resolveDeepestExistingAncestor(path string) (string, error) {
 	}
 }
 
-func writeMarkdownFile(filesDir string, noteID int64, title string, body string) (string, error) {
-	name := fmt.Sprintf("%d-%s.md", noteID, slug(title))
+func writeMarkdownFile(filesDir string, folder string, noteID int64, title string, body string) (string, error) {
+	name := path.Join(folder, fmt.Sprintf("%d-%s.md", noteID, slug(title)))
 	return createMarkdownFileAt(filesDir, name, body)
 }
 

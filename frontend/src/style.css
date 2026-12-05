@@ -1,6 +1,7 @@
-@import "tailwindcss";
-@import "./styles/tokens.css";
-@import "./styles/ui.css";
+@import 'tailwindcss';
+@import './styles/tokens.css';
+@import './styles/ui.css';
+@import './styles/library.css';
 
 /* Machine strings: model IDs, file paths, JSON. Named so components do not
    repeat the font stack. */
@@ -25,9 +26,15 @@
 }
 
 @keyframes progress-sweep {
-  0% { margin-left: 0; }
-  50% { margin-left: 65%; }
-  100% { margin-left: 0; }
+  0% {
+    margin-left: 0;
+  }
+  50% {
+    margin-left: 65%;
+  }
+  100% {
+    margin-left: 0;
+  }
 }
 
 html,
@@ -331,7 +338,6 @@ h2 {
   font-weight: 400;
 }
 
-
 .live-markdown-editor .cm-md-strikethrough {
   text-decoration: line-through;
   color: var(--text-muted);
@@ -449,9 +455,10 @@ h2 {
   color: var(--text-muted);
 }
 
-
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -465,6 +472,12 @@ h2 {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

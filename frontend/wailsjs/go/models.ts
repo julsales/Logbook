@@ -120,7 +120,6 @@ export namespace ai {
 		    return a;
 		}
 	}
-
 	export class OllamaVersionStatus {
 	    checked: boolean;
 	    version: string;
@@ -139,6 +138,56 @@ export namespace ai {
 	        this.outdated = source["outdated"];
 	    }
 	}
+
+}
+
+export namespace app {
+	
+	export class FolderImportOutcome {
+	    status: string;
+	    name: string;
+	    imported: number;
+	    total: number;
+	    notebooks: string[];
+	    looseNotes: number;
+	    skipped: ingest.SkippedFile[];
+	    skippedCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new FolderImportOutcome(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.name = source["name"];
+	        this.imported = source["imported"];
+	        this.total = source["total"];
+	        this.notebooks = source["notebooks"];
+	        this.looseNotes = source["looseNotes"];
+	        this.skipped = this.convertValues(source["skipped"], ingest.SkippedFile);
+	        this.skippedCount = source["skippedCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
 }
 
 export namespace chat {
@@ -387,6 +436,94 @@ export namespace generalchat {
 
 }
 
+export namespace ingest {
+	
+	export class PlannedNotebook {
+	    folder: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlannedNotebook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folder = source["folder"];
+	        this.name = source["name"];
+	    }
+	}
+	export class DirectoryPlan {
+	    name: string;
+	    notes: number;
+	    folders: number;
+	    looseNotes: number;
+	    single: PlannedNotebook;
+	    perFolder: PlannedNotebook[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DirectoryPlan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.notes = source["notes"];
+	        this.folders = source["folders"];
+	        this.looseNotes = source["looseNotes"];
+	        this.single = this.convertValues(source["single"], PlannedNotebook);
+	        this.perFolder = this.convertValues(source["perFolder"], PlannedNotebook);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PDFInfo {
+	    pages: number;
+	    pagesWithText: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PDFInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pages = source["pages"];
+	        this.pagesWithText = source["pagesWithText"];
+	    }
+	}
+	
+	export class SkippedFile {
+	    path: string;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkippedFile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.reason = source["reason"];
+	    }
+	}
+
+}
+
 export namespace main {
 	
 	export class MachineSummary {
@@ -403,6 +540,20 @@ export namespace main {
 	        this.vramGB = source["vramGB"];
 	    }
 	}
+	export class NotebookExport {
+	    folder: string;
+	    notes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new NotebookExport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folder = source["folder"];
+	        this.notes = source["notes"];
+	    }
+	}
 	export class RAGStatus {
 	    IndexedNotes: number;
 	    PendingSources: number;
@@ -417,6 +568,83 @@ export namespace main {
 	        this.IndexedNotes = source["IndexedNotes"];
 	        this.PendingSources = source["PendingSources"];
 	        this.Sync = this.convertValues(source["Sync"], rag.SyncState);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace notebooks {
+	
+	export class DeleteResult {
+	    movedNotes: number;
+	    folderKept: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeleteResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.movedNotes = source["movedNotes"];
+	        this.folderKept = source["folderKept"];
+	    }
+	}
+	export class Section {
+	    name: string;
+	    noteIds: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Section(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.noteIds = source["noteIds"];
+	    }
+	}
+	export class Notebook {
+	    name: string;
+	    color: string;
+	    favorite: boolean;
+	    favoritedAt: string;
+	    loose: boolean;
+	    noteCount: number;
+	    noteIds: number[];
+	    sections: Section[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Notebook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.color = source["color"];
+	        this.favorite = source["favorite"];
+	        this.favoritedAt = source["favoritedAt"];
+	        this.loose = source["loose"];
+	        this.noteCount = source["noteCount"];
+	        this.noteIds = source["noteIds"];
+	        this.sections = this.convertValues(source["sections"], Section);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

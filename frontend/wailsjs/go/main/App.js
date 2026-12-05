@@ -6,6 +6,10 @@ export function AttachTag(arg1, arg2) {
   return window['go']['main']['App']['AttachTag'](arg1, arg2);
 }
 
+export function AvailableNotebookName(arg1) {
+  return window['go']['main']['App']['AvailableNotebookName'](arg1);
+}
+
 export function CancelModelPull(arg1) {
   return window['go']['main']['App']['CancelModelPull'](arg1);
 }
@@ -58,6 +62,18 @@ export function CreateNote(arg1, arg2) {
   return window['go']['main']['App']['CreateNote'](arg1, arg2);
 }
 
+export function CreateNoteInNotebook(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CreateNoteInNotebook'](arg1, arg2, arg3, arg4);
+}
+
+export function CreateNotebook(arg1, arg2) {
+  return window['go']['main']['App']['CreateNotebook'](arg1, arg2);
+}
+
+export function CreateNotebookSection(arg1, arg2) {
+  return window['go']['main']['App']['CreateNotebookSection'](arg1, arg2);
+}
+
 export function CreateTag(arg1) {
   return window['go']['main']['App']['CreateTag'](arg1);
 }
@@ -76,6 +92,10 @@ export function DeleteFlashcard(arg1) {
 
 export function DeleteNote(arg1) {
   return window['go']['main']['App']['DeleteNote'](arg1);
+}
+
+export function DeleteNotebook(arg1) {
+  return window['go']['main']['App']['DeleteNotebook'](arg1);
 }
 
 export function DetachTag(arg1, arg2) {
@@ -114,8 +134,16 @@ export function ExportMarkdown(arg1, arg2) {
   return window['go']['main']['App']['ExportMarkdown'](arg1, arg2);
 }
 
+export function ExportNotebook(arg1) {
+  return window['go']['main']['App']['ExportNotebook'](arg1);
+}
+
 export function ExportTxt(arg1, arg2) {
   return window['go']['main']['App']['ExportTxt'](arg1, arg2);
+}
+
+export function FolderImportResult(arg1) {
+  return window['go']['main']['App']['FolderImportResult'](arg1);
 }
 
 export function GenerateNoteSummary(arg1, arg2) {
@@ -162,8 +190,16 @@ export function ImportFile(arg1) {
   return window['go']['main']['App']['ImportFile'](arg1);
 }
 
+export function ImportFileToNotebook(arg1, arg2) {
+  return window['go']['main']['App']['ImportFileToNotebook'](arg1, arg2);
+}
+
 export function ImportPDFFile(arg1) {
   return window['go']['main']['App']['ImportPDFFile'](arg1);
+}
+
+export function ImportPDFToNotebook(arg1, arg2) {
+  return window['go']['main']['App']['ImportPDFToNotebook'](arg1, arg2);
 }
 
 export function ImportSourceDocument(arg1) {
@@ -172,6 +208,10 @@ export function ImportSourceDocument(arg1) {
 
 export function IndexSourceDocument(arg1) {
   return window['go']['main']['App']['IndexSourceDocument'](arg1);
+}
+
+export function InspectPDFImport(arg1) {
+  return window['go']['main']['App']['InspectPDFImport'](arg1);
 }
 
 export function ListChatMessages(arg1) {
@@ -206,6 +246,10 @@ export function ListGeneralChats() {
   return window['go']['main']['App']['ListGeneralChats']();
 }
 
+export function ListNotebooks() {
+  return window['go']['main']['App']['ListNotebooks']();
+}
+
 export function ListNotes() {
   return window['go']['main']['App']['ListNotes']();
 }
@@ -236,6 +280,10 @@ export function LogFilePath() {
 
 export function MachineSummary() {
   return window['go']['main']['App']['MachineSummary']();
+}
+
+export function MoveNoteToNotebook(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MoveNoteToNotebook'](arg1, arg2, arg3);
 }
 
 export function NewGeneralChat() {
@@ -330,12 +378,20 @@ export function RemoveSocraticModel() {
   return window['go']['main']['App']['RemoveSocraticModel']();
 }
 
+export function RenameNotebook(arg1, arg2) {
+  return window['go']['main']['App']['RenameNotebook'](arg1, arg2);
+}
+
 export function ReorderFlashcards(arg1, arg2) {
   return window['go']['main']['App']['ReorderFlashcards'](arg1, arg2);
 }
 
 export function RestoreCachedCopy(arg1) {
   return window['go']['main']['App']['RestoreCachedCopy'](arg1);
+}
+
+export function ScanImportFolder(arg1) {
+  return window['go']['main']['App']['ScanImportFolder'](arg1);
 }
 
 export function SelectedChatModel() {
@@ -356,6 +412,14 @@ export function SetChatPreprompt(arg1) {
 
 export function SetInterfaceLanguage(arg1) {
   return window['go']['main']['App']['SetInterfaceLanguage'](arg1);
+}
+
+export function SetNotebookColor(arg1, arg2) {
+  return window['go']['main']['App']['SetNotebookColor'](arg1, arg2);
+}
+
+export function SetNotebookFavorite(arg1, arg2) {
+  return window['go']['main']['App']['SetNotebookFavorite'](arg1, arg2);
 }
 
 export function SetSelectedChatModel(arg1) {
@@ -396,6 +460,10 @@ export function StartENEMQuiz(arg1) {
 
 export function StartExport(arg1, arg2) {
   return window['go']['main']['App']['StartExport'](arg1, arg2);
+}
+
+export function StartFolderImport(arg1, arg2) {
+  return window['go']['main']['App']['StartFolderImport'](arg1, arg2);
 }
 
 export function StartGeneralChat(arg1, arg2, arg3) {

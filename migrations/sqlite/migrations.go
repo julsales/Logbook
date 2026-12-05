@@ -40,6 +40,9 @@ var migration010 string
 //go:embed 011_general_chat_open_order.sql
 var migration011 string
 
+//go:embed 012_notebooks.sql
+var migration012 string
+
 var Migrations = []Migration{
 	{Version: 1, SQL: migration001},
 	{Version: 2, SQL: migration002},
@@ -52,4 +55,5 @@ var Migrations = []Migration{
 	{Version: 9, SQL: migration009},
 	{Version: 10, SQL: migration010},
 	{Version: 11, SQL: migration011},
+	{Version: 12, SQL: migration012},
 }

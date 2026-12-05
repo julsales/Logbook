@@ -189,3 +189,48 @@ func (r *repository) listWithPaths() ([]Note, error) {
 
 	return notes, nil
 }
+
+func (r *repository) paths() ([]NotePath, error) {
+	rows, err := r.db.Query(`SELECT id, source_path FROM notes ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("list note paths: %w", err)
+	}
+	defer rows.Close()
+
+	var paths []NotePath
+	for rows.Next() {
+		var notePath NotePath
+		if err := rows.Scan(&notePath.ID, &notePath.SourcePath); err != nil {
+			return nil, fmt.Errorf("scan note path: %w", err)
+		}
+		paths = append(paths, notePath)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate note paths: %w", err)
+	}
+	return paths, nil
+}
+
+// movePath records a note's new file path. The file was just moved by the
+// app, so it is known to be in place.
+func (r *repository) movePath(id int64, sourcePath string) error {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := r.db.Exec(`UPDATE notes SET source_path = ?, file_status = 'ok', last_reconciled_at = ? WHERE id = ?`, sourcePath, now, id); err != nil {
+		return fmt.Errorf("move note path: %w", err)
+	}
+	return nil
+}
+
+// moveFolder rewrites the path of every note inside oldFolder. The prefix is
+// compared with substr, not LIKE, so "%" and "_" in a folder name are literal.
+func (r *repository) moveFolder(oldFolder string, newFolder string) error {
+	oldPrefix := oldFolder + "/"
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := r.db.Exec(
+		`UPDATE notes SET source_path = ? || substr(source_path, ?), file_status = 'ok', last_reconciled_at = ? WHERE substr(source_path, 1, ?) = ?`,
+		newFolder+"/", len([]rune(oldPrefix))+1, now, len([]rune(oldPrefix)), oldPrefix,
+	); err != nil {
+		return fmt.Errorf("move notes to renamed folder: %w", err)
+	}
+	return nil
+}
