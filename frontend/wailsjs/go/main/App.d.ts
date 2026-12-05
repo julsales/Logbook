@@ -139,6 +139,8 @@ export function ListDownloadableModels():Promise<Array<ai.DownloadableModel>>;
 
 export function ListDueCards(arg1:number):Promise<Array<review.DueCard>>;
 
+export function ListDueCardsForNotes(arg1:Array<number>,arg2:number):Promise<Array<review.DueCard>>;
+
 export function ListENEMDerivedQuestions(arg1:number):Promise<Array<enemstudy.DerivedQuestion>>;
 
 export function ListFlashcards(arg1:number):Promise<Array<flashcards.Flashcard>>;

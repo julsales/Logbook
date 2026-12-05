@@ -1,0 +1,89 @@
+import {ListDueCards, ListDueCardsForNotes} from '../../wailsjs/go/main/App';
+import type {DueCard} from '../components/types';
+import type {Notebook} from './notebooks';
+import {notebookTitle} from './notebooks';
+
+/** What a review covers: the cards of these notes. No scope is every due card. */
+export type ReviewScope = {
+  /** The notebook or note, as the reader knows it. */
+  label: string;
+  noteIds: number[];
+};
+
+/** A review left before its last card, so Study can offer to continue it. */
+export type PausedReview = {
+  scope: ReviewScope | null;
+  reviewed: number;
+  remaining: number;
+};
+
+/** Enough for a session and for counting a backlog; beyond it a count would not help. */
+export const DUE_LIMIT = 500;
+
+export function normalizeDueCard(raw: Record<string, unknown>): DueCard {
+  return {
+    reviewItemId: Number(raw.reviewItemId ?? raw.ReviewItemID ?? 0),
+    flashcardId: Number(raw.flashcardId ?? raw.FlashcardID ?? 0),
+    noteId: Number(raw.noteId ?? raw.NoteID ?? 0),
+    front: String(raw.front ?? raw.Front ?? ''),
+    back: String(raw.back ?? raw.Back ?? ''),
+    dueAt: String(raw.dueAt ?? raw.DueAt ?? ''),
+    state: String(raw.state ?? raw.State ?? ''),
+  };
+}
+
+/** The due cards of a scope, oldest due first. */
+export async function listDueCards(scope: ReviewScope | null = null, limit = DUE_LIMIT): Promise<DueCard[]> {
+  const due = scope ? await ListDueCardsForNotes(scope.noteIds, limit) : await ListDueCards(limit);
+  return ((due ?? []) as unknown as Record<string, unknown>[]).map(normalizeDueCard);
+}
+
+/** Every note of a notebook, in or out of a section. */
+export function notebookNoteIds(notebook: Pick<Notebook, 'noteIds' | 'sections'>): number[] {
+  return [...notebook.noteIds, ...notebook.sections.flatMap((section) => section.noteIds)];
+}
+
+export function notebookScope(notebook: Notebook): ReviewScope {
+  return {label: notebookTitle(notebook), noteIds: notebookNoteIds(notebook)};
+}
+
+export type NotebookDue = {
+  notebook: Notebook;
+  count: number;
+};
+
+/** The notebooks that hold due cards, in shelf order, with how many each holds. */
+export function dueByNotebook(notebooks: Notebook[], cards: Pick<DueCard, 'noteId'>[]): NotebookDue[] {
+  const dueOfNote = new Map<number, number>();
+  for (const card of cards) dueOfNote.set(card.noteId, (dueOfNote.get(card.noteId) ?? 0) + 1);
+  return notebooks
+    .map((notebook) => ({
+      notebook,
+      count: notebookNoteIds(notebook).reduce((sum, noteId) => sum + (dueOfNote.get(noteId) ?? 0), 0),
+    }))
+    .filter((entry) => entry.count > 0);
+}
+
+/** Puts one card at the head of a queue; the rest keep their order. */
+export function startWith(cards: DueCard[], reviewItemId: number | undefined): DueCard[] {
+  const first = cards.find((card) => card.reviewItemId === reviewItemId);
+  if (!first) return cards;
+  return [first, ...cards.filter((card) => card !== first)];
+}
+
+/** Anki-style relative interval from an absolute due timestamp. */
+export function formatIntervalLabel(dueAt: string, now = Date.now()): string {
+  const due = Date.parse(dueAt);
+  if (Number.isNaN(due)) return '—';
+  const deltaMs = Math.max(0, due - now);
+  if (deltaMs < 60_000) return '<1m';
+  const minutes = Math.round(deltaMs / 60_000);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d`;
+  const months = Math.round(days / 30);
+  if (months < 12) return `${months}mo`;
+  return `${Math.round(months / 12)}y`;
+}

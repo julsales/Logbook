@@ -47,6 +47,17 @@ func (s *Service) ListDue(limit int) ([]DueCard, error) {
 	return newRepository(current.DB()).listDue(limit, now)
 }
 
+// ListDueForNotes lists the due cards of the given notes, for a review of one
+// notebook or one note. No notes means no cards.
+func (s *Service) ListDueForNotes(noteIDs []int64, limit int) ([]DueCard, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	return newRepository(current.DB()).listDueForNotes(noteIDs, limit, now)
+}
+
 func (s *Service) Rate(reviewItemID int64, rating string) (DueCard, error) {
 	current, err := s.currentWorkspace()
 	if err != nil {

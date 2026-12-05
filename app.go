@@ -663,6 +663,10 @@ func (a *App) ListDueCards(limit int) ([]review.DueCard, error) {
 	return a.review.ListDue(limit)
 }
 
+func (a *App) ListDueCardsForNotes(noteIDs []int64, limit int) ([]review.DueCard, error) {
+	return a.review.ListDueForNotes(noteIDs, limit)
+}
+
 func (a *App) RateCard(reviewItemID int64, rating string) (review.DueCard, error) {
 	return a.review.Rate(reviewItemID, rating)
 }

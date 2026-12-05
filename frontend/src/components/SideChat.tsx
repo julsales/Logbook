@@ -16,14 +16,13 @@ import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {chatBubbleAssistant, chatBubbleUser, chatMessages} from './classes';
 import {ChatModeMenu} from './ChatModeMenu';
-import type {ChatModeOption} from './ChatModeMenu';
+import {CHAT_MODE_OPTIONS} from './chatModes';
+import type {ChatMode} from './chatModes';
 import {MarkdownView} from './MarkdownView';
 import {ModelPicker} from './ModelPicker';
 import {Icon} from './ui/Icon';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {useChatGeneration} from './useChatGeneration';
-
-type ChatMode = 'ask' | 'explain' | 'socratic';
 
 type ChatMessage = {
   id: number;
@@ -128,18 +127,6 @@ type SideChatProps = {
   onSent?: () => void;
   onQuizStarted?: (quiz?: unknown) => void;
 };
-
-const MODE_OPTIONS: ChatModeOption<ChatMode>[] = [
-  {value: 'ask', label: 'Chat', hint: 'Answers your question', icon: 'chat'},
-  {value: 'explain', label: 'Explain', hint: 'Explains it step by step', icon: 'bookOpen'},
-  {
-    value: 'socratic',
-    label: 'Socratic',
-    hint: 'Asks questions back',
-    icon: 'quiz',
-    badge: <MLBadge title="Uses the downloadable Socratic model" />,
-  },
-];
 
 export function SideChat({
   noteId,
@@ -741,7 +728,7 @@ export function SideChat({
             </button>
           </div>
           <div className="lb-cbar">
-            <ChatModeMenu options={MODE_OPTIONS} value={mode} disabled={!ollamaReady} onChange={setMode} />
+            <ChatModeMenu options={CHAT_MODE_OPTIONS} value={mode} disabled={!ollamaReady} onChange={setMode} />
             <ModelPicker variant="composer" />
           </div>
         </form>

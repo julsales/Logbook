@@ -1,0 +1,267 @@
+import '@testing-library/jest-dom/vitest';
+import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {StudyHub} from '../components/study/StudyHub';
+import {placementsByNote} from '../lib/notebooks';
+import {dueByNotebook, startWith} from '../lib/review';
+import {notes, shelf} from './notebookFixtures';
+
+const mocks = vi.hoisted(() => ({
+  listDueCards: vi.fn(),
+  listDueCardsForNotes: vi.fn(),
+  studyIndicators: vi.fn(),
+  enemModelStatus: vi.fn(),
+}));
+
+vi.mock('../../wailsjs/go/main/App', () => ({
+  ListDueCards: mocks.listDueCards,
+  ListDueCardsForNotes: mocks.listDueCardsForNotes,
+  StudyIndicators: mocks.studyIndicators,
+  ENEMModelStatus: mocks.enemModelStatus,
+}));
+
+function card(reviewItemId: number, noteId: number, front: string) {
+  return {
+    reviewItemId,
+    flashcardId: reviewItemId,
+    noteId,
+    front,
+    back: 'Back',
+    dueAt: '2026-11-01T10:00:00Z',
+    state: 'review',
+  };
+}
+
+// Notes 1 and 3 are in Biology · Cells, 5 in History, 9 in Loose notes.
+const due = [
+  card(11, 1, 'What does the Krebs cycle produce?'),
+  card(12, 1, 'Where does glycolysis happen?'),
+  card(13, 3, 'What does ATP synthase do?'),
+  card(14, 5, 'When did the Estates General meet?'),
+  card(15, 9, 'Which book comes first?'),
+];
+
+const placements = placementsByNote(shelf);
+
+function renderHub(props: Partial<Parameters<typeof StudyHub>[0]> = {}) {
+  const handlers = {
+    onStartReview: vi.fn(),
+    onContinue: vi.fn(),
+    onNewFlashcards: vi.fn(),
+    onManageFlashcards: vi.fn(),
+    onError: vi.fn(),
+  };
+  render(<StudyHub notes={notes} notebooks={shelf} placements={placements} {...handlers} {...props} />);
+  return handlers;
+}
+
+beforeEach(() => {
+  mocks.listDueCards.mockResolvedValue(due);
+  mocks.studyIndicators.mockResolvedValue({
+    areas: [],
+    fsrs: {reviews: 0, logLoss: 0, constantLogLoss: 0, real: true},
+    real: true,
+  });
+  mocks.enemModelStatus.mockResolvedValue({
+    published: true,
+    installed: true,
+    questions: 393,
+    classifier: 'logistic C=1',
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe('due cards by notebook', () => {
+  it('counts the due cards of each notebook, in shelf order, and leaves out the ones with none', () => {
+    expect(dueByNotebook(shelf, due).map((entry) => [entry.notebook.name, entry.count])).toEqual([
+      ['Biology', 3],
+      ['History', 1],
+      ['', 1],
+    ]);
+  });
+
+  it('puts the picked card first and keeps the order of the rest', () => {
+    expect(startWith(due, 13).map((entry) => entry.reviewItemId)).toEqual([13, 11, 12, 14, 15]);
+    expect(startWith(due, 99)).toBe(due);
+  });
+});
+
+describe('StudyHub', () => {
+  it('shows how many cards are due and starts a review of all of them', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+
+    expect(screen.getByRole('heading', {level: 1, name: 'Study'})).toBeInTheDocument();
+    expect(await screen.findByLabelText('Cards due')).toHaveTextContent('5');
+    expect(within(screen.getByRole('region', {name: 'To review'})).getByText('5 cards')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Start review'}));
+    expect(handlers.onStartReview).toHaveBeenCalledWith(null);
+  });
+
+  it('lists the notebooks that have cards due and reviews the one that is picked', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+
+    const list = await screen.findByRole('list', {name: 'Notebooks available'});
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Review Biology, 3 cards due', 'Review History, 1 card due', 'Review Loose notes, 1 card due']);
+
+    await user.click(within(list).getByRole('button', {name: /Review Biology/}));
+    expect(handlers.onStartReview).toHaveBeenCalledWith({label: 'Biology', noteIds: [4, 1, 3, 2]});
+  });
+
+  it('lists the cards to review with where each one lives, and reviews the note of the one picked', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+
+    const rows = within(await screen.findByRole('region', {name: 'To review'}));
+    expect(await rows.findAllByRole('listitem')).toHaveLength(5);
+    expect(rows.getByRole('button', {name: /What does ATP synthase do\?/})).toHaveTextContent('Biology · Cells');
+    expect(rows.getByRole('button', {name: /Which book comes first\?/})).toHaveTextContent('Loose notes');
+
+    await user.click(rows.getByRole('button', {name: /What does ATP synthase do\?/}));
+    expect(handlers.onStartReview).toHaveBeenCalledWith({label: 'Mitochondria', noteIds: [3]}, 13);
+  });
+
+  it('lists the first twelve cards and counts the rest', async () => {
+    mocks.listDueCards.mockResolvedValue(
+      Array.from({length: 15}, (_, index) => card(index + 1, 1, `Question ${index + 1}`)),
+    );
+    renderHub();
+
+    const rows = within(await screen.findByRole('region', {name: 'To review'}));
+    expect(await rows.findAllByRole('listitem')).toHaveLength(12);
+    expect(rows.getByText(/And 3 more cards\./)).toBeInTheDocument();
+  });
+
+  it('offers to continue a paused review', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub({paused: {scope: {label: 'Biology', noteIds: [1]}, reviewed: 1, remaining: 1}});
+
+    expect(await screen.findByText(/Last session \(Biology\): 1 of 2 done\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    expect(handlers.onContinue).toHaveBeenCalled();
+  });
+
+  it('has nothing to continue when no review was paused', async () => {
+    renderHub();
+
+    expect(await screen.findByText('No session is paused.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Continue'})).not.toBeInTheDocument();
+  });
+
+  it('says so and holds Start review when nothing is due', async () => {
+    mocks.listDueCards.mockResolvedValue([]);
+    renderHub();
+
+    expect(await screen.findByText('Nothing to review right now.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Cards due')).toHaveTextContent('0');
+    expect(screen.getByRole('button', {name: 'Start review'})).toBeDisabled();
+    expect(screen.getByText(/No card is due\./)).toBeInTheDocument();
+    expect(screen.queryByRole('list', {name: 'Notebooks available'})).not.toBeInTheDocument();
+  });
+
+  it('reports a failed read and holds Start review', async () => {
+    mocks.listDueCards.mockRejectedValue(new Error('workspace is not open'));
+    const handlers = renderHub();
+
+    await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('workspace is not open'));
+    expect(screen.getByRole('button', {name: 'Start review'})).toBeDisabled();
+  });
+
+  it('asks which note new cards go to, and opens it', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+
+    await user.click(screen.getByRole('button', {name: 'New flashcards'}));
+    const dialog = screen.getByRole('dialog', {name: 'New flashcards'});
+    const select = within(dialog).getByRole('combobox', {name: 'Note'});
+    expect(select).toHaveFocus();
+    expect(within(select).getByRole('option', {name: 'Cell respiration · Biology'})).toBeInTheDocument();
+    await user.selectOptions(select, 'French Revolution · History');
+    await user.click(within(dialog).getByRole('button', {name: 'Write a card'}));
+
+    expect(handlers.onNewFlashcards).toHaveBeenCalledWith(5);
+    expect(handlers.onManageFlashcards).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens the flashcards of a note to manage them, and closes the picker on Escape', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+
+    await user.click(screen.getByRole('button', {name: 'Manage flashcards'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Manage flashcards'}));
+    await user.click(screen.getByRole('button', {name: 'Open flashcards'}));
+    expect(handlers.onManageFlashcards).toHaveBeenCalledWith(1);
+  });
+
+  it('holds the flashcard actions while there is no note to put a card in', async () => {
+    renderHub({notes: []});
+
+    expect(screen.getByRole('button', {name: 'New flashcards'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Manage flashcards'})).toBeDisabled();
+  });
+
+  it('shows ENEM indicators per area and the FSRS log loss when there is real study data', async () => {
+    mocks.studyIndicators.mockResolvedValue({
+      areas: [
+        {
+          area: 'natureza',
+          cards: 2,
+          reviews: 3,
+          retention: 2 / 3,
+          meanRetrievability: 0.91,
+          quizAnswered: 4,
+          quizCorrect: 3,
+          quizAccuracy: 0.75,
+        },
+        {
+          area: 'matematica',
+          cards: 0,
+          reviews: 0,
+          retention: 0,
+          meanRetrievability: 0,
+          quizAnswered: 1,
+          quizCorrect: 0,
+          quizAccuracy: 0,
+        },
+      ],
+      fsrs: {reviews: 2, logLoss: 0.31, constantLogLoss: 0.45, real: true},
+      real: true,
+    });
+    renderHub();
+
+    const panel = await screen.findByRole('region', {name: 'Study indicators'});
+    expect(panel).toHaveTextContent('real use');
+    const natureza = screen.getByRole('row', {name: /Natureza/});
+    expect(natureza).toHaveTextContent('67%');
+    expect(natureza).toHaveTextContent('91%');
+    expect(natureza).toHaveTextContent('75%');
+    const matematica = screen.getByRole('row', {name: /Matemática/});
+    expect(matematica).toHaveTextContent('—');
+    expect(matematica).toHaveTextContent('0%');
+    expect(panel).toHaveTextContent(
+      'FSRS log loss 0.310 vs constant 0.450 over 2 repeated reviews — FSRS predicts better.',
+    );
+  });
+
+  it('hides the indicators when there is no study data', async () => {
+    renderHub();
+
+    await screen.findByLabelText('Cards due');
+    expect(screen.queryByRole('region', {name: 'Study indicators'})).not.toBeInTheDocument();
+  });
+});

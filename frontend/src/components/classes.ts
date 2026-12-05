@@ -17,24 +17,6 @@ export const indexCard =
 
 export const indexCardAccent = 'border-l-[3px] border-l-[var(--warning)]';
 
-export const ratingAgain =
-  'rounded-[4px] border border-[var(--danger)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--danger)] transition hover:bg-[var(--danger)]/10';
-
-export const ratingHard =
-  'rounded-[4px] border border-[var(--warning)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--warning)] transition hover:bg-[var(--warning)]/10';
-
-export const ratingGood =
-  'rounded-[4px] border border-[var(--success)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--success)] transition hover:bg-[var(--success)]/10';
-
-export const ratingEasy =
-  'rounded-[4px] border border-[var(--info)]/50 bg-[var(--elevated)] px-4 py-2 text-xs font-semibold text-[var(--info)] transition hover:bg-[var(--info)]/10';
-
-export const studyTabBase =
-  'relative border-0 bg-transparent px-1 pb-2 text-[0.8125rem] text-[var(--text-secondary)] transition hover:text-[var(--text)]';
-
-export const studyTabActive =
-  'font-semibold text-[var(--text)] after:absolute after:left-0 after:right-0 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--warning)]';
-
 export const statusDotOnline = 'h-2 w-2 shrink-0 rounded-full bg-[var(--success)]';
 
 // Weights that are not on disk are a different problem from a sleeping runtime,
@@ -46,26 +28,14 @@ export const statusDotMissing = 'h-2 w-2 shrink-0 rounded-full bg-[var(--warning
 // gets a muted dot instead of the danger colour.
 export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[var(--text-secondary)] bg-transparent';
 
-export const chatModeRow = 'flex flex-wrap gap-2';
-
-export const chatInputRow = 'flex min-w-0 flex-wrap items-center gap-2';
-
 export const chatMessages =
   'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
-
-export const generalChatMessages = `${chatMessages} chat-scrollbar pr-4 [scrollbar-gutter:stable]`;
 
 export const chatBubbleUser =
   'self-end max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
 
 export const chatBubbleAssistant =
   'self-start max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
-
-export const generalChatPage = 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:overflow-x-hidden';
-
-export const generalChatColumn = 'mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col gap-3 px-4 py-4 sm:px-8';
-
-export const citationList = 'mt-2 flex flex-wrap gap-1';
 
 export const modelPickerButton =
   'inline-flex max-w-[11rem] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold tracking-[0.02em] text-[var(--text)] transition hover:border-[var(--warning)] hover:text-[var(--text)]';

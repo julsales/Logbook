@@ -26,6 +26,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0011](docs/decisions/0011-notes-chat-and-flashcard-presentation.md) Notes, chat and flashcard layout details.
 - [0020](docs/decisions/0020-study-indicators-per-enem-area.md) Read-only study indicators per ENEM area.
 - [0022](docs/decisions/0022-enem-derived-questions-in-the-quiz-and-as-flashcards.md) ENEM-derived questions as a quiz source and, after confirmation, flashcards.
+- [0049](docs/decisions/0049-review-advances-with-next-and-study-comes-first.md) A review advances with Next, and Study comes first
 
 **Chat and AI**
 - [0015](docs/decisions/0015-chat-generation-controls.md) Generation shows at once, can be stopped, and keeps running in the background.

@@ -57,6 +57,7 @@ const mocks = vi.hoisted(() => ({
   listFlashcards: vi.fn(async () => []),
   listReviewHistory: vi.fn(async () => []),
   listDueCards: vi.fn(async () => []),
+  listDueCardsForNotes: vi.fn(async () => []),
   rateCard: vi.fn(async () => ({})),
   previewCardRatings: vi.fn(async () => []),
   createFlashcard: vi.fn(),
@@ -170,6 +171,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: mocks.listReviewHistory,
   ListDueCards: mocks.listDueCards,
+  ListDueCardsForNotes: mocks.listDueCardsForNotes,
   RateCard: mocks.rateCard,
   PreviewCardRatings: mocks.previewCardRatings,
   CreateFlashcard: mocks.createFlashcard,
@@ -2299,6 +2301,129 @@ describe('Logbook app shell', () => {
       await user.click(screen.getByRole('tab', {name: 'Mitochondria'}));
       await screen.findByRole('textbox', {name: 'Note title'});
       expect(screen.queryByRole('complementary', {name: 'Study with AI'})).not.toBeInTheDocument();
+    });
+
+    describe('Study and review', () => {
+      const due = [
+        {reviewItemId: 1, flashcardId: 1, noteId: 41, front: 'What makes ATP?', back: 'Mitochondria'},
+        {reviewItemId: 2, flashcardId: 2, noteId: 41, front: 'Where is the Krebs cycle?', back: 'The matrix'},
+        {reviewItemId: 3, flashcardId: 3, noteId: 42, front: 'Which book is first?', back: 'The cell'},
+      ];
+
+      async function openStudy(user: ReturnType<typeof userEvent.setup>) {
+        withShelf();
+        mocks.listDueCards.mockResolvedValue(due as never);
+        render(<App />);
+        await screen.findByRole('heading', {level: 1, name: 'Today'});
+        await user.click(screen.getByRole('button', {name: 'Study'}));
+        await screen.findByRole('heading', {level: 1, name: 'Study'});
+      }
+
+      it('opens Study from the rail before any review', async () => {
+        const user = userEvent.setup();
+        await openStudy(user);
+
+        expect(screen.getByRole('button', {name: 'Study'})).toHaveAttribute('aria-current', 'page');
+        expect(await screen.findByRole('button', {name: /What makes ATP\?/})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /Show answer/})).not.toBeInTheDocument();
+        expect(mocks.rateCard).not.toHaveBeenCalled();
+      });
+
+      it('starts the review from Study and comes back to it on Exit', async () => {
+        const user = userEvent.setup();
+        await openStudy(user);
+        await screen.findByRole('button', {name: /What makes ATP\?/});
+
+        await user.click(screen.getByRole('button', {name: 'Start review'}));
+        expect(await screen.findByRole('region', {name: 'Front of the card'})).toHaveTextContent('What makes ATP?');
+        expect(screen.getByRole('button', {name: 'Study'})).toHaveAttribute('aria-current', 'page');
+
+        await user.click(screen.getByRole('button', {name: 'Exit'}));
+        expect(await screen.findByRole('heading', {level: 1, name: 'Study'})).toBeInTheDocument();
+        expect(screen.getByText('No session is paused.')).toBeInTheDocument();
+      });
+
+      it('offers to continue a review left midway, with what was already done', async () => {
+        const user = userEvent.setup();
+        await openStudy(user);
+        await screen.findByRole('button', {name: /What makes ATP\?/});
+        await user.click(screen.getByRole('button', {name: 'Start review'}));
+        await user.click(await screen.findByRole('button', {name: /Show answer/}));
+        await user.click(screen.getByRole('button', {name: /Next card/}));
+        await screen.findByText('1 done, 2 left');
+        mocks.listDueCards.mockResolvedValue(due.slice(1) as never);
+
+        await user.click(screen.getByRole('button', {name: 'Exit'}));
+        expect(await screen.findByText(/Last session: 1 of 3 done\./)).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Continue'}));
+        expect(await screen.findByText('1 done, 2 left')).toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'Front of the card'})).toHaveTextContent('Where is the Krebs cycle?');
+      });
+
+      it('reviews one notebook when its tag is picked', async () => {
+        const user = userEvent.setup();
+        await openStudy(user);
+        mocks.listDueCardsForNotes.mockResolvedValue(due.slice(0, 2) as never);
+
+        await user.click(await screen.findByRole('button', {name: 'Review Biology, 2 cards due'}));
+
+        expect(await screen.findByRole('heading', {level: 1, name: 'Review: Biology'})).toBeInTheDocument();
+        expect(mocks.listDueCardsForNotes).toHaveBeenCalledWith([41], 500);
+        expect(await screen.findByText('0 done, 2 left')).toBeInTheDocument();
+      });
+
+      it('reviews the note of a card picked in To review, starting with that card', async () => {
+        const user = userEvent.setup();
+        await openStudy(user);
+        mocks.listDueCardsForNotes.mockResolvedValue(due.slice(0, 2) as never);
+
+        await user.click(await screen.findByRole('button', {name: /Where is the Krebs cycle\?/}));
+
+        expect(await screen.findByRole('heading', {level: 1, name: 'Review: Mitochondria'})).toBeInTheDocument();
+        expect(mocks.listDueCardsForNotes).toHaveBeenCalledWith([41], 500);
+        expect(await screen.findByRole('region', {name: 'Front of the card'})).toHaveTextContent(
+          'Where is the Krebs cycle?',
+        );
+      });
+
+      it('writes a new card in the note picked on Study', async () => {
+        mocks.getNote.mockResolvedValue({
+          ID: 41,
+          Title: 'Mitochondria',
+          BodyMarkdown: 'ATP',
+          Source: 'manual',
+          SourcePath: 'Biology/Cells/41-mitochondria.md',
+          ContentHash: 'h1',
+        });
+        const user = userEvent.setup();
+        await openStudy(user);
+
+        await user.click(screen.getByRole('button', {name: 'New flashcards'}));
+        const picker = screen.getByRole('dialog', {name: 'New flashcards'});
+        expect(within(picker).getByRole('combobox', {name: 'Note'})).toHaveValue('41');
+        await user.click(within(picker).getByRole('button', {name: 'Write a card'}));
+
+        expect(await screen.findByRole('tab', {name: 'Flashcards', selected: true})).toBeInTheDocument();
+        expect(await screen.findByRole('dialog', {name: 'New card'})).toBeInTheDocument();
+        expect(mocks.getNote).toHaveBeenCalledWith(41);
+      });
+
+      it('scopes Review due on a note to that note', async () => {
+        mocks.listFlashcards.mockResolvedValue([
+          {id: 1, noteId: 41, front: 'What makes ATP?', back: 'Mitochondria'},
+        ] as never);
+        mocks.listDueCardsForNotes.mockResolvedValue(due.slice(0, 1) as never);
+        const user = userEvent.setup();
+        withShelf();
+        await openMitochondria(user);
+
+        await user.click(screen.getByRole('tab', {name: 'Flashcards'}));
+        await user.click(await screen.findByRole('button', {name: /Review due/}));
+
+        expect(await screen.findByRole('heading', {level: 1, name: 'Review: Mitochondria'})).toBeInTheDocument();
+        expect(mocks.listDueCardsForNotes).toHaveBeenCalledWith([41], 500);
+      });
     });
   });
 });

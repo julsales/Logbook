@@ -45,6 +45,9 @@ type NoteEditorProps = {
   onRecovered?: (note: Note) => void;
   onError?: (message: string) => void;
   onStartReview?: () => void;
+  /** True when the Flashcards tab should open with a new card to write. */
+  newCardRequested?: boolean;
+  onNewCardOpened?: () => void;
   /** Opens the AI panel, optionally on what the selection toolbar asked for. */
   onOpenAI?: (action?: SelectionAction) => void;
   onSelectionChange?: (selection: string) => void;
@@ -73,6 +76,8 @@ export function NoteEditor({
   onRecovered,
   onError,
   onStartReview,
+  newCardRequested = false,
+  onNewCardOpened,
   onOpenAI,
   onSelectionChange,
   onMove,
@@ -254,6 +259,8 @@ export function NoteEditor({
               refreshKey={studyRevision}
               onError={onError}
               onStartReview={onStartReview}
+              newCardRequested={newCardRequested}
+              onNewCardOpened={onNewCardOpened}
               onGenerate={onOpenAI ? () => onOpenAI() : undefined}
             />
           </div>

@@ -444,7 +444,8 @@ shadows. A scrim (`rgba(16,22,32,.28)`) sits behind dialogs.
 Motion is short and has a job: 160ms for hover, the rail and small state
 changes; 260ms for a setup step arriving. The welcome intro is the one staged
 moment: the boat sails in, the wave draws, the title rises word by word, the
-Next button arrives last, and the boat keeps a slow bob. Everything respects
+Next button arrives last, and the boat keeps a slow bob. A review card turns
+over in 560ms and the next one slides in from the right in 320ms. Everything respects
 `prefers-reduced-motion`: animations are skipped and content is simply there.
 
 ## Components
@@ -475,6 +476,17 @@ Next button arrives last, and the boat keeps a slow bob. Everything respects
   22% over a recent-note card.
 - Import badge: a petrol dot on the rail's Import button while an import
   runs, a check when it ended and the result was not opened yet.
+- Review card: an index card on `paper`, ruled every 44px (32px when the
+  text is long) with the margin line across the top, a handwritten Front or
+  Back, and the text in the note face on the lines.
+- Rating: a `card` button with a 3px bottom edge in its status colour (Again
+  `bad`, Hard `warn`, Good `ok`, Easy `info`); the marked one takes the `bg`
+  fill and an ink outline. Colour is never the only mark: each has an icon, a
+  name and its key.
+- Chat: the question is an `elevated` bubble on the right, the answer a
+  `card` on the left; a citation is a bordered chip with a note icon. The
+  message box is a `card` with only Send in it; the mode and the model sit
+  under it without a box.
 
 Each component has a light and a `-desk` variant so the theme switch is
 explicit in the token file.

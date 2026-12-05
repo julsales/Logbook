@@ -238,6 +238,10 @@ export function ListDueCards(arg1) {
   return window['go']['main']['App']['ListDueCards'](arg1);
 }
 
+export function ListDueCardsForNotes(arg1, arg2) {
+  return window['go']['main']['App']['ListDueCardsForNotes'](arg1, arg2);
+}
+
 export function ListENEMDerivedQuestions(arg1) {
   return window['go']['main']['App']['ListENEMDerivedQuestions'](arg1);
 }

@@ -49,7 +49,12 @@ export function Sidebar({
     {label: 'Today', icon: 'home', current: activeView === 'today', onClick: onToday},
     {label: 'Notes', icon: 'note', current: inNotes, expanded: notesOpen, onClick: onToggleNotes},
     {label: 'Chat', icon: 'chat', current: activeView === 'chat', onClick: onChat},
-    {label: 'Study', icon: 'study', current: activeView === 'review' || activeView === 'quiz', onClick: onStudy},
+    {
+      label: 'Study',
+      icon: 'study',
+      current: activeView === 'study' || activeView === 'review' || activeView === 'quiz',
+      onClick: onStudy,
+    },
     {label: 'Import', name: importLabel, icon: 'download', current: false, badge: importBadge, onClick: onImports},
     {label: 'Settings', icon: 'settings', current: activeView === 'settings', bottom: true, onClick: onSettings},
   ];

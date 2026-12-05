@@ -44,6 +44,10 @@ const PATHS = {
   share: 'M12 15V3M7 8l5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
   sparkle: 'M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9zM19 3v4M17 5h4',
   tag: 'M3 12V4h8l10 10-8 8zM8 8h.01',
+  alert: 'M12 3 2.5 20h19zM12 10v4M12 17h.01',
+  bolt: 'M13 3 5 14h6l-1 7 8-11h-6z',
+  repeat: 'M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3',
+  undo: 'M4 4v6h6M4.6 15a8 8 0 1 0 1.3-8.2L4 10',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -188,3 +188,63 @@ func TestListDueIncludesCreatedCard(t *testing.T) {
 		t.Fatalf("due cards = %+v", due)
 	}
 }
+
+func TestListDueForNotesKeepsOnlyCardsOfThoseNotes(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	reviewService := NewService(provider)
+	noteService := notes.NewService(provider)
+
+	noteIDs := make([]int64, 0, 3)
+	for _, title := range []string{"Cells", "Plants", "History"} {
+		note, err := noteService.Create(title, "Body")
+		if err != nil {
+			t.Fatalf("Create() note error = %v", err)
+		}
+		flashcardID := insertFlashcard(t, fixture, note.ID, title+" front", "Back")
+		if _, err := reviewService.CreateForFlashcard(note.ID, flashcardID, fixture.DB()); err != nil {
+			t.Fatalf("CreateForFlashcard() error = %v", err)
+		}
+		noteIDs = append(noteIDs, note.ID)
+	}
+
+	due, err := reviewService.ListDueForNotes([]int64{noteIDs[0], noteIDs[2]}, 10)
+	if err != nil {
+		t.Fatalf("ListDueForNotes() error = %v", err)
+	}
+	if len(due) != 2 || due[0].NoteID != noteIDs[0] || due[1].NoteID != noteIDs[2] {
+		t.Fatalf("due cards = %+v, want the cards of notes %d and %d", due, noteIDs[0], noteIDs[2])
+	}
+
+	limited, err := reviewService.ListDueForNotes(noteIDs, 1)
+	if err != nil {
+		t.Fatalf("ListDueForNotes() limited error = %v", err)
+	}
+	if len(limited) != 1 {
+		t.Fatalf("limited due cards = %+v, want 1", limited)
+	}
+}
+
+func TestListDueForNotesWithNoNotesIsEmpty(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	reviewService := NewService(provider)
+	noteService := notes.NewService(provider)
+
+	note, err := noteService.Create("Cells", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	flashcardID := insertFlashcard(t, fixture, note.ID, "Front", "Back")
+	if _, err := reviewService.CreateForFlashcard(note.ID, flashcardID, fixture.DB()); err != nil {
+		t.Fatalf("CreateForFlashcard() error = %v", err)
+	}
+
+	due, err := reviewService.ListDueForNotes(nil, 10)
+	if err != nil {
+		t.Fatalf("ListDueForNotes() error = %v", err)
+	}
+	if due == nil || len(due) != 0 {
+		t.Fatalf("due cards = %#v, want an empty list", due)
+	}
+}

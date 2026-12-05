@@ -42,6 +42,9 @@ import {useModelDownload} from './components/today/useModelDownload';
 import {OllamaUpdateDialog} from './components/OllamaUpdateDialog';
 import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
+import type {ReviewProgress} from './components/ReviewSession';
+import {StudyHub} from './components/study/StudyHub';
+import type {PausedReview, ReviewScope} from './lib/review';
 import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
@@ -109,6 +112,16 @@ function App() {
   const shelf = useNotebooks(setBannerError);
   const importFlow = useImportFlow(() => void refreshNotes());
   const modelDownload = useModelDownload();
+  // The review on screen. `run` changes with every start, so a new review never
+  // inherits the cards of the one before.
+  const [review, setReview] = useState<{scope: ReviewScope | null; first?: number; reviewed: number; run: number}>({
+    scope: null,
+    reviewed: 0,
+    run: 0,
+  });
+  const [pausedReview, setPausedReview] = useState<PausedReview | null>(null);
+  // The note whose Flashcards tab opens with a new card, asked for on Study.
+  const [newCardNoteId, setNewCardNoteId] = useState<number | null>(null);
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
   const [quizStart, setQuizStart] = useState<unknown>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
@@ -494,6 +507,26 @@ function App() {
     }
   }
 
+  function startReview(scope: ReviewScope | null, first?: number, reviewed = 0) {
+    setReview((current) => ({scope, first, reviewed, run: current.run + 1}));
+    setPausedReview(null);
+    setAppView('review');
+    setNoteListOpen(false);
+  }
+
+  /** Leaving a review goes back to Study, which offers to continue one left midway. */
+  function leaveReview(progress: ReviewProgress) {
+    const midway = progress.reviewed > 0 && progress.remaining > 0;
+    setPausedReview(midway ? {scope: review.scope, ...progress} : null);
+    setAppView('study');
+  }
+
+  async function openFlashcards(noteId: number, withNewCard: boolean) {
+    setNewCardNoteId(withNewCard ? noteId : null);
+    setNoteTab('flashcards');
+    await openNote(noteId, {collapseList: true});
+  }
+
   function showNotebook(notebook: Pick<Notebook, 'name' | 'loose'>) {
     setOpenNotebook({name: notebook.name, loose: notebook.loose});
     setAppView('notebook');
@@ -811,7 +844,9 @@ function App() {
             onToggleNotes={() => {
               // The drawer opens over notes, notebooks and Today. From any
               // other screen it first goes back to the open note, or Today.
-              if (view === 'chat' || view === 'review' || view === 'quiz' || view === 'settings') setAppView('notes');
+              if (view === 'chat' || view === 'study' || view === 'review' || view === 'quiz' || view === 'settings') {
+                setAppView('notes');
+              }
               setNoteListOpen((open) => !open);
             }}
             onChat={() => {
@@ -820,8 +855,9 @@ function App() {
               setAiPanelOpen(false);
             }}
             onStudy={() => {
-              setAppView('review');
+              setAppView('study');
               setNoteListOpen(false);
+              setAiPanelOpen(false);
             }}
             onImports={importFlow.openDialog}
             onSettings={() => {
@@ -852,9 +888,30 @@ function App() {
                   onLanguageChange={changeLanguage}
                 />
               ) : view === 'chat' ? (
-                <GeneralChat ollamaReady={ollamaReady} />
+                <GeneralChat ollamaReady={ollamaReady} onOpenNote={(id) => void openNote(id, {collapseList: true})} />
+              ) : view === 'study' ? (
+                <StudyHub
+                  notes={notes}
+                  notebooks={shelf.notebooks}
+                  placements={placements}
+                  paused={pausedReview}
+                  onStartReview={startReview}
+                  onContinue={() => {
+                    if (pausedReview) startReview(pausedReview.scope, undefined, pausedReview.reviewed);
+                  }}
+                  onNewFlashcards={(noteId) => void openFlashcards(noteId, true)}
+                  onManageFlashcards={(noteId) => void openFlashcards(noteId, false)}
+                  onError={setBannerError}
+                />
               ) : view === 'review' ? (
-                <ReviewSession onError={(message) => setBannerError(message)} onExit={() => setAppView('notes')} />
+                <ReviewSession
+                  key={review.run}
+                  scope={review.scope}
+                  firstReviewItemId={review.first}
+                  initialReviewed={review.reviewed}
+                  onError={setBannerError}
+                  onExit={leaveReview}
+                />
               ) : view === 'today' ? (
                 <Today
                   notes={notes}
@@ -865,7 +922,7 @@ function App() {
                   onNewNote={() => void createNote()}
                   onImport={importFlow.openDialog}
                   onOpenNote={(id) => void openNote(id, {collapseList: true})}
-                  onReview={() => setAppView('review')}
+                  onReview={() => startReview(null)}
                   onOpenNotebook={showNotebook}
                   onAllNotebooks={showShelf}
                   onToggleFavorite={(notebook) => void shelf.toggleFavorite(notebook)}
@@ -923,7 +980,11 @@ function App() {
                   placement={placements.get(selectedNote.id)}
                   notebooks={shelf.notebooks}
                   studyRevision={studyRevision}
-                  onStartReview={() => setAppView('review')}
+                  onStartReview={() =>
+                    startReview({label: selectedNote.title || 'this note', noteIds: [selectedNote.id]})
+                  }
+                  newCardRequested={newCardNoteId === selectedNote.id}
+                  onNewCardOpened={() => setNewCardNoteId(null)}
                   onOpenAI={openAIPanel}
                   onSelectionChange={setEditorSelection}
                   onMove={moveSelectedNote}

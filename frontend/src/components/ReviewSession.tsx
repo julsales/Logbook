@@ -1,260 +1,325 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
-import {ListDueCards, PreviewCardRatings, RateCard} from '../../wailsjs/go/main/App';
-import {flashcardSurface} from './studyClasses';
-import {StudyIndicators} from '../ml/StudyIndicators';
-import {primaryButton, ratingAgain, ratingEasy, ratingGood, ratingHard, secondaryButton} from './classes';
+import {useCallback, useEffect, useId, useRef, useState} from 'react';
+import {PreviewCardRatings, RateCard} from '../../wailsjs/go/main/App';
+import {formatIntervalLabel, listDueCards, startWith} from '../lib/review';
+import type {ReviewScope} from '../lib/review';
+import {countLabel} from '../lib/notebooks';
+import {Icon} from './ui/Icon';
+import type {IconName} from './ui/Icon';
 import type {DueCard, ReviewRating} from './types';
 
+export {formatIntervalLabel};
+
+export type ReviewProgress = {
+  reviewed: number;
+  remaining: number;
+};
+
 type ReviewSessionProps = {
+  /** The notebook or note under review; leave out to review every due card. */
+  scope?: ReviewScope | null;
+  /** The card to open the session with, when the reader picked one. */
+  firstReviewItemId?: number;
+  /** Cards already done in a session that is being continued. */
+  initialReviewed?: number;
   onError?: (message: string) => void;
-  onExit?: () => void;
+  onExit?: (progress: ReviewProgress) => void;
 };
 
-type IntervalPreview = {
-  rating: ReviewRating;
-  label: string;
-};
+type RatingOption = {value: ReviewRating; label: string; tone: string; key: string; icon: IconName};
 
-const RATINGS: {value: ReviewRating; label: string; className: string; key: string}[] = [
-  {value: 'again', label: 'Again', className: ratingAgain, key: '1'},
-  {value: 'hard', label: 'Hard', className: ratingHard, key: '2'},
-  {value: 'good', label: 'Good', className: ratingGood, key: '3'},
-  {value: 'easy', label: 'Easy', className: ratingEasy, key: '4'},
+const AGAIN: RatingOption = {value: 'again', label: 'Again', tone: 'a', key: '1', icon: 'undo'};
+
+/** The ratings that only mark the card; Next saves the one that is marked. */
+const MARKS: RatingOption[] = [
+  {value: 'hard', label: 'Hard', tone: 'h', key: '2', icon: 'alert'},
+  {value: 'good', label: 'Good', tone: 'g', key: '3', icon: 'check'},
+  {value: 'easy', label: 'Easy', tone: 'e', key: '4', icon: 'bolt'},
 ];
 
-function normalizeDueCard(raw: Record<string, unknown>): DueCard {
-  return {
-    reviewItemId: Number(raw.reviewItemId ?? raw.ReviewItemID ?? 0),
-    flashcardId: Number(raw.flashcardId ?? raw.FlashcardID ?? 0),
-    noteId: Number(raw.noteId ?? raw.NoteID ?? 0),
-    front: String(raw.front ?? raw.Front ?? ''),
-    back: String(raw.back ?? raw.Back ?? ''),
-    dueAt: String(raw.dueAt ?? raw.DueAt ?? ''),
-    state: String(raw.state ?? raw.State ?? ''),
-  };
+/** Text this long gets the smaller hand of the deck cards, so it fits the card. */
+const LONG_TEXT = 160;
+
+function readPreviews(previews: unknown): Partial<Record<ReviewRating, string>> {
+  const labels: Partial<Record<ReviewRating, string>> = {};
+  for (const preview of (previews ?? []) as Record<string, unknown>[]) {
+    const rating = String(preview.rating ?? preview.Rating ?? '') as ReviewRating;
+    if (rating) labels[rating] = formatIntervalLabel(String(preview.dueAt ?? preview.DueAt ?? ''));
+  }
+  return labels;
 }
 
-/** Anki-style relative interval from an absolute due timestamp. */
-export function formatIntervalLabel(dueAt: string, now = Date.now()): string {
-  const due = Date.parse(dueAt);
-  if (Number.isNaN(due)) return '—';
-  const deltaMs = Math.max(0, due - now);
-  if (deltaMs < 60_000) return '<1m';
-  const minutes = Math.round(deltaMs / 60_000);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d`;
-  const months = Math.round(days / 30);
-  if (months < 12) return `${months}mo`;
-  return `${Math.round(months / 12)}y`;
-}
-
-export function ReviewSession({onError, onExit}: ReviewSessionProps) {
+/**
+ * A flashcard review: the front, a flip, a rating and Next. Good comes marked,
+ * so Next works at once. Only Again brings a card back: it turns to its front
+ * and returns at the end of the session.
+ */
+export function ReviewSession({
+  scope = null,
+  firstReviewItemId,
+  initialReviewed = 0,
+  onError,
+  onExit,
+}: ReviewSessionProps) {
   const [queue, setQueue] = useState<DueCard[]>([]);
-  const [current, setCurrent] = useState<DueCard | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [flipped, setFlipped] = useState(false);
+  const [rating, setRating] = useState<ReviewRating>('good');
   const [loading, setLoading] = useState(true);
-  const [reviewed, setReviewed] = useState(0);
-  const [ratingInFlight, setRatingInFlight] = useState(false);
+  const [reviewed, setReviewed] = useState(initialReviewed);
+  const [saving, setSaving] = useState(false);
   const [intervals, setIntervals] = useState<Partial<Record<ReviewRating, string>>>({});
-  const preloadRef = useRef<DueCard[]>([]);
-  const revealedRef = useRef(false);
-  const ratingInFlightRef = useRef(false);
+  // Counts every rating saved, so the intervals of a card that came back are read again.
+  const [turn, setTurn] = useState(0);
+  // Counts the changes of card, so every card after the first slides in.
+  const [advances, setAdvances] = useState(0);
+  const savingRef = useRef(false);
+  const actedRef = useRef(false);
+  const showRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  const ratingName = useId();
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
-  revealedRef.current = revealed;
+  const current = queue[0] ?? null;
+  const currentId = current?.reviewItemId;
 
-  const loadQueue = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
     setLoading(true);
-    try {
-      const due = await ListDueCards(20);
-      const normalized = ((due ?? []) as unknown as Record<string, unknown>[]).map(normalizeDueCard);
-      setQueue(normalized);
-      setCurrent(normalized[0] ?? null);
-      setRevealed(false);
-      setIntervals({});
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not load due cards.');
-    } finally {
-      setLoading(false);
-    }
-  }, [onError]);
-
-  useEffect(() => {
-    void loadQueue();
-  }, [loadQueue]);
-
-  useEffect(() => {
-    if (!current) {
-      setIntervals({});
-      return;
-    }
-    let cancelled = false;
-    void PreviewCardRatings(current.reviewItemId)
-      .then((previews) => {
-        if (cancelled) return;
-        const next: Partial<Record<ReviewRating, string>> = {};
-        for (const preview of (previews ?? []) as unknown as IntervalPreview[]) {
-          const rating = String(preview.rating ?? (preview as unknown as {Rating?: string}).Rating ?? '') as ReviewRating;
-          const dueAt = String((preview as unknown as {dueAt?: string; DueAt?: string}).dueAt
-            ?? (preview as unknown as {DueAt?: string}).DueAt
-            ?? '');
-          if (rating) next[rating] = formatIntervalLabel(dueAt);
-        }
-        setIntervals(next);
+    listDueCards(scope)
+      .then((cards) => {
+        if (active) setQueue(startWith(cards, firstReviewItemId));
       })
-      .catch(() => {
-        if (!cancelled) setIntervals({});
+      .catch((err) => {
+        if (active) onErrorRef.current?.(err instanceof Error ? err.message : 'Could not load due cards.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [current?.reviewItemId]);
+  }, [scope, firstReviewItemId]);
 
-  async function submitRating(ratingValue: ReviewRating) {
-    if (!current || ratingInFlightRef.current) return;
-    const rated = current;
-    ratingInFlightRef.current = true;
-    setRatingInFlight(true);
-    try {
-      await RateCard(rated.reviewItemId, ratingValue);
-      const remaining = queue.filter((card) => card.reviewItemId !== rated.reviewItemId);
-      const nextCard = remaining[0] ?? preloadRef.current[0] ?? null;
+  useEffect(() => {
+    setIntervals({});
+    if (!currentId) return;
+    let active = true;
+    Promise.resolve(PreviewCardRatings(currentId))
+      .then((previews) => {
+        if (active) setIntervals(readPreviews(previews));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [currentId, turn]);
 
-      setQueue(remaining);
-      setCurrent(nextCard);
-      setRevealed(false);
-      setIntervals({});
-      setReviewed((count) => count + 1);
+  // Focus follows the step, so Space and Enter act on the control in view.
+  useEffect(() => {
+    if (!actedRef.current) return;
+    (flipped ? nextRef : showRef).current?.focus();
+  }, [flipped, currentId, turn]);
 
-      void ListDueCards(20)
-        .then((due) => {
-          const normalized = ((due ?? []) as unknown as Record<string, unknown>[]).map(normalizeDueCard);
-          preloadRef.current = normalized.filter((card) => card.reviewItemId !== rated.reviewItemId);
-          if (!nextCard && preloadRef.current.length > 0) {
-            setCurrent(preloadRef.current[0]);
-            setQueue(preloadRef.current.slice(1));
-            preloadRef.current = [];
-          }
-        })
-        .catch(() => {});
-    } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not save review.');
-    } finally {
-      ratingInFlightRef.current = false;
-      setRatingInFlight(false);
-    }
-  }
+  const flip = useCallback(() => {
+    actedRef.current = true;
+    setFlipped(true);
+  }, []);
+
+  const rate = useCallback(
+    async (value: ReviewRating) => {
+      const card = queue[0];
+      if (!card || savingRef.current) return;
+      actedRef.current = true;
+      savingRef.current = true;
+      setSaving(true);
+      try {
+        await RateCard(card.reviewItemId, value);
+        const rest = queue.slice(1);
+        setQueue(value === 'again' ? [...rest, card] : rest);
+        if (value !== 'again') setReviewed((count) => count + 1);
+        if (rest.length > 0) setAdvances((count) => count + 1);
+        setTurn((count) => count + 1);
+        setFlipped(false);
+        setRating('good');
+      } catch (err) {
+        onErrorRef.current?.(err instanceof Error ? err.message : 'Could not save review.');
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    },
+    [queue],
+  );
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
-      if (!current || ratingInFlightRef.current) return;
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!current || savingRef.current) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.isContentEditable || target?.closest('textarea, select, input:not([type="radio"])')) return;
 
-      if (!revealedRef.current && (event.key === ' ' || event.key === 'Enter')) {
+      const activates = event.key === ' ' || event.key === 'Enter';
+      // A focused button answers Space and Enter itself, and a radio answers Space.
+      const ownKey =
+        activates && Boolean(target?.closest('button, a[href]') || (event.key === ' ' && target?.closest('input')));
+
+      if (!flipped) {
+        if (!activates || ownKey) return;
         event.preventDefault();
-        setRevealed(true);
+        flip();
         return;
       }
-      if (!revealedRef.current) return;
-
-      const keyed = RATINGS.find((item) => item.key === event.key)?.value;
-      if (keyed) {
+      if (event.key === AGAIN.key) {
         event.preventDefault();
-        void submitRating(keyed);
+        void rate('again');
         return;
       }
-      if (event.key === ' ' || event.key === 'Enter') {
+      const mark = MARKS.find((option) => option.key === event.key);
+      if (mark) {
         event.preventDefault();
-        void submitRating('good');
+        setRating(mark.value);
+        return;
+      }
+      if (activates && !ownKey) {
+        event.preventDefault();
+        void rate(rating);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-    // submitRating closes over current/queue; rebind when the active card changes.
-  }, [current, queue]);
+  }, [current, flipped, rating, flip, rate]);
+
+  function exit() {
+    onExit?.({reviewed, remaining: queue.length});
+  }
 
   if (loading) {
-    return <p className="flex flex-1 items-center justify-center text-[0.875rem] italic text-[var(--text-secondary)]">Loading due cards...</p>;
-  }
-
-  if (!current && reviewed === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-        <p className="m-0 text-[1rem] text-[var(--text)]">No cards due right now.</p>
-        <div className="flex gap-2">
-          <button className={secondaryButton} type="button" onClick={() => { void loadQueue(); }}>Refresh queue</button>
-          {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Back to notes</button> : null}
-        </div>
-        <StudyIndicators />
+      <div className="lb-focus fdone">
+        <p className="lb-lbl" role="status">
+          Loading due cards…
+        </p>
       </div>
     );
   }
 
-  if (!current && reviewed > 0) {
+  if (!current) {
+    const finished = reviewed > 0;
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-        <p className="m-0 font-serif text-[1.5rem] font-semibold text-[var(--text)]">Session complete</p>
-        <p className="m-0 text-[0.8125rem] text-[var(--text-secondary)]">Reviewed {reviewed} card{reviewed === 1 ? '' : 's'}</p>
-        {onExit ? <button className={primaryButton} type="button" onClick={onExit}>Done</button> : null}
-        <StudyIndicators />
+      <div className="lb-focus fdone">
+        <h1 className="lb-h1">{finished ? 'Session complete' : 'No cards due right now'}</h1>
+        <p className="lb-lbl">
+          {finished
+            ? `Reviewed ${countLabel(reviewed, 'card')}`
+            : scope
+              ? `Nothing in ${scope.label} needs review yet.`
+              : 'Cards come back here when their time comes.'}
+        </p>
+        {onExit ? (
+          <button className="lb-btn p" type="button" onClick={exit}>
+            {finished ? 'Done' : 'Back to Study'}
+          </button>
+        ) : null}
       </div>
     );
   }
 
-  if (!current) return null;
-
-  const remaining = Math.max(queue.length - 1, 0) + 1;
+  const last = queue.length === 1;
+  const long = Math.max(current.front.length, current.back.length) > LONG_TEXT;
 
   return (
-    <div className="flex flex-1 flex-col px-6 py-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-          {reviewed} done · {remaining} left
+    <div className="lb-focus">
+      <h1 className="lb-vh">Review{scope ? `: ${scope.label}` : ''}</h1>
+      <div className="lb-fh">
+        {onExit ? (
+          <button className="lb-btn g" type="button" onClick={exit}>
+            <Icon name="close" small />
+            Exit
+          </button>
+        ) : (
+          <span />
+        )}
+        <p className="lb-lbl" aria-live="polite">
+          {reviewed} done, {queue.length} left
         </p>
-        {onExit ? <button className={secondaryButton} type="button" onClick={onExit}>Exit</button> : null}
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center">
-        <div className={`${flashcardSurface} flex w-full max-w-[520px] min-h-[280px] flex-col px-6 py-7`}>
-          <p className="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Front</p>
-          <p className="mt-3 mb-0 font-serif text-[1.375rem] leading-snug text-[var(--text)]">{current.front}</p>
-
-          {revealed ? (
-            <>
-              <div className="my-5 border-t border-[var(--border)]" />
-              <p className="m-0 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Back</p>
-              <p className="mt-3 mb-0 font-serif text-[1.25rem] leading-snug text-[var(--text-secondary)]">{current.back}</p>
-            </>
-          ) : (
-            <p className="mt-auto mb-0 pt-10 text-[0.8125rem] italic text-[var(--text-muted)]">Press Space to show the answer</p>
-          )}
+      {/* A click on the card turns it, as Show answer does for the keyboard. */}
+      <div
+        className={`lb-flip${advances > 0 ? ' in' : ''}${long ? ' long' : ''}`}
+        key={current.reviewItemId}
+        data-flipped={flipped}
+        onClick={flipped ? undefined : flip}
+      >
+        <div className="lb-flipi">
+          <section className="lb-rcard ff" aria-label="Front of the card" aria-hidden={flipped ? true : undefined}>
+            <p className="lb-hand">Front</p>
+            <p className="lb-rq">{current.front}</p>
+          </section>
+          <section className="lb-rcard fb" aria-label="Back of the card" aria-hidden={flipped ? undefined : true}>
+            <p className="lb-hand">Back</p>
+            <p className="lb-rq">{current.back}</p>
+          </section>
         </div>
+      </div>
 
-        <div className="mt-5 w-full max-w-[520px]">
-          {revealed ? (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Rate card">
-              {RATINGS.map((item) => (
-                <button
-                  key={item.value}
-                  className={`${item.className} flex flex-col items-center gap-1 py-3`}
-                  type="button"
-                  disabled={ratingInFlight}
-                  onClick={() => { void submitRating(item.value); }}
-                >
-                  <span className="text-[0.6875rem] font-normal text-[var(--text-muted)]">{intervals[item.value] ?? '…'}</span>
-                  <span>{item.label}</span>
-                </button>
+      <div className="lb-ract">
+        {flipped ? (
+          <div className="lb-rback">
+            <div className="lb-rates" role="group" aria-label="Rate this card">
+              <button
+                className={`lb-rate ${AGAIN.tone}`}
+                type="button"
+                disabled={saving}
+                onClick={() => void rate('again')}
+              >
+                <Icon name={AGAIN.icon} small />
+                {AGAIN.label} <kbd className="lb-kbd">{AGAIN.key}</kbd>
+                <RatingInterval label={intervals.again} />
+              </button>
+              {MARKS.map((option) => (
+                <label className={`lb-rate ${option.tone}`} key={option.value}>
+                  <input
+                    className="lb-vh"
+                    type="radio"
+                    name={ratingName}
+                    checked={rating === option.value}
+                    disabled={saving}
+                    onChange={() => setRating(option.value)}
+                  />
+                  <Icon name={option.icon} small />
+                  {option.label} <kbd className="lb-kbd">{option.key}</kbd>
+                  <RatingInterval label={intervals[option.value]} />
+                </label>
               ))}
             </div>
-          ) : (
-            <button className={`${primaryButton} w-full py-3`} type="button" onClick={() => setRevealed(true)}>
-              Show answer
+            <button
+              ref={nextRef}
+              className="lb-btn p lb-rnx"
+              type="button"
+              disabled={saving}
+              onClick={() => void rate(rating)}
+            >
+              {last ? 'Finish' : 'Next card'}
+              <Icon name={last ? 'check' : 'arrowRight'} small />
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <button ref={showRef} className="lb-btn p lb-rshow" type="button" onClick={flip}>
+            Show answer <kbd className="lb-kbd">Space</kbd>
+          </button>
+        )}
       </div>
     </div>
+  );
+}
+
+/** When the card comes back with this rating; empty until the schedule answers. */
+function RatingInterval({label}: {label?: string}) {
+  return (
+    <span className="lb-lbl">
+      {label ? <span className="lb-vh">, back in </span> : null}
+      {label ?? ''}
+    </span>
   );
 }

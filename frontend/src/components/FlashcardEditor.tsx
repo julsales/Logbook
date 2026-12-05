@@ -23,6 +23,9 @@ type FlashcardEditorProps = {
   refreshKey?: unknown;
   onError?: (message: string) => void;
   onStartReview?: () => void;
+  /** True when the deck should open with a new card to write. */
+  newCardRequested?: boolean;
+  onNewCardOpened?: () => void;
   /** Opens the AI panel, where cards are suggested. */
   onGenerate?: () => void;
 };
@@ -79,6 +82,8 @@ export function FlashcardEditor({
   refreshKey,
   onError,
   onStartReview,
+  newCardRequested = false,
+  onNewCardOpened,
   onGenerate,
 }: FlashcardEditorProps) {
   const [cards, setCards] = useState<Flashcard[]>([]);
@@ -117,6 +122,13 @@ export function FlashcardEditor({
     setEditing(null);
     setLoading(true);
   }, [noteId]);
+
+  // Asked for on Study: the dialog opens once, on the note it was asked for.
+  useEffect(() => {
+    if (!newCardRequested) return;
+    setEditing('new');
+    onNewCardOpened?.();
+  }, [newCardRequested, onNewCardOpened]);
 
   useEffect(() => {
     void refresh();
