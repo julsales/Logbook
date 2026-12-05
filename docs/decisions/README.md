@@ -52,3 +52,6 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0040](0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) | The note chat remembers the conversation like the general chat | 2026-12-02 | Accepted |
 | [0041](0041-past-general-chats-can-be-reopened.md) | Past general chats can be reopened | 2026-12-02 | Accepted |
 | [0042](0042-the-embed-model-comes-with-chat.md) | The embedding model downloads with the chat model | 2026-12-02 | Accepted |
+| [0043](0043-general-chat-sends-only-relevant-notes.md) | General chat sends only relevant notes | 2026-12-05 | Accepted |
+| [0044](0044-the-app-unloads-the-models-it-used-on-close.md) | The app unloads the models it used on close | 2026-12-05 | Accepted |
+| [0045](0045-an-outdated-system-ollama-gets-an-update-prompt.md) | An outdated system Ollama gets an update prompt | 2026-12-05 | Accepted |

@@ -1,16 +1,16 @@
 # Logbook — Project Context
 
-The short index of the **durable user decisions** in force and the shared terminology. Each decision lives in its own ADR under [`docs/decisions/`](docs/decisions/README.md); this file only says which ones are in force and what they are about. Detailed behavior belongs in the focused spec linked from `specs/README.md`.
+The short index of the **durable user decisions** in force and the shared terminology. Each decision is an ADR in [`docs/decisions/`](docs/decisions/README.md); detailed behavior belongs in the focused specs linked from `specs/README.md`.
 
 ## How to record a decision
 
 A durable user decision changes or constrains product behavior, UX, architecture, scope, repository workflow, or shared terminology.
 
 1. Write a new ADR from [`docs/decisions/template.md`](docs/decisions/template.md) with the next number ([0027](docs/decisions/0027-record-decisions-as-adrs.md)).
-2. If it replaces a decision, mark the old ADR `Superseded by` the new one and remove the old one from the list below. Superseded decisions stay in `docs/decisions/`, never here.
+2. If it replaces a decision, mark the old ADR `Superseded by` the new one and drop it from the list below; it stays in `docs/decisions/`.
 3. Reconcile the affected focused spec in the same change, and add the new ADR to the list below.
 
-Do not add history, debugging guesses, or agent preferences here. `go test ./tests/docs/` keeps this file under its size limit and checks that every ADR in force is listed.
+No history, debugging guesses or agent preferences here. `go test ./tests/docs/` checks the size limit and that every ADR in force is listed.
 
 ## Decisions in force
 
@@ -29,25 +29,28 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0015](docs/decisions/0015-chat-generation-controls.md) Generation shows at once, can be stopped, and keeps running in the background.
 - [0016](docs/decisions/0016-ai-output-language.md) One AI output language for new chat replies and study artifacts.
 - [0019](docs/decisions/0019-chat-steer-mode.md) Sending while a reply generates steers it instead of queueing.
-- [0037](docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md) General chat sends the last messages as history, puts the new message last, runs on Ollama `/api/chat` with a fixed per-model context and 30m keep-alive, and has New chat.
-- [0041](docs/decisions/0041-past-general-chats-can-be-reopened.md) General chat has a History list; reopening a conversation continues its history and summary.
-- [0038](docs/decisions/0038-long-general-chats-are-compacted-into-a-rolling-summary.md) Long general chats fold older messages into a rolling summary; the newest 8 stay verbatim.
-- [0039](docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md) Chat `num_ctx` is Auto (8k-32k by model and GPU memory) or a Settings choice; history scales with it.
-- [0040](docs/decisions/0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) The note chat sends its earlier messages and a rolling summary like the general chat; the note goes fresh each time.
+- [0037](docs/decisions/0037-general-chat-is-a-conversation-with-a-new-chat-button.md) General chat is a conversation (history, new message last) on Ollama `/api/chat` with 30m keep-alive, and has New chat.
+- [0041](docs/decisions/0041-past-general-chats-can-be-reopened.md) A History list reopens past general chats with their memory.
+- [0038](docs/decisions/0038-long-general-chats-are-compacted-into-a-rolling-summary.md) Long chats fold older messages into a rolling summary; the newest 8 stay verbatim.
+- [0039](docs/decisions/0039-the-chat-context-window-fits-the-model-and-gpu.md) Chat `num_ctx` is Auto (8k-32k by model and GPU) or set in Settings; history scales with it.
+- [0040](docs/decisions/0040-the-note-chat-remembers-the-conversation-like-the-general-chat.md) The note chat keeps history and a summary like general chat; the note goes fresh each time.
 - [0042](docs/decisions/0042-the-embed-model-comes-with-chat.md) Chat downloads add `nomic-embed-text`.
+- [0043](docs/decisions/0043-general-chat-sends-only-relevant-notes.md) General chat sends only notes scoring 0.60+ and within 0.10 of the best hit.
+- [0044](docs/decisions/0044-the-app-unloads-the-models-it-used-on-close.md) On close, unload only the models this session used from a reused Ollama.
+- [0045](docs/decisions/0045-an-outdated-system-ollama-gets-an-update-prompt.md) A reused Ollama older than 0.6.7 gets an update prompt.
 - [0005](docs/decisions/0005-managed-background-processes.md) Managed subprocesses open no console windows on Windows.
 
 **Machine learning**
 - [0014](docs/decisions/0014-machine-learning-track-scope-sr1-revision.md) ML track scope; the contract lives in Logbook-ML.
-- [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) The ENEM model and the Socratic model are downloads. The ENEM model turns its features on; the Socratic model upgrades Socratic mode, which otherwise uses the current instruction ([0030](docs/decisions/0030-socratic-mode-falls-back-to-the-current-instruction-without-the-model.md)).
-- [0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md) Training lives in Logbook-ML; this repository runs the models. What goes where: [`docs/ml.md`](docs/ml.md).
+- [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) The ENEM and Socratic models are downloads; without the Socratic model, Socratic mode uses the current instruction ([0030](docs/decisions/0030-socratic-mode-falls-back-to-the-current-instruction-without-the-model.md)).
+- [0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md) Training lives in Logbook-ML; the app runs the models. What goes where: [`docs/ml.md`](docs/ml.md).
 - [0017](docs/decisions/0017-rag-evaluation.md) RAG evaluation protocol (RF08), with human raters only.
 - [0031](docs/decisions/0031-derived-question-command-and-alternatives-must-agree.md) Derived questions: complete command, alternatives share one grammatical form that completes it.
-- [0032](docs/decisions/0032-the-training-dataset-is-generated-in-logbook-ml.md) The training dataset is generated in Logbook-ML; this repository keeps only the runtime generator.
+- [0032](docs/decisions/0032-the-training-dataset-is-generated-in-logbook-ml.md) The training dataset is generated in Logbook-ML; the app keeps only the runtime generator.
 - [0033](docs/decisions/0033-sampling-and-labeling-commands-moved-to-logbook-ml.md) Sampling, report and labeling commands moved to Logbook-ML; `classify-features` and `bench` stay.
 - [0034](docs/decisions/0034-rag-scoring-and-plan-b-pack-moved-to-logbook-ml.md) `rag-score` and `planb-pack` moved to Logbook-ML; `enem-retrieve` removed.
-- [0035](docs/decisions/0035-notes-are-indexed-incrementally-in-the-background.md) Notes are chunked and embedded incrementally in the background when created, edited, imported or deleted.
-- [0036](docs/decisions/0036-the-enem-model-declares-its-features-and-the-app-computes-them.md) The ENEM model lists its features by name; the app computes the embedding and lexical features and runs LightGBM and XGBoost.
+- [0035](docs/decisions/0035-notes-are-indexed-incrementally-in-the-background.md) Notes are chunked and embedded incrementally in the background on every change.
+- [0036](docs/decisions/0036-the-enem-model-declares-its-features-and-the-app-computes-them.md) The ENEM model lists its features; the app computes them and runs LightGBM and XGBoost.
 
 **Repository and workflow**
 - [0003](docs/decisions/0003-documentation-and-agent-context.md) Focused specs, history kept for reference only.
@@ -64,7 +67,7 @@ Superseded decisions are listed in [`docs/decisions/README.md`](docs/decisions/R
 
 ## Shared terminology
 
-Add only terminology that agents and contributors need to use consistently across issues, specs, code, and tests.
+Add only terms that must be used consistently across issues, specs, code and tests.
 
 - **Side chat / note chat:** AI chat scoped to the active note/selection; it does not silently use cross-note retrieval.
 - **General chat:** cross-note RAG chat over indexed notes and approved supplemental knowledge-base documents, with citations.
