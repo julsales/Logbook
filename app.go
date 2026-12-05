@@ -60,6 +60,7 @@ type App struct {
 	ragSync       *rag.AutoSync
 	review        *review.Service
 	runtime       *ai.Runtime
+	usedModels    *ai.UsedModels
 	sourceImports *appinfra.SourceImports
 	sourcedocs    *sourcedocs.Service
 	aiStudy       *appinfra.AIStudy
@@ -88,7 +89,8 @@ func newApp(logger *slog.Logger) *App {
 	language := ai.NewLanguageService(workspaces)
 	// Probing runs nvidia-smi, so the context window reads it once per run.
 	contextWindow := ai.NewContextService(workspaces, sync.OnceValue(ai.ProbeHardware))
-	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved, ContextTokens: contextWindow.TokensFor}
+	usedModels := &ai.UsedModels{}
+	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved, ContextTokens: contextWindow.TokensFor, Used: usedModels}
 	aiCompleter := chat.ChatClientAdapter{Client: completer}
 	chatService := chat.NewService(workspaces, noteService, aiCompleter, logger)
 	quizService := quizzes.NewService(workspaces)
@@ -111,6 +113,7 @@ func newApp(logger *slog.Logger) *App {
 	app := &App{
 		language:      language,
 		contextWindow: contextWindow,
+		usedModels:    usedModels,
 		chat:          chatService,
 		enemStudy:     enemStudy,
 		export:        export.NewService(noteService, workspaces, flashcardService),
@@ -194,6 +197,8 @@ func (a *App) shutdown(ctx context.Context) {
 		a.watcher.Stop()
 	}
 	if a.runtime != nil {
+		// A system Ollama keeps running; free only what this session loaded.
+		_ = a.runtime.UnloadUsed(context.WithoutCancel(ctx), a.usedModels)
 		_ = a.runtime.Shutdown(ctx)
 	}
 	_ = a.workspaces.Close()

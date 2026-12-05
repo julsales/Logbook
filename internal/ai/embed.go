@@ -57,6 +57,7 @@ func (c *ChatClient) Embed(ctx context.Context, modelID string, texts []string) 
 		httpClient = http.DefaultClient
 	}
 
+	c.Used.add(modelID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
 		return nil, fmt.Errorf("create embed request: %w", err)
