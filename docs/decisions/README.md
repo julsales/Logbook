@@ -55,3 +55,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0043](0043-general-chat-sends-only-relevant-notes.md) | General chat sends only relevant notes | 2026-12-05 | Accepted |
 | [0044](0044-the-app-unloads-the-models-it-used-on-close.md) | The app unloads the models it used on close | 2026-12-05 | Accepted |
 | [0045](0045-an-outdated-system-ollama-gets-an-update-prompt.md) | An outdated system Ollama gets an update prompt | 2026-12-05 | Accepted |
+| [0046](0046-context-lists-decisions-by-title.md) | CONTEXT.md lists decisions by title | 2026-12-05 | Accepted |
