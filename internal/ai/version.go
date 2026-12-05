@@ -100,9 +100,8 @@ func readOllamaVersion(ctx context.Context, client *http.Client, healthURL strin
 	if err != nil {
 		return "", err
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client, cleanup := withoutRedirects(client)
+	defer cleanup()
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err

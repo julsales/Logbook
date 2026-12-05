@@ -208,3 +208,23 @@ func TestStart_doesNotAnnounceASupportedOllama(t *testing.T) {
 		t.Fatal("a supported Ollama was announced as outdated")
 	}
 }
+
+func TestStart_versionCheckDoesNotFollowRedirectsOffTheOllamaHost(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("redirected version request reached %s", r.URL.Path)
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": "0.1.0"})
+	}))
+	t.Cleanup(other.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/version" {
+			http.Redirect(w, r, other.URL+"/api/version", http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, `{"models":[]}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	if got := startReused(t, srv).VersionStatus(); got.Checked || got.Outdated {
+		t.Fatalf("VersionStatus() = %+v, want unchecked after a redirect", got)
+	}
+}
