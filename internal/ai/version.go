@@ -54,6 +54,8 @@ func (r *Runtime) checkSystemVersion(ctx context.Context, healthURL string) {
 	status := OllamaVersionStatus{Minimum: MinOllamaVersion}
 	if err != nil {
 		r.logger.Warn("ollama version unreadable", "err", err)
+	} else if isDevBuildVersion(version) {
+		r.logger.Info("ollama built from source, version not checked", "version", version)
 	} else if outdated, ok := versionOlder(version, MinOllamaVersion); !ok {
 		r.logger.Warn("ollama version unparsable", "version", version)
 	} else {
@@ -119,6 +121,13 @@ func readOllamaVersion(ctx context.Context, client *http.Client, healthURL strin
 		return "", fmt.Errorf("empty version")
 	}
 	return strings.TrimSpace(body.Version), nil
+}
+
+// isDevBuildVersion reports the 0.0.0 an Ollama built from source answers
+// with; its real version is unknown, so it is not called outdated.
+func isDevBuildVersion(version string) bool {
+	v, ok := parseSemver(version)
+	return ok && v.parts == [3]int{}
 }
 
 type semver struct {

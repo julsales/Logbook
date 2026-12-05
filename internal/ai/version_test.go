@@ -93,6 +93,8 @@ func TestStart_reusedOllamaVersionStatus(t *testing.T) {
 		{"0.12.3", true, false},
 		{"", false, false},
 		{"not-a-version", false, false},
+		// An Ollama built from source reports 0.0.0: unknown, not outdated.
+		{"0.0.0", false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.version, func(t *testing.T) {
