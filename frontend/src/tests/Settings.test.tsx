@@ -291,8 +291,6 @@ describe('Settings wireframe', () => {
     expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
     expect(screen.getByText('Preferences, workspace, sync, integrations, AI, and account controls.')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', {name: 'Settings sections'});
-    expect(nav.className).toContain('min-w-0');
-    expect(nav.className).toContain('overflow-x-auto');
     expect(within(nav).getByRole('button', {name: 'Personalization'})).toBeInTheDocument();
     expect(within(nav).getByRole('button', {name: 'Workspace'})).toBeInTheDocument();
     expect(within(nav).getByRole('button', {name: 'Sync'})).toBeInTheDocument();
@@ -301,6 +299,88 @@ describe('Settings wireframe', () => {
     expect(within(nav).getByRole('button', {name: 'Account'})).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Personalization'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Toggle theme'})).toBeInTheDocument();
+  });
+
+  it('gives every section tab an icon and marks only the open one as current', async () => {
+    const user = userEvent.setup();
+    render(<Settings ollamaReady />);
+    const nav = screen.getByRole('navigation', {name: 'Settings sections'});
+    const tabs = within(nav).getAllByRole('button');
+
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'Personalization',
+      'Workspace',
+      'Sync',
+      'Integrations',
+      'AI and Chat',
+      'Account',
+    ]);
+    for (const tab of tabs) {
+      expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+    expect(tabs.filter((tab) => tab.getAttribute('aria-current') === 'page')).toEqual([tabs[0]]);
+
+    await user.click(tabs[1]);
+
+    expect(tabs.filter((tab) => tab.getAttribute('aria-current') === 'page')).toEqual([tabs[1]]);
+    expect(screen.getByRole('heading', {level: 2, name: 'Workspace'})).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {level: 2, name: 'Personalization'})).not.toBeInTheDocument();
+  });
+
+  it('shows one section at a time, each with its option cards', async () => {
+    const user = userEvent.setup();
+    render(<Settings ollamaReady workspaceLabel="My study notes" />);
+    const nav = screen.getByRole('navigation', {name: 'Settings sections'});
+
+    await user.click(within(nav).getByRole('button', {name: 'Workspace'}));
+    expect(screen.getByText('Current workspace')).toBeInTheDocument();
+    expect(screen.getByText('My study notes')).toBeInTheDocument();
+    expect(screen.getByText('Logs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Toggle theme'})).not.toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'Sync'}));
+    expect(screen.getByText('Device sync is not in this build.')).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'Integrations'}));
+    expect(screen.getByText(/Import stays in the sidebar/)).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'Account'}));
+    expect(screen.getByText('Licensing and device activations are not in this build.')).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'AI and Chat'}));
+    expect(await screen.findByText('Active Model')).toBeInTheDocument();
+  });
+
+  it('toggles the theme and names the theme in use', async () => {
+    const onToggleTheme = vi.fn();
+    const user = userEvent.setup();
+    const {rerender} = render(<Settings theme="light" onToggleTheme={onToggleTheme} />);
+
+    expect(screen.getByText(/Now light paper\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Toggle theme'}));
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+
+    rerender(<Settings theme="dark" onToggleTheme={onToggleTheme} />);
+    expect(screen.getByText(/Now dark desk\./)).toBeInTheDocument();
+  });
+
+  it('stores the language preference and leaves the interface in English', async () => {
+    const onLanguageChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Settings language="en" onLanguageChange={onLanguageChange} />);
+    const select = screen.getByRole('combobox', {name: 'Language'});
+
+    expect(select).toHaveValue('en');
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'English',
+      'Português (Brasil)',
+    ]);
+
+    await user.selectOptions(select, 'pt-BR');
+
+    expect(onLanguageChange).toHaveBeenCalledWith('pt-BR');
+    expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
+    expect(screen.getByText(/Logbook is in English for now/)).toBeInTheDocument();
   });
 
   it('reports the titlebar chat model instead of a second picker', async () => {
@@ -374,7 +454,7 @@ describe('Settings wireframe', () => {
     for (const header of ['Active Model', 'Models', 'Chat Pre-Prompt']) {
       const card = screen.getByText(header).parentElement;
       expect(card?.className).not.toMatch(/max-w-/);
-      expect(card?.className).toMatch(/rounded-\[6px\]/);
+      expect(card?.className).toMatch(/rounded-\[8px\]/);
     }
     expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:8b')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Install qwen3:4b'})).not.toBeInTheDocument();

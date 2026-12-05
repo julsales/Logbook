@@ -15,6 +15,7 @@
 - Selectable-text PDFs are supported. Image-only PDFs require future OCR support.
 - Imported files/content are untrusted input and must pass path/content safety checks.
 - First-run import may create or restore the default workspace.
+- The first launch ever shows a welcome and a setup (workspace, notes, local AI, appearance); it never shows again, and later changes live in Settings ([0047](../../docs/decisions/0047-first-run-setup-shows-once.md)). With no workspace open after that, a small dialog offers to create or open one.
 
 ## Export
 

@@ -1,37 +1,22 @@
 import {useEffect, useState} from 'react';
+import type {ReactNode} from 'react';
 import {LogFilePath} from '../../wailsjs/go/main/App';
 import {CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
-import {
-  settingDesc,
-  settingLabel,
-  settingRow,
-  settingRowText,
-  settingsActionButton,
-  settingsCard,
-  settingsCardHeader,
-  settingsHeader,
-  settingsHeaderLead,
-  settingsHeaderTitle,
-  settingsNav,
-  settingsNavItem,
-  settingsNavItemActive,
-  settingsNavItemIdle,
-  settingsPage,
-  settingsPageContent,
-  settingsSectionTitle,
-} from './classes';
+import {LANGUAGES} from './firstrun/SetupScreens';
 import {SettingsAI} from './SettingsAI';
 import type {Theme} from './types';
+import {Icon} from './ui/Icon';
+import type {IconName} from './ui/Icon';
 
 type SettingsSection = 'personalization' | 'workspace' | 'sync' | 'integrations' | 'ai' | 'account';
 
-const NAV: {id: SettingsSection; label: string}[] = [
-  {id: 'personalization', label: 'Personalization'},
-  {id: 'workspace', label: 'Workspace'},
-  {id: 'sync', label: 'Sync'},
-  {id: 'integrations', label: 'Integrations'},
-  {id: 'ai', label: 'AI and Chat'},
-  {id: 'account', label: 'Account'},
+const NAV: {id: SettingsSection; label: string; icon: IconName}[] = [
+  {id: 'personalization', label: 'Personalization', icon: 'palette'},
+  {id: 'workspace', label: 'Workspace', icon: 'folder'},
+  {id: 'sync', label: 'Sync', icon: 'sync'},
+  {id: 'integrations', label: 'Integrations', icon: 'integrations'},
+  {id: 'ai', label: 'AI and Chat', icon: 'ai'},
+  {id: 'account', label: 'Account', icon: 'account'},
 ];
 
 function safeCall<T>(fn: unknown, fallback: T): Promise<T> {
@@ -46,15 +31,20 @@ function safeCall<T>(fn: unknown, fallback: T): Promise<T> {
 type SettingsProps = {
   ollamaReady?: boolean;
   theme?: Theme;
+  /** Interface language preference. It is stored only; the interface is not translated. */
+  language?: string;
   workspaceLabel?: string;
   onToggleTheme?: () => void;
+  onLanguageChange?: (code: string) => void;
 };
 
 export function Settings({
   ollamaReady = false,
   theme = 'dark',
+  language = 'en',
   workspaceLabel = 'No workspace open',
   onToggleTheme,
+  onLanguageChange,
 }: SettingsProps) {
   const [section, setSection] = useState<SettingsSection>('personalization');
   const [installFocusToken, setInstallFocusToken] = useState(0);
@@ -74,101 +64,140 @@ export function Settings({
   }, []);
 
   return (
-    <section className={settingsPage} aria-label="Settings" data-testid="settings-page">
-      <div className={settingsPageContent}>
-        <header className={settingsHeader}>
-          <h2 className={settingsHeaderTitle}>Settings</h2>
-          <p className={settingsHeaderLead}>Preferences, workspace, sync, integrations, AI, and account controls.</p>
+    <div className="lb-setscroll paper-scrollbar">
+      <section className="lb-set" aria-label="Settings" data-testid="settings-page">
+        <header className="lb-seth">
+          <p className="lb-eyebrow">Preferences</p>
+          <h1 className="lb-h1">Settings</h1>
+          <p className="lb-lbl">Preferences, workspace, sync, integrations, AI, and account controls.</p>
         </header>
 
-        <div>
-          <nav className={settingsNav} aria-label="Settings sections">
-            {NAV.map((item) => (
-              <button
-                className={`${settingsNavItem} ${section === item.id ? settingsNavItemActive : settingsNavItemIdle}`}
-                type="button"
-                key={item.id}
-                aria-current={section === item.id ? 'page' : undefined}
-                onClick={() => setSection(item.id)}
+        <nav className="lb-snav" aria-label="Settings sections">
+          {NAV.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-current={section === item.id ? 'page' : undefined}
+              onClick={() => setSection(item.id)}
+            >
+              <Icon name={item.icon} small />
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        {section === 'personalization' ? (
+          <SettingsPanel id="settings-personalization" title="Personalization">
+            <SettingsGroup title="Basics">
+              <SettingRow
+                label="Theme"
+                description={`Switch between dark desk and light paper. Now ${theme === 'dark' ? 'dark desk' : 'light paper'}.`}
               >
-                {item.label}
-              </button>
-            ))}
-          </nav>
+                <button className="lb-btn" type="button" onClick={onToggleTheme}>
+                  <Icon name={theme === 'dark' ? 'moon' : 'sun'} small />
+                  Toggle theme
+                </button>
+              </SettingRow>
+              <SettingRow
+                label="Language"
+                description="Your preferred language is saved. Logbook is in English for now, and your notes stay as written."
+              >
+                <label>
+                  <span className="lb-vh">Language</span>
+                  <select
+                    className="lb-in"
+                    value={language}
+                    onChange={(event) => onLanguageChange?.(event.target.value)}
+                  >
+                    {LANGUAGES.map((option) => (
+                      <option key={option.code} value={option.code} lang={option.code}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </SettingRow>
+            </SettingsGroup>
+          </SettingsPanel>
+        ) : null}
 
-          {section === 'personalization' ? (
-            <section aria-labelledby="settings-personalization">
-              <h3 className={settingsSectionTitle} id="settings-personalization">Personalization</h3>
-              <div className={settingsCard}>
-                <h4 className={settingsCardHeader}>Basics</h4>
-                <div className={settingRow}>
-                  <div className="flex flex-col gap-0.5">
-                    <span className={settingLabel}>Theme</span>
-                    <span className={settingDesc}>
-                      Switch between dark desk and light paper. Now {theme === 'dark' ? 'dark desk' : 'light paper'}.
-                    </span>
-                  </div>
-                  <button className={settingsActionButton} type="button" onClick={onToggleTheme}>
-                    Toggle theme
-                  </button>
-                </div>
-              </div>
-            </section>
-          ) : null}
+        {section === 'workspace' ? (
+          <SettingsPanel id="settings-workspace" title="Workspace">
+            <SettingsGroup title="Storage">
+              <SettingRow label="Current workspace" description={workspaceLabel} mono />
+              <SettingRow label="Logs" description={logPath || 'Not available'} mono />
+            </SettingsGroup>
+          </SettingsPanel>
+        ) : null}
 
-          {section === 'workspace' ? (
-            <section aria-labelledby="settings-workspace">
-              <h3 className={settingsSectionTitle} id="settings-workspace">Workspace</h3>
-              <div className={settingsCard}>
-                <h4 className={settingsCardHeader}>Storage</h4>
-                <div className={settingRow}>
-                  <div className={settingRowText}>
-                    <span className={settingLabel}>Current workspace</span>
-                    <span className={`${settingDesc} font-mono`}>{workspaceLabel}</span>
-                  </div>
-                </div>
-                <div className={settingRow}>
-                  <div className={settingRowText}>
-                    <span className={settingLabel}>Logs</span>
-                    <span className={`${settingDesc} font-mono`}>{logPath || 'Not available'}</span>
-                  </div>
-                </div>
-              </div>
-            </section>
-          ) : null}
+        {section === 'sync' ? <ComingSoon title="Sync" copy="Device sync is not in this build." /> : null}
 
-          {section === 'sync' ? (
-            <ComingSoon title="Sync" copy="Device sync is not in this build." />
-          ) : null}
+        {section === 'integrations' ? (
+          <ComingSoon
+            title="Integrations"
+            copy="Notion, Drive, and bidirectional Obsidian sync are not in this build. Import stays in the sidebar."
+          />
+        ) : null}
 
-          {section === 'integrations' ? (
-            <ComingSoon title="Integrations" copy="Notion, Drive, and bidirectional Obsidian sync are not in this build. Import stays in the sidebar." />
-          ) : null}
+        {section === 'ai' ? <SettingsAI ollamaReady={ollamaReady} installFocusToken={installFocusToken} /> : null}
 
-          {section === 'ai' ? (
-            <SettingsAI ollamaReady={ollamaReady} installFocusToken={installFocusToken} />
-          ) : null}
+        {section === 'account' ? (
+          <ComingSoon title="Account" copy="Licensing and device activations are not in this build." />
+        ) : null}
+      </section>
+    </div>
+  );
+}
 
-          {section === 'account' ? (
-            <ComingSoon title="Account" copy="Licensing and device activations are not in this build." />
-          ) : null}
-        </div>
-      </div>
+function SettingsPanel({id, title, children}: {id: string; title: string; children: ReactNode}) {
+  return (
+    <section className="flex flex-col gap-8" aria-labelledby={id}>
+      <h2 className="lb-h2" id={id}>
+        {title}
+      </h2>
+      {children}
     </section>
   );
 }
 
-function ComingSoon({title, copy}: {title: string; copy: string}) {
-  const id = `settings-${title.toLowerCase()}`;
+function SettingsGroup({title, children}: {title: string; children: ReactNode}) {
   return (
-    <section aria-labelledby={id}>
-      <h3 className={settingsSectionTitle} id={id}>{title}</h3>
-      <div className={settingsCard}>
-        <h4 className={settingsCardHeader}>{title}</h4>
-        <div className={settingRow}>
-          <span className={settingDesc}>{copy}</span>
-        </div>
+    <div className="lb-sgrp">
+      <h3 className="lb-sgh">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+/** One option card: what it is on the left, its control on the right. */
+function SettingRow({
+  label,
+  description,
+  mono = false,
+  children,
+}: {
+  label: string;
+  description: string;
+  mono?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="lb-sr">
+      <div className="lb-srt">
+        <p>{label}</p>
+        <p className={`lb-lbl${mono ? ' lb-mono' : ''}`}>{description}</p>
       </div>
-    </section>
+      {children}
+    </div>
+  );
+}
+
+function ComingSoon({title, copy}: {title: string; copy: string}) {
+  return (
+    <SettingsPanel id={`settings-${title.toLowerCase()}`} title={title}>
+      <SettingsGroup title="Not in this build">
+        <SettingRow label={title} description={copy} />
+      </SettingsGroup>
+    </SettingsPanel>
   );
 }

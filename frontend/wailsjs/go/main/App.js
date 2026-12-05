@@ -22,6 +22,10 @@ export function CloseWorkspace() {
   return window['go']['main']['App']['CloseWorkspace']();
 }
 
+export function CompleteFirstRunSetup() {
+  return window['go']['main']['App']['CompleteFirstRunSetup']();
+}
+
 export function CompleteQuiz(arg1) {
   return window['go']['main']['App']['CompleteQuiz'](arg1);
 }
@@ -138,6 +142,10 @@ export function GetNoteSummary(arg1) {
   return window['go']['main']['App']['GetNoteSummary'](arg1);
 }
 
+export function GetPreferences() {
+  return window['go']['main']['App']['GetPreferences']();
+}
+
 export function GetRAGStatus() {
   return window['go']['main']['App']['GetRAGStatus']();
 }
@@ -152,6 +160,10 @@ export function GetSourceDocumentText(arg1) {
 
 export function ImportFile(arg1) {
   return window['go']['main']['App']['ImportFile'](arg1);
+}
+
+export function ImportPDFFile(arg1) {
+  return window['go']['main']['App']['ImportPDFFile'](arg1);
 }
 
 export function ImportSourceDocument(arg1) {
@@ -220,6 +232,10 @@ export function ListTagsForNote(arg1) {
 
 export function LogFilePath() {
   return window['go']['main']['App']['LogFilePath']();
+}
+
+export function MachineSummary() {
+  return window['go']['main']['App']['MachineSummary']();
 }
 
 export function NewGeneralChat() {
@@ -334,8 +350,16 @@ export function SetChatPreprompt(arg1) {
   return window['go']['main']['App']['SetChatPreprompt'](arg1);
 }
 
+export function SetInterfaceLanguage(arg1) {
+  return window['go']['main']['App']['SetInterfaceLanguage'](arg1);
+}
+
 export function SetSelectedChatModel(arg1) {
   return window['go']['main']['App']['SetSelectedChatModel'](arg1);
+}
+
+export function SetThemePreference(arg1) {
+  return window['go']['main']['App']['SetThemePreference'](arg1);
 }
 
 export function SocraticModelStatus() {

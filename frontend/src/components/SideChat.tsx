@@ -587,7 +587,7 @@ export function SideChat({noteId, open, ollamaReady, selection = '', noteBody = 
         ) : null}
         <div className="flex flex-col gap-2">
           <div className={chatGenerationActions}>
-            <button className={`${chatGenerationButton} bg-[var(--primary)] text-[var(--bg)] dark:bg-[var(--success)]`} type="button" disabled={actionDisabled} onClick={() => { void handleDraftFlashcards(); }}>
+            <button className={`${chatGenerationButton} bg-[var(--primary)] text-[var(--on-primary)]`} type="button" disabled={actionDisabled} onClick={() => { void handleDraftFlashcards(); }}>
               Generate flashcards
             </button>
             <button className={`${chatGenerationButton} bg-[var(--warning)] text-[var(--text)]`} type="button" disabled={actionDisabled} onClick={() => { void handleStartQuiz(); }}>

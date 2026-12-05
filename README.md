@@ -91,6 +91,7 @@ CGO_ENABLED=0 go vet ./...
 cd frontend
 npm run typecheck
 npm run test
+npm run format:check   # Prettier; `npm run format` rewrites
 ```
 
 Additional checks used by CI and packaging work:

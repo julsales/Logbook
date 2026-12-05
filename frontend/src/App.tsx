@@ -4,18 +4,20 @@ import {AIPanel} from './components/AIPanel';
 import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
-import {Onboarding} from './components/Onboarding';
+import {FirstRun} from './components/firstrun/FirstRun';
 import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
 import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
+import {WorkspaceGate} from './components/WorkspaceGate';
 import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
 import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
 import {emitWorkspaceOpened} from './lib/workspaceEvents';
+import {cachedTheme, initialTheme, loadPreferences, saveLanguage, saveTheme} from './lib/preferences';
 
 type ImportProgressState = {
   current: number;
@@ -42,7 +44,12 @@ type PendingSave = {
 };
 
 function App() {
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useState<Theme>(cachedTheme);
+  const [language, setLanguage] = useState('en');
+  // The setup belongs to the first launch ever. Once it starts it stays up
+  // until it ends, even though a workspace appears halfway through it.
+  const [firstRun, setFirstRun] = useState(false);
+  const [booted, setBooted] = useState(false);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
   const [selectedTags, setSelectedTags] = useState<Tag[]>([]);
@@ -84,8 +91,35 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
-    void bootstrapWorkspace();
+    let active = true;
+    async function boot() {
+      const preferences = await loadPreferences();
+      if (!active) return;
+      setTheme(initialTheme(preferences));
+      setLanguage(preferences.language);
+      const state = await bootstrapWorkspace();
+      if (!active) return;
+      if (!preferences.setupCompleted && state === 'none') {
+        setFirstRun(true);
+        if (!preferences.theme) saveTheme(initialTheme(preferences));
+      }
+      setBooted(true);
+    }
+    void boot();
+    return () => {
+      active = false;
+    };
   }, []);
+
+  function changeTheme(next: Theme) {
+    setTheme(next);
+    saveTheme(next);
+  }
+
+  function changeLanguage(code: string) {
+    setLanguage(code);
+    saveLanguage(code);
+  }
 
   useEffect(() => {
     // The chip cannot download; it asks the page that can.
@@ -165,7 +199,7 @@ function App() {
     };
   }, []);
 
-  async function bootstrapWorkspace() {
+  async function bootstrapWorkspace(): Promise<'open' | 'none' | 'error'> {
     transitionWorkspace('checking');
     try {
       const ws = await OpenDefaultWorkspace();
@@ -173,16 +207,18 @@ function App() {
       transitionWorkspace('open');
       setBannerError(null);
       await refreshNotes(false);
+      return 'open';
     } catch (err) {
       const message = errorMessage(err, 'Could not open workspace.');
       if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         setWorkspaceName('');
         setBannerError(null);
-        return;
+        return 'none';
       }
       transitionWorkspace('error');
       setBannerError(message);
+      return 'error';
     }
   }
 
@@ -538,23 +574,35 @@ function App() {
     return note.title.toLowerCase().includes(query) || note.preview.toLowerCase().includes(query);
   });
 
+  if (firstRun) {
+    return (
+      <FirstRun
+        theme={theme}
+        language={language}
+        onThemeChange={changeTheme}
+        onLanguageChange={changeLanguage}
+        onComplete={() => {
+          setFirstRun(false);
+          void bootstrapWorkspace();
+        }}
+      />
+    );
+  }
+
   return (
     <>
-      <BackgroundTexture />
-
-      <div className="fixed inset-0 z-10 flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      <div className="lb-app">
         <Titlebar
           activeNoteID={selectedNote?.id}
           openTabs={openTabs}
           onCloseTab={(id) => { void closeNoteTab(id); }}
           theme={theme}
           ollamaReady={ollamaReady}
-          workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
           onSelectTab={(id) => { void openNote(id, {collapseList: true}); }}
-          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')}
         />
 
-        <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+        <div className="lb-bd">
           <Sidebar
             activeView={appView}
             notesOpen={noteListOpen}
@@ -578,7 +626,7 @@ function App() {
               setAiPanelOpen(false);
             }}
           />
-          <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
+          <main className="lb-main">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
             <ImportProgress progress={importProgress} />
             {appView === 'settings' ? (
@@ -586,7 +634,9 @@ function App() {
                 ollamaReady={ollamaReady}
                 theme={theme}
                 workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
-                onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                language={language}
+                onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')}
+                onLanguageChange={changeLanguage}
               />
             ) : appView === 'chat' ? (
               <GeneralChat ollamaReady={ollamaReady} />
@@ -672,35 +722,25 @@ function App() {
         </div>
       </div>
 
-      {workspaceState === 'none' ? <Onboarding onComplete={() => { void bootstrapWorkspace(); }} /> : null}
+      {workspaceState === 'none' && booted ? <WorkspaceGate onReady={() => void bootstrapWorkspace()} /> : null}
       {workspaceState === 'error' ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
-          <div className="max-w-md rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] shadow-lg" role="alertdialog" aria-label="Workspace error">
-            <p className="m-0 mb-4 text-[0.9rem]">{bannerError || 'Could not open workspace.'}</p>
+        <div className="lb-scrim">
+          <div className="lb-dlg" role="alertdialog" aria-label="Workspace error">
+            <p className="m-0">{bannerError || 'Could not open workspace.'}</p>
             {workspaceErrorCode(bannerError ?? '') === WORKSPACE_ERROR.FILES_DIR_UNAVAILABLE ? (
-              <p className="m-0 mb-4 text-[0.8125rem] text-[var(--text-secondary)]">Your workspace database exists, but its Markdown folder is missing or inaccessible. Choose a folder or restore access, then retry.</p>
+              <p className="lb-lbl">
+                Your workspace database exists, but its Markdown folder is missing or inaccessible. Choose a folder or
+                restore access, then retry.
+              </p>
             ) : null}
-            <button className="rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-[0.8125rem]" type="button" onClick={() => { void bootstrapWorkspace(); }}>
-              Retry
-            </button>
+            <div className="lb-dlga">
+              <button className="lb-btn p" type="button" onClick={() => void bootstrapWorkspace()}>
+                Retry
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
-    </>
-  );
-}
-
-function BackgroundTexture() {
-  return (
-    <>
-      <div
-        className="pointer-events-none fixed inset-0 z-0 opacity-[0.03]"
-        style={{
-          backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-        }}
-      />
-      <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(circle_at_50%_40%,rgba(44,36,22,0.05),transparent_60%)]" />
     </>
   );
 }
@@ -709,17 +749,9 @@ function ErrorBanner({message, onDismiss}: {message: string | null; onDismiss: (
   if (!message) return null;
 
   return (
-    <div
-      className="flex items-start gap-3 border-b border-[var(--danger)]/40 bg-[var(--surface)] px-8 py-2.5 text-[0.8125rem] text-[var(--danger)]"
-      role="alert"
-    >
-      <span className="min-w-0 flex-1 leading-snug">{message}</span>
-      <button
-        className="shrink-0 rounded-[4px] border-0 bg-transparent px-2 py-0.5 text-[var(--text-muted)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]"
-        type="button"
-        aria-label="Dismiss error"
-        onClick={onDismiss}
-      >
+    <div className="lb-banner bad" role="alert">
+      <span>{message}</span>
+      <button className="lb-btn g" type="button" aria-label="Dismiss error" onClick={onDismiss}>
         Dismiss
       </button>
     </div>
@@ -732,14 +764,12 @@ function ImportProgress({progress}: {progress: ImportProgressState | null}) {
   const ratio = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
 
   return (
-    <div className={`${progress?.visible ? 'flex' : 'hidden'} items-center gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-8 py-2.5`} aria-live="polite">
-      <span className="whitespace-nowrap text-[0.8125rem] italic text-[var(--text-secondary)]">
-        {progress?.message ?? `Importing ${current} / ${total}`}
-      </span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--border)]">
-        <div className="h-full rounded-full bg-[var(--success)]" style={{width: `${ratio}%`}} />
+    <div className={`lb-banner py-3 ${progress?.visible ? '' : 'hidden'}`} aria-live="polite">
+      <span className="!flex-none whitespace-nowrap">{progress?.message ?? `Importing ${current} / ${total}`}</span>
+      <div className="lb-progt">
+        <span className="lb-progv" style={{width: `${ratio}%`}} />
       </div>
-      <span className="max-w-[220px] truncate text-[0.8125rem] text-[var(--text-muted)]">{progress?.currentFile ?? ''}</span>
+      <span className="lb-lbl max-w-[220px] truncate">{progress?.currentFile ?? ''}</span>
     </div>
   );
 }

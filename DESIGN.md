@@ -1,326 +1,486 @@
 ---
 version: alpha
 name: Logbook
-description: A warm paperlike study log — cream pages by day, cozy dark desk by night.
+description: A study notebook on screen. Cool white paper with a petrol pen by day, a dark desk by night.
 colors:
-  # Light mode — paper
-  paper-base: "#F5F0E8"
-  paper-surface: "#F0EBE0"
-  paper-elevated: "#EBE5D8"
-  paper-border: "#E0D8C8"
-  ink-primary: "#2C2416"
-  ink-secondary: "#6B5E4A"
-  ink-muted: "#9C8E7A"
+  # Light paper
+  paper: "#FDFDFB"
+  card: "#FFFFFF"
+  bg: "#EDF0F0"
+  surface: "#ECEFEF"
+  elevated: "#E1E6E6"
+  ground: "#D9DFDF"
+  border: "#D0D7D7"
+  bar: "#D4DBDB"
+  line: "#AFBABA"
+  rule: "#C6DFE0"
+  margin: "#E39B85"
+  sel: "#FFD9C9"
+  text: "#1B2527"
+  text2: "#526064"
+  primary: "#1F5F68"
+  on-primary: "#FFFFFF"
+  accent: "#1F5F68"
+  accent-hover: "#174A51"
+  ok: "#64904E"
+  warn: "#B4935F"
+  bad: "#C96350"
+  info: "#1F6A72"
 
-  # Dark mode — warm Everforest-inspired
-  desk-base: "#232A2E"
-  desk-surface: "#2D353B"
-  desk-elevated: "#343F44"
-  desk-border: "#3A464C"
-  lamp-primary: "#D3C6AA"
-  lamp-secondary: "#A5AFA8"
-  lamp-muted: "#5B6B66"
+  # Dark desk
+  desk-paper: "#1A2022"
+  desk-card: "#212829"
+  desk-bg: "#161B1C"
+  desk-surface: "#1F2526"
+  desk-elevated: "#293132"
+  desk-ground: "#0F1314"
+  desk-border: "#343E40"
+  desk-bar: "#384244"
+  desk-line: "#4A5658"
+  desk-rule: "#2A3D42"
+  desk-margin: "#8F5240"
+  desk-sel: "#6B3B2C"
+  desk-text: "#E2E7E7"
+  desk-text2: "#A6B0B1"
+  desk-primary: "#86CCD2"
+  desk-on-primary: "#0F1314"
+  desk-accent: "#86CCD2"
+  desk-accent-hover: "#A6DDE1"
+  desk-ok: "#9BBD80"
+  desk-warn: "#CDB17F"
+  desk-bad: "#E08E78"
+  desk-info: "#5FB0B8"
 
-  # Accents — shared across modes
-  accent-green: "#A7C080"
-  accent-amber: "#D4A574"
-  accent-red: "#E67E80"
-  accent-blue: "#7FBBB3"
+  # Notebook colours: three complementary pairs, plus neutral for Loose notes
+  notebook-neutral: "#7F8B8C"
+  notebook-petrol: "#1F6A72"
+  notebook-coral: "#C96350"
+  notebook-plum: "#7A4E86"
+  notebook-moss: "#64904E"
+  notebook-kraft: "#B4935F"
+  notebook-slate: "#5C6878"
+  desk-notebook-neutral: "#7F8B8C"
+  desk-notebook-petrol: "#5FB0B8"
+  desk-notebook-coral: "#E08E78"
+  desk-notebook-plum: "#B48CC0"
+  desk-notebook-moss: "#9BBD80"
+  desk-notebook-kraft: "#CDB17F"
+  desk-notebook-slate: "#8F9CAE"
 
   # Semantic
-  primary: "{colors.ink-primary}"
-  success: "{colors.accent-green}"
-  warning: "{colors.accent-amber}"
-  danger: "{colors.accent-red}"
-  info: "{colors.accent-blue}"
+  success: "{colors.ok}"
+  warning: "{colors.warn}"
+  danger: "{colors.bad}"
 
 typography:
+  display:
+    fontFamily: Newsreader
+    fontSize: 88px
+    fontWeight: 500
+    lineHeight: 1.05
+    letterSpacing: "-0.02em"
   h1:
-    fontFamily: IBM Plex Serif
-    fontSize: 2rem
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: "-0.01em"
+    fontFamily: Newsreader
+    fontSize: 44px
+    fontWeight: 500
+    lineHeight: 1.2
+    letterSpacing: "-0.015em"
+  h1-setup:
+    fontFamily: Newsreader
+    fontSize: 36px
+    fontWeight: 500
+    lineHeight: 1.2
+    letterSpacing: "-0.015em"
   h2:
-    fontFamily: IBM Plex Serif
-    fontSize: 1.5rem
-    fontWeight: 600
+    fontFamily: Newsreader
+    fontSize: 24px
+    fontWeight: 500
     lineHeight: 1.3
   h3:
-    fontFamily: IBM Plex Serif
-    fontSize: 1.125rem
+    fontFamily: Hanken Grotesk
+    fontSize: 18px
     fontWeight: 600
-    lineHeight: 1.35
-  body-lg:
-    fontFamily: IBM Plex Serif
-    fontSize: 1.125rem
-    lineHeight: 1.7
-  body-md:
-    fontFamily: IBM Plex Serif
-    fontSize: 0.9375rem
+    lineHeight: 1.4
+  lead:
+    fontFamily: Hanken Grotesk
+    fontSize: 18px
     lineHeight: 1.65
-  body-sm:
-    fontFamily: IBM Plex Serif
-    fontSize: 0.8125rem
+  body:
+    fontFamily: Hanken Grotesk
+    fontSize: 16px
+    lineHeight: 1.65
+  label:
+    fontFamily: Hanken Grotesk
+    fontSize: 15px
     lineHeight: 1.5
-  code-md:
-    fontFamily: JetBrains Mono
-    fontSize: 0.875rem
-    lineHeight: 1.6
-  label-caps:
-    fontFamily: IBM Plex Serif
-    fontSize: 0.6875rem
+  eyebrow:
+    fontFamily: Hanken Grotesk
+    fontSize: 13px
     fontWeight: 600
     letterSpacing: "0.08em"
     textTransform: uppercase
+  note-body:
+    fontFamily: Newsreader
+    fontSize: 18px
+    lineHeight: 1.7
+  hand:
+    fontFamily: Satisfy
+    fontSize: 22px
+    lineHeight: 24px
+  code:
+    fontFamily: JetBrains Mono
+    fontSize: 15px
+    lineHeight: 1.6
 
 rounded:
-  sm: 4px
-  md: 6px
-  lg: 8px
+  paper: 3px
+  tab: 4px
+  control: 6px
+  box: 8px
+  nav: 10px
+  full: 50%
 
 spacing:
   xs: 4px
   sm: 8px
-  md: 16px
-  lg: 24px
-  xl: 32px
-  xxl: 48px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  xxl: 32px
+  section: 48px
 
 components:
-  card-note:
-    backgroundColor: "{colors.paper-surface}"
-    textColor: "{colors.ink-primary}"
-    rounded: "{rounded.sm}"
-    padding: 16px
-  card-note-desktop:
+  titlebar:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    height: 52px
+  titlebar-desk:
     backgroundColor: "{colors.desk-surface}"
-    textColor: "{colors.lamp-primary}"
-    rounded: "{rounded.sm}"
-    padding: 16px
-  sidebar-icon:
-    backgroundColor: "{colors.paper-base}"
-    textColor: "{colors.ink-secondary}"
-    size: 56px
-  sidebar-icon-desktop:
-    backgroundColor: "{colors.desk-base}"
-    textColor: "{colors.lamp-secondary}"
-    size: 56px
-  button-primary:
-    backgroundColor: "{colors.ink-primary}"
-    textColor: "{colors.paper-base}"
-    rounded: "{rounded.sm}"
-    padding: 12px
-  button-primary-desktop:
-    backgroundColor: "{colors.accent-green}"
-    textColor: "{colors.desk-base}"
-    rounded: "{rounded.sm}"
-    padding: 12px
-  button-primary-hover:
-    backgroundColor: "{colors.accent-amber}"
-    textColor: "{colors.ink-primary}"
-    rounded: "{rounded.sm}"
-    padding: 12px
-  chip-tag:
-    backgroundColor: "{colors.paper-elevated}"
-    textColor: "{colors.ink-secondary}"
-    rounded: "{rounded.sm}"
-    padding: 6px
-  chip-tag-desktop:
+    textColor: "{colors.desk-text}"
+    height: 52px
+  titlebar-tab-active:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.tab}"
+    height: 40px
+  titlebar-tab-active-desk:
+    backgroundColor: "{colors.desk-card}"
+    textColor: "{colors.desk-text}"
+    rounded: "{rounded.tab}"
+    height: 40px
+  rail:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text2}"
+    width: 72px
+  rail-desk:
+    backgroundColor: "{colors.desk-surface}"
+    textColor: "{colors.desk-text2}"
+    width: 72px
+  rail-item-current:
+    backgroundColor: "{colors.elevated}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.control}"
+    size: 48px
+  rail-item-current-desk:
     backgroundColor: "{colors.desk-elevated}"
-    textColor: "{colors.lamp-secondary}"
-    rounded: "{rounded.sm}"
-    padding: 6px
+    textColor: "{colors.desk-text}"
+    rounded: "{rounded.control}"
+    size: 48px
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.control}"
+    height: 44px
+    padding: 20px
+  button-primary-desk:
+    backgroundColor: "{colors.desk-primary}"
+    textColor: "{colors.desk-on-primary}"
+    rounded: "{rounded.control}"
+    height: 44px
+    padding: 20px
+  button-primary-hover:
+    backgroundColor: "{colors.accent-hover}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.control}"
+  button-primary-hover-desk:
+    backgroundColor: "{colors.desk-accent-hover}"
+    textColor: "{colors.desk-on-primary}"
+    rounded: "{rounded.control}"
+  button-secondary:
+    backgroundColor: "{colors.bg}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.control}"
+    height: 44px
+    padding: 20px
+  button-secondary-desk:
+    backgroundColor: "{colors.desk-bg}"
+    textColor: "{colors.desk-text}"
+    rounded: "{rounded.control}"
+    height: 44px
+    padding: 20px
+  button-round-next:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.full}"
+    size: 72px
+  button-round-next-desk:
+    backgroundColor: "{colors.desk-primary}"
+    textColor: "{colors.desk-on-primary}"
+    rounded: "{rounded.full}"
+    size: 72px
+  input:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.control}"
+    height: 44px
+    padding: 12px
+  input-desk:
+    backgroundColor: "{colors.desk-card}"
+    textColor: "{colors.desk-text}"
+    rounded: "{rounded.control}"
+    height: 44px
+    padding: 12px
+  card:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.box}"
+    padding: 24px
+  card-desk:
+    backgroundColor: "{colors.desk-card}"
+    textColor: "{colors.desk-text}"
+    rounded: "{rounded.box}"
+    padding: 24px
+  segment-selected:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.box}"
+    height: 44px
+  segment-selected-desk:
+    backgroundColor: "{colors.desk-primary}"
+    textColor: "{colors.desk-on-primary}"
+    rounded: "{rounded.box}"
+    height: 44px
+  settings-nav:
+    backgroundColor: "{colors.elevated}"
+    textColor: "{colors.text2}"
+    rounded: "{rounded.nav}"
+    padding: 4px
+  settings-nav-desk:
+    backgroundColor: "{colors.desk-elevated}"
+    textColor: "{colors.desk-text2}"
+    rounded: "{rounded.nav}"
+    padding: 4px
+  setup-step-current:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.full}"
+    size: 48px
+  setup-step-current-desk:
+    backgroundColor: "{colors.desk-primary}"
+    textColor: "{colors.desk-on-primary}"
+    rounded: "{rounded.full}"
+    size: 48px
+  sheet:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.paper}"
+  sheet-desk:
+    backgroundColor: "{colors.desk-paper}"
+    textColor: "{colors.desk-text}"
+    rounded: "{rounded.paper}"
+  sheet-ground:
+    backgroundColor: "{colors.ground}"
+  sheet-ground-desk:
+    backgroundColor: "{colors.desk-ground}"
   ai-panel:
-    backgroundColor: "{colors.paper-surface}"
-    textColor: "{colors.ink-primary}"
-    rounded: "{rounded.lg}"
-    padding: 24px
-  ai-panel-desktop:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.box}"
+    width: 340px
+  ai-panel-desk:
     backgroundColor: "{colors.desk-surface}"
-    textColor: "{colors.lamp-primary}"
-    rounded: "{rounded.lg}"
-    padding: 24px
+    textColor: "{colors.desk-text}"
+    rounded: "{rounded.box}"
+    width: 340px
   divider:
-    backgroundColor: "{colors.paper-border}"
+    backgroundColor: "{colors.border}"
     size: 1px
-  divider-desktop:
+  divider-desk:
     backgroundColor: "{colors.desk-border}"
     size: 1px
-  status-dot-online:
-    backgroundColor: "{colors.accent-green}"
-    size: 8px
-  status-dot-offline:
-    backgroundColor: "{colors.accent-red}"
-    size: 8px
-  link:
-    textColor: "{colors.info}"
-  input-placeholder:
-    textColor: "{colors.ink-muted}"
-  input-placeholder-desktop:
-    textColor: "{colors.lamp-muted}"
+  focus-ring:
+    backgroundColor: "{colors.primary}"
+    size: 2px
+  focus-ring-desk:
+    backgroundColor: "{colors.desk-primary}"
+    size: 2px
 ---
 
 ## Overview
 
-Logbook feels like a physical desk — warm and inviting, never clinical. The light
-mode renders cream paper pages with soft depth; the dark mode shifts to a cozy
-evening desk lit by a warm lamp. Everything evokes analog study tools: index
-cards, typewriter text, faint pencil lines. It is a **consumer study app**, not
-a developer IDE.
+Logbook looks like a school notebook and the desk around it. The interface is
+plain and cool: grey-white panels, one petrol accent, a grotesque typeface.
+The paper belongs to the things you study: a note is a ruled sheet with a
+coral margin line and punched holes, a flashcard is an index card, and a quiz
+score is written by hand. Screens that only organise work (Today, Notebooks,
+Settings, the setup) stay plain interface, with no ruled paper.
 
-The voice is quiet, calm, and unpretentious. It does not demand attention — it
-creates a space where the user can focus. Interaction is gentle: soft shadows,
-subtle transitions, no harsh pops.
+Two themes share one layout: **Light paper** and **Dark desk**. The theme is
+`data-theme` on `<html>`, chosen in the first-run setup, in Settings, or with
+the sun button in the title bar, and it is remembered between launches.
 
-All tokens use warm undertones. Pure white (`#FFFFFF`) and pure black
-(`#000000`) are never used. The palette is anchored on cream in light mode and
-warm charcoal with olive-green undertones in dark mode (Everforest-inspired).
+The tokens live in `frontend/src/styles/tokens.css` with the same names as
+here; the dark theme drops the `desk-` prefix because it overrides the same
+variables. `frontend/src/styles/ui.css` holds the shared classes built on
+them. Change a value in this file and in `tokens.css` in the same commit.
 
 ## Colors
 
-### Light Mode — Paper
+### Surfaces
 
-- **Paper base (`{colors.paper-base}`):** Page background. The primary canvas.
-- **Paper surface (`{colors.paper-surface}`):** Card surfaces, sidebar, panels.
-  Slightly darker than base to create layered depth.
-- **Paper elevated (`{colors.paper-elevated}`):** Hover states, modals, the AI
-  drawer. The deepest paper layer before shadow takes over.
-- **Paper border (`{colors.paper-border}`):** Subtle separators — like faint
-  pencil lines. Use for card edges, input borders, dividers.
-- **Ink primary (`{colors.ink-primary}`):** Headlines, body text, icons. A warm
-  brown-black — never pure black.
-- **Ink secondary (`{colors.ink-secondary}`):** Supporting text, sidebar labels,
-  metadata. Lighter warm gray.
-- **Ink muted (`{colors.ink-muted}`):** Placeholder text, disabled states. Use
-  sparingly — must remain readable.
+- **bg (`{colors.bg}` / `{colors.desk-bg}`):** the window background, with a
+  faint paper grain over it.
+- **surface (`{colors.surface}`):** the title bar and the rail.
+- **card (`{colors.card}`):** boxes that hold content or choices: option
+  lists, setting rows, inputs, the active title-bar tab. Cards carry the
+  `box` shadow.
+- **elevated (`{colors.elevated}`):** hover and current states, and the track
+  behind the Settings tabs.
+- **paper (`{colors.paper}`):** sheets and index cards only, and the first-run
+  setup page.
+- **ground (`{colors.ground}`):** the desk under a sheet. Sheet holes show it.
+- **border, bar, line:** hairlines, skeleton bars and progress tracks, and the
+  dashed connector between setup steps.
 
-### Dark Mode — Desk
+### Paper marks
 
-- **Desk base (`{colors.desk-base}`):** Page background. Warm dark charcoal with
-  olive undertone.
-- **Desk surface (`{colors.desk-surface}`):** Card surfaces, sidebar, AI panel.
-- **Desk elevated (`{colors.desk-elevated}`):** Hover states, modals.
-- **Desk border (`{colors.desk-border}`):** Separators in dark mode.
-- **Lamp primary (`{colors.lamp-primary}`):** Headlines, body text. A warm beige
-  — like a lamp's glow on paper. Never pure white.
-- **Lamp secondary (`{colors.lamp-secondary}`):** Supporting text, muted labels.
-  Slightly lighter than Everforest's grey2 to pass WCAG AA on desk surfaces.
-- **Lamp muted (`{colors.lamp-muted}`):** Placeholder text. Very low contrast —
-  barely visible until focus.
+- **rule (`{colors.rule}`):** the horizontal ruled lines of a sheet.
+- **margin (`{colors.margin}`):** the coral margin line, and handwritten
+  scores.
+- **sel (`{colors.sel}`):** the highlighter over selected note text.
 
-### Accents — Shared
+### Text
 
-- **Accent green (`{colors.accent-green}`):** Success states, active Ollama
-  indicator, study-complete badges. Muted moss green — never neon.
-- **Accent amber (`{colors.accent-amber}`):** Links, hover backgrounds, highlight
-  markers, flashcard progress. Warm gold — the interaction signal.
-- **Accent red (`{colors.accent-red}`):** Errors, delete confirmations, offline
-  indicator. Soft brick red — urgent without alarm.
-- **Accent blue (`{colors.accent-blue}`):** Info states, link text, BYOK status.
-  Muted teal-blue.
+- **text** for headings and body, **text2** for supporting text, labels and
+  idle icons. Both pass 4.5:1 on every surface of their theme. There is no
+  third, fainter grey: placeholder text uses `text2`.
 
-### Semantic Aliases
+### Accent
 
-- `primary` → `{colors.ink-primary}` (the default text foreground)
-- `success` → `{colors.accent-green}`
-- `warning` → `{colors.accent-amber}`
-- `danger` → `{colors.accent-red}`
-- `info` → `{colors.accent-blue}`
+Petrol is the only interface accent. `primary` fills the one main action of a
+screen, the selected segment and the current setup step; `accent` marks
+hover borders, the current tab underline and progress; `ring` is the focus
+outline. In Dark desk the same roles use a light petrol with dark text on it.
+
+### Status
+
+`ok`, `warn`, `bad` and `info` colour borders, fills and icons. They are too
+light for text on the light theme, so a message uses the derived
+`--ok-text`, `--warn-text` or `--bad-text` (the status colour mixed with
+ink), or plain `text` beside a coloured border.
+
+### Notebook colours
+
+A notebook has one of six colours, in three complementary pairs: petrol and
+coral, plum and moss, kraft and slate. `notebook-neutral` is for Loose notes.
+The Dark desk values are lighter so the icons stay visible. Notebook colours
+tint a notebook's icon, tab stripe and card band; they are never used for
+actions or status.
 
 ## Typography
 
-Two typefaces. One voice.
+- **Newsreader** for what is read and for titles: note text, page titles,
+  card questions. Weight 500 for headings, 400 for text.
+- **Hanken Grotesk** for the interface: buttons, labels, lists, settings.
+  400 for text, 600 for emphasis and buttons.
+- **Satisfy** for the few handwritten marks: the date in a sheet margin, the
+  quiz score, the line under the welcome title. Never for anything that must
+  be read to use the app.
+- **JetBrains Mono** for machine strings: model IDs, file paths.
 
-- **IBM Plex Serif** for everything that is read: headings, body, labels,
-  metadata. A warm, literary serif that mimics printed pages.
-- **JetBrains Mono** for code blocks, AI output, file paths, JSON snippets.
-
-Scale is restrained — no display sizes. The largest heading is 2rem. This is a
-study tool, not a marketing site. Weight carries hierarchy (`600` for headings,
-`400` for body). Letter spacing is slightly tightened on headings to enhance the
-typeset feel.
-
-Small-caps labels (`label-caps`) are used for metadata, timestamps, and filter
-chips — compact and scannable without competing with body text.
+The fonts are bundled with the app (no network). The interface base is 16px;
+the smallest text is 13px, for eyebrows and group headings only. Titles use
+`text-wrap: balance`.
 
 ## Layout
 
-4-region fixed layout — always visible, never reflowing:
+| Region    | Size           | Content                                              |
+|-----------|----------------|------------------------------------------------------|
+| Title bar | 52px high      | Logo (72px), note tabs, model picker, theme button   |
+| Rail      | 72px, or 216px | Icon navigation; expands to show labels              |
+| Main area | flex           | The current screen                                   |
+| Drawer    | 320px          | Notes drawer, over the main area                     |
+| AI panel  | 340px          | Over the note, from the right; it never pushes text  |
 
-| Region       | Width     | Content                                          |
-|--------------|-----------|--------------------------------------------------|
-| Titlebar     | 44px      | Logo, nav tabs (Notes / Sync), Ollama status dot |
-| Icon sidebar | 56px      | Vertical icon nav — Notes, Sync, Settings        |
-| Note list    | 260px     | Search field, filter chips, scrollable note cards |
-| Main area    | flex      | Note editor, Sync dashboard, or Settings screen  |
-| AI panel     | 340px     | Lateral drawer, opens on "Study with AI" click   |
+Spacing follows a 4px baseline. Controls are 44px high, rail buttons 48px,
+so every target is easy to hit. Page content is centred with a maximum width
+(1040px for Settings, 800px for a setup step). The window can be as narrow as
+about 800px: at 1100px the setup panel shrinks and two-column blocks stack;
+at 820px the setup steps become a row; at 640px the rail moves to the bottom.
 
-Spacing uses a 4px baseline. `md` (16px) for intra-component gaps, `lg` (24px)
-for inter-component gaps, `xxl` (48px) for section breaks. Sidebar and
-titlebar are fixed; main area flexes. AI panel overlays from the right as a
-drawer — it does not push the layout.
+The first-run setup is full screen: its own title bar with the logo and the
+theme button, a step panel on the left (480px) and the step on the right.
 
 ## Elevation & Depth
 
-Depth is conveyed through soft, offset shadows — mimicking paper stacked on a
-desk, not floating UI cards. No hard drop shadows. No blur-based glass effects.
-
-Light mode shadows have a warm brown tint. Dark mode shadows use a deeper
-charcoal tint. Shadow spread is wider in dark mode to compensate for lower
-perceived contrast.
-
-Three depth levels:
-1. **Flat** — base background, sidebar. No shadow.
-2. **Raised** — note cards, filter chips, tooltips. Subtle paper layer.
-3. **Overlay** — AI panel drawer, modals, dropdowns. Strongest paper depth.
+Three cool-grey shadows, soft and low: `s1` for a resting card (with a wider
+second layer, as `box`), `s2` for a sheet, a menu or the round Next button,
+`s3` for dialogs, drawers and the AI panel. Dark desk uses plain black
+shadows. A scrim (`rgba(16,22,32,.28)`) sits behind dialogs.
 
 ## Shapes
 
-Corners are slightly rounded (`{rounded.sm}` = 4px) — not sharp like a code
-editor, not pill-shaped like a social app. Cards use `sm`. Buttons use `sm`.
-The AI panel drawer uses `lg` (8px) on its exposed edge.
+- **Paper is nearly square:** sheets and index cards use 2-3px.
+- **Controls use 6px:** buttons, inputs, menu rows, rail buttons.
+- **Boxes use 8px:** cards, setting rows, segmented choices, dialogs; the
+  Settings tab track uses 10px.
+- **Circles** are for step markers, colour swatches and the round Next button
+  of the welcome screen.
 
-No circular avatars. No pill badges. Everything rectangular with soft corners —
-like index cards and paper sheets.
+## Motion
+
+Motion is short and has a job: 160ms for hover, the rail and small state
+changes; 260ms for a setup step arriving. The welcome intro is the one staged
+moment: the boat sails in, the wave draws, the title rises word by word, the
+Next button arrives last, and the boat keeps a slow bob. Everything respects
+`prefers-reduced-motion`: animations are skipped and content is simply there.
 
 ## Components
 
-- `card-note` / `card-note-desktop` — the primary surface for each note in the
-  list. Light paper by day, warm card by night.
-- `button-primary` / `button-primary-desktop` — the only high-emphasis action
-  per screen. In light mode, dark ink on cream paper. In dark mode, moss green
-  on warm charcoal.
-- `button-primary-hover` — shared hover state. Amber background with dark ink
-  text. The amber signals interaction without blowing out contrast.
-- `chip-tag` / `chip-tag-desktop` — small labels for source filters and tags.
-  Compact, not pill-shaped.
-- `ai-panel` / `ai-panel-desktop` — the lateral drawer for AI interactions.
-  Warm surface, slightly elevated.
-- `divider` / `divider-desktop` — 1px hairline separators using border colors.
-- `status-dot-online` / `status-dot-offline` — 8px dots in the titlebar showing
-  Ollama connection state. Green = running, red = stopped.
-- `link` — inline links use the info accent (teal-blue).
-- `input-placeholder` / `input-placeholder-desktop` — low-contrast placeholder
-  text for search fields and inputs.
+- `titlebar`, `titlebar-tab-active`: open notes are tabs in the title bar.
+  The active tab is a card with a 2px top stripe in the notebook colour
+  (petrol when the note has no notebook).
+- `rail`, `rail-item-current`: icon buttons with a tooltip and an accessible
+  name; the current screen has the `elevated` background.
+- `button-primary`: one per screen. `button-secondary` is the same shape with
+  a border and no fill; the ghost button has no border and `text2`.
+- `button-round-next`: the arrow button at the bottom right of the welcome
+  intro.
+- `input`: a `card` field with a border darker than `border`, so the field
+  edge passes 3:1.
+- `card`: option lists and setting rows.
+- `segment-selected`: the chosen option of a segmented choice.
+- `settings-nav`: Settings tabs, each with an icon; the current tab is a card
+  with a petrol underline.
+- `setup-step-current`: the round marker of the current setup step. A done
+  step keeps a petrol outline.
+- `sheet`, `sheet-ground`: the ruled note sheet on the desk.
+- `ai-panel`: the AI drawer over a note.
+- `focus-ring`: a 2px outline, 2px away, on every focusable element.
 
-Every interactive component has an explicit light and dark variant suffixed
-`-desktop`. This keeps the single-mode render path simple while making the mode
-switch explicit in the token file.
+Each component has a light and a `-desk` variant so the theme switch is
+explicit in the token file.
 
 ## Do's and Don'ts
 
-- **Do** use token references (`{colors.paper-base}`) instead of literal hex in
-  component implementations.
-- **Do** use warm undertones everywhere. The palette prohibits pure white and
-  pure black.
-- **Do** prefer soft shadows over hard borders for depth.
-- **Do** keep the AI panel as a drawer — it should never push or reflow the main
-  content.
-- **Don't** introduce colors outside this palette without extending it here first.
-- **Don't** nest component variants. `button-primary-desktop` is a sibling, not
-  a child of `button-primary`.
-- **Don't** use pure `#FFFFFF` text in dark mode — always `lamp-primary`
-  (`#D3C6AA`).
-- **Don't** use Material-style shadow tokens. Logbook shadows are paper-inspired
-  — warm-tinted, soft-spread, subtle.
+- **Do** use the tokens (`var(--card)`, `bg-card`) instead of literal colours.
+- **Do** keep petrol for actions and focus, and notebook colours for
+  notebooks.
+- **Do** keep ruled paper for notes, summaries, flashcards and quizzes.
+- **Do** give every icon button an `aria-label` and a visible focus ring.
+- **Don't** add a colour, radius or font here without adding it to
+  `tokens.css`, and the other way round.
+- **Don't** use a status colour as text on the light theme; use the `-text`
+  variant.
+- **Don't** let the AI panel or a drawer push the main content.
+- **Don't** animate anything that ignores `prefers-reduced-motion`.

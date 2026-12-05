@@ -4,17 +4,9 @@ export const chip = 'inline-flex items-center gap-1 rounded-[4px] border border-
 
 export const secondaryButton = 'inline-flex items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
 
-export const primaryButton = 'inline-flex items-center justify-center rounded-[4px] border-0 bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--bg)] shadow-[var(--shadow-1)] transition hover:-translate-y-px dark:bg-[var(--success)]';
+export const primaryButton = 'inline-flex items-center justify-center rounded-[4px] border-0 bg-[var(--primary)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--on-primary)] shadow-[var(--shadow-1)] transition hover:-translate-y-px';
 
 export const scrollArea = 'paper-scrollbar';
-
-export const tabItem = 'group flex h-8 flex-[1_1_180px] min-w-[132px] max-w-[180px] shrink items-center rounded-[6px] transition text-[var(--text-secondary)] hover:bg-[var(--elevated)] hover:text-[var(--text)] [&:not(:first-child)]:border-l [&:not(:first-child)]:border-[color-mix(in_srgb,var(--warning)_14%,transparent)]';
-
-export const tabItemActive = 'bg-[var(--bg)] text-[var(--text)] shadow-[inset_0_0_0_1px_rgba(127,187,179,0.08)]';
-
-export const tabButton = 'flex h-full min-w-0 flex-1 items-center px-3 text-left text-[0.8125rem] bg-transparent border-0 cursor-pointer';
-
-export const tabClose = 'mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-muted)] opacity-55 transition hover:bg-[var(--elevated)] hover:text-[var(--danger)] group-hover:opacity-100';
 
 export const indexCard = 'rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-1)] transition hover:border-[color-mix(in_srgb,var(--warning)_35%,var(--border))]';
 
@@ -101,69 +93,50 @@ export const modelPickerOption = 'flex w-full flex-col items-start gap-0.5 round
 
 export const modelPickerOptionActive = 'bg-[var(--elevated)]';
 
-export const settingsPage = 'flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-8 py-8 max-sm:px-4';
-
-export const settingsPageContent = 'mx-auto flex w-full max-w-[960px] flex-col';
-
-export const settingsHeader = 'mb-6 flex flex-col gap-1';
-
-export const settingsHeaderTitle = 'm-0 text-[1.5rem] font-semibold text-[var(--text)]';
-
-export const settingsHeaderLead = 'm-0 text-[0.8125rem] italic leading-snug text-[var(--text-secondary)]';
-
-export const settingsNav = 'sticky top-0 z-[2] mb-6 flex min-w-0 flex-row gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)] pb-2';
-
-export const settingsNavItem = 'relative inline-flex min-h-9 shrink-0 items-center rounded-[4px] border-0 bg-transparent px-2.5 py-2 text-[0.8125rem] font-semibold transition hover:bg-[var(--surface)]';
-
-export const settingsNavItemActive = 'text-[var(--text)] after:absolute after:bottom-0 after:left-2 after:right-2 after:h-0.5 after:rounded-[4px] after:bg-[var(--warning)]';
-
-export const settingsNavItemIdle = 'text-[var(--text-secondary)] hover:text-[var(--text)]';
-
-// The section nav above already names the section on screen, so the heading
-// stays for structure without repeating the label a second time.
-export const settingsSectionTitle = 'sr-only';
+// The visible title of a Settings section, under the tabs.
+export const settingsSectionTitle = 'lb-h2 mb-6';
 
 // Lives inside the disclosed list, so proximity alone says what it filters.
-export const modelFilterRow = 'flex items-center gap-3 border-b border-[var(--border)] px-4 py-2';
+export const modelFilterRow = 'flex items-center gap-3 border-b border-[var(--border)] px-6 py-2';
 
 export const modelFilterInput = 'w-full rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none placeholder:italic focus:border-[var(--warning)]';
 
-export const settingsCard = 'mb-4 overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]';
+export const settingsCard = 'mb-4 overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--sbox)]';
 
-export const settingsCardHeader = 'm-0 border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+export const settingsCardHeader = 'm-0 border-b border-[var(--border)] px-6 py-3 font-sans text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text2)]';
 
 // Same width, same border, less voice: for a card that has nothing in it yet.
-export const settingsCardHeaderQuiet = 'm-0 border-b border-[var(--border)] px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+export const settingsCardHeaderQuiet = 'm-0 border-b border-[var(--border)] px-6 py-3 font-sans text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text2)]';
 
-export const settingRow = 'flex items-center justify-between gap-6 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
+export const settingRow = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-[var(--border)] px-6 py-4 last:border-b-0';
 
-export const settingRowVertical = 'flex flex-col items-stretch gap-4 border-b border-[var(--border)] px-4 py-4 last:border-b-0';
+export const settingRowVertical = 'flex flex-col items-stretch gap-4 border-b border-[var(--border)] px-6 py-4 last:border-b-0';
 
 export const settingRowText = 'flex min-w-0 flex-col gap-0.5';
 
-export const settingLabel = 'text-[0.8125rem] font-semibold text-[var(--text)]';
+export const settingLabel = 'text-[1rem] font-semibold text-[var(--text)]';
 
-export const settingDesc = 'text-[0.75rem] text-[var(--text-secondary)]';
+export const settingDesc = 'text-[0.9375rem] leading-normal text-[var(--text2)]';
 
-export const settingHint = 'px-4 py-2 text-[0.75rem] text-[var(--text-secondary)]';
+export const settingHint = 'px-6 py-2 text-[0.9375rem] leading-normal text-[var(--text2)]';
 
-export const settingTextarea = 'w-full min-h-[80px] resize-y rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]';
+export const settingTextarea = 'w-full min-h-[96px] resize-y rounded-[6px] border border-[var(--ctl)] bg-[var(--card)] px-3 py-2 text-[1rem] text-[var(--text)] outline-none hover:border-[var(--accent)] focus:border-[var(--accent)]';
 
 // Bounded so a twelve-model catalog cannot stretch the page, but tall enough to
 // show whole rows now that the filter lives inside the well.
 export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-72 overflow-y-scroll overscroll-contain';
 
-export const modelGroupLabel = 'm-0 flex min-h-9 items-center border-b border-[var(--border)] bg-[var(--elevated)] px-4 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+export const modelGroupLabel = 'm-0 flex min-h-9 items-center border-b border-[var(--border)] bg-[var(--elevated)] px-6 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 // Every model row uses the same column widths so names, sizes, flags, and
 // actions line up across the installed, recommended, and extra groups.
-export const modelRow = 'flex min-h-[2.75rem] items-center gap-4 border-b border-[var(--border)] px-4 text-[0.8125rem] last:border-b-0';
+export const modelRow = 'flex min-h-[2.75rem] items-center gap-4 border-b border-[var(--border)] px-6 text-[0.8125rem] last:border-b-0';
 
 export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
 
 export const modelDownloadID = 'machine-text truncate text-[0.8125rem] font-semibold text-[var(--text)]';
 
-export const modelFitBadge = 'shrink-0 rounded-[4px] border border-[var(--accent-green)] px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--accent-green)]';
+export const modelFitBadge = 'shrink-0 rounded-[4px] border border-[var(--ok)] px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--ok-text)]';
 
 export const modelDownloadSummary = 'truncate text-[0.6875rem] text-[var(--text-secondary)]';
 
@@ -177,22 +150,22 @@ export const modelDownloadButton = 'inline-flex min-h-9 items-center gap-1.5 rou
 
 // Exactly one filled button is on screen at a time: the download that unblocks
 // chat while the selection is missing, and the hardware pick once it is not.
-export const modelDownloadButtonPrimary = 'inline-flex min-h-11 items-center gap-1.5 rounded-[4px] border border-[var(--accent-green)] bg-[var(--accent-green)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--desk-base)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
+export const modelDownloadButtonPrimary = 'inline-flex min-h-11 items-center gap-1.5 rounded-[4px] border border-[var(--primary)] bg-[var(--primary)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--on-primary)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
 export const modelProgressTrack = 'h-1.5 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
 
 export const modelProgressFill = 'h-full bg-[var(--warning)] transition-[width]';
 
-export const modelProgressRow = 'flex items-center gap-3 border-b border-[var(--border)] px-4 pb-3 last:border-b-0';
+export const modelProgressRow = 'flex items-center gap-3 border-b border-[var(--border)] px-6 pb-3 last:border-b-0';
 
-export const modelConfirmStrip = 'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--elevated)] px-4 py-2 text-[0.75rem] text-[var(--text-secondary)] last:border-b-0';
+export const modelConfirmStrip = 'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--elevated)] px-6 py-2 text-[0.75rem] text-[var(--text-secondary)] last:border-b-0';
 
-export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 border-t border-[var(--border)] bg-transparent px-4 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
+export const modelListMoreButton = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 border-t border-[var(--border)] bg-transparent px-6 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
 // Browsing the library is an aside while chat is still waiting on a download.
-export const modelListMoreButtonQuiet = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 bg-transparent px-4 text-[0.75rem] text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]';
+export const modelListMoreButtonQuiet = 'inline-flex min-h-11 w-full items-center justify-start gap-2 rounded-none border-0 bg-transparent px-6 text-[0.75rem] text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]';
 
-export const settingsActionButton = 'inline-flex min-h-11 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
+export const settingsActionButton = 'lb-btn';
 
 // Destructive confirmations carry the danger colour so the safe option is not
 // the only thing telling them apart.
@@ -205,8 +178,8 @@ export const settingsInlineButton = 'inline-flex min-h-9 items-center gap-1.5 ro
 
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
 
-export const settingValue = 'shrink-0 text-[0.8125rem] font-semibold text-[var(--text)]';
+export const settingValue = 'shrink-0 text-[0.9375rem] font-semibold text-[var(--text)]';
 
-export const settingsAlert = 'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 text-[0.8125rem] text-[var(--danger)] last:border-b-0';
+export const settingsAlert = 'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-6 py-3 text-[0.8125rem] text-[var(--danger)] last:border-b-0';
 
-export const backendRow = 'flex items-center gap-4 border-b border-[var(--border)] px-4 py-3 last:border-b-0';
+export const backendRow = 'flex items-center gap-4 border-b border-[var(--border)] px-6 py-3 last:border-b-0';

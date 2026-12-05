@@ -26,6 +26,12 @@ const mocks = vi.hoisted(() => ({
   detachTag: vi.fn(),
   getNote: vi.fn(),
   importFile: vi.fn(),
+  importPDFFile: vi.fn(),
+  getPreferences: vi.fn(async () => ({setupCompleted: true, theme: 'dark', language: 'en'})),
+  completeFirstRunSetup: vi.fn(async () => undefined),
+  setThemePreference: vi.fn(async () => undefined),
+  setInterfaceLanguage: vi.fn(async () => undefined),
+  machineSummary: vi.fn(async () => ({ramGB: 16, vramGB: 8})),
   listNotes: vi.fn(),
   listTagsForNote: vi.fn(),
   logFilePath: vi.fn(),
@@ -110,6 +116,12 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   DetachTag: mocks.detachTag,
   GetNote: mocks.getNote,
   ImportFile: mocks.importFile,
+  ImportPDFFile: mocks.importPDFFile,
+  GetPreferences: mocks.getPreferences,
+  CompleteFirstRunSetup: mocks.completeFirstRunSetup,
+  SetThemePreference: mocks.setThemePreference,
+  SetInterfaceLanguage: mocks.setInterfaceLanguage,
+  MachineSummary: mocks.machineSummary,
   ListNotes: mocks.listNotes,
   ListTagsForNote: mocks.listTagsForNote,
   LogFilePath: mocks.logFilePath,
@@ -168,6 +180,11 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   mocks.logFilePath.mockResolvedValue(paths.logFile);
+  mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'en'});
+  mocks.completeFirstRunSetup.mockResolvedValue(undefined);
+  mocks.setThemePreference.mockResolvedValue(undefined);
+  mocks.setInterfaceLanguage.mockResolvedValue(undefined);
+  mocks.machineSummary.mockResolvedValue({ramGB: 16, vramGB: 8});
   mocks.listNotes.mockResolvedValue([]);
   mocks.listTagsForNote.mockResolvedValue([]);
   mocks.deleteNote.mockResolvedValue(undefined);
@@ -244,13 +261,13 @@ describe('Logbook app shell', () => {
 
     emitWailsEvent('import:done', {imported: 1});
     emitWailsEvent('import:done', {imported: 0});
-    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', {name: 'No workspace open'})).toBeInTheDocument();
 
     resolveStaleRefresh([
       {id: 99, title: 'Late note', preview: 'Late', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
     ]);
 
-    await waitFor(() => expect(screen.getByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('dialog', {name: 'No workspace open'})).toBeInTheDocument());
   });
 
   it('recovers a missing note without leaving stale error state', async () => {
@@ -324,30 +341,28 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await user.click(await screen.findByRole('button', {name: 'Imports'}));
+    await user.click(await screen.findByRole('button', {name: 'Import'}));
 
     expect(mocks.startImport).toHaveBeenCalledWith('obsidian');
   });
 
-  it('renders the empty Phase 1 wireframe shell without placeholder or fake notes', async () => {
+  it('renders the empty shell without placeholder or fake notes', async () => {
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     render(<App />);
-    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', {name: 'No workspace open'})).toBeInTheDocument();
 
     expect(screen.getByRole('banner')).toHaveTextContent('Logbook');
     expect(screen.getByRole('tablist', {name: 'Workspace tabs'})).toBeInTheDocument();
     expect(screen.queryByRole('tab', {name: 'Library'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Menu'})).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Search notes, tags, or text...')).not.toBeInTheDocument();
-    expect(screen.getByRole('navigation', {name: 'Primary'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Notes'})).toHaveClass('bg-[var(--elevated)]');
-    expect(screen.getByRole('button', {name: 'Study'})).toBeInTheDocument();
+    const rail = screen.getByRole('navigation', {name: 'Main'});
+    expect(within(rail).getByRole('button', {name: 'Notes'})).toHaveAttribute('aria-current', 'page');
+    for (const name of ['Chat', 'Study', 'Import', 'Settings']) {
+      expect(within(rail).getByRole('button', {name})).not.toHaveAttribute('aria-current');
+    }
     expect(screen.queryByRole('button', {name: 'Exports'})).not.toBeInTheDocument();
     expect(screen.getByRole('complementary', {name: 'Note list'})).toHaveTextContent('No notes yet');
-    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
     expect(screen.getByText('Pick a subject, then click a note to read.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Import Obsidian vault'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Import TXT / Markdown'})).toBeInTheDocument();
     expect(screen.queryByText('Mitochondria & Cellular Respiration')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', {name: 'Markdown editor'})).not.toBeInTheDocument();
     expect(screen.queryByText(/Please enter your name/i)).not.toBeInTheDocument();
@@ -360,47 +375,103 @@ describe('Logbook app shell', () => {
 
     expect(await screen.findByRole('alertdialog', {name: 'Workspace error'})).toBeInTheDocument();
     expect(screen.getByText(/Markdown folder is missing or inaccessible/i)).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', {name: 'Welcome to Logbook'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'No workspace open'})).not.toBeInTheDocument();
   });
 
-  it('shows onboarding when the workspace database has no configuration', async () => {
+  it('shows the animated welcome and then the setup on the first launch ever', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error(WORKSPACE_ERROR.NOT_CONFIGURED));
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', {name: 'Welcome to Logbook'})).toBeInTheDocument();
+    // Only the welcome is on screen: no shell behind it, no setup form yet.
+    expect(screen.queryByRole('navigation', {name: 'Main'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Create new workspace'})).not.toBeInTheDocument();
+    // The first run opens on Light paper.
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+
+    await user.click(screen.getByRole('button', {name: 'Next'}));
+
+    expect(screen.getByRole('navigation', {name: 'Setup steps'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Create new workspace'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Open existing workspace'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Import notes'})).toBeInTheDocument();
+  });
+
+  it('never shows the setup again once it was completed, even with no workspace', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'en'});
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error(WORKSPACE_ERROR.NOT_CONFIGURED));
 
     render(<App />);
 
-    expect(await screen.findByRole('dialog', {name: 'Welcome to Logbook'})).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', {name: 'No workspace open'})).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {name: 'Welcome to Logbook'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', {name: 'Setup steps'})).not.toBeInTheDocument();
   });
 
-  it('opens a concrete workspace form from the startup actions', async () => {
+  it('skips the setup when a workspace already opens, whatever the saved flag says', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
+
+    render(<App />);
+
+    expect(await screen.findByRole('navigation', {name: 'Main'})).toBeInTheDocument();
+    await waitFor(() => expect(mocks.listNotes).toHaveBeenCalled());
+    expect(screen.queryByRole('heading', {name: 'Welcome to Logbook'})).not.toBeInTheDocument();
+  });
+
+  it('does not fall back into the setup when the preferences cannot be read', async () => {
+    mocks.getPreferences.mockRejectedValue(new Error('preferences path is not available'));
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error(WORKSPACE_ERROR.NOT_CONFIGURED));
+
+    render(<App />);
+
+    expect(await screen.findByRole('dialog', {name: 'No workspace open'})).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {name: 'Welcome to Logbook'})).not.toBeInTheDocument();
+  });
+
+  it('finishes the first run by creating the workspace, saving the flag and opening the app', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
+    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
+    mocks.createDefaultWorkspace.mockResolvedValue({Name: 'Biology', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', {name: 'Next'}));
+    await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
+    await user.type(screen.getByLabelText('Workspace name'), 'Biology');
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(await screen.findByRole('button', {name: 'Skip for now'}));
+    await user.click(screen.getByRole('radio', {name: 'Dark desk'}));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(mocks.setThemePreference).toHaveBeenLastCalledWith('dark');
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(screen.getByRole('heading', {name: 'Your workspace is ready'})).toBeInTheDocument();
+    expect(mocks.createDefaultWorkspace).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', {name: 'Open workspace'}));
+
+    expect(mocks.createDefaultWorkspace).toHaveBeenCalledWith('Biology');
+    await waitFor(() => expect(mocks.completeFirstRunSetup).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole('navigation', {name: 'Main'})).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', {name: 'Setup steps'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'No workspace open'})).not.toBeInTheDocument();
+  });
+
+  it('reopens the default workspace from the no-workspace dialog', async () => {
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     const user = userEvent.setup();
     render(<App />);
-    const dialog = await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
+    const dialog = await screen.findByRole('dialog', {name: 'No workspace open'});
+    expect(within(dialog).getByText('Logbook stores the workspace in app data automatically.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Workspace database path')).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', {name: 'Open existing workspace'}));
 
-    expect(screen.getByRole('dialog', {name: 'Open workspace'})).toBeInTheDocument();
-    expect(screen.getByText('Logbook stores the workspace in app data automatically.')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Workspace database path')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Open workspace'})).toBeInTheDocument();
-  });
-
-  it('opens a native file picker for TXT/Markdown import', async () => {
-    mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
-    mocks.pickTXTImportFile.mockResolvedValue(paths.markdownImport);
-    const user = userEvent.setup();
-    render(<App />);
-    const dialog = await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
-
-    await user.click(within(dialog).getByRole('button', {name: 'Import TXT / Markdown'}));
-
-    expect(screen.getByRole('dialog', {name: 'Import TXT / Markdown'})).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Choose TXT or Markdown file'}));
-
-    expect(mocks.pickTXTImportFile).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(paths.markdownImport)).toBeInTheDocument();
-    expect(screen.getByText('Imported files are copied into Logbook app data.')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Import source path')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', {name: 'No workspace open'})).not.toBeInTheDocument());
+    expect(mocks.openDefaultWorkspace).toHaveBeenCalledTimes(3);
   });
 
   it('shows string workspace errors returned by Wails', async () => {
@@ -409,16 +480,17 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
+    await screen.findByRole('dialog', {name: 'No workspace open'});
 
-    await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
     await user.click(screen.getByRole('button', {name: 'Create workspace'}));
 
-    expect(screen.getByText('create workspace directory: permission denied')).toBeInTheDocument();
+    expect(await screen.findByText('create workspace directory: permission denied')).toBeInTheDocument();
+    expect(mocks.createDefaultWorkspace).toHaveBeenCalledWith('My study notes');
     expect(screen.queryByText('Workspace action failed.')).not.toBeInTheDocument();
   });
 
-  it('creates a workspace with a Markdown folder chosen from the native picker', async () => {
+  it('creates the first workspace with a Markdown folder chosen from the native picker', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
     mocks.pickWorkspaceFilesFolder.mockResolvedValue(paths.markdownDir);
     mocks.createDefaultWorkspaceWithFilesDir.mockResolvedValue({
@@ -429,16 +501,19 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
-
+    await user.click(await screen.findByRole('button', {name: 'Next'}));
     await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
     await user.click(screen.getByRole('button', {name: 'Choose folder'}));
-    await user.click(screen.getByRole('button', {name: 'Create workspace'}));
+    expect(await screen.findByText(`Markdown files go to ${paths.markdownDir}`)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(await screen.findByRole('button', {name: 'Skip for now'}));
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(screen.getByRole('button', {name: 'Open workspace'}));
 
     expect(mocks.pickWorkspaceFilesFolder).toHaveBeenCalledTimes(1);
     expect(mocks.createDefaultWorkspaceWithFilesDir).toHaveBeenCalledWith('My study notes', paths.markdownDir);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Markdown folder path')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('navigation', {name: 'Setup steps'})).not.toBeInTheDocument());
   });
 
   it('loads notes from the backend and renders them in the note list', async () => {
@@ -1171,8 +1246,10 @@ describe('Logbook app shell', () => {
     expect(screen.queryByText('chemistry')).not.toBeInTheDocument();
   });
 
-  it('imports a markdown file through the TXT picker flow and refreshes the note list', async () => {
+  it('imports a Markdown file during the first run and lists it when the app opens', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
+    mocks.createDefaultWorkspace.mockResolvedValue({Name: 'My study notes', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
     mocks.importFile.mockResolvedValue({
       ID: 41,
       Title: 'Mitochondria',
@@ -1189,37 +1266,53 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
-    await user.click(screen.getByRole('button', {name: 'Import TXT / Markdown'}));
-    await user.click(screen.getByRole('button', {name: 'Choose TXT or Markdown file'}));
-    await user.click(screen.getByRole('button', {name: 'Import TXT / Markdown'}));
+    await user.click(await screen.findByRole('button', {name: 'Next'}));
+    await user.click(screen.getByRole('button', {name: 'Import notes'}));
+    await user.click(screen.getByRole('radio', {name: /TXT or Markdown/}));
+    await user.click(screen.getByRole('button', {name: 'Choose file'}));
+    expect(await screen.findByRole('heading', {name: 'Import file'})).toBeInTheDocument();
+    expect(screen.getByText('mitochondria.md')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
 
+    expect(await screen.findByRole('heading', {name: 'Set up local AI'})).toBeInTheDocument();
+    expect(mocks.createDefaultWorkspace).toHaveBeenCalledWith('My study notes');
     expect(mocks.importFile).toHaveBeenCalledWith(paths.markdownImport);
-    expect(screen.queryByRole('dialog', {name: 'Import TXT / Markdown'})).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole('button', {name: 'Skip for now'}));
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(screen.getByRole('button', {name: 'Open workspace'}));
+
+    // The workspace already exists from the import, so it is not created twice.
+    expect(mocks.createDefaultWorkspace).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('button', {name: /Mitochondria/i})).toBeInTheDocument();
   });
 
-  it('starts an Obsidian vault import and shows progress from Wails events', async () => {
+  it('starts an Obsidian vault import in the first run and shows its progress once the app opens', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
     mocks.openDefaultWorkspace.mockRejectedValueOnce(new Error('workspace is not open'));
-    mocks.pickTXTImportFile.mockReset();
+    mocks.createDefaultWorkspace.mockResolvedValue({Name: 'My study notes', Path: paths.workspaceDB, FilesPath: paths.markdownDir});
     mocks.listNotes.mockResolvedValue([]);
     mocks.startObsidianImport.mockResolvedValue(undefined);
     mocks.pickObsidianImportFolder.mockResolvedValue(paths.obsidianVault);
     const user = userEvent.setup();
 
     render(<App />);
-    await screen.findByRole('dialog', {name: 'Welcome to Logbook'});
-    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+    await user.click(await screen.findByRole('button', {name: 'Next'}));
+    await user.click(screen.getByRole('button', {name: 'Import notes'}));
     await user.click(screen.getByRole('button', {name: 'Choose folder'}));
-    await user.click(screen.getByRole('button', {name: 'Import Obsidian vault'}));
+    await user.click(await screen.findByRole('button', {name: 'Continue'}));
 
-    expect(mocks.startObsidianImport).toHaveBeenCalledWith(paths.obsidianVault);
+    await waitFor(() => expect(mocks.startObsidianImport).toHaveBeenCalledWith(paths.obsidianVault));
 
     emitWailsEvent('import:progress', {
       current: 1,
       currentFile: paths.obsidianNote,
       total: 2,
     });
+
+    await user.click(await screen.findByRole('button', {name: 'Skip for now'}));
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(screen.getByRole('button', {name: 'Open workspace'}));
 
     expect(await screen.findByText('Importing 1 / 2')).toBeInTheDocument();
     expect(screen.getByText(/mitochondria\.md/i)).toBeInTheDocument();

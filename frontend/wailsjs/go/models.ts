@@ -75,11 +75,11 @@ export namespace ai {
 	export class LanguageOption {
 	    code: string;
 	    name: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LanguageOption(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.code = source["code"];
@@ -90,18 +90,18 @@ export namespace ai {
 	    selected: string;
 	    resolved: string;
 	    options: LanguageOption[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LanguageSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.selected = source["selected"];
 	        this.resolved = source["resolved"];
 	        this.options = this.convertValues(source["options"], LanguageOption);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -371,6 +371,20 @@ export namespace generalchat {
 
 export namespace main {
 	
+	export class MachineSummary {
+	    ramGB: number;
+	    vramGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MachineSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ramGB = source["ramGB"];
+	        this.vramGB = source["vramGB"];
+	    }
+	}
 	export class RAGStatus {
 	    IndexedNotes: number;
 	    PendingSources: number;
@@ -562,6 +576,27 @@ export namespace notes {
 	        this.SourcePath = source["SourcePath"];
 	        this.ContentHash = source["ContentHash"];
 	        this.FileStatus = source["FileStatus"];
+	    }
+	}
+
+}
+
+export namespace preferences {
+	
+	export class Preferences {
+	    setupCompleted: boolean;
+	    theme: string;
+	    language: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Preferences(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.setupCompleted = source["setupCompleted"];
+	        this.theme = source["theme"];
+	        this.language = source["language"];
 	    }
 	}
 
@@ -761,6 +796,29 @@ export namespace review {
 
 }
 
+export namespace socratic {
+	
+	export class Status {
+	    id: string;
+	    published: boolean;
+	    installed: boolean;
+	    weightGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.published = source["published"];
+	        this.installed = source["installed"];
+	        this.weightGB = source["weightGB"];
+	    }
+	}
+
+}
+
 export namespace sourcedocs {
 	
 	export class Document {
@@ -781,29 +839,6 @@ export namespace sourcedocs {
 	        this.relPath = source["relPath"];
 	        this.contentHash = source["contentHash"];
 	        this.createdAt = source["createdAt"];
-	    }
-	}
-
-}
-
-export namespace socratic {
-	
-	export class Status {
-	    id: string;
-	    published: boolean;
-	    installed: boolean;
-	    weightGB: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new Status(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.published = source["published"];
-	        this.installed = source["installed"];
-	        this.weightGB = source["weightGB"];
 	    }
 	}
 

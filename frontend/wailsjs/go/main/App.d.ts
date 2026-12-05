@@ -9,6 +9,7 @@ import {studyactions} from '../models';
 import {enemstudy} from '../models';
 import {summaries} from '../models';
 import {ai} from '../models';
+import {preferences} from '../models';
 import {main} from '../models';
 import {sourcedocs} from '../models';
 import {chat} from '../models';
@@ -26,6 +27,8 @@ export function CancelOperation(arg1:string):Promise<void>;
 export function CheckNoteFileStatus(arg1:number):Promise<notes.FileStatus>;
 
 export function CloseWorkspace():Promise<void>;
+
+export function CompleteFirstRunSetup():Promise<void>;
 
 export function CompleteQuiz(arg1:number):Promise<quizzes.Attempt>;
 
@@ -85,6 +88,8 @@ export function GetNote(arg1:number):Promise<notes.Note>;
 
 export function GetNoteSummary(arg1:number):Promise<summaries.Summary>;
 
+export function GetPreferences():Promise<preferences.Preferences>;
+
 export function GetRAGStatus():Promise<main.RAGStatus>;
 
 export function GetRecoverySnapshot(arg1:string):Promise<notes.RecoverySnapshot>;
@@ -92,6 +97,8 @@ export function GetRecoverySnapshot(arg1:string):Promise<notes.RecoverySnapshot>
 export function GetSourceDocumentText(arg1:number):Promise<string>;
 
 export function ImportFile(arg1:string):Promise<notes.Note>;
+
+export function ImportPDFFile(arg1:string):Promise<notes.Note>;
 
 export function ImportSourceDocument(arg1:string):Promise<sourcedocs.Document>;
 
@@ -126,6 +133,8 @@ export function ListTags():Promise<Array<tags.Tag>>;
 export function ListTagsForNote(arg1:number):Promise<Array<tags.Tag>>;
 
 export function LogFilePath():Promise<string>;
+
+export function MachineSummary():Promise<main.MachineSummary>;
 
 export function NewGeneralChat():Promise<void>;
 
@@ -183,7 +192,11 @@ export function SetAILanguage(arg1:string):Promise<void>;
 
 export function SetChatPreprompt(arg1:string):Promise<void>;
 
+export function SetInterfaceLanguage(arg1:string):Promise<void>;
+
 export function SetSelectedChatModel(arg1:string):Promise<void>;
+
+export function SetThemePreference(arg1:string):Promise<void>;
 
 export function SocraticModelStatus():Promise<socratic.Status>;
 

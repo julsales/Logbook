@@ -20,6 +20,7 @@ import (
 	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
+	"logbook/internal/preferences"
 	"logbook/internal/quizzes"
 	"logbook/internal/rag"
 	"logbook/internal/review"
@@ -55,6 +56,7 @@ type App struct {
 	notes         *notes.Service
 	ops           *appinfra.Operations
 	picked        *appinfra.PickedPaths
+	preferences   *preferences.Store
 	quizzes       *quizzes.Service
 	rag           *rag.Service
 	ragSync       *rag.AutoSync
@@ -120,6 +122,7 @@ func newApp(logger *slog.Logger) *App {
 		logger:        logger,
 		notes:         noteService,
 		picked:        appinfra.NewPickedPaths(),
+		preferences:   newPreferencesStore(),
 		quizzes:       quizService,
 		rag:           ragService,
 		ragSync:       ragSync,

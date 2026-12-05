@@ -17,6 +17,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 **Data and import**
 - [0001](docs/decisions/0001-data-ownership-and-recovery.md) Markdown owns note bodies, SQLite owns app state; conflicts keep a recovery snapshot.
 - [0002](docs/decisions/0002-import-and-pdf-scope.md) Selectable-text PDF only; OCR is expansion scope.
+- [0047](docs/decisions/0047-first-run-setup-shows-once.md) First-run setup shows once
 
 **Study features**
 - [0006](docs/decisions/0006-agent-generated-study-artifacts.md) Models propose flashcards and quizzes through typed tools; nothing persists without confirmation.

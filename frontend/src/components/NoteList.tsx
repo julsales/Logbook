@@ -16,7 +16,7 @@ type NoteListProps = {
 };
 
 const chip = 'inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)] transition hover:border-[var(--warning)]';
-const chipActive = 'bg-[var(--warning)] text-[var(--ink-primary)] border-[var(--warning)]';
+const chipActive = 'bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)]';
 
 const SOURCE_FILTERS = [
   {value: 'all', label: 'All'},

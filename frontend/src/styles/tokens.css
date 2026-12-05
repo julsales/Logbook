@@ -1,0 +1,186 @@
+/*
+ * Design tokens. DESIGN.md is the source of truth: change a value there and
+ * here in the same commit. Two themes, Light paper and Dark desk, switched by
+ * data-theme on <html>.
+ */
+:root {
+  /* Native controls (select popups, scrollbars) follow the app theme. */
+  color-scheme: light;
+
+  /* Surfaces */
+  --paper: #fdfdfb;
+  --card: #ffffff;
+  --bg: #edf0f0;
+  --surface: #ecefef;
+  --elevated: #e1e6e6;
+  --ground: #d9dfdf;
+  --border: #d0d7d7;
+  --bar: #d4dbdb;
+  --line: #afbaba;
+
+  /* Paper marks: the ruled line, the margin line and the highlighter */
+  --rule: #c6dfe0;
+  --margin: #e39b85;
+  --sel: #ffd9c9;
+
+  /* Text */
+  --text: #1b2527;
+  --text2: #526064;
+
+  /* Petrol is the one interface accent */
+  --primary: #1f5f68;
+  --on-primary: #ffffff;
+  --accent: #1f5f68;
+  --accent-h: #174a51;
+  --ring: #1f5f68;
+
+  /* Status */
+  --ok: #64904e;
+  --warn: #b4935f;
+  --bad: #c96350;
+  --info: #1f6a72;
+
+  /* Notebook colours: three complementary pairs, plus neutral for loose notes */
+  --nb0: #7f8b8c;
+  --nb1: #1f6a72; /* petrol */
+  --nb2: #c96350; /* coral */
+  --nb3: #7a4e86; /* plum */
+  --nb4: #64904e; /* moss */
+  --nb5: #b4935f; /* kraft */
+  --nb6: #5c6878; /* slate */
+
+  --scrim: rgba(16, 22, 32, 0.28);
+  --s1: 0 1px 2px rgba(28, 35, 48, 0.05), 0 1px 3px rgba(28, 35, 48, 0.07);
+  --s2: 0 6px 20px rgba(28, 35, 48, 0.11), 0 1px 4px rgba(28, 35, 48, 0.08);
+  --s3: 0 14px 44px rgba(28, 35, 48, 0.16), 0 2px 8px rgba(28, 35, 48, 0.09);
+  --sbox: var(--s1), 0 4px 14px rgba(28, 35, 48, 0.06);
+
+  /* Derived */
+  --ctl: color-mix(in srgb, var(--text2) 70%, var(--card));
+  --hkbg: color-mix(in srgb, var(--rule) 75%, var(--card));
+  /* Status colours are for borders and fills. Text mixes them with ink so a
+     message still passes 4.5:1 on every surface. */
+  --bad-text: color-mix(in srgb, var(--bad) 62%, var(--text));
+  --ok-text: color-mix(in srgb, var(--ok) 62%, var(--text));
+  --warn-text: color-mix(in srgb, var(--warn) 55%, var(--text));
+
+  /* Type */
+  --ui: 'Hanken Grotesk Variable', 'Hanken Grotesk', system-ui, sans-serif;
+  --note: 'Newsreader Variable', 'Newsreader', Georgia, serif;
+  --hand: 'Satisfy', cursive;
+  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Radii: 2-3px for paper, 6px for controls, 8px for boxes */
+  --r-paper: 3px;
+  --r-tab: 4px;
+  --r-ctl: 6px;
+  --r-box: 8px;
+
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .14 0 0 0 0 .19 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Names the screens written before the redesign still use. New code uses
+     the tokens above. */
+  --text-secondary: var(--text2);
+  --text-muted: var(--text2);
+  --success: var(--ok);
+  --warning: var(--warn);
+  --danger: var(--bad);
+  --shadow-1: var(--s1);
+  --shadow-2: var(--s2);
+  --shadow-3: var(--s3);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: #1a2022;
+  --card: #212829;
+  --bg: #161b1c;
+  --surface: #1f2526;
+  --elevated: #293132;
+  --ground: #0f1314;
+  --border: #343e40;
+  --bar: #384244;
+  --line: #4a5658;
+
+  --rule: #2a3d42;
+  --margin: #8f5240;
+  --sel: #6b3b2c;
+
+  --text: #e2e7e7;
+  --text2: #a6b0b1;
+
+  --primary: #86ccd2;
+  --on-primary: #0f1314;
+  --accent: #86ccd2;
+  --accent-h: #a6dde1;
+  --ring: #86ccd2;
+
+  --ok: #9bbd80;
+  --warn: #cdb17f;
+  --bad: #e08e78;
+  --info: #5fb0b8;
+
+  --nb0: #7f8b8c;
+  --nb1: #5fb0b8;
+  --nb2: #e08e78;
+  --nb3: #b48cc0;
+  --nb4: #9bbd80;
+  --nb5: #cdb17f;
+  --nb6: #8f9cae;
+
+  --s1: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --s2: 0 8px 32px rgba(0, 0, 0, 0.36);
+  --s3: 0 16px 48px rgba(0, 0, 0, 0.44);
+  --sbox: var(--s1), 0 4px 14px rgba(0, 0, 0, 0.18);
+
+  --bad-text: color-mix(in srgb, var(--bad) 80%, var(--text));
+  --ok-text: color-mix(in srgb, var(--ok) 80%, var(--text));
+  --warn-text: color-mix(in srgb, var(--warn) 80%, var(--text));
+}
+
+/* The same tokens as Tailwind utilities: bg-card, text-text2, font-note, … */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-ground: var(--ground);
+  --color-border: var(--border);
+  --color-bar: var(--bar);
+  --color-line: var(--line);
+  --color-rule: var(--rule);
+  --color-margin: var(--margin);
+  --color-sel: var(--sel);
+  --color-text: var(--text);
+  --color-text2: var(--text2);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-accent-h: var(--accent-h);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+  --color-nb0: var(--nb0);
+  --color-nb1: var(--nb1);
+  --color-nb2: var(--nb2);
+  --color-nb3: var(--nb3);
+  --color-nb4: var(--nb4);
+  --color-nb5: var(--nb5);
+  --color-nb6: var(--nb6);
+  --font-sans: var(--ui);
+  --font-serif: var(--note);
+  --font-note: var(--note);
+  --font-hand: var(--hand);
+  --font-mono: var(--mono);
+  --radius-paper: var(--r-paper);
+  --radius-tab: var(--r-tab);
+  --radius-ctl: var(--r-ctl);
+  --radius-box: var(--r-box);
+  --shadow-s1: var(--s1);
+  --shadow-s2: var(--s2);
+  --shadow-s3: var(--s3);
+  --shadow-box: var(--sbox);
+}
