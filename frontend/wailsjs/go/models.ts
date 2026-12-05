@@ -121,6 +121,24 @@ export namespace ai {
 		}
 	}
 
+	export class OllamaVersionStatus {
+	    checked: boolean;
+	    version: string;
+	    minimum: string;
+	    outdated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OllamaVersionStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.checked = source["checked"];
+	        this.version = source["version"];
+	        this.minimum = source["minimum"];
+	        this.outdated = source["outdated"];
+	    }
+	}
 }
 
 export namespace chat {

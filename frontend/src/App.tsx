@@ -5,6 +5,7 @@ import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {Onboarding} from './components/Onboarding';
+import {OllamaUpdateDialog} from './components/OllamaUpdateDialog';
 import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
 import {Settings} from './components/Settings';
@@ -673,6 +674,7 @@ function App() {
       </div>
 
       {workspaceState === 'none' ? <Onboarding onComplete={() => { void bootstrapWorkspace(); }} /> : null}
+      <OllamaUpdateDialog />
       {workspaceState === 'error' ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
           <div className="max-w-md rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] shadow-lg" role="alertdialog" aria-label="Workspace error">

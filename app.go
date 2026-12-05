@@ -146,6 +146,11 @@ func newApp(logger *slog.Logger) *App {
 	chatService.SetContextWindow(contextWindow.TokensFor)
 	generalChatService.SetContextWindow(contextWindow.TokensFor)
 	ragSync.SetEmit(app.emitEvent)
+	// Any start that reuses an outdated system Ollama (startup or a later
+	// model download) tells the UI, once per version.
+	app.runtime.SetOutdatedHook(func(status ai.OllamaVersionStatus) {
+		app.emitEvent("ollama:version", status)
+	})
 	app.ops = appinfra.NewOperations(func(event string, payload appinfra.OperationEvent) {
 		app.emitEvent(event, payload)
 	})
@@ -680,6 +685,12 @@ func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
 
 func (a *App) OllamaReady() bool {
 	return a.runtime != nil && a.runtime.Ready()
+}
+
+// OllamaVersionStatus reports whether a reused system Ollama is older than
+// the app supports.
+func (a *App) OllamaVersionStatus() ai.OllamaVersionStatus {
+	return a.runtime.VersionStatus()
 }
 
 func (a *App) RecommendedChatModel() string {
