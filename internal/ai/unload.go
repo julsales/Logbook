@@ -83,10 +83,8 @@ func (r *Runtime) UnloadUsed(ctx context.Context, used *UsedModels) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, UnloadTimeout)
 	defer cancel()
-	client := r.cfg.HTTPClient
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client, cleanup := withoutRedirects(r.cfg.HTTPClient)
+	defer cleanup()
 
 	errs := make([]error, len(models))
 	var wg sync.WaitGroup

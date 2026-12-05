@@ -159,3 +159,19 @@ func TestChatClient_recordsTheModelsItSendsRequestsTo(t *testing.T) {
 		t.Fatalf("used = %v, want the chat and embedding models", got)
 	}
 }
+
+func TestUnloadUsed_doesNotFollowRedirectsOffTheOllamaHost(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("redirected unload request reached %s", r.URL.Path)
+	}))
+	t.Cleanup(other.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/collect", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(srv.Close)
+
+	err := reusedRuntime(srv).UnloadUsed(context.Background(), usedOf("gemma3:4b"))
+	if err == nil {
+		t.Fatal("UnloadUsed() error = nil, want the redirect reported as a failure")
+	}
+}

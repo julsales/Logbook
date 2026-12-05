@@ -249,7 +249,13 @@ func sanitizedChatError(operation string, err error) error {
 }
 
 func (c *ChatClient) httpClientWithoutRedirects() (*http.Client, func()) {
-	client := c.HTTPClient
+	return withoutRedirects(c.HTTPClient)
+}
+
+// withoutRedirects copies client (http.DefaultClient when nil) so it never
+// follows a redirect or uses a proxy: requests meant for the loopback Ollama
+// must not be sent anywhere else. cleanup closes the copy's idle connections.
+func withoutRedirects(client *http.Client) (*http.Client, func()) {
 	if client == nil {
 		client = http.DefaultClient
 	}
