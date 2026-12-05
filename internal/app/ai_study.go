@@ -48,6 +48,30 @@ func (a *AIStudy) GenerateNoteSummary(noteID int64, modelID string) (summaries.S
 	})
 }
 
+// DraftNoteSummary writes a summary and returns it unsaved.
+func (a *AIStudy) DraftNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
+	if a == nil || a.summaries == nil {
+		return summaries.Summary{}, errors.New("summary service is not ready")
+	}
+	return runAIStudy(a, "generate_summary", func(ctx context.Context) (summaries.Summary, error) {
+		return a.summaries.Draft(ctx, noteID, modelID)
+	})
+}
+
+func (a *AIStudy) SaveNoteSummary(noteID int64, markdown, sourceHash string) (summaries.Summary, error) {
+	if a == nil || a.summaries == nil {
+		return summaries.Summary{}, errors.New("summary service is not ready")
+	}
+	return a.summaries.Save(noteID, markdown, sourceHash)
+}
+
+func (a *AIStudy) DeleteNoteSummary(noteID int64) error {
+	if a == nil || a.summaries == nil {
+		return errors.New("summary service is not ready")
+	}
+	return a.summaries.Delete(noteID)
+}
+
 func (a *AIStudy) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
 	if a == nil || a.actions == nil {
 		return studyactions.Artifact{}, errors.New("study actions service is not ready")

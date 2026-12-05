@@ -94,6 +94,10 @@ export function DeleteNote(arg1) {
   return window['go']['main']['App']['DeleteNote'](arg1);
 }
 
+export function DeleteNoteSummary(arg1) {
+  return window['go']['main']['App']['DeleteNoteSummary'](arg1);
+}
+
 export function DeleteNotebook(arg1) {
   return window['go']['main']['App']['DeleteNotebook'](arg1);
 }
@@ -108,6 +112,10 @@ export function DismissChatStudyProposal(arg1, arg2) {
 
 export function DraftFlashcards(arg1, arg2, arg3) {
   return window['go']['main']['App']['DraftFlashcards'](arg1, arg2, arg3);
+}
+
+export function DraftNoteSummary(arg1, arg2) {
+  return window['go']['main']['App']['DraftNoteSummary'](arg1, arg2);
 }
 
 export function ENEMModelStatus() {
@@ -388,6 +396,10 @@ export function ReorderFlashcards(arg1, arg2) {
 
 export function RestoreCachedCopy(arg1) {
   return window['go']['main']['App']['RestoreCachedCopy'](arg1);
+}
+
+export function SaveNoteSummary(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveNoteSummary'](arg1, arg2, arg3);
 }
 
 export function ScanImportFolder(arg1) {

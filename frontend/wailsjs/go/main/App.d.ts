@@ -7,10 +7,10 @@ import {workspace} from '../models';
 import {notebooks} from '../models';
 import {tags} from '../models';
 import {studyactions} from '../models';
+import {summaries} from '../models';
 import {enemstudy} from '../models';
 import {main} from '../models';
 import {app} from '../models';
-import {summaries} from '../models';
 import {ai} from '../models';
 import {preferences} from '../models';
 import {sourcedocs} from '../models';
@@ -67,6 +67,8 @@ export function DeleteFlashcard(arg1:number):Promise<void>;
 
 export function DeleteNote(arg1:number):Promise<void>;
 
+export function DeleteNoteSummary(arg1:number):Promise<void>;
+
 export function DeleteNotebook(arg1:string):Promise<notebooks.DeleteResult>;
 
 export function DetachTag(arg1:number,arg2:number):Promise<void>;
@@ -74,6 +76,8 @@ export function DetachTag(arg1:number,arg2:number):Promise<void>;
 export function DismissChatStudyProposal(arg1:number,arg2:number):Promise<void>;
 
 export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
+
+export function DraftNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
 
 export function ENEMModelStatus():Promise<enemstudy.Status>;
 
@@ -214,6 +218,8 @@ export function RenameNotebook(arg1:string,arg2:string):Promise<notebooks.Notebo
 export function ReorderFlashcards(arg1:number,arg2:Array<number>):Promise<void>;
 
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
+
+export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
 
 export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;
 

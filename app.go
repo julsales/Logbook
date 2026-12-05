@@ -918,6 +918,18 @@ func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summar
 	return a.aiStudy.UpdateNoteSummary(noteID, markdown)
 }
 
+func (a *App) DraftNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
+	return a.aiStudy.DraftNoteSummary(noteID, modelID)
+}
+
+func (a *App) SaveNoteSummary(noteID int64, markdown string, sourceHash string) (summaries.Summary, error) {
+	return a.aiStudy.SaveNoteSummary(noteID, markdown, sourceHash)
+}
+
+func (a *App) DeleteNoteSummary(noteID int64) error {
+	return a.aiStudy.DeleteNoteSummary(noteID)
+}
+
 func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
 	return a.aiStudy.SummarizeSelection(noteID, modelID, selection)
 }

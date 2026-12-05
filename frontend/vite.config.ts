@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
     environment: 'jsdom',
-    // Stylesheets are empty in tests, except the one a test reads as text.
-    css: {include: [/styles\/library\.css/]},
+    // Stylesheets are empty in tests, except the ones a test reads as text.
+    css: {include: [/styles\/(library|note)\.css/]},
   },
 });

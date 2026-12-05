@@ -1,0 +1,207 @@
+import {useRef, useState} from 'react';
+import type {Notebook, NotePlacement} from '../../lib/notebooks';
+import {shortDate} from '../../lib/notebooks';
+import {BlockEditor} from '../BlockEditor';
+import {NotebookIcon} from '../notebooks/NotebookIcon';
+import type {Note, Tag} from '../types';
+import {Icon} from '../ui/Icon';
+
+const TAG_NAME_MAX_LENGTH = 24;
+
+/** What the icons over a selection ask the AI panel to do. */
+export type SelectionAction = 'summarize' | 'flashcards' | 'ask';
+
+type NoteSheetProps = {
+  note: Note;
+  tags: Tag[];
+  placement?: NotePlacement;
+  onChange: (note: Note) => void;
+  onCreateTag: (name: string) => Promise<void>;
+  onDetachTag: (id: number) => Promise<void>;
+  onSelectionChange?: (selection: string) => void;
+  onSelectionAction?: (action: SelectionAction) => void;
+  onOpenNotebook?: (notebook: Pick<Notebook, 'name' | 'loose'>) => void;
+};
+
+const TOOLBAR_HEIGHT = 52;
+const TOOLBAR_WIDTH = 144;
+
+/**
+ * Where the toolbar goes for the text selected in `body`: over the first line
+ * of the selection, or under it when there is no room above. Null when the
+ * browser cannot say where the selection is.
+ */
+function toolbarPosition(body: HTMLElement | null): {top: number; left: number} | null {
+  const selection = window.getSelection();
+  if (!body || !selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (typeof range.getClientRects !== 'function' || !body.contains(range.commonAncestorContainer)) return null;
+  const first = range.getClientRects()[0];
+  if (!first) return null;
+  const frame = body.getBoundingClientRect();
+  const above = first.top - frame.top - TOOLBAR_HEIGHT - 4;
+  return {
+    top: above >= -36 ? above : first.bottom - frame.top + 4,
+    left: Math.max(0, Math.min(first.left - frame.left, frame.width - TOOLBAR_WIDTH)),
+  };
+}
+
+/** The ruled sheet: the path to the note, its date, title, tags and text. */
+export function NoteSheet({
+  note,
+  tags,
+  placement,
+  onChange,
+  onCreateTag,
+  onDetachTag,
+  onSelectionChange,
+  onSelectionAction,
+  onOpenNotebook,
+}: NoteSheetProps) {
+  const [addingTag, setAddingTag] = useState(false);
+  const [tagDraft, setTagDraft] = useState('');
+  const [toolbar, setToolbar] = useState<{top: number; left: number} | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const created = shortDate(note.createdAt);
+
+  async function createTag() {
+    const normalized = tagDraft.trim().slice(0, TAG_NAME_MAX_LENGTH);
+    if (!normalized) return;
+    await onCreateTag(normalized);
+    setTagDraft('');
+    setAddingTag(false);
+  }
+
+  function selectionChanged(selection: string) {
+    onSelectionChange?.(selection);
+    setToolbar(selection.trim() ? (toolbarPosition(bodyRef.current) ?? {top: -TOOLBAR_HEIGHT, left: 0}) : null);
+  }
+
+  function selectionButton(action: SelectionAction, label: string, icon: 'lines' | 'study' | 'chat') {
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        // The click must not take the selection away from the editor.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onSelectionAction?.(action)}
+      >
+        <Icon name={icon} small />
+      </button>
+    );
+  }
+
+  return (
+    <div className="lb-nb">
+      {placement ? (
+        <nav className="lb-crumb" aria-label="Notebook">
+          <button type="button" onClick={() => onOpenNotebook?.({name: placement.notebook, loose: placement.loose})}>
+            <NotebookIcon notebook={placement} />
+            <span>{placement.title}</span>
+          </button>
+          {placement.section ? (
+            <>
+              <span aria-hidden="true">/</span>
+              <button
+                type="button"
+                onClick={() => onOpenNotebook?.({name: placement.notebook, loose: placement.loose})}
+              >
+                <span>{placement.section}</span>
+              </button>
+            </>
+          ) : null}
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{note.title || 'Untitled'}</span>
+        </nav>
+      ) : null}
+      <article className="lb-sheet holes" aria-label="Note content">
+        {created ? (
+          <time className="lb-mline lb-hand" dateTime={note.createdAt} title={`Created ${created}`}>
+            {created}
+          </time>
+        ) : null}
+        <input
+          className="lb-ntitle"
+          aria-label="Note title"
+          value={note.title}
+          placeholder="Untitled"
+          onChange={(event) => onChange({...note, title: event.target.value})}
+        />
+        <div className="lb-tags">
+          {tags.map((tag) => (
+            <button
+              className="lb-t"
+              type="button"
+              key={tag.id}
+              aria-label={`Remove tag ${tag.name}`}
+              title={`Remove tag ${tag.name}`}
+              onClick={() => void onDetachTag(tag.id)}
+            >
+              <Icon name="tag" small />
+              <span>{tag.name}</span>
+              <Icon name="close" className="x" />
+            </button>
+          ))}
+          <button
+            className="lb-t"
+            type="button"
+            aria-label="Add tag"
+            aria-expanded={addingTag}
+            onClick={() => setAddingTag(true)}
+          >
+            <Icon name="plus" small />
+            tag
+          </button>
+        </div>
+        {addingTag ? (
+          <div className="lb-tagadd">
+            <input
+              className="lb-in"
+              aria-label="New tag"
+              placeholder="Type a tag"
+              maxLength={TAG_NAME_MAX_LENGTH}
+              autoFocus
+              value={tagDraft}
+              onChange={(event) => setTagDraft(event.target.value.slice(0, TAG_NAME_MAX_LENGTH))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void createTag();
+                if (event.key === 'Escape') {
+                  setAddingTag(false);
+                  setTagDraft('');
+                }
+              }}
+            />
+            <button className="lb-btn p" type="button" onClick={() => void createTag()}>
+              Create tag
+            </button>
+            <button
+              className="lb-btn g"
+              type="button"
+              onClick={() => {
+                setAddingTag(false);
+                setTagDraft('');
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : null}
+        <div className="lb-nbody" ref={bodyRef}>
+          <BlockEditor
+            markdown={note.bodyMarkdown}
+            onChange={(bodyMarkdown) => onChange({...note, bodyMarkdown})}
+            onSelectionChange={selectionChanged}
+          />
+          {toolbar && onSelectionAction ? (
+            <div className="lb-seltb" role="toolbar" aria-label="Selection actions" style={toolbar}>
+              {selectionButton('summarize', 'Summarize selection', 'lines')}
+              {selectionButton('flashcards', 'Generate flashcards', 'study')}
+              {selectionButton('ask', 'Ask', 'chat')}
+            </div>
+          ) : null}
+        </div>
+      </article>
+    </div>
+  );
+}

@@ -1,22 +1,34 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {CreateFlashcard, DeleteFlashcard, ListFlashcards, ListReviewHistory, ReorderFlashcards, UpdateFlashcard} from '../../wailsjs/go/main/App';
+import {
+  CreateFlashcard,
+  DeleteFlashcard,
+  ListDueCards,
+  ListFlashcards,
+  ListReviewHistory,
+  ReorderFlashcards,
+  UpdateFlashcard,
+} from '../../wailsjs/go/main/App';
+import {countLabel} from '../lib/notebooks';
 import {areaLabel} from '../ml/enemQuestions';
 import {ENEMFlashcardsAction} from '../ml/ENEMFlashcardsAction';
-import {TrashIcon} from './TrashIcon';
-import {flashcardAddTile, flashcardDeckGrid, flashcardTile, flashcardTileAction, ratingButton} from './studyClasses';
-import {primaryButton, scrollArea, secondaryButton} from './classes';
+import {FlashcardDialog} from './note/FlashcardDialog';
 import type {Flashcard, ReviewHistoryEntry} from './types';
-
-const field = 'w-full rounded-[5px] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[0.8125rem] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
+import {Icon} from './ui/Icon';
 
 type FlashcardEditorProps = {
   noteId: number;
+  /** The notebook and section of the note, shown on the deck and on each card. */
+  placementLabel?: string;
+  /** Changes when cards were added somewhere else, so the deck reads them again. */
+  refreshKey?: unknown;
   onError?: (message: string) => void;
   onStartReview?: () => void;
-  onStartQuiz?: () => void;
+  /** Opens the AI panel, where cards are suggested. */
+  onGenerate?: () => void;
 };
 
-type EditSelection = number | 'new' | null;
+/** Enough to count this note's backlog; beyond it the label would not help. */
+const DUE_LIMIT = 500;
 
 function normalizeFlashcard(raw: Record<string, unknown>): Flashcard {
   return {
@@ -43,343 +55,221 @@ function normalizeHistory(raw: Record<string, unknown>): ReviewHistoryEntry {
   };
 }
 
-function truncate(text: string, max = 80): string {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max - 1)}…`;
+function message(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
 }
 
-/** Scale preview type so short prompts read large and long fronts still fit. */
-export function previewFontSize(text: string): string {
-  const len = text.trim().length;
-  if (len <= 28) return '1.375rem';
-  if (len <= 56) return '1.125rem';
-  if (len <= 96) return '0.9375rem';
-  if (len <= 160) return '0.8125rem';
-  return '0.6875rem';
+/** How many of the due cards belong to this note; undefined when unknown. */
+async function countDue(noteId: number): Promise<number | undefined> {
+  try {
+    const due = ((await ListDueCards(DUE_LIMIT)) ?? []) as unknown as {noteId?: number; NoteID?: number}[];
+    return due.filter((card) => Number(card.noteId ?? card.NoteID ?? 0) === noteId).length;
+  } catch {
+    return undefined;
+  }
 }
 
-export function FlashcardEditor({noteId, onError, onStartReview, onStartQuiz}: FlashcardEditorProps) {
+/**
+ * The deck of one note: each card is an index card showing its front. A card
+ * opens in a dialog to edit; the dashed tile adds one.
+ */
+export function FlashcardEditor({
+  noteId,
+  placementLabel,
+  refreshKey,
+  onError,
+  onStartReview,
+  onGenerate,
+}: FlashcardEditorProps) {
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [history, setHistory] = useState<ReviewHistoryEntry[]>([]);
+  const [dueCount, setDueCount] = useState<number | undefined>(undefined);
   const [loading, setLoading] = useState(true);
-  const [editOpen, setEditOpen] = useState(false);
-  const [selection, setSelection] = useState<EditSelection>(null);
-  const [draftFront, setDraftFront] = useState('');
-  const [draftBack, setDraftBack] = useState('');
+  /** The card in the dialog: its id, `new`, or null when the dialog is closed. */
+  const [editing, setEditing] = useState<number | 'new' | null>(null);
   const noteIdRef = useRef(noteId);
   noteIdRef.current = noteId;
 
   const refresh = useCallback(async () => {
-    const requestedNoteId = noteId;
-    setLoading(true);
+    const requested = noteId;
     try {
-      const [listed, reviewHistory] = await Promise.all([
-        ListFlashcards(requestedNoteId),
-        ListReviewHistory(requestedNoteId),
+      const [listed, reviewHistory, due] = await Promise.all([
+        ListFlashcards(requested),
+        ListReviewHistory(requested),
+        countDue(requested),
       ]);
-      if (noteIdRef.current !== requestedNoteId) return;
+      if (noteIdRef.current !== requested) return;
       setCards(((listed ?? []) as unknown as Record<string, unknown>[]).map(normalizeFlashcard));
       setHistory(((reviewHistory ?? []) as unknown as Record<string, unknown>[]).map(normalizeHistory));
+      setDueCount(due);
     } catch (err) {
-      if (noteIdRef.current !== requestedNoteId) return;
-      onError?.(err instanceof Error ? err.message : 'Could not load flashcards.');
+      if (noteIdRef.current !== requested) return;
+      onError?.(message(err, 'Could not load flashcards.'));
     } finally {
-      if (noteIdRef.current === requestedNoteId) setLoading(false);
+      if (noteIdRef.current === requested) setLoading(false);
     }
   }, [noteId, onError]);
 
   useEffect(() => {
     setCards([]);
     setHistory([]);
-    setEditOpen(false);
-    setSelection(null);
-    setDraftFront('');
-    setDraftBack('');
+    setDueCount(undefined);
+    setEditing(null);
+    setLoading(true);
+  }, [noteId]);
+
+  useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, refreshKey]);
 
-  function openEditPanel(next: EditSelection) {
-    setEditOpen(true);
-    setSelection(next);
-    if (next === 'new') {
-      setDraftFront('');
-      setDraftBack('');
-      return;
-    }
-    if (next == null) {
-      setDraftFront('');
-      setDraftBack('');
-      return;
-    }
-    const card = cards.find((item) => item.id === next);
-    setDraftFront(card?.front ?? '');
-    setDraftBack(card?.back ?? '');
-  }
-
-  function closeEditPanel() {
-    setEditOpen(false);
-    setSelection(null);
-    setDraftFront('');
-    setDraftBack('');
-  }
-
-  async function saveDraft() {
-    const front = draftFront.trim();
-    const back = draftBack.trim();
-    if (!front || !back) return;
+  async function save(front: string, back: string): Promise<string | void> {
     try {
-      if (selection === 'new') {
-        await CreateFlashcard(noteId, front, back);
-      } else if (typeof selection === 'number') {
-        await UpdateFlashcard(selection, front, back);
-      } else {
-        return;
-      }
+      if (editing === 'new') await CreateFlashcard(noteId, front, back);
+      else if (typeof editing === 'number') await UpdateFlashcard(editing, front, back);
+      setEditing(null);
       await refresh();
-      closeEditPanel();
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not save flashcard.');
+      return message(err, 'Could not save the flashcard.');
     }
   }
 
   async function removeCard(id: number) {
     try {
       await DeleteFlashcard(id);
-      if (selection === id) {
-        closeEditPanel();
-      }
+      if (editing === id) setEditing(null);
       await refresh();
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not delete flashcard.');
+      onError?.(message(err, 'Could not delete the flashcard.'));
     }
   }
 
-  async function removeSelected() {
-    if (typeof selection !== 'number') return;
-    await removeCard(selection);
-  }
-
-  async function moveSelected(direction: -1 | 1) {
-    if (typeof selection !== 'number') return;
-    const index = cards.findIndex((card) => card.id === selection);
+  async function moveEditing(direction: -1 | 1) {
+    const index = cards.findIndex((card) => card.id === editing);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= cards.length) return;
     const reordered = [...cards];
     const [item] = reordered.splice(index, 1);
     reordered.splice(target, 0, item);
     try {
-      await ReorderFlashcards(noteId, reordered.map((card) => card.id));
+      await ReorderFlashcards(
+        noteId,
+        reordered.map((card) => card.id),
+      );
       setCards(reordered);
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not reorder flashcards.');
+      onError?.(message(err, 'Could not reorder the flashcards.'));
     }
   }
 
-  const selectedIndex = typeof selection === 'number'
-    ? cards.findIndex((card) => card.id === selection)
-    : -1;
-
-  if (loading) {
-    return <p className="text-[0.875rem] italic text-[var(--text-secondary)]">Loading flashcards...</p>;
-  }
+  const editingIndex = cards.findIndex((card) => card.id === editing);
+  const editingCard = editingIndex >= 0 ? cards[editingIndex] : undefined;
+  const summary = loading
+    ? 'Loading flashcards…'
+    : cards.length === 0
+      ? 'No flashcards yet. Add one, or generate some from this note.'
+      : [countLabel(cards.length, 'card'), dueCount === undefined ? '' : `${dueCount} due`].filter(Boolean).join(', ');
 
   return (
-    <div className="flex w-full flex-col gap-4" aria-label="Flashcard manager">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {onStartReview ? <button className={secondaryButton} type="button" onClick={onStartReview}>Review due</button> : null}
-          {onStartQuiz ? <button className={secondaryButton} type="button" onClick={onStartQuiz}>Start quiz</button> : null}
-          <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
+    <>
+      <header className="lb-ph">
+        <div className="lb-pht">
+          <h1 className="lb-h1">Flashcards</h1>
+          {placementLabel ? (
+            <p className="lb-fctag">
+              <Icon name="book" small />
+              <span className="lb-vh">Attached to </span>
+              <span>{placementLabel}</span>
+            </p>
+          ) : null}
+          <p className="lb-lbl">{summary}</p>
         </div>
-        <button
-          className={editOpen ? primaryButton : secondaryButton}
-          type="button"
-          aria-expanded={editOpen}
-          onClick={() => {
-            if (editOpen) {
-              closeEditPanel();
-              return;
-            }
-            openEditPanel(cards[0]?.id ?? 'new');
-          }}
-        >
-          {editOpen ? 'Done' : 'Edit cards'}
-        </button>
+        <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
+        {onGenerate ? (
+          <button className={`lb-btn${!loading && cards.length === 0 ? ' p' : ''}`} type="button" onClick={onGenerate}>
+            <Icon name="sparkle" small />
+            Generate
+          </button>
+        ) : null}
+        {onStartReview && cards.length > 0 ? (
+          <button className="lb-btn p" type="button" onClick={onStartReview}>
+            <Icon name="study" small />
+            Review due
+          </button>
+        ) : null}
       </header>
 
-      <section aria-label="Flashcard deck" className={flashcardDeckGrid}>
-        {cards.map((card) => (
-          <article
-            aria-label={`Flashcard: ${card.front}`}
-            className={`${flashcardTile} group relative flex min-h-0 flex-col overflow-hidden`}
-            key={card.id}
-          >
-            <div className="absolute top-1.5 right-1.5 z-10 flex gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+      {loading ? null : (
+        <ul className="lb-deck" aria-label="Flashcard deck">
+          {cards.map((card) => (
+            <li className="lb-fc" key={card.id}>
               <button
-                className={flashcardTileAction}
+                className="lb-idx"
                 type="button"
-                aria-label={`Edit ${card.front}`}
-                onClick={() => openEditPanel(card.id)}
+                aria-label={`Edit card: ${card.front}`}
+                onClick={() => setEditing(card.id)}
               >
-                Edit
+                <span className="lb-hand">Front</span>
+                <span className="lb-fcq">{card.front}</span>
+                {placementLabel ? <span className="lb-fcs">{placementLabel}</span> : null}
               </button>
               <button
-                className={`${flashcardTileAction} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
+                className="lb-ib lb-fcx"
                 type="button"
-                aria-label={`Delete ${card.front}`}
-                title={`Delete ${card.front}`}
-                onClick={() => { void removeCard(card.id); }}
+                aria-label={`Delete card: ${card.front}`}
+                title="Delete card"
+                onClick={() => void removeCard(card.id)}
               >
-                <TrashIcon className="h-3 w-3" />
+                <Icon name="trash" small />
               </button>
-            </div>
-            <p className="pointer-events-none absolute top-2 left-3 m-0 text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</p>
-            <p
-              className="m-0 flex flex-1 items-center justify-center overflow-hidden px-2 text-center font-medium leading-snug break-words text-[var(--text)]"
-              style={{fontSize: previewFontSize(card.front)}}
+            </li>
+          ))}
+          <li>
+            <button
+              className="lb-fcadd"
+              type="button"
+              aria-label="Add flashcard"
+              title="Add flashcard"
+              onClick={() => setEditing('new')}
             >
-              {card.front}
-            </p>
-          </article>
-        ))}
-        <button
-          aria-label="Add flashcard"
-          className={flashcardAddTile}
-          type="button"
-          onClick={() => openEditPanel('new')}
-        >
-          <span aria-hidden className="text-[2rem] font-light leading-none text-[var(--text-muted)]">+</span>
-        </button>
-      </section>
-
-      {cards.length === 0 ? (
-        <p className="m-0 text-center text-[0.8125rem] italic text-[var(--text-secondary)]">
-          No flashcards yet. Tap + to add your first card.
-        </p>
-      ) : null}
-
-      {editOpen ? (
-        <section
-          aria-label="Edit flashcards"
-          className="flex max-h-[min(480px,65vh)] w-full flex-col overflow-hidden rounded-[10px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-1)]"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-2.5">
-            <p className="m-0 text-[0.8125rem] font-semibold text-[var(--text)]">
-              {selection === 'new'
-                ? 'New card'
-                : selectedIndex >= 0
-                  ? `Card ${selectedIndex + 1} of ${cards.length}`
-                  : 'Edit card'}
-            </p>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {typeof selection === 'number' ? (
-                <>
-                  <button
-                    className={ratingButton}
-                    type="button"
-                    aria-label="Move card up"
-                    disabled={selectedIndex <= 0}
-                    onClick={() => { void moveSelected(-1); }}
-                  >
-                    Up
-                  </button>
-                  <button
-                    className={ratingButton}
-                    type="button"
-                    aria-label="Move card down"
-                    disabled={selectedIndex >= cards.length - 1}
-                    onClick={() => { void moveSelected(1); }}
-                  >
-                    Down
-                  </button>
-                  <button
-                    className={`${ratingButton} inline-flex h-6 w-6 items-center justify-center p-0 hover:border-[var(--danger)] hover:text-[var(--danger)]`}
-                    type="button"
-                    aria-label="Delete flashcard"
-                    title="Delete flashcard"
-                    onClick={() => { void removeSelected(); }}
-                  >
-                    <TrashIcon className="h-3 w-3" />
-                  </button>
-                </>
-              ) : null}
-              <button className={primaryButton} type="button" onClick={() => { void saveDraft(); }}>
-                {selection === 'new' ? 'Add' : 'Save'}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex min-h-0 flex-1 gap-4 p-4">
-            <ul className={`${scrollArea} m-0 w-[min(12rem,28%)] shrink-0 list-none overflow-y-auto rounded-[6px] border border-[var(--border)] p-1.5`}>
-              {cards.map((card, index) => (
-                <li key={card.id}>
-                  <button
-                    className={`${ratingButton} mb-1 w-full truncate px-2 py-1.5 text-left normal-case tracking-normal ${selection === card.id ? 'border-[var(--warning)] text-[var(--warning)]' : ''}`}
-                    type="button"
-                    aria-current={selection === card.id ? 'true' : undefined}
-                    onClick={() => openEditPanel(card.id)}
-                  >
-                    {index + 1}. {truncate(card.front, 28) || 'Untitled'}
-                  </button>
-                </li>
-              ))}
-              <li>
-                <button
-                  className={`${ratingButton} w-full px-2 py-1.5 text-left normal-case tracking-normal ${selection === 'new' ? 'border-[var(--warning)] text-[var(--warning)]' : ''}`}
-                  type="button"
-                  aria-current={selection === 'new' ? 'true' : undefined}
-                  onClick={() => openEditPanel('new')}
-                >
-                  + New card
-                </button>
-              </li>
-            </ul>
-
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-              <label className="flex min-h-0 flex-1 flex-col gap-1.5">
-                <span className="text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--warning)]">Front</span>
-                <textarea
-                  className={`${field} min-h-[88px] flex-1 resize-none`}
-                  placeholder="Question or prompt"
-                  value={draftFront}
-                  aria-label="Flashcard front"
-                  onChange={(e) => setDraftFront(e.target.value)}
-                />
-              </label>
-              <label className="flex min-h-0 flex-1 flex-col gap-1.5">
-                <span className="text-[0.5625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">Back</span>
-                <textarea
-                  className={`${field} min-h-[88px] flex-1 resize-none`}
-                  placeholder="Answer"
-                  value={draftBack}
-                  aria-label="Flashcard back"
-                  onChange={(e) => setDraftBack(e.target.value)}
-                />
-              </label>
-            </div>
-          </div>
-        </section>
-      ) : null}
+              <Icon name="plus" />
+            </button>
+          </li>
+        </ul>
+      )}
 
       {history.length > 0 ? (
-        <details className="group flex flex-col gap-2" aria-label="Review history">
-          <summary className="cursor-pointer select-none text-[0.8125rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)] transition hover:text-[var(--text)]">
+        <details className="lb-hist" aria-label="Review history">
+          <summary>
+            <Icon name="chevronDown" small />
             Review history ({history.length})
           </summary>
-          <ul className={`${scrollArea} m-0 max-h-48 list-none overflow-y-auto rounded-[6px] border border-[var(--border)] p-0`}>
+          <ul className="lb-histl">
             {history.map((entry) => (
-              <li className="border-b border-[var(--border)] px-3 py-2 text-[0.8125rem] last:border-b-0" key={entry.id}>
-                <span className="font-semibold text-[var(--warning)]">{entry.result}</span>
-                <span className="text-[var(--text-muted)]"> · </span>
-                {entry.area ? <span className="mr-1 rounded-[3px] border border-[var(--border)] px-1 text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">ENEM {areaLabel(entry.area)}</span> : null}
-                <span className="text-[var(--text-secondary)]">{entry.front}</span>
+              <li key={entry.id}>
+                <span>{entry.front}</span>
+                {entry.area ? <span className="lb-fctag">ENEM {areaLabel(entry.area)}</span> : null}
+                <span className="lb-lbl">{entry.result}</span>
               </li>
             ))}
           </ul>
         </details>
       ) : null}
 
-    </div>
+      {editing !== null && (editing === 'new' || editingCard) ? (
+        <FlashcardDialog
+          key={editing}
+          card={editingCard}
+          index={editingIndex}
+          total={cards.length}
+          placementLabel={placementLabel}
+          onSave={save}
+          onMove={(direction) => void moveEditing(direction)}
+          onDelete={() => {
+            if (typeof editing === 'number') void removeCard(editing);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
+    </>
   );
 }

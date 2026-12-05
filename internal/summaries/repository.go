@@ -55,6 +55,13 @@ func (r *repository) upsert(noteID int64, markdown, sourceHash string) (Summary,
 	}, nil
 }
 
+func (r *repository) delete(noteID int64) error {
+	if _, err := r.db.Exec(`DELETE FROM note_summaries WHERE note_id = ?`, noteID); err != nil {
+		return fmt.Errorf("delete summary: %w", err)
+	}
+	return nil
+}
+
 func (r *repository) updateMarkdown(noteID int64, markdown string) (Summary, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	result, err := r.db.Exec(

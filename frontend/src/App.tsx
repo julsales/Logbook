@@ -14,6 +14,7 @@ import {
   GetNote,
   ListNotes,
   ListTagsForNote,
+  MoveNoteToNotebook,
   OllamaReady,
   OpenDefaultWorkspace,
   RenameNotebook,
@@ -21,8 +22,11 @@ import {
   UpdateNoteWithHash,
 } from '../wailsjs/go/main/App';
 import {AIPanel} from './components/AIPanel';
+import type {AIPanelRequest} from './components/AIPanel';
 import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
+import type {NoteTab} from './components/NoteEditor';
+import type {SelectionAction} from './components/note/NoteSheet';
 import {NotesDrawer} from './components/NotesDrawer';
 import {FirstRun} from './components/firstrun/FirstRun';
 import {ImportDialog} from './components/importing/ImportDialog';
@@ -109,7 +113,11 @@ function App() {
   const [quizStart, setQuizStart] = useState<unknown>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
-  const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
+  const [aiRequest, setAiRequest] = useState<AIPanelRequest | null>(null);
+  const aiRequestSeq = useRef(0);
+  const [noteTab, setNoteTab] = useState<NoteTab>('note');
+  // Counts what the AI panel saved, so the open tab reads it again.
+  const [studyRevision, setStudyRevision] = useState(0);
   const [editorSelection, setEditorSelection] = useState('');
   const viewRef = useRef<HTMLDivElement>(null);
   const lastPersistedNote = useRef('');
@@ -447,7 +455,46 @@ function App() {
     }
   }
 
-  function showNotebook(notebook: Notebook) {
+  /** Opens the AI panel: on Study, on Chat, or on what the selection toolbar asked for. */
+  function openAIPanel(action?: SelectionAction) {
+    const requested: AIPanelRequest['action'] =
+      action === 'ask'
+        ? 'chat'
+        : action === 'summarize'
+          ? 'summarize-selection'
+          : action === 'flashcards'
+            ? 'flashcards'
+            : 'study';
+    aiRequestSeq.current += 1;
+    setAiRequest({action: requested, nonce: aiRequestSeq.current});
+    setAiPanelOpen(true);
+  }
+
+  async function moveSelectedNote(notebook: string, section: string): Promise<string | void> {
+    if (!selectedNote) return;
+    try {
+      // The file moves as it was last saved, so pending edits are saved first.
+      const current =
+        noteSignature(selectedNote) !== lastPersistedNote.current ? await persistNoteNow(selectedNote) : selectedNote;
+      const moved = normalizeNote(await MoveNoteToNotebook(current.id, notebook, section));
+      setSelectedNote((open) =>
+        open && open.id === moved.id
+          ? {
+              ...open,
+              sourcePath: moved.sourcePath,
+              contentHash: moved.contentHash,
+              fileStatus: moved.fileStatus,
+              updatedAt: moved.updatedAt,
+            }
+          : open,
+      );
+      await refreshNotes();
+    } catch (err) {
+      return errorMessage(err, 'Could not move the note.');
+    }
+  }
+
+  function showNotebook(notebook: Pick<Notebook, 'name' | 'loose'>) {
     setOpenNotebook({name: notebook.name, loose: notebook.loose});
     setAppView('notebook');
     setNoteListOpen(false);
@@ -708,6 +755,14 @@ function App() {
     view === 'notebook' && openNotebook
       ? shelf.notebooks.find((entry) => entry.loose === openNotebook.loose && entry.name === openNotebook.name)
       : undefined;
+  // The AI panel belongs to the open note: leaving the note closes it, so it
+  // never comes back later with an old request.
+  useEffect(() => {
+    if (view === 'notes') return;
+    setAiPanelOpen(false);
+    setAiRequest(null);
+  }, [view]);
+
   const dueNoteIds = useDueCards(workspaceState === 'open' && (view === 'today' || view === 'notebook'), view);
 
   if (firstRun) {
@@ -863,20 +918,16 @@ function App() {
                   onDetachTag={detachTagFromSelected}
                   onRecovered={recoverSelectedNote}
                   onError={(message) => setBannerError(message)}
+                  tab={noteTab}
+                  onTabChange={setNoteTab}
+                  placement={placements.get(selectedNote.id)}
+                  notebooks={shelf.notebooks}
+                  studyRevision={studyRevision}
                   onStartReview={() => setAppView('review')}
-                  onStartQuiz={() => {
-                    setQuizNoteId(selectedNote.id);
-                    setAppView('quiz');
-                  }}
-                  onOpenAI={() => {
-                    setAiPanelTab('study');
-                    setAiPanelOpen(true);
-                  }}
-                  onOpenChat={() => {
-                    setAiPanelTab('chat');
-                    setAiPanelOpen(true);
-                  }}
+                  onOpenAI={openAIPanel}
                   onSelectionChange={setEditorSelection}
+                  onMove={moveSelectedNote}
+                  onOpenNotebook={showNotebook}
                 />
               ) : null}
             </div>
@@ -907,8 +958,13 @@ function App() {
                 ollamaReady={ollamaReady}
                 selection={editorSelection}
                 noteBody={selectedNote.bodyMarkdown}
-                initialTab={aiPanelTab}
+                request={aiRequest}
                 onClose={() => setAiPanelOpen(false)}
+                onSummarySaved={() => {
+                  setStudyRevision((revision) => revision + 1);
+                  setNoteTab('summaries');
+                }}
+                onFlashcardKept={() => setStudyRevision((revision) => revision + 1)}
                 onQuizStarted={(quiz) => {
                   setAiPanelOpen(false);
                   setQuizStart(quiz ?? null);

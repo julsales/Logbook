@@ -299,3 +299,124 @@ func TestSummaries_logsOmitCompleterErrorContent(t *testing.T) {
 		t.Fatalf("logs should not report successful generation: %s", out)
 	}
 }
+
+func TestDraftReturnsMarkdownWithoutSaving(t *testing.T) {
+	noteService, summaryService, completer := newTestServices(t)
+
+	note, err := noteService.Create("Cells", "Mitochondria produce ATP.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	draft, err := summaryService.Draft(context.Background(), note.ID, "gemma3:4b")
+	if err != nil {
+		t.Fatalf("Draft() error = %v", err)
+	}
+	if draft.Markdown != completer.reply || draft.SourceHash != note.ContentHash {
+		t.Fatalf("Draft() = %+v, want the reply and the note hash", draft)
+	}
+
+	saved, err := summaryService.Get(note.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if saved.Markdown != "" {
+		t.Fatalf("Get() after Draft() = %q, want nothing saved", saved.Markdown)
+	}
+}
+
+func TestDraftLeavesTheSavedSummaryAlone(t *testing.T) {
+	noteService, summaryService, completer := newTestServices(t)
+
+	note, err := noteService.Create("Cells", "Mitochondria produce ATP.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	if _, err := summaryService.Save(note.ID, "My own words.", note.ContentHash); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	completer.reply = "A new draft."
+	if _, err := summaryService.Draft(context.Background(), note.ID, "gemma3:4b"); err != nil {
+		t.Fatalf("Draft() error = %v", err)
+	}
+
+	saved, err := summaryService.Get(note.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if saved.Markdown != "My own words." {
+		t.Fatalf("saved summary = %q, want it untouched by a draft", saved.Markdown)
+	}
+}
+
+func TestSaveKeepsTheHashTheDraftWasWrittenFrom(t *testing.T) {
+	noteService, summaryService, _ := newTestServices(t)
+
+	note, err := noteService.Create("Cells", "Mitochondria produce ATP.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	draftHash := note.ContentHash
+	if _, err := noteService.UpdateWithHash(notes.SaveRequest{
+		ID:                  note.ID,
+		Title:               note.Title,
+		BodyMarkdown:        "Mitochondria and chloroplasts.",
+		ExpectedContentHash: note.ContentHash,
+	}); err != nil {
+		t.Fatalf("UpdateWithHash() error = %v", err)
+	}
+
+	saved, err := summaryService.Save(note.ID, "Written before the edit.", draftHash)
+	if err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	if !saved.Stale {
+		t.Fatalf("Save() Stale = false, want true: the note changed after the draft")
+	}
+
+	fresh, err := summaryService.Save(note.ID, "Written now.", "")
+	if err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	if fresh.Stale || fresh.Markdown != "Written now." {
+		t.Fatalf("Save() without a hash = %+v, want the current note hash", fresh)
+	}
+}
+
+func TestSaveRejectsAnEmptySummary(t *testing.T) {
+	noteService, summaryService, _ := newTestServices(t)
+
+	note, err := noteService.Create("Cells", "Mitochondria produce ATP.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	if _, err := summaryService.Save(note.ID, "  \n", ""); !errors.Is(err, ErrEmptySummary) {
+		t.Fatalf("Save() error = %v, want ErrEmptySummary", err)
+	}
+}
+
+func TestDeleteRemovesTheSavedSummary(t *testing.T) {
+	noteService, summaryService, _ := newTestServices(t)
+
+	note, err := noteService.Create("Cells", "Mitochondria produce ATP.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	if _, err := summaryService.Save(note.ID, "Short.", ""); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	if err := summaryService.Delete(note.ID); err != nil {
+		t.Fatalf("Delete() error = %v", err)
+	}
+	saved, err := summaryService.Get(note.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if saved.Markdown != "" {
+		t.Fatalf("Get() after Delete() = %q, want none", saved.Markdown)
+	}
+	if err := summaryService.Delete(note.ID); err != nil {
+		t.Fatalf("Delete() of a missing summary error = %v, want nil", err)
+	}
+}

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import App from '../App';
 import {WORKSPACE_ERROR} from '../lib/workspaceErrors';
+import noteCss from '../styles/note.css?raw';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const paths = {
@@ -67,6 +68,10 @@ const mocks = vi.hoisted(() => ({
   startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
   confirmChatFlashcards: vi.fn(),
   draftFlashcards: vi.fn(),
+  draftNoteSummary: vi.fn(),
+  saveNoteSummary: vi.fn(),
+  deleteNoteSummary: vi.fn(),
+  moveNoteToNotebook: vi.fn(),
   explainSelection: vi.fn(),
   generateNoteSummary: vi.fn(),
   getNoteSummary: vi.fn(async () => ({NoteID: 0, Markdown: '', Stale: false})),
@@ -176,6 +181,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ConfirmChatFlashcards: mocks.confirmChatFlashcards,
   StartQuiz: mocks.startQuiz,
   DraftFlashcards: mocks.draftFlashcards,
+  DraftNoteSummary: mocks.draftNoteSummary,
+  SaveNoteSummary: mocks.saveNoteSummary,
+  DeleteNoteSummary: mocks.deleteNoteSummary,
+  MoveNoteToNotebook: mocks.moveNoteToNotebook,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
@@ -694,7 +703,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('tab', {name: 'Mitochondria'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Back'})).not.toBeInTheDocument();
     expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Mitochondria');
-    expect(screen.getByText('Created 2026-07-06 12:00 UTC')).toBeInTheDocument();
+    expect(screen.getByText(/^6 Jul/)).toHaveAttribute('datetime', '2026-07-06T12:00:00Z');
     expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toHaveTextContent(
       'The **mitochondrion** powers the cell.',
     );
@@ -1597,10 +1606,11 @@ describe('Logbook app shell', () => {
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     expect(screen.getByRole('tab', {name: 'Mitochondria'})).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', {name: 'Delete note'}));
+    await user.click(screen.getByRole('button', {name: 'More actions'}));
+    await user.click(screen.getByRole('menuitem', {name: 'Delete note'}));
 
-    expect(screen.getByRole('dialog', {name: 'Delete this note?'})).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Delete'}));
+    const confirmation = screen.getByRole('dialog', {name: 'Delete this note?'});
+    await user.click(within(confirmation).getByRole('button', {name: 'Delete note'}));
 
     await waitFor(() => {
       expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
@@ -1677,17 +1687,20 @@ describe('Logbook app shell', () => {
 
     await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
-    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', {name: 'Study with AI'})).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Study with AI'}));
-    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+    expect(screen.getByRole('complementary', {name: 'Study with AI'})).toBeInTheDocument();
     expect(screen.getByText(/local ai is not ready/i)).toBeInTheDocument();
+    // The panel lies over the note: the sheet is still there, not pushed aside.
+    expect(screen.getByRole('article', {name: 'Note content'})).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
-    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', {name: 'Study with AI'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Study with AI'})).toHaveFocus();
   });
 
-  it('opens the chat tab from Ask AI with the chat title', async () => {
+  it('opens the note chat from the Chat tab of the AI panel', async () => {
     mocks.listNotes.mockResolvedValue([
       {
         id: 41,
@@ -1710,11 +1723,13 @@ describe('Logbook app shell', () => {
 
     await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
-    await user.click(screen.getByRole('button', {name: 'Ask AI'}));
+    await user.click(screen.getByRole('button', {name: 'Study with AI'}));
+    const panel = screen.getByRole('complementary', {name: 'Study with AI'});
+    await user.click(within(panel).getByRole('tab', {name: 'Chat'}));
 
-    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    expect(screen.getByRole('heading', {name: 'Ask AI about this note'})).toBeInTheDocument();
-    expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
+    expect(within(panel).getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
+    expect(within(panel).getByLabelText('Chat messages')).toBeInTheDocument();
+    expect(mocks.listChatMessages).toHaveBeenCalledWith(41);
   });
 
   it('wraps the note editor chrome so Study with AI does not overflow', async () => {
@@ -1741,7 +1756,9 @@ describe('Logbook app shell', () => {
     await userEvent.setup().click(await screen.findByRole('button', {name: /Mitochondria/i}));
     const editor = screen.getByLabelText('Note editor');
     const header = editor.querySelector('header');
-    expect(header?.className).toMatch(/flex-wrap/);
+    expect(header).toHaveClass('lb-nh');
+    const rule = /\.lb-nh \{[^}]*\}/.exec(noteCss)?.[0] ?? '';
+    expect(rule).toMatch(/flex-wrap: wrap/);
   });
 
   it('shows a corner chat model picker in the titlebar', async () => {
@@ -1798,7 +1815,7 @@ describe('Logbook app shell', () => {
     expect(mocks.listGeneralChatMessages).toHaveBeenCalled();
   });
 
-  it('keeps Ask AI side chat after visiting general chat', async () => {
+  it('keeps the note side chat after visiting general chat', async () => {
     mocks.listNotes.mockResolvedValue([
       {
         id: 41,
@@ -1827,10 +1844,12 @@ describe('Logbook app shell', () => {
     // Notes leaves the chat for the open note, with the drawer over it.
     await user.click(screen.getByRole('button', {name: 'Notes'}));
     await user.click(await screen.findByRole('button', {name: 'Mitochondria'}));
-    await user.click(await screen.findByRole('button', {name: 'Ask AI'}));
+    await user.click(await screen.findByRole('button', {name: 'Study with AI'}));
+    const panel = screen.getByRole('complementary', {name: 'Study with AI'});
+    await user.click(within(panel).getByRole('tab', {name: 'Chat'}));
 
-    expect(screen.getByRole('heading', {name: 'Ask AI about this note'})).toBeInTheDocument();
-    expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
+    expect(within(panel).getByRole('tab', {name: 'Chat', selected: true})).toBeInTheDocument();
+    expect(within(panel).getByLabelText('Chat message')).toBeInTheDocument();
   });
 
   it('automatically collapses the note list when selecting or opening a note', async () => {
@@ -1926,7 +1945,7 @@ describe('Logbook app shell', () => {
     expect(screen.queryByRole('textbox', {name: 'Note title'})).not.toBeInTheDocument();
   });
 
-  it('renders an accessible trash icon for note deletion', async () => {
+  it('keeps note deletion in the three-dot menu, with an icon', async () => {
     mocks.listNotes.mockResolvedValue([
       {
         id: 41,
@@ -1949,9 +1968,10 @@ describe('Logbook app shell', () => {
     await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
 
-    const deleteBtn = screen.getByRole('button', {name: 'Delete note'});
-    expect(deleteBtn.querySelector('svg')).toBeInTheDocument();
-    expect(deleteBtn).not.toHaveTextContent('Delete');
+    expect(screen.queryByRole('button', {name: 'Delete note'})).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'More actions'}));
+    const deleteItem = screen.getByRole('menuitem', {name: 'Delete note'});
+    expect(deleteItem.querySelector('svg')).toBeInTheDocument();
   });
 
   describe('Today and notebooks', () => {
@@ -2140,6 +2160,145 @@ describe('Logbook app shell', () => {
       await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Note list'})).not.toBeInTheDocument());
       expect(await screen.findByRole('textbox', {name: 'Note title'})).toHaveValue('Mitochondria');
       expect(document.querySelector('.lb-view')).not.toHaveAttribute('inert');
+    });
+
+    async function openMitochondria(user: ReturnType<typeof userEvent.setup>) {
+      mocks.getNote.mockResolvedValue({
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'ATP',
+        Source: 'manual',
+        SourcePath: 'Biology/Cells/41-mitochondria.md',
+        ContentHash: 'h1',
+      });
+      render(<App />);
+      await screen.findByRole('heading', {level: 1, name: 'Today'});
+      await user.click(screen.getByRole('button', {name: 'Notes'}));
+      await user.click(
+        within(screen.getByRole('complementary', {name: 'Note list'})).getByRole('button', {name: 'Mitochondria'}),
+      );
+      await screen.findByRole('textbox', {name: 'Note title'});
+    }
+
+    it('shows the path to the open note and moves it to another notebook', async () => {
+      withShelf();
+      mocks.moveNoteToNotebook.mockResolvedValue({
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'ATP',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+        ContentHash: 'h1',
+      });
+      const user = userEvent.setup();
+      await openMitochondria(user);
+
+      const crumb = screen.getByRole('navigation', {name: 'Notebook'});
+      expect(within(crumb).getByRole('button', {name: 'Biology'})).toBeInTheDocument();
+      expect(within(crumb).getByRole('button', {name: 'Cells'})).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', {name: 'More actions'}));
+      await user.click(screen.getByRole('menuitem', {name: 'Move to notebook'}));
+      const dialog = screen.getByRole('dialog', {name: 'Move note'});
+      await user.selectOptions(within(dialog).getByLabelText('Notebook'), 'Loose notes');
+      mocks.listNotebooks.mockResolvedValue([
+        {...biology, noteCount: 0, sections: [{name: 'Cells', noteIds: []}]},
+        {...loose, noteCount: 2, noteIds: [42, 41]},
+      ]);
+      await user.click(within(dialog).getByRole('button', {name: 'Move'}));
+
+      await waitFor(() => expect(mocks.moveNoteToNotebook).toHaveBeenCalledWith(41, '', ''));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(
+        await within(screen.getByRole('navigation', {name: 'Notebook'})).findByRole('button', {name: 'Loose notes'}),
+      ).toBeInTheDocument();
+      // Moving the file is not an edit: the note is not saved again.
+      expect(mocks.updateNote).not.toHaveBeenCalled();
+    });
+
+    it('opens the notebook from the path above the sheet', async () => {
+      withShelf();
+      const user = userEvent.setup();
+      await openMitochondria(user);
+
+      await user.click(
+        within(screen.getByRole('navigation', {name: 'Notebook'})).getByRole('button', {name: 'Biology'}),
+      );
+
+      expect(await screen.findByRole('heading', {level: 1, name: 'Biology'})).toBeInTheDocument();
+    });
+
+    it('keeps a generated summary as a draft and opens Summaries once it is saved', async () => {
+      withShelf();
+      mocks.ollamaReady.mockResolvedValue(true);
+      mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Cells make ATP.', SourceHash: 'h1'});
+      mocks.saveNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Cells make ATP.', SourceHash: 'h1'});
+      const user = userEvent.setup();
+      await openMitochondria(user);
+
+      await user.click(screen.getByRole('tab', {name: 'Summaries'}));
+      expect(await screen.findByText(/No summaries yet/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', {name: 'Generate'}));
+
+      const panel = screen.getByRole('complementary', {name: 'Study with AI'});
+      await user.click(await within(panel).findByRole('button', {name: 'Summarize note'}));
+      const draft = await within(panel).findByRole('region', {name: 'Summary'});
+      expect(screen.getByText(/No summaries yet/)).toBeInTheDocument();
+
+      mocks.getNoteSummary.mockResolvedValue({
+        NoteID: 41,
+        Markdown: 'Cells make ATP.',
+        SourceHash: 'h1',
+        UpdatedAt: '2026-11-03T10:00:00Z',
+        Stale: false,
+      } as never);
+      await user.click(within(draft).getByRole('button', {name: 'Save'}));
+
+      await waitFor(() => expect(mocks.saveNoteSummary).toHaveBeenCalledWith(41, 'Cells make ATP.', 'h1'));
+      expect(await screen.findByRole('article', {name: 'Whole note'})).toHaveTextContent('Cells make ATP.');
+      expect(screen.getByRole('tab', {name: 'Summaries', selected: true})).toBeInTheDocument();
+    });
+
+    it('adds a kept flashcard to the deck that is open under the panel', async () => {
+      withShelf();
+      mocks.ollamaReady.mockResolvedValue(true);
+      mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: What makes ATP?\nA: Mitochondria'});
+      mocks.createFlashcard.mockResolvedValue({id: 7});
+      const user = userEvent.setup();
+      await openMitochondria(user);
+
+      await user.click(screen.getByRole('tab', {name: 'Flashcards'}));
+      await user.click(await screen.findByRole('button', {name: 'Generate'}));
+      const panel = screen.getByRole('complementary', {name: 'Study with AI'});
+      await user.click(await within(panel).findByRole('button', {name: 'Generate flashcards'}));
+      const suggestion = await within(panel).findByRole('group', {name: 'Suggested card: What makes ATP?'});
+      expect(mocks.createFlashcard).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', {name: 'Edit card: What makes ATP?'})).not.toBeInTheDocument();
+
+      mocks.listFlashcards.mockResolvedValue([
+        {id: 7, noteId: 41, front: 'What makes ATP?', back: 'Mitochondria', sortOrder: 0},
+      ] as never);
+      await user.click(within(suggestion).getByRole('button', {name: 'Keep'}));
+
+      await waitFor(() => expect(mocks.createFlashcard).toHaveBeenCalledWith(41, 'What makes ATP?', 'Mitochondria'));
+      const card = await screen.findByRole('button', {name: 'Edit card: What makes ATP?'});
+      expect(card).toHaveTextContent('Biology · Cells');
+    });
+
+    it('closes the AI panel when the note is left, and does not bring it back', async () => {
+      withShelf();
+      const user = userEvent.setup();
+      await openMitochondria(user);
+
+      await user.click(screen.getByRole('button', {name: 'Study with AI'}));
+      expect(screen.getByRole('complementary', {name: 'Study with AI'})).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', {name: 'Study'}));
+      await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Study with AI'})).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole('tab', {name: 'Mitochondria'}));
+      await screen.findByRole('textbox', {name: 'Note title'});
+      expect(screen.queryByRole('complementary', {name: 'Study with AI'})).not.toBeInTheDocument();
     });
   });
 });

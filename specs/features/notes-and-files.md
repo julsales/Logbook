@@ -7,6 +7,7 @@
 - Tags and source metadata organize notes without replacing Markdown ownership.
 - External file changes are reconciled without silently discarding user content.
 - The app opens on Today: the last note to keep writing, the cards due, up to four notebooks, and the four most recent notes. With no notes and no notebooks it asks what to study and offers New note and Import. Closing the last note, or deleting the open note, goes back to Today.
+- A note opens on four views under the title bar: Note, Summaries, Flashcards and Quiz. The Note view is a ruled sheet with the path to the note above it (notebook, section, note), the creation date in the margin, the title, the tags and the text. Move to notebook, Share or export and Delete note are in a three-dot menu; delete asks first. Selecting text shows three icon buttons over it: summarize the selection, generate flashcards from it, and ask about it, each opening the AI panel.
 - The notes drawer opens from the Notes icon, over the current screen, and closes when a note is picked or created, moving focus into the editor. It shows the notebooks as a tree that opens and closes, with their sections and no counters, a search field, and the source filter behind an icon. The screen under it cannot be reached while it is open.
 
 ## Notebooks
@@ -17,7 +18,7 @@ The decision is [0048](../../docs/decisions/0048-a-notebook-is-a-folder.md).
 - A notebook has a name and one of six colours (petrol, coral, plum, moss, kraft, slate). Creating one creates an empty folder. A repeated name becomes a numbered one (`Biology 2`) and the dialog says so first.
 - A notebook, and Loose notes, can be marked as a favourite. The shelf lists favourites first, then the others by name, then Loose notes. Today shows up to four notebooks in that order and an All notebooks button.
 - One notebook lists its notes with section tabs that filter them, creates a note in the open notebook or section, adds a section, and offers Rename, Export and Delete in a menu.
-- A note can be moved to another notebook or section; its Markdown file moves with it and never replaces a file already there.
+- A note can be moved to another notebook or section, or to Loose notes, from a dialog that picks both; pending edits are saved first, and its Markdown file moves with it and never replaces a file already there.
 - Deleting a notebook asks first and keeps every note as a loose note. The folder goes away only when it is empty; otherwise it stays and the person is told.
 - Colour and favourite are app metadata in SQLite, keyed by folder name. Everything else comes from the folders.
 

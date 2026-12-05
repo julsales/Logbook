@@ -4,9 +4,10 @@
 
 - Flashcards are editable records associated with notes; users may add, edit, delete, and reorder them.
 - Due-card review uses FSRS with Again/Hard/Good/Easy ratings and preserves local review history/scheduling state.
-- Review history stays collapsed until opened and shows how many entries it holds. Compact flashcard delete controls are icon buttons with accessible names.
+- The Flashcards tab of a note shows its deck as index cards with only the front, the notebook and section of the note, and how many cards it has and how many are due. A card opens in a dialog with Front and Back, move up, move down and delete; a dashed tile adds a card. Generate opens the AI panel.
+- Review history stays collapsed until opened and shows how many entries it holds. Compact flashcard delete controls are icon buttons with accessible names; the one on a card shows on hover and on keyboard focus.
 - Current user-facing FSRS schedules individual flashcards. Note/topic scheduling is expansion scope.
-- AI-generated flashcards remain editable and require confirmation before chat-generated drafts are persisted.
+- AI-generated flashcards remain editable and require confirmation before chat-generated drafts are persisted. In the Study tab of the AI panel each suggested card is kept or dismissed on its own, and only Keep creates the card.
 
 ## Quizzes
 
