@@ -36,6 +36,8 @@ type ChatClient struct {
 	CompletionsURL string // test override; validated as a literal loopback URL
 	EmbedURL       string // test override
 	Logger         *slog.Logger
+	// Used, when set, records every model a request is sent to.
+	Used *UsedModels
 }
 
 type chatCompletionRequest struct {
@@ -127,6 +129,7 @@ func (c *ChatClient) CompleteConversation(ctx context.Context, modelID string, c
 	if c.logger() != nil {
 		c.logger().Info("chat completion started", "model", modelID)
 	}
+	c.Used.add(modelID)
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -246,7 +249,13 @@ func sanitizedChatError(operation string, err error) error {
 }
 
 func (c *ChatClient) httpClientWithoutRedirects() (*http.Client, func()) {
-	client := c.HTTPClient
+	return withoutRedirects(c.HTTPClient)
+}
+
+// withoutRedirects copies client (http.DefaultClient when nil) so it never
+// follows a redirect or uses a proxy: requests meant for the loopback Ollama
+// must not be sent anywhere else. cleanup closes the copy's idle connections.
+func withoutRedirects(client *http.Client) (*http.Client, func()) {
 	if client == nil {
 		client = http.DefaultClient
 	}

@@ -297,6 +297,7 @@ func (c *ChatClient) doStudyToolRequest(ctx context.Context, modelID, approach s
 	if err := checkOllamaHealth(ctx, httpClient, healthURL); err != nil {
 		return zero, metrics, sanitizedChatError("ollama preflight", err)
 	}
+	c.Used.add(modelID)
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return zero, metrics, ErrStudyToolInvalidResponse
