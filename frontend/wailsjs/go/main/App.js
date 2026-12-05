@@ -246,6 +246,10 @@ export function OllamaReady() {
   return window['go']['main']['App']['OllamaReady']();
 }
 
+export function OllamaVersionStatus() {
+  return window['go']['main']['App']['OllamaVersionStatus']();
+}
+
 export function OpenDefaultWorkspace() {
   return window['go']['main']['App']['OpenDefaultWorkspace']();
 }

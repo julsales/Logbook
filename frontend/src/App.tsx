@@ -5,6 +5,7 @@ import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
 import {NoteList} from './components/NoteList';
 import {FirstRun} from './components/firstrun/FirstRun';
+import {OllamaUpdateDialog} from './components/OllamaUpdateDialog';
 import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
 import {Settings} from './components/Settings';
@@ -723,6 +724,7 @@ function App() {
       </div>
 
       {workspaceState === 'none' && booted ? <WorkspaceGate onReady={() => void bootstrapWorkspace()} /> : null}
+      <OllamaUpdateDialog />
       {workspaceState === 'error' ? (
         <div className="lb-scrim">
           <div className="lb-dlg" role="alertdialog" aria-label="Workspace error">

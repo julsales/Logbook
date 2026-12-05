@@ -240,7 +240,7 @@ func TestSend_hostileRetrievedTextStaysOnDocumentChannel(t *testing.T) {
 		SourceID:   9,
 		Title:      "Hostile",
 		Text:       hostile,
-		Score:      0.5,
+		Score:      0.8,
 	}}}
 	completer := &fakeCompleter{reply: "ok"}
 	service, _, _ := newTestService(t, retriever, completer, nil)

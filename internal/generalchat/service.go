@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"logbook/internal/ai"
 	"logbook/internal/chatmemory"
@@ -19,6 +20,7 @@ import (
 const (
 	prepromptSettingKey = "chat.preprompt"
 	noSourcesDocument   = "No indexed sources were retrieved for this question."
+	noWordsDocument     = "No notes were searched: the latest message has no words."
 	requestTimeout      = 2 * time.Minute
 	// shortFollowUpRunes: a latest message shorter than this ("explica melhor
 	// isso") is searched together with the previous user message, so the
@@ -31,6 +33,23 @@ const (
 	// budget the lowest-ranked chunks are dropped (and the last one cut)
 	// instead.
 	notesBudgetRunes = rag.DefaultRetrieveLimit*rag.MaxChunkRunes + 400
+	// followUpTurns caps the earlier user messages a short follow-up is
+	// searched with.
+	followUpTurns = 3
+	// noteHeadingRunes is the room "Note 12: " takes in the document.
+	noteHeadingRunes = 9
+
+	// Relevance filter for retrieved chunks (cosine scores of prefixed
+	// nomic-embed-text, see rag.IndexModelKey). Hits under minNoteScore, or
+	// weaker than the top hit by more than noteScoreMargin, are neither sent
+	// nor cited. Set from a calibration on prefixed nomic-embed-text with
+	// Portuguese study notes: relevant pairs scored 0.57-0.79, small talk at
+	// most 0.49, off-topic questions up to 0.65 (they overlap relevant hits,
+	// so the prompt also tells the model to ignore unrelated notes). At
+	// 0.60/0.10 two of 22 relevant chunks were lost (each the weaker chunk
+	// of its note), no small-talk hit and 11 of 48 off-topic hits were kept.
+	minNoteScore    = 0.60
+	noteScoreMargin = 0.10
 )
 
 type workspaceProvider interface {
@@ -148,21 +167,29 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	}
 	history := recall.History
 
-	hits, err := s.retrieveHits(ctx, retrievalQuery(trimmed, history))
-	if err != nil {
-		if s.logger != nil {
-			s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
+	// Small talk ("kkkk", "valeu") goes through retrieval and scores under
+	// minNoteScore, so it gets no notes; only a message without words
+	// (emoji or punctuation) is not searched at all.
+	var hits []rag.Hit
+	document := noWordsDocument
+	if hasWords(trimmed) {
+		hits, err = s.retrieveHits(ctx, retrievalQuery(trimmed, history))
+		if err != nil {
+			if s.logger != nil {
+				s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
+			}
+			return s.failSend(jobID, "general chat retrieve failed", err)
 		}
-		return s.failSend(jobID, "general chat retrieve failed", err)
+		hits = fitNotes(relevantHits(hits), notesBudgetRunes)
+		document = buildDocument(hits)
 	}
-	hits = fitNotes(hits, notesBudgetRunes)
 
 	reply, err := s.completer.Converse(ctx, modelID, ai.Conversation{
 		History:     history,
 		System:      system,
 		Preferences: strings.TrimSpace(preprompt),
 		Summary:     recall.Summary,
-		Document:    cont.Document(buildDocument(hits)),
+		Document:    cont.Document(document),
 		Message:     prompt,
 	}, run.OnDelta())
 	if run.Steered() {
@@ -313,18 +340,49 @@ func (s *Service) ListMessages() ([]Message, error) {
 	return newRepository(current.DB()).listMessages()
 }
 
-// retrievalQuery searches a short follow-up together with the previous user
-// message; a longer message is searched on its own.
+// retrievalQuery searches a short follow-up together with the earlier user
+// messages it may refer to. It walks back through up to followUpTurns of
+// them and stops at the first one of at least shortFollowUpRunes, the
+// question the follow-up is about, or once the joined text reaches
+// shortFollowUpRunes. "tem ctz?" after "nenhuma delas?" still finds the
+// question both refer to. A longer message is searched on its own.
 func retrievalQuery(message string, history []ai.Turn) string {
-	if len([]rune(message)) >= shortFollowUpRunes {
-		return message
-	}
-	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role == ai.RoleUser {
-			return history[i].Content + "\n" + message
+	parts := []string{message}
+	size := len([]rune(message))
+	for i := len(history) - 1; i >= 0 && size < shortFollowUpRunes && len(parts) <= followUpTurns; i-- {
+		turn := history[i]
+		if turn.Role != ai.RoleUser {
+			continue
+		}
+		parts = append([]string{turn.Content}, parts...)
+		runes := len([]rune(turn.Content))
+		size += runes
+		if runes >= shortFollowUpRunes {
+			break
 		}
 	}
-	return message
+	return strings.Join(parts, "\n")
+}
+
+// hasWords reports whether the message has a letter or digit.
+func hasWords(message string) bool {
+	return strings.IndexFunc(message, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
+}
+
+// relevantHits keeps the hits at or above minNoteScore and within
+// noteScoreMargin of the best one, in their ranked order.
+func relevantHits(hits []rag.Hit) []rag.Hit {
+	top := 0.0
+	for _, hit := range hits {
+		top = max(top, hit.Score)
+	}
+	var kept []rag.Hit
+	for _, hit := range hits {
+		if hit.Score >= minNoteScore && hit.Score >= top-noteScoreMargin {
+			kept = append(kept, hit)
+		}
+	}
+	return kept
 }
 
 func (s *Service) retrieveHits(ctx context.Context, query string) ([]rag.Hit, error) {
@@ -360,9 +418,10 @@ func fitNotes(hits []rag.Hit, budget int) []rag.Hit {
 	out := make([]rag.Hit, 0, len(hits))
 	used := 0
 	for _, hit := range hits {
-		size := len([]rune(strings.TrimSpace(hit.Title))) + len([]rune(hit.Text)) + 2
+		// noteHeadingRunes covers the "Note N: " heading of buildDocument.
+		size := noteHeadingRunes + len([]rune(strings.TrimSpace(hit.Title))) + len([]rune(hit.Text)) + 2
 		if used+size > budget {
-			room := budget - used - len([]rune(strings.TrimSpace(hit.Title))) - 3
+			room := budget - used - noteHeadingRunes - len([]rune(strings.TrimSpace(hit.Title))) - 3
 			if room > 0 {
 				hit.Text = chatmemory.TruncateRunes(hit.Text, room)
 				out = append(out, hit)
@@ -375,21 +434,38 @@ func fitNotes(hits []rag.Hit, budget int) []rag.Hit {
 	return out
 }
 
+// buildDocument gives each source its own numbered block, "Note 1: title",
+// with all of its chunks, so the model can tell unrelated notes apart.
 func buildDocument(hits []rag.Hit) string {
 	if len(hits) == 0 {
 		return noSourcesDocument
 	}
+	type source struct {
+		title  string
+		chunks []string
+	}
+	var order []string
+	sources := map[string]*source{}
+	for _, hit := range hits {
+		key := fmt.Sprintf("%s:%d", hit.SourceKind, hit.SourceID)
+		if sources[key] == nil {
+			order = append(order, key)
+			sources[key] = &source{title: strings.TrimSpace(hit.Title)}
+		}
+		sources[key].chunks = append(sources[key].chunks, hit.Text)
+	}
 	var b strings.Builder
-	for i, hit := range hits {
+	for i, key := range order {
 		if i > 0 {
 			b.WriteString("\n\n")
 		}
-		title := strings.TrimSpace(hit.Title)
-		if title != "" {
-			b.WriteString(title)
-			b.WriteString("\n")
+		src := sources[key]
+		title := src.title
+		if title == "" {
+			title = "Untitled"
 		}
-		b.WriteString(hit.Text)
+		fmt.Fprintf(&b, "Note %d: %s\n", i+1, title)
+		b.WriteString(strings.Join(src.chunks, "\n\n"))
 	}
 	return b.String()
 }

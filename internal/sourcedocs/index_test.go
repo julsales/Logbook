@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"logbook/internal/ai"
 	"logbook/internal/rag"
 	"logbook/internal/testing/dbtest"
 )
@@ -109,8 +108,8 @@ func TestIndexForRAG_persistsEmbeddings(t *testing.T) {
 	).Scan(&modelID); err != nil {
 		t.Fatalf("query embedding model: %v", err)
 	}
-	if modelID != ai.EmbedModel {
-		t.Fatalf("model_id = %q, want %q", modelID, ai.EmbedModel)
+	if modelID != rag.IndexModelKey {
+		t.Fatalf("model_id = %q, want %q", modelID, rag.IndexModelKey)
 	}
 }
 

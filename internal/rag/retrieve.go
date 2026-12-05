@@ -71,7 +71,7 @@ func (s *Service) retrieve(ctx context.Context, query string, limit int) ([]Hit,
 		s.logger.Info("rag retrieve started", "model", ai.EmbedModel)
 	}
 
-	vectors, err := s.embedder.Embed(ctx, ai.EmbedModel, []string{strings.TrimSpace(query)})
+	vectors, err := s.embedder.Embed(ctx, ai.EmbedModel, []string{queryPrefix + strings.TrimSpace(query)})
 	if err != nil {
 		return nil, fmt.Errorf("embed query: %w", err)
 	}
@@ -79,7 +79,7 @@ func (s *Service) retrieve(ctx context.Context, query string, limit int) ([]Hit,
 		return nil, fmt.Errorf("embed query: empty result")
 	}
 
-	chunks, err := repo.listEmbeddedChunks(ai.EmbedModel)
+	chunks, err := repo.listEmbeddedChunks(IndexModelKey)
 	if err != nil {
 		return nil, err
 	}

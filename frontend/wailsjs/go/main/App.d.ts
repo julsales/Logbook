@@ -140,6 +140,8 @@ export function NewGeneralChat():Promise<void>;
 
 export function OllamaReady():Promise<boolean>;
 
+export function OllamaVersionStatus():Promise<ai.OllamaVersionStatus>;
+
 export function OpenDefaultWorkspace():Promise<workspace.WorkspaceMetadata>;
 
 export function OpenGeneralChat(arg1:number):Promise<void>;

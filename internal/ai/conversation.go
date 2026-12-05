@@ -6,9 +6,15 @@ const (
 	RoleUser      = "user"
 	RoleAssistant = "assistant"
 
-	// latestMessageLabel introduces the user's current message after the
-	// reference material, where small local models give it the most weight.
+	// latestMessageLabel opens the final user turn with the user's current
+	// message, so the notes after it read as material for that message.
 	latestMessageLabel = "User's latest message:"
+	// replyReminder and replyLabel repeat the message after the notes, where
+	// small local models give it the most weight. Models without a system
+	// role (Gemma) get the rules folded far above, so the reminder restates
+	// the one rule that matters at this point.
+	replyReminder = "Answer this message in light of the conversation; use only the notes that relate to it."
+	replyLabel    = "Reply to the user's latest message:"
 	// preferencesLabel introduces the user's own chat pre-prompt in the system
 	// message, below the fixed rules and above the language directive.
 	preferencesLabel = "The user's chat preferences:"
@@ -80,5 +86,6 @@ func buildConversationContent(conv Conversation) string {
 	if message == "" {
 		return content
 	}
-	return content + "\n\n" + latestMessageLabel + "\n" + escapeDocumentDelimiters(message)
+	escaped := escapeDocumentDelimiters(message)
+	return latestMessageLabel + "\n" + escaped + "\n\n" + content + "\n\n" + replyReminder + "\n" + replyLabel + "\n" + escaped
 }

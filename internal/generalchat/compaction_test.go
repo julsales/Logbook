@@ -174,7 +174,7 @@ func TestSend_largerContextWindowKeepsMoreHistoryBeforeCompacting(t *testing.T) 
 func TestSend_largeRetrievedNotesDoNotTriggerCompaction(t *testing.T) {
 	var hits []rag.Hit
 	for i := 0; i < rag.DefaultRetrieveLimit; i++ {
-		hits = append(hits, rag.Hit{SourceKind: rag.SourceKindNote, SourceID: int64(i + 1), Title: fmt.Sprintf("Nota %d", i), Text: strings.Repeat("n", rag.MaxChunkRunes)})
+		hits = append(hits, rag.Hit{SourceKind: rag.SourceKindNote, SourceID: int64(i + 1), Title: fmt.Sprintf("Nota %d", i), Text: strings.Repeat("n", rag.MaxChunkRunes), Score: 0.8})
 	}
 	completer := &compactingCompleter{reply: "ok", summary: "- resumo"}
 	service, _, _ := newTestService(t, &fakeRetriever{hits: hits}, completer, nil)

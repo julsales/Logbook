@@ -138,7 +138,7 @@ func (s *Service) embedSource(ctx context.Context, sourceKind string, sourceID i
 		s.logger.Info("rag embed started", "source_kind", sourceKind, "source_id", sourceID, "model", ai.EmbedModel)
 	}
 
-	pending, err := repo.sourceChunksMissingEmbedding(sourceKind, sourceID, ai.EmbedModel)
+	pending, err := repo.sourceChunksMissingEmbedding(sourceKind, sourceID, IndexModelKey)
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func (s *Service) embedSource(ctx context.Context, sourceKind string, sourceID i
 
 	texts := make([]string, len(pending))
 	for i, chunk := range pending {
-		texts[i] = chunk.Text
+		texts[i] = documentPrefix + chunk.Text
 	}
 	vectors, err := s.embedder.Embed(ctx, ai.EmbedModel, texts)
 	if err != nil {
@@ -161,7 +161,7 @@ func (s *Service) embedSource(ctx context.Context, sourceKind string, sourceID i
 		return fmt.Errorf("embedder returned %d vectors, want %d", len(vectors), len(pending))
 	}
 	for i, chunk := range pending {
-		if err := repo.upsertEmbedding(chunk.ID, ai.EmbedModel, vectors[i]); err != nil {
+		if err := repo.upsertEmbedding(chunk.ID, IndexModelKey, vectors[i]); err != nil {
 			return err
 		}
 	}
