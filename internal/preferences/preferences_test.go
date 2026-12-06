@@ -130,3 +130,41 @@ func TestAFreshInstallWithoutAWorkspaceSeesTheSetup(t *testing.T) {
 		t.Fatal("SetupCompleted = true on a fresh install, want false")
 	}
 }
+
+func TestTextSizeIsSavedWithTheOtherPreferences(t *testing.T) {
+	store := NewStore(filepath.Join(t.TempDir(), "preferences.json"))
+	if err := store.SetTheme("dark"); err != nil {
+		t.Fatalf("SetTheme() error = %v", err)
+	}
+	if err := store.SetTextSize("large"); err != nil {
+		t.Fatalf("SetTextSize() error = %v", err)
+	}
+
+	prefs, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	want := Preferences{Theme: "dark", TextSize: "large"}
+	if prefs != want {
+		t.Fatalf("Load() = %+v, want %+v", prefs, want)
+	}
+}
+
+func TestTextSizeRejectsAndDropsUnknownValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "preferences.json")
+	store := NewStore(path)
+	if err := store.SetTextSize("huge"); err == nil {
+		t.Fatal("SetTextSize(huge) error = nil, want a rejection")
+	}
+
+	if err := os.WriteFile(path, []byte(`{"textSize":"huge","theme":"light"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prefs, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if prefs.TextSize != "" || prefs.Theme != "light" {
+		t.Fatalf("Load() = %+v, want the unknown text size dropped and the theme kept", prefs)
+	}
+}

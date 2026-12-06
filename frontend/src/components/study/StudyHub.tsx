@@ -7,6 +7,7 @@ import type {PausedReview, ReviewScope} from '../../lib/review';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
 import type {DueCard, NoteSummary} from '../types';
 import {Icon} from '../ui/Icon';
+import {Loading, Skeleton, SkeletonRows} from '../ui/Skeleton';
 import {NotePickerDialog} from './NotePickerDialog';
 
 type StudyHubProps = {
@@ -45,6 +46,7 @@ export function StudyHub({
 }: StudyHubProps) {
   /** Undefined until the due cards are read, and when the read fails. */
   const [cards, setCards] = useState<DueCard[] | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<'new' | 'manage' | null>(null);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -57,6 +59,7 @@ export function StudyHub({
       })
       .catch((err) => {
         if (active) {
+          setFailed(true);
           onErrorRef.current?.(err instanceof Error && err.message ? err.message : 'Could not load due cards.');
         }
       });
@@ -65,6 +68,7 @@ export function StudyHub({
     };
   }, []);
 
+  const loading = cards === undefined && !failed;
   const due = cards?.length;
   const withDue = cards ? dueByNotebook(notebooks, cards) : [];
   const titles = new Map(notes.map((note) => [note.id, note.title]));
@@ -150,9 +154,13 @@ export function StudyHub({
                   );
                 })}
               </ul>
+            ) : loading ? (
+              <Skeleton lines={2} />
             ) : (
               <p className="lb-lbl">
-                {cards === undefined ? 'Reading your cards…' : 'A notebook shows up here when one of its cards is due.'}
+                {cards === undefined
+                  ? 'Your cards could not be read.'
+                  : 'A notebook shows up here when one of its cards is due.'}
               </p>
             )}
           </div>
@@ -186,10 +194,14 @@ export function StudyHub({
                 );
               })}
             </ul>
+          ) : loading ? (
+            <Loading label="Reading your cards…">
+              <SkeletonRows rows={4} detail />
+            </Loading>
           ) : (
             <p className="lb-lbl lb-stempty">
               {cards === undefined
-                ? 'Reading your cards…'
+                ? 'Your cards could not be read.'
                 : 'No card is due. Cards come back here when their time comes.'}
             </p>
           )}

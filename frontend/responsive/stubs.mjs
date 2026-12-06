@@ -129,7 +129,8 @@ export function installStubs(scenario) {
   ];
 
   const app = {
-    GetPreferences: async () => ({setupCompleted: !firstRun, theme: scenario.theme, language: 'en'}),
+    // The largest note text, so a sheet is measured where it has the least room.
+    GetPreferences: async () => ({setupCompleted: !firstRun, theme: scenario.theme, language: 'en', textSize: 'large'}),
     OpenDefaultWorkspace: async () => {
       if (!hasWorkspace) throw new Error('workspace is not open');
       return {Name: 'My study notes'};

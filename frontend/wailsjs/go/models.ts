@@ -833,6 +833,7 @@ export namespace preferences {
 	    setupCompleted: boolean;
 	    theme: string;
 	    language: string;
+	    textSize: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Preferences(source);
@@ -843,6 +844,7 @@ export namespace preferences {
 	        this.setupCompleted = source["setupCompleted"];
 	        this.theme = source["theme"];
 	        this.language = source["language"];
+	        this.textSize = source["textSize"];
 	    }
 	}
 

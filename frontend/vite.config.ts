@@ -8,6 +8,6 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // Stylesheets are empty in tests, except the ones a test reads as text.
-    css: {include: [/styles\/(library|note|study)\.css/]},
+    css: {include: [/styles\/(library|note|study|ui)\.css/]},
   },
 });

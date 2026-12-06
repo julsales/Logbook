@@ -21,6 +21,7 @@ import {ChatModeMenu} from './ChatModeMenu';
 import {CHAT_MODE_OPTIONS} from './chatModes';
 import type {ChatMode} from './chatModes';
 import {Icon} from './ui/Icon';
+import {Loading, Skeleton, SkeletonRows} from './ui/Skeleton';
 
 type Citation = {
   sourceKind: string;
@@ -88,7 +89,10 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   // Set while the current conversation's messages could not be loaded:
   // sending stays off so a reply cannot land in a conversation not shown.
   const [transcriptFailed, setTranscriptFailed] = useState(false);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  /** Null while the history list is being read. */
+  const [conversations, setConversations] = useState<Conversation[] | null>(null);
+  /** False while the messages of the open conversation are being read. */
+  const [transcriptLoaded, setTranscriptLoaded] = useState(false);
   const {status, error: stopError, blocked, begin, started, failed, finish, stop, idle} = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
   const loadEpochRef = useRef(0);
@@ -106,8 +110,10 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
       setTranscriptFailed(false);
+      setTranscriptLoaded(true);
     } catch {
       if (loadEpochRef.current !== epoch) return;
+      setTranscriptLoaded(true);
       setTranscriptFailed(true);
       setErrorText('Could not load chat history.');
     }
@@ -229,6 +235,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     setErrorText('');
     setNotice('');
     loadEpochRef.current += 1;
+    setTranscriptLoaded(true);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
       const jobId = String(
@@ -252,6 +259,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     }
     loadEpochRef.current += 1;
     setMessages([]);
+    setTranscriptLoaded(true);
     setTranscriptFailed(false);
     setErrorText('');
     setNotice('');
@@ -293,6 +301,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     loadEpochRef.current += 1;
     // The backend switched: never keep showing the previous transcript.
     setMessages([]);
+    setTranscriptLoaded(false);
     setTranscriptFailed(true);
     setErrorText('');
     setNotice('');
@@ -318,8 +327,16 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
           {historyOpen && status === 'idle' ? (
             <div className={modelPickerMenu}>
               <ul className={modelPickerList} aria-label="Conversation history">
-                {conversations.length === 0 ? <li className="lb-lbl px-2 py-1.5">No earlier conversations.</li> : null}
-                {conversations.map((conversation) => (
+                {conversations === null ? (
+                  <li>
+                    <Loading label="Loading conversations…">
+                      <SkeletonRows rows={3} />
+                    </Loading>
+                  </li>
+                ) : conversations.length === 0 ? (
+                  <li className="lb-lbl px-2 py-1.5">No earlier conversations.</li>
+                ) : null}
+                {(conversations ?? []).map((conversation) => (
                   <li key={conversation.id}>
                     <button
                       className={`${modelPickerOption} ${conversation.current ? modelPickerOptionActive : ''}`}
@@ -390,7 +407,16 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         aria-busy={status !== 'idle'}
         onScroll={onMessagesScroll}
       >
-        {messages.length === 0 && !errorText ? (
+        {!transcriptLoaded && messages.length === 0 ? (
+          <Loading label="Loading conversation…" className="lb-skchat">
+            <div className="lb-m u">
+              <Skeleton lines={1} />
+            </div>
+            <div className="lb-m a">
+              <Skeleton lines={3} />
+            </div>
+          </Loading>
+        ) : messages.length === 0 && !errorText ? (
           <p className="lb-lbl">{emptyState}</p>
         ) : (
           messages.map((message) => (
@@ -408,7 +434,13 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
             </div>
           ))
         )}
-        {status !== 'idle' ? <ChatGenerationStatus stopping={status === 'stopping'} onStop={stop} /> : null}
+        {status !== 'idle' ? (
+          <ChatGenerationStatus
+            stopping={status === 'stopping'}
+            waiting={!messages.some((message) => message.streaming)}
+            onStop={stop}
+          />
+        ) : null}
       </div>
 
       <form

@@ -36,6 +36,7 @@ import {NotebookDialog} from './components/notebooks/NotebookDialog';
 import {NotebookPage} from './components/notebooks/NotebookPage';
 import {NotebookShelf} from './components/notebooks/NotebookShelf';
 import {useNotebooks} from './components/notebooks/useNotebooks';
+import {Loading, Skeleton} from './components/ui/Skeleton';
 import {Today} from './components/today/Today';
 import {useDueCards} from './components/today/useDueCards';
 import {useModelDownload} from './components/today/useModelDownload';
@@ -55,7 +56,16 @@ import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
 import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
 import {emitWorkspaceOpened} from './lib/workspaceEvents';
-import {cachedTheme, initialTheme, loadPreferences, saveLanguage, saveTheme} from './lib/preferences';
+import {
+  applyTextSize,
+  cachedTheme,
+  initialTheme,
+  loadPreferences,
+  saveLanguage,
+  saveTextSize,
+  saveTheme,
+} from './lib/preferences';
+import type {TextSize} from './lib/preferences';
 import type {Notebook, NotebookColor} from './lib/notebooks';
 import {countLabel, notebookTitle, placementsByNote} from './lib/notebooks';
 
@@ -86,6 +96,7 @@ type PendingSave = {
 function App() {
   const [theme, setTheme] = useState<Theme>(cachedTheme);
   const [language, setLanguage] = useState('en');
+  const [textSize, setTextSize] = useState<TextSize>('medium');
   // The setup belongs to the first launch ever. Once it starts it stays up
   // until it ends, even though a workspace appears halfway through it.
   const [firstRun, setFirstRun] = useState(false);
@@ -104,6 +115,8 @@ function App() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
+  /** False until the note list was read once: until then a screen is loading, not empty. */
+  const [notesLoaded, setNotesLoaded] = useState(false);
   const [appView, setAppView] = useState<AppView>('today');
   // The notebook on screen: its folder name, empty for Loose notes.
   const [openNotebook, setOpenNotebook] = useState<{name: string; loose: boolean} | null>(null);
@@ -165,6 +178,7 @@ function App() {
       if (!active) return;
       setTheme(initialTheme(preferences));
       setLanguage(preferences.language);
+      setTextSize(preferences.textSize);
       const state = await bootstrapWorkspace();
       if (!active) return;
       if (!preferences.setupCompleted && state === 'none') {
@@ -183,6 +197,15 @@ function App() {
     setTheme(next);
     saveTheme(next);
   }
+
+  function changeTextSize(size: TextSize) {
+    setTextSize(size);
+    saveTextSize(size);
+  }
+
+  useEffect(() => {
+    applyTextSize(textSize);
+  }, [textSize]);
 
   function changeLanguage(code: string) {
     setLanguage(code);
@@ -306,12 +329,16 @@ function App() {
       if (clearOnError) {
         setNotes([]);
       }
+      // The shelf settles too, so no screen waits for it forever.
+      void shelf.refresh();
       const message = errorMessage(err, 'Could not load notes.');
       if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         return;
       }
       setBannerError(message);
+    } finally {
+      setNotesLoaded(true);
     }
   }
 
@@ -796,6 +823,8 @@ function App() {
     setAiRequest(null);
   }, [view]);
 
+  const libraryLoading = workspaceState === 'checking' || (workspaceState === 'open' && !notesLoaded);
+  const shelfLoading = libraryLoading || (workspaceState === 'open' && !shelf.loaded);
   const dueNoteIds = useDueCards(workspaceState === 'open' && (view === 'today' || view === 'notebook'), view);
 
   if (firstRun) {
@@ -803,8 +832,10 @@ function App() {
       <FirstRun
         theme={theme}
         language={language}
+        textSize={textSize}
         onThemeChange={changeTheme}
         onLanguageChange={changeLanguage}
+        onTextSizeChange={changeTextSize}
         onComplete={() => {
           setFirstRun(false);
           void bootstrapWorkspace();
@@ -884,8 +915,10 @@ function App() {
                         : 'No workspace open'
                   }
                   language={language}
+                  textSize={textSize}
                   onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')}
                   onLanguageChange={changeLanguage}
+                  onTextSizeChange={changeTextSize}
                 />
               ) : view === 'chat' ? (
                 <GeneralChat ollamaReady={ollamaReady} onOpenNote={(id) => void openNote(id, {collapseList: true})} />
@@ -914,6 +947,7 @@ function App() {
                 />
               ) : view === 'today' ? (
                 <Today
+                  loading={shelfLoading}
                   notes={notes}
                   notebooks={shelf.notebooks}
                   placements={placements}
@@ -929,6 +963,7 @@ function App() {
                 />
               ) : view === 'notebooks' || (view === 'notebook' && !currentNotebook) ? (
                 <NotebookShelf
+                  loading={shelfLoading}
                   notebooks={shelf.notebooks}
                   onOpen={showNotebook}
                   onNew={() => setNotebookDialog('create')}
@@ -994,6 +1029,7 @@ function App() {
             </div>
             <NotesDrawer
               open={noteListOpen}
+              loading={shelfLoading}
               notes={notes}
               notebooks={shelf.notebooks}
               activeNoteID={view === 'notes' ? selectedNote?.id : undefined}
@@ -1138,16 +1174,13 @@ function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The sheet of a note that is being read from disk: a title and lines on the rules. */
 function NoteLoading() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
-      <div
-        className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--primary)]"
-        aria-hidden="true"
-      />
-      <p className="m-0 text-[0.9375rem]" role="status">
-        Opening note…
-      </p>
+    <div className="lb-nb">
+      <Loading label="Opening note…" className="lb-sheet holes">
+        <Skeleton title lines={7} ruled />
+      </Loading>
     </div>
   );
 }

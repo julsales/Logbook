@@ -70,6 +70,15 @@
   --hand: 'Satisfy', cursive;
   --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
+  /* Note text size: the Text size preference sets data-text-size */
+  --note-size: 18px;
+
+  /* Skeleton: bars that stand for text that is loading */
+  --skel: var(--bar);
+  --skel-hi: color-mix(in srgb, var(--bar) 45%, var(--card));
+  --skel-h: 12px;
+  --skel-gap: 16px;
+
   /* Radii: 2-3px for paper, 6px for controls, 8px for boxes */
   --r-paper: 3px;
   --r-tab: 4px;
@@ -88,6 +97,16 @@
   --shadow-1: var(--s1);
   --shadow-2: var(--s2);
   --shadow-3: var(--s3);
+}
+
+[data-text-size='small'] {
+  --note-size: 16px;
+}
+[data-text-size='medium'] {
+  --note-size: 18px;
+}
+[data-text-size='large'] {
+  --note-size: 21px;
 }
 
 [data-theme='dark'] {

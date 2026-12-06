@@ -241,6 +241,8 @@ export function SetNotebookFavorite(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetSelectedChatModel(arg1:string):Promise<void>;
 
+export function SetTextSizePreference(arg1:string):Promise<void>;
+
 export function SetThemePreference(arg1:string):Promise<void>;
 
 export function SocraticModelStatus():Promise<socratic.Status>;

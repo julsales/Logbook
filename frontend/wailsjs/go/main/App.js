@@ -442,6 +442,10 @@ export function SetSelectedChatModel(arg1) {
   return window['go']['main']['App']['SetSelectedChatModel'](arg1);
 }
 
+export function SetTextSizePreference(arg1) {
+  return window['go']['main']['App']['SetTextSizePreference'](arg1);
+}
+
 export function SetThemePreference(arg1) {
   return window['go']['main']['App']['SetThemePreference'](arg1);
 }

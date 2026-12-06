@@ -30,6 +30,24 @@ afterEach(() => {
 });
 
 describe('Summaries tab', () => {
+  it('shows a sheet of text placeholders until the summary is read', async () => {
+    let resolve!: (value: typeof saved) => void;
+    mocks.getNoteSummary.mockReturnValue(new Promise((r) => (resolve = r)));
+
+    render(<SummariesTab noteId={41} />);
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Loading summaries…');
+    expect(status).toHaveClass('lb-sheet');
+    expect(status.querySelector('.lb-sk')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByText(/No summaries yet/)).not.toBeInTheDocument();
+
+    resolve(saved);
+
+    expect(await screen.findByRole('article', {name: 'Whole note'})).toBeInTheDocument();
+    expect(screen.queryByText('Loading summaries…')).not.toBeInTheDocument();
+  });
+
   it('shows the saved summary as a dated ruled sheet', async () => {
     mocks.getNoteSummary.mockResolvedValue(saved);
 

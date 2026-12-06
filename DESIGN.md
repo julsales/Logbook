@@ -122,7 +122,15 @@ typography:
   note-body:
     fontFamily: Newsreader
     fontSize: 18px
-    lineHeight: 1.7
+    lineHeight: 36px
+  note-body-small:
+    fontFamily: Newsreader
+    fontSize: 16px
+    lineHeight: 36px
+  note-body-large:
+    fontFamily: Newsreader
+    fontSize: 21px
+    lineHeight: 36px
   hand:
     fontFamily: Satisfy
     fontSize: 22px
@@ -314,6 +322,23 @@ components:
   focus-ring-desk:
     backgroundColor: "{colors.desk-primary}"
     size: 2px
+  skeleton:
+    backgroundColor: "{colors.bar}"
+    rounded: 6px
+    height: 12px
+  skeleton-desk:
+    backgroundColor: "{colors.desk-bar}"
+    rounded: 6px
+    height: 12px
+  typing-dots:
+    backgroundColor: "{colors.text2}"
+    rounded: "{rounded.full}"
+    size: 6px
+  typing-dots-desk:
+    backgroundColor: "{colors.desk-text2}"
+    rounded: "{rounded.full}"
+    size: 6px
+
 ---
 
 ## Overview
@@ -404,6 +429,13 @@ The fonts are bundled with the app (no network). The interface base is 16px;
 the smallest text is 13px, for eyebrows and group headings only. Titles use
 `text-wrap: balance`.
 
+Note text has three sizes, chosen as Text size in the setup and in Settings:
+Small 16px, Medium 18px (the default) and Large 21px. The token is
+`--note-size`, selected by `data-text-size` on `<html>`; headings on a sheet
+scale with it. The rules of a sheet stay 36px apart at every size, and the
+interface does not change size. A note title that does not fit wraps and grows
+in whole rules.
+
 ## Layout
 
 | Region    | Size           | Content                                              |
@@ -445,8 +477,13 @@ Motion is short and has a job: 160ms for hover, the rail and small state
 changes; 260ms for a setup step arriving. The welcome intro is the one staged
 moment: the boat sails in, the wave draws, the title rises word by word, the
 Next button arrives last, and the boat keeps a slow bob. A review card turns
-over in 560ms and the next one slides in from the right in 320ms. Everything respects
-`prefers-reduced-motion`: animations are skipped and content is simply there.
+over in 560ms and the next one slides in from the right in 320ms. The rail
+opens and closes like a drawer: only its width moves, in 240ms, while its
+buttons and labels keep one layout (the closed rail clips them) and the labels
+fade in over 160ms. Skeleton bars carry a slow 1.6s shimmer and the typing
+dots a 1.2s bounce. Everything respects
+`prefers-reduced-motion`: animations are skipped and content is simply there
+(the rail jumps to its width, skeleton bars and typing dots are still).
 
 ## Components
 
@@ -483,6 +520,18 @@ over in 560ms and the next one slides in from the right in 320ms. Everything res
   `bad`, Hard `warn`, Good `ok`, Easy `info`); the marked one takes the `bg`
   fill and an ink outline. Colour is never the only mark: each has an icon, a
   name and its key.
+- `skeleton` (`ui/Skeleton.tsx`): bars shaped like lines of text, 12px high
+  and fully rounded, 16px apart, in the `bar` colour (`--skel`), the last line
+  shorter. It stands wherever text is loading, in place of a spinner or a
+  "Loading…" line: `Skeleton` for paragraphs (with a taller title bar, or one
+  bar per rule on a sheet), `SkeletonRows` for a list, and `Loading` around
+  them, which says what is loading once as a status. The bars are hidden from
+  a screen reader. A loading screen never shows its empty-state text.
+- `typing-dots`: three 6px dots in `text2` beside the status text of a reply
+  or a study action that is being written. A chat reply shows them with
+  skeleton lines until the first words arrive, then with the text.
+- `text-size-preview`: the corner of a sheet in the setup's Appearance step,
+  with a sample title and two lines at the chosen Text size, on the rules.
 - Chat: the question is an `elevated` bubble on the right, the answer a
   `card` on the left; a citation is a bordered chip with a note icon. The
   message box is a `card` with only Send in it; the mode and the model sit
@@ -496,6 +545,7 @@ explicit in the token file.
 - **Do** use the tokens (`var(--card)`, `bg-card`) instead of literal colours.
 - **Do** keep petrol for actions and focus, and notebook colours for
   notebooks.
+- **Do** show a skeleton where text is loading, and say what is loading once.
 - **Do** keep ruled paper for notes, summaries, flashcards and quizzes.
 - **Do** give every icon button an `aria-label` and a visible focus ring.
 - **Don't** add a colour, radius or font here without adding it to
@@ -503,4 +553,6 @@ explicit in the token file.
 - **Don't** use a status colour as text on the light theme; use the `-text`
   variant.
 - **Don't** let the AI panel or a drawer push the main content.
+- **Don't** use a spinner for text that is on its way, or let a title be cut
+  off where it could wrap.
 - **Don't** animate anything that ignores `prefers-reduced-motion`.

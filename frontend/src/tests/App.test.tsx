@@ -28,10 +28,17 @@ const mocks = vi.hoisted(() => ({
   getNote: vi.fn(),
   importFile: vi.fn(),
   importPDFFile: vi.fn(),
-  getPreferences: vi.fn(async () => ({setupCompleted: true, theme: 'dark', language: 'en'})),
+  getPreferences: vi.fn(
+    async (): Promise<{setupCompleted: boolean; theme: string; language: string; textSize?: string}> => ({
+      setupCompleted: true,
+      theme: 'dark',
+      language: 'en',
+    }),
+  ),
   completeFirstRunSetup: vi.fn(async () => undefined),
   setThemePreference: vi.fn(async () => undefined),
   setInterfaceLanguage: vi.fn(async () => undefined),
+  setTextSizePreference: vi.fn(async () => undefined),
   machineSummary: vi.fn(async () => ({ramGB: 16, vramGB: 8})),
   listNotes: vi.fn(),
   listNotebooks: vi.fn(async (): Promise<unknown[]> => []),
@@ -149,6 +156,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CompleteFirstRunSetup: mocks.completeFirstRunSetup,
   SetThemePreference: mocks.setThemePreference,
   SetInterfaceLanguage: mocks.setInterfaceLanguage,
+  SetTextSizePreference: mocks.setTextSizePreference,
   MachineSummary: mocks.machineSummary,
   ListNotes: mocks.listNotes,
   ListTagsForNote: mocks.listTagsForNote,
@@ -228,6 +236,7 @@ afterEach(() => {
   mocks.completeFirstRunSetup.mockResolvedValue(undefined);
   mocks.setThemePreference.mockResolvedValue(undefined);
   mocks.setInterfaceLanguage.mockResolvedValue(undefined);
+  mocks.setTextSizePreference.mockResolvedValue(undefined);
   mocks.machineSummary.mockResolvedValue({ramGB: 16, vramGB: 8});
   mocks.listNotes.mockResolvedValue([]);
   mocks.listNotebooks.mockResolvedValue([]);
@@ -473,6 +482,23 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('button', {name: 'Create new workspace'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Open existing workspace'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Import notes'})).toBeInTheDocument();
+  });
+
+  it('applies the saved note text size, and a new choice in Settings at once', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'en', textSize: 'large'});
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await waitFor(() => expect(document.documentElement.dataset.textSize).toBe('large'));
+
+    await user.click(await screen.findByRole('button', {name: 'Settings'}));
+    const sizes = within(screen.getByRole('radiogroup', {name: 'Text size'}));
+    expect(sizes.getByRole('radio', {name: 'Large'})).toBeChecked();
+    await user.click(sizes.getByRole('radio', {name: 'Small'}));
+
+    await waitFor(() => expect(document.documentElement.dataset.textSize).toBe('small'));
+    expect(mocks.setTextSizePreference).toHaveBeenLastCalledWith('small');
   });
 
   it('never shows the setup again once it was completed, even with no workspace', async () => {

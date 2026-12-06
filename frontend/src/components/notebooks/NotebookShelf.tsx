@@ -1,10 +1,13 @@
 import type {Notebook} from '../../lib/notebooks';
 import {countLabel, notebookTitle} from '../../lib/notebooks';
 import {Icon} from '../ui/Icon';
+import {Loading, SkeletonRows} from '../ui/Skeleton';
 import {FavoriteToggle} from './FavoriteToggle';
 import {NotebookIcon} from './NotebookIcon';
 
 type NotebookShelfProps = {
+  /** True while the shelf is still being read. */
+  loading?: boolean;
   notebooks: Notebook[];
   onOpen: (notebook: Notebook) => void;
   onNew: () => void;
@@ -12,7 +15,7 @@ type NotebookShelfProps = {
 };
 
 /** The shelf: every notebook, favourites first, and Loose notes. */
-export function NotebookShelf({notebooks, onOpen, onNew, onToggleFavorite}: NotebookShelfProps) {
+export function NotebookShelf({loading = false, notebooks, onOpen, onNew, onToggleFavorite}: NotebookShelfProps) {
   return (
     <div className="lb-scroll">
       <div className="lb-page">
@@ -26,7 +29,12 @@ export function NotebookShelf({notebooks, onOpen, onNew, onToggleFavorite}: Note
             New notebook
           </button>
         </header>
-        <ul className="lb-rl nbl" aria-label="Notebooks">
+        {loading ? (
+          <Loading label="Loading notebooks…" className="lb-skbox">
+            <SkeletonRows rows={5} detail />
+          </Loading>
+        ) : null}
+        <ul className="lb-rl nbl" aria-label="Notebooks" hidden={loading}>
           {notebooks.map((notebook) => {
             const title = notebookTitle(notebook);
             return (

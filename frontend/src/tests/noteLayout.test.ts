@@ -99,7 +99,7 @@ describe('Note screen at a narrow window', () => {
   it('stops every animation under prefers-reduced-motion', () => {
     const reduced = mediaBlock('prefers-reduced-motion: reduce');
     const animated = rulesIn(css.replace(reduced, '')).filter((entry) => /transition:|animation:/.test(entry.body));
-    expect(animated.length).toBeGreaterThan(2);
+    expect(animated.length).toBeGreaterThan(1);
     for (const entry of animated) {
       const last = entry.selector
         .split(/\s+/)

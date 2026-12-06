@@ -1,4 +1,4 @@
-import {useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {shortDate} from '../../lib/notebooks';
 import {BlockEditor} from '../BlockEditor';
@@ -44,6 +44,55 @@ function toolbarPosition(body: HTMLElement | null): {top: number; left: number} 
     top: above >= -36 ? above : first.bottom - frame.top + 4,
     left: Math.max(0, Math.min(first.left - frame.left, frame.width - TOOLBAR_WIDTH)),
   };
+}
+
+/** The distance between two rules of the sheet. */
+const RULE = 36;
+
+/** Makes the title as tall as its lines, in whole rules, so the text under it stays on the rules. */
+function fitToRules(field: HTMLTextAreaElement | null) {
+  if (!field) return;
+  field.style.height = 'auto';
+  field.style.height = `${Math.max(2, Math.ceil(field.scrollHeight / RULE)) * RULE}px`;
+}
+
+/**
+ * The title of the note. It is one line of text that wraps when the sheet is
+ * narrow, so a long title is never cut off; Enter does not start a new line.
+ */
+function NoteTitle({value, onChange}: {value: string; onChange: (title: string) => void}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => fitToRules(ref.current), [value]);
+
+  // The same title takes more lines when the sheet gets narrower.
+  useEffect(() => {
+    const field = ref.current;
+    if (!field || typeof ResizeObserver === 'undefined') return;
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      fitToRules(field);
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <textarea
+      ref={ref}
+      className="lb-ntitle"
+      aria-label="Note title"
+      rows={1}
+      value={value}
+      placeholder="Untitled"
+      onChange={(event) => onChange(event.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.preventDefault();
+      }}
+    />
+  );
 }
 
 /** The ruled sheet: the path to the note, its date, title, tags and text. */
@@ -121,13 +170,7 @@ export function NoteSheet({
             {created}
           </time>
         ) : null}
-        <input
-          className="lb-ntitle"
-          aria-label="Note title"
-          value={note.title}
-          placeholder="Untitled"
-          onChange={(event) => onChange({...note, title: event.target.value})}
-        />
+        <NoteTitle value={note.title} onChange={(title) => onChange({...note, title})} />
         <div className="lb-tags">
           {tags.map((tag) => (
             <button

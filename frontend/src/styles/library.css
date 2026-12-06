@@ -937,9 +937,13 @@
     stroke-width: 3;
   }
   @media (min-width: 641px) {
-    .lb-rail[data-expanded='true'] .lb-rbadge {
-      left: 30px;
+    /* Beside the icon whether the rail is open or closed, so it never jumps. */
+    .lb-rail .lb-rbadge {
+      left: 28px;
       right: auto;
+    }
+    .lb-rail .lb-rbadge.ok {
+      left: 24px;
     }
   }
 

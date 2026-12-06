@@ -84,3 +84,21 @@ func TestImportPDFFileRejectsAPathThePickerDidNotReturn(t *testing.T) {
 		t.Fatal("ImportPDFFile() error = nil for an unpicked path, want a rejection")
 	}
 }
+
+func TestNoteTextSizeIsPersisted(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := NewApp().SetTextSizePreference("small"); err != nil {
+		t.Fatalf("SetTextSizePreference() error = %v", err)
+	}
+	if err := NewApp().SetTextSizePreference("enormous"); err == nil {
+		t.Fatal("SetTextSizePreference(enormous) error = nil, want a rejection")
+	}
+
+	prefs, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if prefs.TextSize != "small" {
+		t.Fatalf("TextSize = %q, want small", prefs.TextSize)
+	}
+}

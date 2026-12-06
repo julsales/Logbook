@@ -55,3 +55,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0047](0047-first-run-setup-shows-once.md) | First-run setup shows once | 2026-12-05 | Accepted |
 | [0048](0048-a-notebook-is-a-folder.md) | A notebook is a folder | 2026-12-05 | Accepted |
 | [0049](0049-review-advances-with-next-and-study-comes-first.md) | A review advances with Next, and Study comes first | 2026-12-05 | Accepted |
+| [0050](0050-note-text-size-is-a-saved-preference.md) | Note text size is a saved preference | 2026-12-05 | Accepted |

@@ -33,6 +33,17 @@ function renderToday(overrides: Partial<Parameters<typeof Today>[0]> = {}) {
 }
 
 describe('Today', () => {
+  it('shows text placeholders while the library is read, never the empty state', () => {
+    renderToday({loading: true, notes: [], notebooks: []});
+
+    expect(screen.getByRole('heading', {level: 1, name: 'Today'})).toBeInTheDocument();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Loading your notes…');
+    expect(status.querySelectorAll('.lb-skl').length).toBeGreaterThan(4);
+    expect(screen.queryByRole('heading', {name: 'What are you studying?'})).not.toBeInTheDocument();
+    expect(screen.queryByText('Recent notes')).not.toBeInTheDocument();
+  });
+
   it('shows the date, the last note to keep writing and the cards due', async () => {
     const user = userEvent.setup();
     const handlers = renderToday();

@@ -203,7 +203,10 @@
   .lb-ntitle {
     width: 100%;
     min-width: 0;
-    height: 72px;
+    display: block;
+    /* One line is two rules tall. A longer title wraps and the field grows
+       in whole rules (NoteSheet sets the height). */
+    min-height: 72px;
     padding: 24px 0 0;
     border: 0;
     background: transparent;
@@ -211,6 +214,9 @@
     font: 500 44px/48px var(--note);
     letter-spacing: -0.015em;
     outline: none;
+    resize: none;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .lb-ntitle::placeholder {
     color: var(--text2);
@@ -333,7 +339,7 @@
     /* Lowers the text so it is written on the rule, as in the note. */
     position: relative;
     top: 6px;
-    font: 400 18px/36px var(--note);
+    font: 400 var(--note-size) / 36px var(--note);
     overflow-wrap: anywhere;
   }
   .lb-sumedit {
@@ -345,7 +351,7 @@
   .lb-sumedit textarea {
     min-height: 216px;
     resize: vertical;
-    font: 400 18px/36px var(--note);
+    font: 400 var(--note-size) / 36px var(--note);
   }
   .lb-sst {
     min-height: 36px;
@@ -710,19 +716,11 @@
     font-size: 15px;
     color: var(--text2);
   }
-  .lb-spin {
-    width: 16px;
-    height: 16px;
-    flex: none;
-    border: 2px solid var(--border);
-    border-top-color: var(--primary);
-    border-radius: 50%;
-    animation: lb-spin 0.8s linear infinite;
-  }
-  @keyframes lb-spin {
-    to {
-      transform: rotate(360deg);
-    }
+  /* A study action at work: what it is doing, over the lines to come. */
+  .lb-pgen {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
   }
   .lb-pchat {
     flex: 1 1 auto;
@@ -1000,10 +998,6 @@
     .lb-seltb button:active {
       transform: none;
     }
-    .lb-spin {
-      animation: none;
-      border-top-color: var(--border);
-    }
   }
 }
 
@@ -1015,7 +1009,8 @@
   /* Lowers the text so it is written on the rule instead of between two. */
   position: relative;
   top: 6px;
-  font-size: 18px;
+  /* The Text size preference. The rule stays 36px apart at every size. */
+  font-size: var(--note-size);
   line-height: 36px;
 }
 .lb-sheet .live-markdown-editor .cm-line {
@@ -1038,17 +1033,17 @@
 }
 .lb-sheet .live-markdown-editor .cm-md-heading-1 {
   padding-top: 36px;
-  font-size: 30px;
+  font-size: min(calc(var(--note-size) * 1.667), 32px);
   line-height: 36px;
   letter-spacing: -0.01em;
 }
 .lb-sheet .live-markdown-editor .cm-md-heading-2 {
   padding-top: 36px;
-  font-size: 24px;
+  font-size: calc(var(--note-size) * 1.333);
   line-height: 36px;
 }
 .lb-sheet .live-markdown-editor .cm-md-heading-3 {
-  font-size: 20px;
+  font-size: calc(var(--note-size) * 1.111);
   line-height: 36px;
 }
 .lb-sheet .live-markdown-editor .cm-md-code-block,
@@ -1071,12 +1066,12 @@
 .lb-sumbody .markdown-body,
 .lb-sumbody .markdown-body :is(p, ul, ol, li, h1, h2, h3, h4, h5, h6, blockquote) {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--note-size);
   line-height: 36px;
   letter-spacing: 0;
 }
 .lb-sumbody .markdown-body :is(h1, h2, h3, h4, h5, h6) {
-  font-size: 20px;
+  font-size: calc(var(--note-size) * 1.111);
   font-weight: 600;
 }
 .lb-sumbody .markdown-body :is(ul, ol),

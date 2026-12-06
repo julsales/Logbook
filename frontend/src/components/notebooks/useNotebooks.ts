@@ -5,6 +5,8 @@ import {normalizeNotebook} from '../../lib/notebooks';
 
 export type NotebooksState = {
   notebooks: Notebook[];
+  /** False until the shelf was read once, so a screen can tell "loading" from "none". */
+  loaded: boolean;
   /** Reads the shelf again. It keeps the last shelf when the read fails. */
   refresh: () => Promise<void>;
   toggleFavorite: (notebook: Notebook) => Promise<void>;
@@ -13,6 +15,7 @@ export type NotebooksState = {
 /** The shelf of the open workspace. */
 export function useNotebooks(onError: (message: string) => void): NotebooksState {
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const load = useRef(0);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -25,6 +28,8 @@ export function useNotebooks(onError: (message: string) => void): NotebooksState
     } catch {
       // The shelf is read alongside the notes, which report a closed or
       // broken workspace themselves.
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
@@ -43,5 +48,5 @@ export function useNotebooks(onError: (message: string) => void): NotebooksState
     [refresh],
   );
 
-  return {notebooks, refresh, toggleFavorite};
+  return {notebooks, loaded, refresh, toggleFavorite};
 }

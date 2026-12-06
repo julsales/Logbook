@@ -17,6 +17,7 @@ import {onWailsEvent} from '../lib/wailsEvents';
 import {MarkdownView} from './MarkdownView';
 import {SideChat} from './SideChat';
 import {Icon} from './ui/Icon';
+import {Skeleton, TypingDots} from './ui/Skeleton';
 
 type AIPanelTab = 'study' | 'chat';
 
@@ -365,10 +366,14 @@ export function AIPanel({
           ) : null}
 
           {progressText || busy ? (
-            <p className="lb-pwork" aria-live="polite">
-              <span className="lb-spin" aria-hidden="true" />
-              {progressText || 'Working…'}
-            </p>
+            <div className="lb-pgen" data-testid="ai-panel-working">
+              <p className="lb-pwork" role="status">
+                <TypingDots />
+                {progressText || 'Working…'}
+              </p>
+              {/* Only the model writes text; saving has nothing to draw. */}
+              {progressText ? <Skeleton lines={4} /> : null}
+            </div>
           ) : null}
 
           {errorText ? (

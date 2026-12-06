@@ -65,6 +65,13 @@ function layoutProblems() {
     const onScreen = box.right > 0 && box.left < width && box.bottom > 0 && box.top < height;
     if (onScreen && (box.right > width + 1 || box.left < -1)) problems.push(`${name(element)} runs off the window`);
   }
+
+  // Text longer than its field is cut off where nobody can read it: a title
+  // must wrap instead.
+  for (const field of document.querySelectorAll('input:not([type]), input[type="text"], textarea')) {
+    if (!field.value || field.clientWidth < 2) continue;
+    if (field.scrollWidth > field.clientWidth + 1) problems.push(`${name(field)} cuts off its text`);
+  }
   return problems;
 }
 

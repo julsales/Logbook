@@ -4,6 +4,7 @@ import {FavoriteToggle} from '../notebooks/FavoriteToggle';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
 import type {NoteSummary} from '../types';
 import {Icon} from '../ui/Icon';
+import {Loading, Skeleton} from '../ui/Skeleton';
 
 /** A model that is downloading; `percent` is -1 while the size is unknown. */
 export type ModelDownload = {
@@ -12,6 +13,8 @@ export type ModelDownload = {
 };
 
 type TodayProps = {
+  /** True while the notes and notebooks are still being read. */
+  loading?: boolean;
   /** Every note, newest first. */
   notes: NoteSummary[];
   notebooks: Notebook[];
@@ -34,7 +37,7 @@ const RECENT_NOTES = 4;
 /** The home screen: pick up the last note, review, the notebooks, recent notes. */
 export function Today(props: TodayProps) {
   const hasNotebooks = props.notebooks.some((notebook) => !notebook.loose);
-  if (props.notes.length === 0 && !hasNotebooks) return <TodayEmpty {...props} />;
+  if (!props.loading && props.notes.length === 0 && !hasNotebooks) return <TodayEmpty {...props} />;
 
   const {notes, notebooks, placements, dueCount, today = new Date()} = props;
   const lastNote = notes[0];
@@ -55,85 +58,89 @@ export function Today(props: TodayProps) {
           </button>
         </header>
 
-        <div className="lb-hgrid">
-          <section className="lb-hk" aria-label="Pick up where you left off">
-            <div className="lb-hka">
-              {lastNote ? (
-                <button className="lb-hp" type="button" onClick={() => props.onOpenNote(lastNote.id)}>
-                  <Icon name="pencil" />
+        {props.loading ? (
+          <TodayLoading />
+        ) : (
+          <div className="lb-hgrid">
+            <section className="lb-hk" aria-label="Pick up where you left off">
+              <div className="lb-hka">
+                {lastNote ? (
+                  <button className="lb-hp" type="button" onClick={() => props.onOpenNote(lastNote.id)}>
+                    <Icon name="pencil" />
+                    <span className="lb-hpt">
+                      <b>Keep writing</b> <span className="lb-lbl">{lastNote.title}</span>
+                    </span>
+                    <Icon name="chevronRight" small />
+                  </button>
+                ) : (
+                  <button className="lb-hp" type="button" onClick={props.onNewNote}>
+                    <Icon name="pencil" />
+                    <span className="lb-hpt">
+                      <b>Start writing</b> <span className="lb-lbl">A new note</span>
+                    </span>
+                    <Icon name="chevronRight" small />
+                  </button>
+                )}
+                <button className="lb-hp rev" type="button" onClick={props.onReview}>
                   <span className="lb-hpt">
-                    <b>Keep writing</b> <span className="lb-lbl">{lastNote.title}</span>
+                    <b>Review</b> <span className="lb-lbl">{dueLabel(dueCount)}</span>
+                  </span>{' '}
+                  <span className="lb-btn p">
+                    <Icon name="study" small />
+                    Start
                   </span>
-                  <Icon name="chevronRight" small />
                 </button>
-              ) : (
-                <button className="lb-hp" type="button" onClick={props.onNewNote}>
-                  <Icon name="pencil" />
-                  <span className="lb-hpt">
-                    <b>Start writing</b> <span className="lb-lbl">A new note</span>
-                  </span>
-                  <Icon name="chevronRight" small />
-                </button>
-              )}
-              <button className="lb-hp rev" type="button" onClick={props.onReview}>
-                <span className="lb-hpt">
-                  <b>Review</b> <span className="lb-lbl">{dueLabel(dueCount)}</span>
-                </span>{' '}
-                <span className="lb-btn p">
-                  <Icon name="study" small />
-                  Start
-                </span>
-              </button>
-            </div>
-            <DeskSketch />
-          </section>
-
-          <section className="lb-hsec" aria-labelledby="today-notebooks">
-            <div className="lb-hsh">
-              <h2 className="lb-h2" id="today-notebooks">
-                Notebooks
-              </h2>
-              <span className="lb-lbl">Favorites first</span>
-            </div>
-            <div className="lb-nbs" data-count={strip.length}>
-              {strip.map((notebook) => {
-                const title = notebookTitle(notebook);
-                return (
-                  <div className="lb-nbi" key={notebook.loose ? '\u0000loose' : notebook.name}>
-                    <button className="lb-nbm" type="button" onClick={() => props.onOpenNotebook(notebook)}>
-                      <NotebookIcon notebook={notebook} />
-                      <span>{title}</span>
-                    </button>
-                    <FavoriteToggle
-                      name={title}
-                      favorite={notebook.favorite}
-                      onToggle={() => props.onToggleFavorite(notebook)}
-                    />
-                  </div>
-                );
-              })}
-              <button className="lb-nbm all" type="button" onClick={props.onAllNotebooks}>
-                <span>All notebooks</span>
-                <Icon name="arrowRight" small />
-              </button>
-            </div>
-          </section>
-
-          {notes.length > 0 ? (
-            <section className="lb-hsec" aria-labelledby="today-recent">
-              <h2 className="lb-h2" id="today-recent">
-                Recent notes
-              </h2>
-              <ul className="lb-rg">
-                {notes.slice(0, RECENT_NOTES).map((note) => (
-                  <li key={note.id}>
-                    <RecentNote note={note} placement={placements.get(note.id)} onOpen={props.onOpenNote} />
-                  </li>
-                ))}
-              </ul>
+              </div>
+              <DeskSketch />
             </section>
-          ) : null}
-        </div>
+
+            <section className="lb-hsec" aria-labelledby="today-notebooks">
+              <div className="lb-hsh">
+                <h2 className="lb-h2" id="today-notebooks">
+                  Notebooks
+                </h2>
+                <span className="lb-lbl">Favorites first</span>
+              </div>
+              <div className="lb-nbs" data-count={strip.length}>
+                {strip.map((notebook) => {
+                  const title = notebookTitle(notebook);
+                  return (
+                    <div className="lb-nbi" key={notebook.loose ? '\u0000loose' : notebook.name}>
+                      <button className="lb-nbm" type="button" onClick={() => props.onOpenNotebook(notebook)}>
+                        <NotebookIcon notebook={notebook} />
+                        <span>{title}</span>
+                      </button>
+                      <FavoriteToggle
+                        name={title}
+                        favorite={notebook.favorite}
+                        onToggle={() => props.onToggleFavorite(notebook)}
+                      />
+                    </div>
+                  );
+                })}
+                <button className="lb-nbm all" type="button" onClick={props.onAllNotebooks}>
+                  <span>All notebooks</span>
+                  <Icon name="arrowRight" small />
+                </button>
+              </div>
+            </section>
+
+            {notes.length > 0 ? (
+              <section className="lb-hsec" aria-labelledby="today-recent">
+                <h2 className="lb-h2" id="today-recent">
+                  Recent notes
+                </h2>
+                <ul className="lb-rg">
+                  {notes.slice(0, RECENT_NOTES).map((note) => (
+                    <li key={note.id}>
+                      <RecentNote note={note} placement={placements.get(note.id)} onOpen={props.onOpenNote} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -170,6 +177,44 @@ function RecentNote({note, placement, onOpen}: RecentNoteProps) {
         ) : null}
       </span>
     </button>
+  );
+}
+
+/** Today before the library is read: bars where the text of each section will be. */
+function TodayLoading() {
+  return (
+    <Loading label="Loading your notes…" className="lb-hgrid">
+      <div className="lb-hk">
+        <div className="lb-hka">
+          <div className="lb-skc">
+            <Skeleton lines={2} />
+          </div>
+          <div className="lb-skc">
+            <Skeleton lines={2} />
+          </div>
+        </div>
+      </div>
+      <div className="lb-hsec">
+        <Skeleton title lines={0} />
+        <div className="lb-skg">
+          {Array.from({length: 5}, (_, index) => (
+            <div className="lb-skc" key={index}>
+              <Skeleton lines={1} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="lb-hsec">
+        <Skeleton title lines={0} />
+        <div className="lb-skg n4">
+          {Array.from({length: 4}, (_, index) => (
+            <div className="lb-skc tall" key={index}>
+              <Skeleton lines={3} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </Loading>
   );
 }
 

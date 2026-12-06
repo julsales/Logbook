@@ -301,6 +301,19 @@ describe('Settings wireframe', () => {
     expect(screen.getByRole('button', {name: 'Toggle theme'})).toBeInTheDocument();
   });
 
+  it('offers the note text size under Personalization and reports the choice', async () => {
+    const onTextSizeChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Settings ollamaReady textSize="small" onTextSizeChange={onTextSizeChange} />);
+
+    const sizes = within(screen.getByRole('radiogroup', {name: 'Text size'}));
+    expect(sizes.getByRole('radio', {name: 'Small'})).toBeChecked();
+
+    await user.click(sizes.getByRole('radio', {name: 'Large'}));
+
+    expect(onTextSizeChange).toHaveBeenCalledWith('large');
+  });
+
   it('gives every section tab an icon and marks only the open one as current', async () => {
     const user = userEvent.setup();
     render(<Settings ollamaReady />);

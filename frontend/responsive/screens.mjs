@@ -97,6 +97,8 @@ export const SCREENS = [
       ['heading', 'Choose how it looks'],
       ['radio', /Light paper/],
       ['radio', /Dark desk/],
+      ['radio', 'Small'],
+      ['radio', 'Large'],
       ['button', 'Continue'],
       ['button', 'Back'],
     ],
@@ -329,6 +331,7 @@ export const SCREENS = [
       ['button', 'AI and Chat'],
       ['button', 'Account'],
       ['button', 'Toggle theme'],
+      ['radio', 'Large'],
     ],
   },
   {

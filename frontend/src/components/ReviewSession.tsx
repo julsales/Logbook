@@ -5,6 +5,7 @@ import type {ReviewScope} from '../lib/review';
 import {countLabel} from '../lib/notebooks';
 import {Icon} from './ui/Icon';
 import type {IconName} from './ui/Icon';
+import {Loading, Skeleton} from './ui/Skeleton';
 import type {DueCard, ReviewRating} from './types';
 
 export {formatIntervalLabel};
@@ -196,9 +197,9 @@ export function ReviewSession({
   if (loading) {
     return (
       <div className="lb-focus fdone">
-        <p className="lb-lbl" role="status">
-          Loading due cards…
-        </p>
+        <Loading label="Loading due cards…" className="lb-skc card">
+          <Skeleton title lines={3} />
+        </Loading>
       </div>
     );
   }
