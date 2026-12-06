@@ -1,3 +1,4 @@
+import {useT} from '../i18n';
 import {Skeleton, TypingDots} from './ui/Skeleton';
 
 type ChatGenerationStatusProps = {
@@ -12,12 +13,19 @@ type ChatGenerationStatusProps = {
  * dots, what is happening, and Stop. Only the status text is announced.
  */
 export function ChatGenerationStatus({stopping, waiting = false, onStop}: ChatGenerationStatusProps) {
+  const t = useT();
   return (
     <div className={`lb-m a gen${waiting ? ' wait' : ''}`} data-role="assistant" data-waiting={waiting || undefined}>
       <TypingDots />
-      <p role="status">{stopping ? 'Stopping…' : 'Generating response…'}</p>
-      <button className="lb-btn" type="button" aria-label="Stop generating" disabled={stopping} onClick={onStop}>
-        Stop
+      <p role="status">{stopping ? t('chat.stopping') : t('chat.generating')}</p>
+      <button
+        className="lb-btn"
+        type="button"
+        aria-label={t('chat.stopGenerating')}
+        disabled={stopping}
+        onClick={onStop}
+      >
+        {t('chat.stop')}
       </button>
       {waiting ? <Skeleton lines={3} /> : null}
     </div>

@@ -2,23 +2,25 @@ import {useEffect, useState} from 'react';
 import type {ReactNode} from 'react';
 import {LogFilePath} from '../../wailsjs/go/main/App';
 import {CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
-import {LANGUAGES} from './firstrun/SetupScreens';
+import {useT} from '../i18n';
+import type {LanguagePreference, MessageKey} from '../i18n';
 import {SettingsAI} from './SettingsAI';
 import type {TextSize} from '../lib/preferences';
 import type {Theme} from './types';
 import {Icon} from './ui/Icon';
 import type {IconName} from './ui/Icon';
+import {LanguageSelect} from './ui/LanguageSelect';
 import {TextSizeChoice} from './ui/TextSizeChoice';
 
 type SettingsSection = 'personalization' | 'workspace' | 'sync' | 'integrations' | 'ai' | 'account';
 
-const NAV: {id: SettingsSection; label: string; icon: IconName}[] = [
-  {id: 'personalization', label: 'Personalization', icon: 'palette'},
-  {id: 'workspace', label: 'Workspace', icon: 'folder'},
-  {id: 'sync', label: 'Sync', icon: 'sync'},
-  {id: 'integrations', label: 'Integrations', icon: 'integrations'},
-  {id: 'ai', label: 'AI and Chat', icon: 'ai'},
-  {id: 'account', label: 'Account', icon: 'account'},
+const NAV: {id: SettingsSection; label: MessageKey; icon: IconName}[] = [
+  {id: 'personalization', label: 'settings.personalization', icon: 'palette'},
+  {id: 'workspace', label: 'settings.workspace', icon: 'folder'},
+  {id: 'sync', label: 'settings.sync', icon: 'sync'},
+  {id: 'integrations', label: 'settings.integrations', icon: 'integrations'},
+  {id: 'ai', label: 'settings.ai', icon: 'ai'},
+  {id: 'account', label: 'settings.account', icon: 'account'},
 ];
 
 function safeCall<T>(fn: unknown, fallback: T): Promise<T> {
@@ -33,26 +35,27 @@ function safeCall<T>(fn: unknown, fallback: T): Promise<T> {
 type SettingsProps = {
   ollamaReady?: boolean;
   theme?: Theme;
-  /** Interface language preference. It is stored only; the interface is not translated. */
-  language?: string;
+  /** The interface language the person picked; Auto follows the system language. */
+  language?: LanguagePreference;
   /** The size of note text. */
   textSize?: TextSize;
   workspaceLabel?: string;
   onToggleTheme?: () => void;
-  onLanguageChange?: (code: string) => void;
+  onLanguageChange?: (code: LanguagePreference) => void;
   onTextSizeChange?: (size: TextSize) => void;
 };
 
 export function Settings({
   ollamaReady = false,
   theme = 'dark',
-  language = 'en',
+  language = 'auto',
   textSize = 'medium',
-  workspaceLabel = 'No workspace open',
+  workspaceLabel,
   onToggleTheme,
   onLanguageChange,
   onTextSizeChange,
 }: SettingsProps) {
+  const t = useT();
   const [section, setSection] = useState<SettingsSection>('personalization');
   const [installFocusToken, setInstallFocusToken] = useState(0);
   const [logPath, setLogPath] = useState('');
@@ -72,14 +75,14 @@ export function Settings({
 
   return (
     <div className="lb-setscroll paper-scrollbar">
-      <section className="lb-set" aria-label="Settings" data-testid="settings-page">
+      <section className="lb-set" aria-label={t('settings.title')} data-testid="settings-page">
         <header className="lb-seth">
-          <p className="lb-eyebrow">Preferences</p>
-          <h1 className="lb-h1">Settings</h1>
-          <p className="lb-lbl">Preferences, workspace, sync, integrations, AI, and account controls.</p>
+          <p className="lb-eyebrow">{t('settings.eyebrow')}</p>
+          <h1 className="lb-h1">{t('settings.title')}</h1>
+          <p className="lb-lbl">{t('settings.subtitle')}</p>
         </header>
 
-        <nav className="lb-snav" aria-label="Settings sections">
+        <nav className="lb-snav" aria-label={t('settings.sections')}>
           {NAV.map((item) => (
             <button
               type="button"
@@ -88,46 +91,32 @@ export function Settings({
               onClick={() => setSection(item.id)}
             >
               <Icon name={item.icon} small />
-              {item.label}
+              {t(item.label)}
             </button>
           ))}
         </nav>
 
         {section === 'personalization' ? (
-          <SettingsPanel id="settings-personalization" title="Personalization">
-            <SettingsGroup title="Basics">
+          <SettingsPanel id="settings-personalization" title={t('settings.personalization')}>
+            <SettingsGroup title={t('settings.basics')}>
               <SettingRow
-                label="Theme"
-                description={`Switch between dark desk and light paper. Now ${theme === 'dark' ? 'dark desk' : 'light paper'}.`}
+                label={t('settings.theme')}
+                description={t('settings.themeDescription', {
+                  theme: theme === 'dark' ? t('settings.darkDesk') : t('settings.lightPaper'),
+                })}
               >
                 <button className="lb-btn" type="button" onClick={onToggleTheme}>
                   <Icon name={theme === 'dark' ? 'moon' : 'sun'} small />
-                  Toggle theme
+                  {t('settings.toggleTheme')}
                 </button>
               </SettingRow>
-              <SettingRow
-                label="Language"
-                description="Your preferred language is saved. Logbook is in English for now, and your notes stay as written."
-              >
+              <SettingRow label={t('settings.language')} description={t('settings.languageDescription')}>
                 <label>
-                  <span className="lb-vh">Language</span>
-                  <select
-                    className="lb-in"
-                    value={language}
-                    onChange={(event) => onLanguageChange?.(event.target.value)}
-                  >
-                    {LANGUAGES.map((option) => (
-                      <option key={option.code} value={option.code} lang={option.code}>
-                        {option.name}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="lb-vh">{t('settings.language')}</span>
+                  <LanguageSelect value={language} onChange={(code) => onLanguageChange?.(code)} />
                 </label>
               </SettingRow>
-              <SettingRow
-                label="Text size"
-                description="Applies to the note you are reading or writing, and to its summaries."
-              >
+              <SettingRow label={t('settings.textSize')} description={t('settings.textSizeDescription')}>
                 <TextSizeChoice
                   name="settings-text-size"
                   value={textSize}
@@ -139,27 +128,28 @@ export function Settings({
         ) : null}
 
         {section === 'workspace' ? (
-          <SettingsPanel id="settings-workspace" title="Workspace">
-            <SettingsGroup title="Storage">
-              <SettingRow label="Current workspace" description={workspaceLabel} mono />
-              <SettingRow label="Logs" description={logPath || 'Not available'} mono />
+          <SettingsPanel id="settings-workspace" title={t('settings.workspace')}>
+            <SettingsGroup title={t('settings.storage')}>
+              <SettingRow
+                label={t('settings.currentWorkspace')}
+                description={workspaceLabel ?? t('app.noWorkspace')}
+                mono
+              />
+              <SettingRow label={t('settings.logs')} description={logPath || t('settings.notAvailable')} mono />
             </SettingsGroup>
           </SettingsPanel>
         ) : null}
 
-        {section === 'sync' ? <ComingSoon title="Sync" copy="Device sync is not in this build." /> : null}
+        {section === 'sync' ? <ComingSoon id="sync" title={t('settings.sync')} copy={t('settings.syncCopy')} /> : null}
 
         {section === 'integrations' ? (
-          <ComingSoon
-            title="Integrations"
-            copy="Notion, Drive, and bidirectional Obsidian sync are not in this build. Import stays in the sidebar."
-          />
+          <ComingSoon id="integrations" title={t('settings.integrations')} copy={t('settings.integrationsCopy')} />
         ) : null}
 
         {section === 'ai' ? <SettingsAI ollamaReady={ollamaReady} installFocusToken={installFocusToken} /> : null}
 
         {section === 'account' ? (
-          <ComingSoon title="Account" copy="Licensing and device activations are not in this build." />
+          <ComingSoon id="account" title={t('settings.account')} copy={t('settings.accountCopy')} />
         ) : null}
       </section>
     </div>
@@ -209,10 +199,11 @@ function SettingRow({
   );
 }
 
-function ComingSoon({title, copy}: {title: string; copy: string}) {
+function ComingSoon({id, title, copy}: {id: string; title: string; copy: string}) {
+  const t = useT();
   return (
-    <SettingsPanel id={`settings-${title.toLowerCase()}`} title={title}>
-      <SettingsGroup title="Not in this build">
+    <SettingsPanel id={`settings-${id}`} title={title}>
+      <SettingsGroup title={t('settings.notInBuild')}>
         <SettingRow label={title} description={copy} />
       </SettingsGroup>
     </SettingsPanel>

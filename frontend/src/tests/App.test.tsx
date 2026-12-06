@@ -3,6 +3,7 @@ import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import App from '../App';
+import {setLanguage} from '../i18n';
 import {resetQuizGeneration} from '../components/quiz/quizGeneration';
 import {WORKSPACE_ERROR} from '../lib/workspaceErrors';
 import noteCss from '../styles/note.css?raw';
@@ -39,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   completeFirstRunSetup: vi.fn(async () => undefined),
   setThemePreference: vi.fn(async () => undefined),
   setInterfaceLanguage: vi.fn(async () => undefined),
+  systemInterfaceLanguage: vi.fn(async () => ''),
   setTextSizePreference: vi.fn(async () => undefined),
   machineSummary: vi.fn(async () => ({ramGB: 16, vramGB: 8})),
   listNotes: vi.fn(),
@@ -161,6 +163,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CompleteFirstRunSetup: mocks.completeFirstRunSetup,
   SetThemePreference: mocks.setThemePreference,
   SetInterfaceLanguage: mocks.setInterfaceLanguage,
+  SystemInterfaceLanguage: mocks.systemInterfaceLanguage,
   SetTextSizePreference: mocks.setTextSizePreference,
   MachineSummary: mocks.machineSummary,
   ListNotes: mocks.listNotes,
@@ -248,6 +251,8 @@ afterEach(() => {
   mocks.completeFirstRunSetup.mockResolvedValue(undefined);
   mocks.setThemePreference.mockResolvedValue(undefined);
   mocks.setInterfaceLanguage.mockResolvedValue(undefined);
+  mocks.systemInterfaceLanguage.mockResolvedValue('');
+  setLanguage('en');
   mocks.setTextSizePreference.mockResolvedValue(undefined);
   mocks.machineSummary.mockResolvedValue({ramGB: 16, vramGB: 8});
   mocks.listNotes.mockResolvedValue([]);
@@ -1879,6 +1884,43 @@ describe('Logbook app shell', () => {
       expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:4b');
     });
     expect(screen.getByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:4b');
+  });
+
+  it('translates the whole interface from Settings, at once, and remembers the choice', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', {name: 'Settings'}));
+    await user.selectOptions(await screen.findByRole('combobox', {name: 'Language'}), 'pt-BR');
+
+    expect(await screen.findByRole('heading', {name: 'Configurações'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Hoje'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Estudar'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Study'})).not.toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('pt-BR');
+    expect(mocks.setInterfaceLanguage).toHaveBeenCalledWith('pt-BR');
+
+    await user.selectOptions(screen.getByRole('combobox', {name: 'Idioma'}), 'en');
+    expect(await screen.findByRole('heading', {name: 'Settings'})).toBeInTheDocument();
+    expect(mocks.setInterfaceLanguage).toHaveBeenLastCalledWith('en');
+  });
+
+  it('opens in Portuguese on a computer set to Portuguese when the language is left on Auto', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: ''});
+    mocks.systemInterfaceLanguage.mockResolvedValue('pt-BR');
+    render(<App />);
+
+    expect(await screen.findByRole('button', {name: 'Hoje'})).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Configurações'}));
+    expect(await screen.findByRole('combobox', {name: 'Idioma'})).toHaveValue('auto');
+  });
+
+  it('keeps English on a Portuguese computer when English was picked', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'en'});
+    mocks.systemInterfaceLanguage.mockResolvedValue('pt-BR');
+    render(<App />);
+
+    expect(await screen.findByRole('button', {name: 'Today'})).toBeInTheDocument();
   });
 
   it('opens Settings from the sidebar as the wireframe settings page', async () => {

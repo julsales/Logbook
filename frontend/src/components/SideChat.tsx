@@ -16,7 +16,8 @@ import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {chatMessages} from './classes';
 import {ChatModeMenu} from './ChatModeMenu';
-import {CHAT_MODE_OPTIONS} from './chatModes';
+import {t as translate, useT} from '../i18n';
+import {chatModeOptions} from './chatModes';
 import type {ChatMode} from './chatModes';
 import {MarkdownView} from './MarkdownView';
 import {ModelPicker} from './ModelPicker';
@@ -139,6 +140,7 @@ export function SideChat({
   onSent,
   onQuizStarted,
 }: SideChatProps) {
+  const t = useT();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
@@ -186,7 +188,7 @@ export function SideChat({
     } catch {
       if (loadEpochRef.current !== epoch) return;
       setTranscriptLoaded(true);
-      setErrorText('Could not load chat history.');
+      setErrorText(translate('chat.loadHistoryFailed'));
     }
   }, [noteId, open]);
 
@@ -282,7 +284,7 @@ export function SideChat({
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
       finish(jobId, {
         kind: 'error',
-        message: String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.',
+        message: String(payload?.message ?? payload?.Message ?? '').trim() || translate('chat.chatFailed'),
       });
     });
 
@@ -316,7 +318,7 @@ export function SideChat({
       actionJobRef.current = '';
       setActionBusy(false);
       setActionStatus('');
-      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat action failed.');
+      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || translate('chat.chatActionFailed'));
     });
 
     return () => {
@@ -351,13 +353,13 @@ export function SideChat({
         removePendingUserMessage(pendingUserId);
         if (outcome.current) {
           setInput((current) => current || text);
-          setNotice('Reply stopped. Your question is back in the message box.');
+          setNotice(translate('chat.replyStopped'));
         }
         return;
       }
       if (outcome.kind === 'error') {
         removePendingUserMessage(pendingUserId);
-        if (outcome.current) setErrorText(outcome.message ?? 'Chat failed.');
+        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
       }
       // Token events are unordered, so show the persisted transcript once a reply ends.
       if (outcome.kind === 'done' && outcome.current && noteIdRef.current === sentFor) void loadMessages();
@@ -381,7 +383,7 @@ export function SideChat({
     } catch (err) {
       if (!failed(run)) return;
       removePendingUserMessage(pendingUserId);
-      setErrorText(err instanceof Error ? err.message : 'Could not send message.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.sendFailed'));
     }
   }
 
@@ -389,18 +391,18 @@ export function SideChat({
     if (actionDisabled) return;
     const draftSource = trimmedSelection || noteBody.trim();
     if (!draftSource) {
-      setSelectionMessage('Select text in the note, or add note body, to draft flashcards.');
+      setSelectionMessage(translate('chat.selectForFlashcards'));
       return;
     }
     setSelectionMessage('');
     setErrorText('');
     setActionBusy(true);
-    setActionStatus('Generating flashcards…');
+    setActionStatus(translate('chat.generatingFlashcards'));
     const request = actionRequestRef.current;
     try {
       const jobID = String((await StartChatAction(noteId, modelID, 'draft_flashcards', draftSource)) ?? '');
       if (actionRequestRef.current !== request) return;
-      if (!jobID) throw new Error('Could not draft flashcards.');
+      if (!jobID) throw new Error(translate('chat.draftFlashcardsFailed'));
       actionJobRef.current = jobID;
       const outcome = actionOutcomeRef.current.get(jobID);
       if (outcome) {
@@ -409,7 +411,7 @@ export function SideChat({
         setActionBusy(false);
         setActionStatus('');
         if (outcome.error)
-          setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || 'Chat action failed.');
+          setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || translate('chat.chatActionFailed'));
         else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
       }
     } catch (err) {
@@ -417,7 +419,7 @@ export function SideChat({
         actionJobRef.current = '';
         setActionBusy(false);
         setActionStatus('');
-        setErrorText(err instanceof Error ? err.message : 'Could not draft flashcards.');
+        setErrorText(err instanceof Error ? err.message : translate('chat.draftFlashcardsFailed'));
       }
     }
   }
@@ -425,18 +427,18 @@ export function SideChat({
   async function handleSummarizeSelection() {
     if (actionDisabled) return;
     if (!trimmedSelection) {
-      setSelectionMessage('Select text in the note to use selection actions.');
+      setSelectionMessage(translate('chat.selectForActions'));
       return;
     }
     setSelectionMessage('');
     setErrorText('');
     setActionBusy(true);
-    setActionStatus('Summarizing selection…');
+    setActionStatus(translate('chat.summarizingSelection'));
     try {
       const raw = await ProposeChatAction(noteId, 'summarize_selection', trimmedSelection);
       setProposal(normalizeProposal(raw));
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not summarize selection.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.summarizeFailed'));
     } finally {
       setActionBusy(false);
       setActionStatus('');
@@ -446,18 +448,18 @@ export function SideChat({
   async function handleExplainSelection() {
     if (actionDisabled) return;
     if (!trimmedSelection) {
-      setSelectionMessage('Select text in the note to use selection actions.');
+      setSelectionMessage(translate('chat.selectForActions'));
       return;
     }
     setSelectionMessage('');
     setErrorText('');
     setActionBusy(true);
-    setActionStatus('Explaining selection…');
+    setActionStatus(translate('chat.explainingSelection'));
     try {
       const raw = await ProposeChatAction(noteId, 'explain_selection', trimmedSelection);
       setProposal(normalizeProposal(raw));
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not explain selection.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.explainFailed'));
     } finally {
       setActionBusy(false);
       setActionStatus('');
@@ -469,12 +471,12 @@ export function SideChat({
     setSelectionMessage('');
     setErrorText('');
     setActionBusy(true);
-    setActionStatus('Generating quiz…');
+    setActionStatus(translate('chat.generatingQuiz'));
     const request = actionRequestRef.current;
     try {
       const jobID = String((await StartChatAction(noteId, modelID, 'start_quiz', trimmedSelection)) ?? '');
       if (actionRequestRef.current !== request) return;
-      if (!jobID) throw new Error('Could not start quiz.');
+      if (!jobID) throw new Error(translate('chat.startQuizFailed'));
       actionJobRef.current = jobID;
       const outcome = actionOutcomeRef.current.get(jobID);
       if (outcome) {
@@ -483,7 +485,7 @@ export function SideChat({
         setActionBusy(false);
         setActionStatus('');
         if (outcome.error)
-          setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || 'Chat action failed.');
+          setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || translate('chat.chatActionFailed'));
         else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
       }
     } catch (err) {
@@ -491,7 +493,7 @@ export function SideChat({
         actionJobRef.current = '';
         setActionBusy(false);
         setActionStatus('');
-        setErrorText(err instanceof Error ? err.message : 'Could not start quiz.');
+        setErrorText(err instanceof Error ? err.message : translate('chat.startQuizFailed'));
       }
     }
   }
@@ -499,7 +501,7 @@ export function SideChat({
   async function handleConfirmFlashcards() {
     if (!proposal) return;
     setActionBusy(true);
-    setActionStatus('Confirming flashcards…');
+    setActionStatus(translate('chat.confirmingFlashcards'));
     setErrorText('');
     try {
       await ConfirmChatStudyFlashcards(noteId, proposal.id);
@@ -509,7 +511,7 @@ export function SideChat({
         setProposal(null);
         return;
       }
-      setErrorText(err instanceof Error ? err.message : 'Could not confirm flashcards.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.confirmFailed'));
     } finally {
       setActionBusy(false);
       setActionStatus('');
@@ -533,7 +535,7 @@ export function SideChat({
       setProposal(null);
     } catch (err) {
       if (actionRequestRef.current !== request) return;
-      setErrorText(err instanceof Error ? err.message : 'Could not dismiss proposal.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.dismissFailed'));
     } finally {
       if (actionRequestRef.current === request) setActionBusy(false);
     }
@@ -542,7 +544,7 @@ export function SideChat({
   async function handleStartTypedQuiz() {
     if (!proposal || proposal.kind !== 'start_quiz' || !proposal.candidate) return;
     setActionBusy(true);
-    setActionStatus('Starting generated quiz…');
+    setActionStatus(translate('chat.startingQuiz'));
     setErrorText('');
     try {
       const quiz = await StartChatQuiz(noteId, proposal.id);
@@ -553,16 +555,14 @@ export function SideChat({
         setProposal(null);
         return;
       }
-      setErrorText(err instanceof Error ? err.message : 'Could not start quiz.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.startQuizFailed'));
     } finally {
       setActionBusy(false);
       setActionStatus('');
     }
   }
 
-  const chatDisabledCopy = !ollamaReady ? (
-    <p className="lb-lbl">Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.</p>
-  ) : null;
+  const chatDisabledCopy = !ollamaReady ? <p className="lb-lbl">{translate('chat.localNotReady')}</p> : null;
 
   return (
     <>
@@ -585,12 +585,12 @@ export function SideChat({
           <div
             ref={messagesContainerRef}
             className={chatMessages}
-            aria-label="Chat messages"
+            aria-label={t('chat.chatMessages')}
             aria-busy={status !== 'idle'}
             onScroll={onMessagesScroll}
           >
             {!transcriptLoaded && messages.length === 0 ? (
-              <Loading label="Loading conversation…" className="lb-skchat">
+              <Loading label={t('chat.loadingConversation')} className="lb-skchat">
                 <div className="lb-m u">
                   <Skeleton lines={1} />
                 </div>
@@ -599,7 +599,7 @@ export function SideChat({
                 </div>
               </Loading>
             ) : messages.length === 0 ? (
-              <p className="lb-lbl">Ask a question about the note you're reading.</p>
+              <p className="lb-lbl">{t('chat.emptyNote')}</p>
             ) : (
               messages.map((message) => (
                 <div
@@ -620,7 +620,7 @@ export function SideChat({
             ) : null}
           </div>
 
-          <section className="lb-pacts" aria-label="Chat study actions" aria-busy={actionBusy}>
+          <section className="lb-pacts" aria-label={t('chat.studyActions')} aria-busy={actionBusy}>
             {actionStatus ? (
               <p className="lb-lbl" role="status" aria-live="polite">
                 {actionStatus}
@@ -636,7 +636,7 @@ export function SideChat({
                   void handleDraftFlashcards();
                 }}
               >
-                Generate flashcards
+                {t('chat.generateFlashcards')}
               </button>
               <button
                 className="lb-btn"
@@ -646,7 +646,7 @@ export function SideChat({
                   void handleStartQuiz();
                 }}
               >
-                Generate quiz
+                {t('chat.generateQuiz')}
               </button>
               <button
                 className="lb-btn"
@@ -656,7 +656,7 @@ export function SideChat({
                   void handleSummarizeSelection();
                 }}
               >
-                Summarize selection
+                {t('chat.summarizeSelection')}
               </button>
               <button
                 className="lb-btn"
@@ -666,7 +666,7 @@ export function SideChat({
                   void handleExplainSelection();
                 }}
               >
-                Explain selection
+                {t('chat.explainSelection')}
               </button>
             </div>
             {proposal ? (
@@ -687,7 +687,7 @@ export function SideChat({
                       void handleDismissProposal();
                     }}
                   >
-                    Dismiss
+                    {t('chat.dismiss')}
                   </button>
                   {proposal.kind === 'draft_flashcards' ? (
                     <button
@@ -698,7 +698,7 @@ export function SideChat({
                         void handleConfirmFlashcards();
                       }}
                     >
-                      Confirm
+                      {t('chat.confirm')}
                     </button>
                   ) : null}
                   {proposal.kind === 'start_quiz' && proposal.candidate ? (
@@ -710,7 +710,7 @@ export function SideChat({
                         void handleStartTypedQuiz();
                       }}
                     >
-                      Start generated quiz
+                      {t('chat.startGeneratedQuiz')}
                     </button>
                   ) : null}
                 </div>
@@ -731,8 +731,8 @@ export function SideChat({
           <div className="lb-cbox">
             <textarea
               rows={1}
-              placeholder="Ask about this note…"
-              aria-label="Chat message"
+              placeholder={t('chat.askAboutNote')}
+              aria-label={t('chat.chatMessage')}
               value={input}
               disabled={!ollamaReady}
               onChange={(event) => setInput(event.target.value)}
@@ -744,12 +744,18 @@ export function SideChat({
                 }
               }}
             />
-            <button className="lb-ib" type="submit" aria-label="Send" title="Send" disabled={sendDisabled}>
+            <button
+              className="lb-ib"
+              type="submit"
+              aria-label={t('chat.send')}
+              title={t('chat.send')}
+              disabled={sendDisabled}
+            >
               <Icon name="arrowUp" small />
             </button>
           </div>
           <div className="lb-cbar">
-            <ChatModeMenu options={CHAT_MODE_OPTIONS} value={mode} disabled={!ollamaReady} onChange={setMode} />
+            <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
             <ModelPicker />
           </div>
         </form>
@@ -817,11 +823,12 @@ function normalizeProposal(raw: {
 }
 
 function TypedProposalPreview({candidate}: {candidate: StudyCandidate}) {
+  const t = useT();
   const items = Array.isArray(candidate.items) ? candidate.items : [];
   return (
     <div className="flex flex-col gap-2">
       <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-        {candidate.kind === 'quiz' ? 'Quiz questions' : 'Flashcards'}
+        {candidate.kind === 'quiz' ? t('chat.quizQuestions') : t('chat.flashcards')}
       </p>
       {items.map((item, index) => (
         <div key={index} className="rounded-[4px] border border-[var(--border)] p-2 text-[0.8125rem]">

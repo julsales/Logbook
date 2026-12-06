@@ -1,3 +1,4 @@
+import {useT} from '../i18n';
 import {MLBadge} from './MLBadge';
 import type {ENEMGeneration} from './useENEMGeneration';
 import {useENEMModel} from './useENEMModel';
@@ -14,22 +15,19 @@ type ENEMQuizSectionProps = {
  * tab (useENEMGeneration) so it survives this section unmounting.
  */
 export function ENEMQuizSection({generation, loading, onStartQuiz}: ENEMQuizSectionProps) {
+  const t = useT();
   const {installed} = useENEMModel();
   if (!installed) return null;
   const {derivedCount, generating, generate, cancel} = generation;
   return (
-    <section className="lb-qsec lb-qenem" aria-label="Questões do ENEM">
+    <section className="lb-qsec lb-qenem" aria-label={t('ml.enemSection')}>
       <p className="lb-eyebrow">
-        Questões do ENEM <MLBadge />
+        {t('ml.enemSection')} <MLBadge />
       </p>
-      <p className="lb-lbl">
-        {derivedCount > 0
-          ? `${derivedCount} question${derivedCount === 1 ? '' : 's'} derived from ENEM for this note by the selected local model (synthetic).`
-          : 'No ENEM-derived questions for this note yet. Generate them with the selected local model.'}
-      </p>
+      <p className="lb-lbl">{derivedCount > 0 ? t('ml.enemDerived', {count: derivedCount}) : t('ml.enemNone')}</p>
       <div className="lb-dlga">
         <button className="lb-btn" disabled={loading || derivedCount === 0} type="button" onClick={onStartQuiz}>
-          Questões do ENEM
+          {t('ml.enemSection')}
         </button>
         <button
           className="lb-btn g"
@@ -39,11 +37,11 @@ export function ENEMQuizSection({generation, loading, onStartQuiz}: ENEMQuizSect
             void generate();
           }}
         >
-          {generating ? 'Generating…' : 'Generate from ENEM questions'}
+          {generating ? t('ml.generating') : t('ml.generateFromEnem')}
         </button>
         {generating ? (
           <button className="lb-btn g" type="button" onClick={cancel}>
-            Cancel generation
+            {t('ml.cancelGeneration')}
           </button>
         ) : null}
       </div>

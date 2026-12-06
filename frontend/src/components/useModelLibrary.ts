@@ -9,6 +9,7 @@ import {
   StartModelPull,
 } from '../../wailsjs/go/main/App';
 import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {t} from '../i18n';
 import {onWailsEvent} from '../lib/wailsEvents';
 
 export type DownloadableModel = {
@@ -186,7 +187,7 @@ export function useModelLibrary(active: boolean) {
         setMoreOpen(true);
         setFilter('');
         setPulling(next);
-        setProgress({model: next, percent: -1, status: 'Starting…'});
+        setProgress({model: next, percent: -1, status: t('ai.starting')});
         void loadModels();
         return;
       }
@@ -203,7 +204,7 @@ export function useModelLibrary(active: boolean) {
         setProgress(null);
         setFailedId(model);
         const message = String(payload?.message ?? '').trim();
-        setErrorText(message || `Could not finish downloading ${model}.`);
+        setErrorText(message || t('ai.finishDownloadFailed', {model}));
         return;
       }
       const completed = Number(payload?.completed ?? 0);
@@ -211,7 +212,7 @@ export function useModelLibrary(active: boolean) {
       setProgress({
         model,
         percent: total > 0 ? Math.round((completed / total) * 100) : -1,
-        status: status || 'Starting…',
+        status: status || t('ai.starting'),
       });
     });
     return unsubscribe;
@@ -247,7 +248,7 @@ export function useModelLibrary(active: boolean) {
     setFailedId('');
     setStopRequested(false);
     setPulling(id);
-    setProgress({model: id, percent: -1, status: 'Starting…'});
+    setProgress({model: id, percent: -1, status: t('ai.starting')});
     try {
       const job = String((await StartModelPull(id)) ?? '');
       setPullJob(job);
@@ -256,7 +257,7 @@ export function useModelLibrary(active: boolean) {
       setPulling('');
       setProgress(null);
       setFailedId(id);
-      setErrorText(err instanceof Error ? err.message : 'Could not start download.');
+      setErrorText(err instanceof Error ? err.message : t('ai.startDownloadFailed'));
     }
   }
 
@@ -268,7 +269,7 @@ export function useModelLibrary(active: boolean) {
     try {
       await CancelModelPull(jobID);
     } catch {
-      setErrorText('Could not stop the download.');
+      setErrorText(t('ai.stopDownloadFailed'));
     }
   }
 
@@ -279,7 +280,7 @@ export function useModelLibrary(active: boolean) {
       await RemoveModel(id);
       await loadModels();
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : `Could not remove ${id}.`);
+      setErrorText(err instanceof Error ? err.message : t('ai.removeFailed', {model: id}));
     }
   }
 
@@ -290,7 +291,7 @@ export function useModelLibrary(active: boolean) {
       setPrepromptError('');
       setSavedPreprompt(preprompt);
     } catch (err) {
-      setPrepromptError(err instanceof Error ? err.message : 'Could not save pre-prompt.');
+      setPrepromptError(err instanceof Error ? err.message : t('ai.savePrepromptFailed'));
     }
   }
 

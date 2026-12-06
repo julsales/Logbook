@@ -1,6 +1,7 @@
 import {useCallback, useRef, useState} from 'react';
 import {ListNotebooks, SetNotebookFavorite} from '../../../wailsjs/go/main/App';
 import type {Notebook} from '../../lib/notebooks';
+import {t} from '../../i18n';
 import {normalizeNotebook} from '../../lib/notebooks';
 
 export type NotebooksState = {
@@ -41,7 +42,7 @@ export function useNotebooks(onError: (message: string) => void): NotebooksState
       try {
         await SetNotebookFavorite(notebook.name, favorite);
       } catch (err) {
-        onErrorRef.current(err instanceof Error && err.message ? err.message : 'Could not change the favorite.');
+        onErrorRef.current(err instanceof Error && err.message ? err.message : t('library.changeFavoriteFailed'));
       }
       await refresh();
     },

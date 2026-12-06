@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
+import {t as translate, useT} from '../../i18n';
 import {StudyIndicators} from '../../ml/StudyIndicators';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
-import {countLabel, notebookTitle} from '../../lib/notebooks';
+import {notebookTitle} from '../../lib/notebooks';
 import {dueByNotebook, listDueCards, notebookScope} from '../../lib/review';
 import type {PausedReview, ReviewScope} from '../../lib/review';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
@@ -44,6 +45,7 @@ export function StudyHub({
   onManageFlashcards,
   onError,
 }: StudyHubProps) {
+  const t = useT();
   /** Undefined until the due cards are read, and when the read fails. */
   const [cards, setCards] = useState<DueCard[] | undefined>(undefined);
   const [failed, setFailed] = useState(false);
@@ -60,7 +62,7 @@ export function StudyHub({
       .catch((err) => {
         if (active) {
           setFailed(true);
-          onErrorRef.current?.(err instanceof Error && err.message ? err.message : 'Could not load due cards.');
+          onErrorRef.current?.(err instanceof Error && err.message ? err.message : translate('study.loadDueFailed'));
         }
       });
     return () => {
@@ -73,16 +75,16 @@ export function StudyHub({
   const withDue = cards ? dueByNotebook(notebooks, cards) : [];
   const titles = new Map(notes.map((note) => [note.id, note.title]));
   const noNotes = notes.length === 0;
-  const needsNote = noNotes ? 'Write a note first: cards belong to a note.' : undefined;
+  const needsNote = noNotes ? t('study.writeNoteFirst') : undefined;
 
   return (
     <div className="lb-scroll">
       <div className="lb-page">
         <header className="lb-ph">
           <div className="lb-pht">
-            <p className="lb-eyebrow">Practice and continuity</p>
-            <h1 className="lb-h1">Study</h1>
-            <p className="lb-lbl">Review each card at the right moment.</p>
+            <p className="lb-eyebrow">{t('study.eyebrow')}</p>
+            <h1 className="lb-h1">{t('study.title')}</h1>
+            <p className="lb-lbl">{t('study.lead')}</p>
           </div>
           <button
             className="lb-btn"
@@ -92,7 +94,7 @@ export function StudyHub({
             onClick={() => setPicking('new')}
           >
             <Icon name="plus" small />
-            New flashcards
+            {t('study.newFlashcards')}
           </button>
           <button
             className="lb-btn"
@@ -102,37 +104,40 @@ export function StudyHub({
             onClick={() => setPicking('manage')}
           >
             <Icon name="study" small />
-            Manage flashcards
+            {t('study.manageFlashcards')}
           </button>
           <button className="lb-btn p" type="button" disabled={!due} onClick={() => onStartReview(null)}>
             <Icon name="repeat" small />
-            Start review
+            {t('study.startReview')}
           </button>
         </header>
 
-        <section className="lb-stsum" aria-label="Review summary">
+        <section className="lb-stsum" aria-label={t('study.reviewSummary')}>
           <div className="lb-stc">
             <p className="lb-lbl" id="study-due">
-              Cards due
+              {t('study.cardsDue')}
             </p>
             <output className="lb-stn" aria-labelledby="study-due">
               {due ?? '–'}
             </output>
             {paused && onContinue ? (
               <p className="lb-lbl">
-                Last session{paused.scope ? ` (${paused.scope.label})` : ''}: {paused.reviewed} of{' '}
-                {paused.reviewed + paused.remaining} done.{' '}
+                {t('study.lastSession', {
+                  scope: paused.scope ? ` (${paused.scope.label})` : '',
+                  reviewed: paused.reviewed,
+                  total: paused.reviewed + paused.remaining,
+                })}
                 <button className="lb-stln" type="button" onClick={onContinue}>
-                  Continue
+                  {t('study.continue')}
                 </button>
               </p>
             ) : (
-              <p className="lb-lbl">{due === 0 ? 'Nothing to review right now.' : 'No session is paused.'}</p>
+              <p className="lb-lbl">{due === 0 ? t('study.nothingToReview') : t('study.noSessionPaused')}</p>
             )}
           </div>
           <div className="lb-stc">
             <p className="lb-lbl" id="study-notebooks">
-              Notebooks available
+              {t('study.notebooksAvailable')}
             </p>
             {withDue.length > 0 ? (
               <ul className="lb-stg" aria-labelledby="study-notebooks">
@@ -143,7 +148,7 @@ export function StudyHub({
                       <button
                         className="lb-sttag"
                         type="button"
-                        aria-label={`Review ${title}, ${countLabel(count, 'card')} due`}
+                        aria-label={t('study.reviewNotebook', {title, cards: t('common.card', {count})})}
                         onClick={() => onStartReview(notebookScope(notebook))}
                       >
                         <NotebookIcon notebook={notebook} />
@@ -157,31 +162,27 @@ export function StudyHub({
             ) : loading ? (
               <Skeleton lines={2} />
             ) : (
-              <p className="lb-lbl">
-                {cards === undefined
-                  ? 'Your cards could not be read.'
-                  : 'A notebook shows up here when one of its cards is due.'}
-              </p>
+              <p className="lb-lbl">{cards === undefined ? t('study.cardsNotRead') : t('study.notebookAppears')}</p>
             )}
           </div>
         </section>
 
         <section className="lb-stl" aria-labelledby="study-list">
           <div className="lb-stlh">
-            <h2 id="study-list">To review</h2>
-            {due !== undefined ? <span className="lb-lbl">{countLabel(due, 'card')}</span> : null}
+            <h2 id="study-list">{t('study.toReview')}</h2>
+            {due !== undefined ? <span className="lb-lbl">{t('common.card', {count: due})}</span> : null}
           </div>
           {cards && cards.length > 0 ? (
             <ul>
               {cards.slice(0, LISTED_CARDS).map((card) => {
                 const placement = placements.get(card.noteId);
-                const noteTitle = titles.get(card.noteId) ?? 'this note';
+                const noteTitle = titles.get(card.noteId) ?? t('study.thisNote');
                 return (
                   <li key={card.reviewItemId}>
                     <button
                       className="lb-strow"
                       type="button"
-                      title={`Review the cards of ${noteTitle}`}
+                      title={t('study.reviewCardsOf', {note: noteTitle})}
                       onClick={() => onStartReview({label: noteTitle, noteIds: [card.noteId]}, card.reviewItemId)}
                     >
                       <Icon name="study" small />
@@ -195,19 +196,15 @@ export function StudyHub({
               })}
             </ul>
           ) : loading ? (
-            <Loading label="Reading your cards…">
+            <Loading label={t('study.readingCards')}>
               <SkeletonRows rows={4} detail />
             </Loading>
           ) : (
-            <p className="lb-lbl lb-stempty">
-              {cards === undefined
-                ? 'Your cards could not be read.'
-                : 'No card is due. Cards come back here when their time comes.'}
-            </p>
+            <p className="lb-lbl lb-stempty">{cards === undefined ? t('study.cardsNotRead') : t('study.noCardDue')}</p>
           )}
           {cards && cards.length > LISTED_CARDS ? (
             <p className="lb-lbl lb-stmore">
-              And {countLabel(cards.length - LISTED_CARDS, 'more card')}. Start review goes through all of them.
+              {t('study.andMore', {cards: t('common.moreCard', {count: cards.length - LISTED_CARDS})})}
             </p>
           ) : null}
         </section>
@@ -217,13 +214,9 @@ export function StudyHub({
 
       {picking ? (
         <NotePickerDialog
-          title={picking === 'new' ? 'New flashcards' : 'Manage flashcards'}
-          hint={
-            picking === 'new'
-              ? 'Cards belong to a note. The note opens on its Flashcards tab with a new card.'
-              : 'The note opens on its Flashcards tab, where its cards are edited.'
-          }
-          action={picking === 'new' ? 'Write a card' : 'Open flashcards'}
+          title={picking === 'new' ? t('study.newFlashcards') : t('study.manageFlashcards')}
+          hint={picking === 'new' ? t('study.pickNewHint') : t('study.pickManageHint')}
+          action={picking === 'new' ? t('study.writeCard') : t('study.openFlashcards')}
           notes={notes}
           placements={placements}
           onPick={(noteId) => {

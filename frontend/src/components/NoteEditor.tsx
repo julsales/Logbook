@@ -1,6 +1,8 @@
 import {useRef, useState} from 'react';
 import type {KeyboardEvent, ReactNode} from 'react';
 import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
+import {fileStatusLabel, t as translate, useT} from '../i18n';
+import type {MessageKey} from '../i18n';
 import type {Notebook, NotePlacement} from '../lib/notebooks';
 import {FlashcardEditor} from './FlashcardEditor';
 import {ExportNoteDialog} from './note/ExportNoteDialog';
@@ -20,11 +22,11 @@ import {Menu} from './ui/Menu';
 
 export type NoteTab = 'note' | 'summaries' | 'flashcards' | 'quiz';
 
-const TABS: {id: NoteTab; label: string; icon: IconName}[] = [
-  {id: 'note', label: 'Note', icon: 'note'},
-  {id: 'summaries', label: 'Summaries', icon: 'lines'},
-  {id: 'flashcards', label: 'Flashcards', icon: 'study'},
-  {id: 'quiz', label: 'Quiz', icon: 'quiz'},
+const TABS: {id: NoteTab; label: MessageKey; icon: IconName}[] = [
+  {id: 'note', label: 'note.tabNote', icon: 'note'},
+  {id: 'summaries', label: 'note.tabSummaries', icon: 'lines'},
+  {id: 'flashcards', label: 'note.tabFlashcards', icon: 'study'},
+  {id: 'quiz', label: 'note.tabQuiz', icon: 'quiz'},
 ];
 
 /** How often each view of one note was opened; a view that was never opened is not built. */
@@ -128,6 +130,7 @@ export function NoteEditor({
   onMove,
   onOpenNotebook,
 }: NoteEditorProps) {
+  const t = useT();
   const [ownTab, setOwnTab] = useState<NoteTab>('note');
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [ownQuiz, setOwnQuiz] = useState<{noteId: number; source: QuizRunSource; run: number} | null>(null);
@@ -180,7 +183,7 @@ export function NoteEditor({
     try {
       await StartExport(note.id, kind);
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Export failed.');
+      onError?.(err instanceof Error ? err.message : translate('note.exportFailed'));
     }
   }
 
@@ -189,7 +192,7 @@ export function NoteEditor({
       const restored = await RestoreCachedCopy(note.id);
       onRecovered?.(restored as unknown as Note);
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Restore failed.');
+      onError?.(err instanceof Error ? err.message : translate('note.restoreFailed'));
     }
   }
 
@@ -198,17 +201,18 @@ export function NoteEditor({
       await RemoveNoteFromWorkspace(note.id);
       onRemove();
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Remove failed.');
+      onError?.(err instanceof Error ? err.message : translate('note.removeFailed'));
     }
   }
 
-  const saveLabel = saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save failed' : 'Saved';
+  const saveLabel =
+    saveState === 'saving' ? t('note.saving') : saveState === 'error' ? t('note.saveFailed') : t('note.saved');
   const placementLabel = placement ? [placement.title, placement.section].filter(Boolean).join(' · ') : undefined;
 
   return (
-    <section className="lb-note" aria-label="Note editor">
+    <section className="lb-note" aria-label={t('note.editor')}>
       <header className="lb-nh">
-        <div className="lb-vt" role="tablist" aria-label="Note views" ref={tabsRef} onKeyDown={onTabKeyDown}>
+        <div className="lb-vt" role="tablist" aria-label={t('common.noteViews')} ref={tabsRef} onKeyDown={onTabKeyDown}>
           {TABS.map((entry) => (
             <button
               key={entry.id}
@@ -221,7 +225,7 @@ export function NoteEditor({
               onClick={() => selectTab(entry.id)}
             >
               <Icon name={entry.icon} small />
-              {entry.label}
+              {t(entry.label)}
             </button>
           ))}
         </div>
@@ -230,7 +234,7 @@ export function NoteEditor({
             <Icon name={saveState === 'error' ? 'info' : saveState === 'saving' ? 'sync' : 'check'} small />
             <span>
               {saveLabel}
-              {!writable ? ` · ${note.fileStatus.replaceAll('_', ' ')}` : ''}
+              {!writable ? ` · ${fileStatusLabel(note.fileStatus)}` : ''}
             </span>
           </span>
         ) : null}
@@ -238,15 +242,15 @@ export function NoteEditor({
           <button
             className="lb-btn"
             type="button"
-            aria-label="Study with AI"
-            title="Study with AI"
+            aria-label={t('note.studyWithAi')}
+            title={t('note.studyWithAi')}
             onClick={() => onOpenAI()}
           >
             <Icon name="sparkle" small />
-            <span>Study with AI</span>
+            <span>{t('note.studyWithAi')}</span>
           </button>
         ) : null}
-        <Menu label="More actions">
+        <Menu label={t('note.moreActions')}>
           {(close) => (
             <>
               {onMove ? (
@@ -259,7 +263,7 @@ export function NoteEditor({
                   }}
                 >
                   <Icon name="folder" small />
-                  Move to notebook
+                  {t('note.moveToNotebook')}
                 </button>
               ) : null}
               <button
@@ -271,7 +275,7 @@ export function NoteEditor({
                 }}
               >
                 <Icon name="share" small />
-                Share or export
+                {t('note.shareOrExport')}
               </button>
               <button
                 type="button"
@@ -282,7 +286,7 @@ export function NoteEditor({
                 }}
               >
                 <Icon name="trash" small />
-                Delete note
+                {t('note.deleteNote')}
               </button>
             </>
           )}
@@ -290,13 +294,13 @@ export function NoteEditor({
       </header>
 
       {!writable ? (
-        <div className="lb-nrec" role="region" aria-label="Note recovery">
-          <span>This note is {note.fileStatus.replaceAll('_', ' ')}.</span>
+        <div className="lb-nrec" role="region" aria-label={t('note.recovery')}>
+          <span>{t('note.isStatus', {status: fileStatusLabel(note.fileStatus)})}</span>
           <button className="lb-btn" type="button" onClick={() => void restoreCached()}>
-            Restore cached copy
+            {t('note.restoreCached')}
           </button>
           <button className="lb-btn g" type="button" onClick={() => void removeMissing()}>
-            Remove from workspace
+            {t('note.removeFromWorkspace')}
           </button>
         </div>
       ) : null}
@@ -395,8 +399,8 @@ export function NoteEditor({
       ) : null}
       {dialog === 'delete' ? (
         <ConfirmDialog
-          title="Delete this note?"
-          confirmLabel="Delete note"
+          title={t('note.deleteTitle')}
+          confirmLabel={t('note.deleteNote')}
           icon="trash"
           onConfirm={() => {
             setDialog(null);
@@ -404,7 +408,7 @@ export function NoteEditor({
           }}
           onClose={() => setDialog(null)}
         >
-          {note.title || 'Untitled'} and its Markdown file are deleted, with its summary, flashcards and quiz history.
+          {t('note.deleteBody', {title: note.title || t('common.untitled')})}
         </ConfirmDialog>
       ) : null}
     </section>

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
+import {t as translate, useT} from '../i18n';
 import {Icon} from './ui/Icon';
 import {Loading, SkeletonRows} from './ui/Skeleton';
 import {
@@ -9,6 +10,7 @@ import {
   emitChatModelChange,
   emitChatModelInstall,
   fitText,
+  modelSummary,
   type ChatModelChoice,
 } from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
@@ -41,9 +43,15 @@ function formatWeight(gb: number): string {
 
 function groupChoices(choices: ChatModelChoice[]) {
   const groups = [
-    {label: 'Best for this machine', items: choices.filter((choice) => choice.recommended)},
-    {label: 'Also fits this machine', items: choices.filter((choice) => choice.compatible && !choice.recommended)},
-    {label: 'May not fit', items: choices.filter((choice) => !choice.compatible && !choice.recommended)},
+    {label: translate('ai.bestForMachine'), items: choices.filter((choice) => choice.recommended)},
+    {
+      label: translate('ai.groupAlsoFits'),
+      items: choices.filter((choice) => choice.compatible && !choice.recommended),
+    },
+    {
+      label: translate('ai.groupMayNotFit'),
+      items: choices.filter((choice) => !choice.compatible && !choice.recommended),
+    },
   ];
   return groups.filter((group) => group.items.length > 0);
 }
@@ -53,6 +61,7 @@ function groupChoices(choices: ChatModelChoice[]) {
  * the one place a model is switched outside Settings.
  */
 export function ModelPicker() {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [modelID, setModelID] = useState('');
   const [choices, setChoices] = useState<ChatModelChoice[]>([]);
@@ -156,7 +165,7 @@ export function ModelPicker() {
       if (chosen?.installed !== false) setOpen(false);
     } catch {
       // Closing on failure hid the fact that nothing changed.
-      setChooseError('Could not switch the chat model.');
+      setChooseError(t('ai.switchModelFailed'));
     }
   }
 
@@ -175,7 +184,7 @@ export function ModelPicker() {
   }
 
   selectedRef.current = modelID;
-  const label = modelID || 'Model';
+  const label = modelID || t('ai.modelFallback');
   // The chip is the only place the selection is visible from anywhere in the
   // app, so it should not look ready when the weights are not on disk.
   const selected = choices.find((choice) => choice.id === modelID);
@@ -205,7 +214,10 @@ export function ModelPicker() {
       <button
         className="lb-chip"
         type="button"
-        aria-label={`Chat model ${modelID || 'not chosen'}${pulling ? ', downloading' : missing ? ', not on this machine yet' : ''}`}
+        aria-label={
+          t('ai.chatModelLabel', {model: modelID || t('ai.modelNotChosen')}) +
+          (pulling ? t('ai.labelDownloading') : missing ? t('ai.labelNotHere') : '')
+        }
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-describedby={missing ? 'chat-model-state' : undefined}
@@ -215,21 +227,21 @@ export function ModelPicker() {
         <span className="machine-text truncate">{label}</span>
         {pulling ? (
           <span className="lb-mpst" aria-live="polite">
-            {pullPercent !== null && pullPercent >= 0 ? `${pullPercent}%` : 'downloading'}
+            {pullPercent !== null && pullPercent >= 0 ? `${pullPercent}%` : t('ai.chipDownloading')}
           </span>
         ) : missing ? (
-          <span className="lb-mpst">not here</span>
+          <span className="lb-mpst">{t('ai.chipNotHere')}</span>
         ) : null}
         <Icon name="chevronDown" small />
       </button>
       {missing ? (
         <span className="sr-only" id="chat-model-state">
-          Not on this machine yet
+          {t('ai.notOnMachine')}
         </span>
       ) : null}
       {open ? (
         <div className="lb-mp">
-          <ul className="lb-mpl" role="listbox" aria-label="Chat models">
+          <ul className="lb-mpl" role="listbox" aria-label={t('ai.chatModels')}>
             {chooseError ? (
               <li className="lb-mpnote bad" role="alert">
                 {chooseError}
@@ -237,12 +249,12 @@ export function ModelPicker() {
             ) : null}
             {!loaded ? (
               <li>
-                <Loading label="Loading models…">
+                <Loading label={t('ai.loadingModels')}>
                   <SkeletonRows rows={3} />
                 </Loading>
               </li>
             ) : choices.length === 0 ? (
-              <li className="lb-mpnote">No catalog models.</li>
+              <li className="lb-mpnote">{t('ai.noCatalogModels')}</li>
             ) : (
               groupChoices(choices).map((group) => (
                 <li key={group.label}>
@@ -271,17 +283,19 @@ export function ModelPicker() {
                               {selected ? (
                                 <span className="lb-mpcur">
                                   <Icon name="check" small />
-                                  {choice.installed ? 'Using this' : 'Waiting for download'}
+                                  {choice.installed ? t('ai.usingThis') : t('ai.waitingDownload')}
                                 </span>
                               ) : null}
                             </span>
-                            {choice.summary ? <span className="lb-mpd">{choice.summary}</span> : null}
+                            {choice.summary ? (
+                              <span className="lb-mpd">{modelSummary(choice.id, choice.summary)}</span>
+                            ) : null}
                             <span className="lb-mpd">
                               {[formatWeight(choice.weightGB), fitText(choice)].filter(Boolean).join(' · ')}
                             </span>
                             <span className="lb-mpd lb-mpi">
                               {choice.installed ? null : <span className="lb-mpdot" aria-hidden="true" />}
-                              {choice.installed ? 'On this machine' : 'Not on this machine yet'}
+                              {choice.installed ? t('ai.onThisMachine') : t('ai.notOnMachine')}
                             </span>
                           </button>
                         </li>
@@ -295,7 +309,7 @@ export function ModelPicker() {
           {anyMissing ? (
             <p className="lb-mpleg">
               <span className="lb-mpdot" aria-hidden="true" />
-              <span>Not on this machine yet. Choose it here, then download it in Settings.</span>
+              <span>{t('ai.legendNotHere')}</span>
             </p>
           ) : null}
           {missing ? (
@@ -308,9 +322,7 @@ export function ModelPicker() {
               }}
             >
               <Icon name="download" small />
-              <span>
-                Download <span className="machine-text">{modelID}</span> in Settings
-              </span>
+              <span>{t('ai.downloadInSettings', {model: modelID})}</span>
             </button>
           ) : null}
         </div>

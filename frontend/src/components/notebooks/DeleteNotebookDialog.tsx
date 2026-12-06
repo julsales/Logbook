@@ -1,6 +1,6 @@
 import {useId, useState} from 'react';
 import type {Notebook} from '../../lib/notebooks';
-import {countLabel} from '../../lib/notebooks';
+import {useT} from '../../i18n';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
 
@@ -13,6 +13,7 @@ type DeleteNotebookDialogProps = {
 
 /** Asks before a notebook is deleted, and says what happens to its notes. */
 export function DeleteNotebookDialog({notebook, onConfirm, onClose}: DeleteNotebookDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,13 +29,11 @@ export function DeleteNotebookDialog({notebook, onConfirm, onClose}: DeleteNoteb
     <Modal labelledBy={titleId} onClose={onClose}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={titleId}>
-          Delete {notebook.name}?
+          {t('library.deleteNotebookTitle', {name: notebook.name})}
         </h2>
       </div>
       <p className="lb-lbl">
-        {notebook.noteCount === 0
-          ? 'This notebook has no notes. Only its empty folder is removed.'
-          : `Its ${countLabel(notebook.noteCount, 'note')} ${notebook.noteCount === 1 ? 'moves' : 'move'} to Loose notes. No note is deleted.`}
+        {notebook.noteCount === 0 ? t('library.deleteEmpty') : t('library.deleteMoves', {count: notebook.noteCount})}
       </p>
       {error ? (
         <p className="lb-alert" role="alert">
@@ -44,10 +43,10 @@ export function DeleteNotebookDialog({notebook, onConfirm, onClose}: DeleteNoteb
       <div className="lb-dlga">
         <button className="lb-btn p" type="button" disabled={busy} onClick={() => void confirm()}>
           <Icon name="trash" small />
-          Delete notebook
+          {t('library.deleteNotebook')}
         </button>
         <button className="lb-btn g" type="button" data-autofocus onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </Modal>

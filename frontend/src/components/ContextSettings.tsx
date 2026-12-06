@@ -1,17 +1,19 @@
 import {useEffect, useRef, useState} from 'react';
 import {GetAIContext, SetAIContext} from '../../wailsjs/go/main/App';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {t as translate, useT} from '../i18n';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 import {settingsCard, settingsCardHeader, settingRow, settingHint, settingDesc} from './classes';
 
 type Preference = {selected: number; resolved: number; model: string; options: number[]};
 
 export function contextLabel(tokens: number): string {
-  return `${Math.round(tokens / 1024)}k tokens`;
+  return translate('ai.contextTokens', {size: Math.round(tokens / 1024)});
 }
 
 // Chat memory: how much text (notes, conversation, reply) the model sees at once.
 export function ContextSettings() {
+  const t = useT();
   const [preference, setPreference] = useState<Preference | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -28,7 +30,7 @@ export function ContextSettings() {
           setError('');
         }
       } catch {
-        if (active && epoch === request.current) setError('Could not load the context size.');
+        if (active && epoch === request.current) setError(translate('ai.contextLoadFailed'));
       }
     }
     void load();
@@ -51,7 +53,7 @@ export function ContextSettings() {
       const value = await GetAIContext();
       if (epoch === request.current) setPreference(value);
     } catch {
-      if (epoch === request.current) setError('Could not save the context size. Try again.');
+      if (epoch === request.current) setError(translate('ai.contextSaveFailed'));
     } finally {
       if (epoch === request.current) setSaving(false);
     }
@@ -59,14 +61,11 @@ export function ContextSettings() {
 
   return (
     <div className={settingsCard}>
-      <h3 className={settingsCardHeader}>Context size</h3>
-      <p className={settingHint}>
-        How much the model reads at once: retrieved notes, the conversation and its reply. Bigger remembers more but
-        uses more GPU memory. Auto picks what fits your GPU and model.
-      </p>
+      <h3 className={settingsCardHeader}>{t('ai.contextTitle')}</h3>
+      <p className={settingHint}>{t('ai.contextHint')}</p>
       <div className={settingRow}>
         <label htmlFor="ai-context-size" className={settingDesc}>
-          Context size
+          {t('ai.contextTitle')}
         </label>
         <select
           id="ai-context-size"
@@ -77,7 +76,7 @@ export function ContextSettings() {
             void save(Number(event.target.value));
           }}
         >
-          <option value="0">Auto</option>
+          <option value="0">{t('ai.contextAuto')}</option>
           {(preference?.options ?? []).map((tokens) => (
             <option key={tokens} value={String(tokens)}>
               {contextLabel(tokens)}
@@ -87,7 +86,7 @@ export function ContextSettings() {
       </div>
       {preference?.model ? (
         <p className={settingHint}>
-          {preference.model} uses {contextLabel(preference.resolved)}.
+          {t('ai.contextUses', {model: preference.model, size: contextLabel(preference.resolved)})}
         </p>
       ) : null}
       {error ? (

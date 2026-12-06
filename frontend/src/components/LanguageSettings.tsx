@@ -1,12 +1,24 @@
 import {useEffect, useRef, useState} from 'react';
 import {GetAILanguage, SetAILanguage} from '../../wailsjs/go/main/App';
+import {t as translate, useT} from '../i18n';
+import type {MessageKey} from '../i18n';
+import {catalog} from '../i18n/catalog';
 import {AI_LANGUAGE_EVENT} from '../lib/chatModel';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 import {settingsCard, settingsCardHeader, settingRow, settingHint, settingDesc} from './classes';
 
 type Preference = {selected: string; resolved: string; options: {code: string; name: string}[]};
 
+/** The name of an output language in the language of the app; the app sends names in English. */
+function outputLanguageName(option?: {code: string; name: string}): string | undefined {
+  if (!option) return undefined;
+  if (option.code === '') return translate('ai.aiLanguageAuto');
+  const key = `ai.aiLanguage_${option.code}`;
+  return key in catalog.en ? translate(key as MessageKey) : option.name;
+}
+
 export function LanguageSettings() {
+  const t = useT();
   const [preference, setPreference] = useState<Preference | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -23,7 +35,7 @@ export function LanguageSettings() {
           setError('');
         }
       } catch {
-        if (active && epoch === request.current) setError('Could not load AI language.');
+        if (active && epoch === request.current) setError(translate('ai.aiLanguageLoadFailed'));
       }
     }
     void load();
@@ -46,7 +58,7 @@ export function LanguageSettings() {
       setPreference(value);
       window.dispatchEvent(new Event(AI_LANGUAGE_EVENT));
     } catch {
-      if (epoch === request.current) setError('Could not save AI language. Try again.');
+      if (epoch === request.current) setError(translate('ai.aiLanguageSaveFailed'));
     } finally {
       if (epoch === request.current) setSaving(false);
     }
@@ -54,14 +66,11 @@ export function LanguageSettings() {
 
   return (
     <div className={settingsCard}>
-      <h3 className={settingsCardHeader}>Language</h3>
-      <p className={settingHint}>
-        Choose the language for new chat replies, summaries, flashcards, and quizzes. Existing study material stays as
-        written.
-      </p>
+      <h3 className={settingsCardHeader}>{t('ai.aiLanguageTitle')}</h3>
+      <p className={settingHint}>{t('ai.aiLanguageHint')}</p>
       <div className={settingRow}>
         <label htmlFor="ai-output-language" className={settingDesc}>
-          AI output language
+          {t('ai.aiLanguageLabel')}
         </label>
         <select
           id="ai-output-language"
@@ -72,23 +81,25 @@ export function LanguageSettings() {
             void save(event.target.value);
           }}
         >
-          {(preference?.options ?? [{code: '', name: 'Auto (system language)'}]).map((option) => (
+          {(preference?.options ?? [{code: '', name: t('ai.aiLanguageAuto')}]).map((option) => (
             <option key={option.code} value={option.code}>
-              {option.name}
+              {outputLanguageName(option)}
             </option>
           ))}
         </select>
       </div>
       {preference ? (
         <p className={settingHint}>
-          Current language:{' '}
-          {preference.options.find((option) => option.code === preference.resolved)?.name ?? preference.resolved}. This
-          setting takes precedence over the chat pre-prompt.
+          {t('ai.aiLanguageCurrent', {
+            language:
+              outputLanguageName(preference.options.find((option) => option.code === preference.resolved)) ??
+              preference.resolved,
+          })}
         </p>
       ) : null}
       {saving ? (
         <p role="status" className={settingHint}>
-          Saving language…
+          {t('ai.aiLanguageSaving')}
         </p>
       ) : null}
       {error ? (

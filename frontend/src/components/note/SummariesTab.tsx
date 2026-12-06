@@ -1,5 +1,6 @@
 import {useEffect, useId, useState} from 'react';
 import {DeleteNoteSummary, GetNoteSummary, UpdateNoteSummary} from '../../../wailsjs/go/main/App';
+import {t as translate, useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {normalizeNoteSummary} from '../../lib/noteSummary';
 import type {SavedSummary} from '../../lib/noteSummary';
@@ -26,6 +27,7 @@ function message(err: unknown, fallback: string): string {
  * keeps one summary; a new one replaces it only when the person saves it.
  */
 export function SummariesTab({noteId, revision = 0, onGenerate, onError}: SummariesTabProps) {
+  const t = useT();
   const headingId = useId();
   const [summary, setSummary] = useState<SavedSummary | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -47,7 +49,7 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
         if (!current) return;
         setSummary(null);
         setLoaded(true);
-        onError?.(message(err, 'Could not load the summary.'));
+        onError?.(message(err, translate('note.loadSummaryFailed')));
       });
     return () => {
       current = false;
@@ -62,7 +64,7 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
       setSummary(normalizeNoteSummary(await UpdateNoteSummary(noteId, draft)));
       setEditing(false);
     } catch (err) {
-      onError?.(message(err, 'Could not save the summary.'));
+      onError?.(message(err, translate('note.saveSummaryFailed')));
     } finally {
       setBusy(false);
     }
@@ -75,7 +77,7 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
       setEditing(false);
       setConfirmDelete(false);
     } catch (err) {
-      return message(err, 'Could not delete the summary.');
+      return message(err, translate('note.deleteSummaryFailed'));
     }
   }
 
@@ -85,26 +87,26 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
     <div className="lb-nb sums">
       <header className="lb-ph">
         <div className="lb-pht">
-          <h1 className="lb-h1">Summaries</h1>
+          <h1 className="lb-h1">{t('note.summariesTitle')}</h1>
           <p className="lb-lbl">
             {!loaded ? (
               <Skeleton lines={1} className="lb-skin" />
             ) : summary ? (
-              '1 saved'
+              t('note.oneSaved')
             ) : (
-              'No summaries yet. Generate one and save it to keep it here.'
+              t('note.noSummaries')
             )}
           </p>
         </div>
         {onGenerate ? (
           <button className={`lb-btn${loaded && !summary ? ' p' : ''}`} type="button" onClick={onGenerate}>
             <Icon name="sparkle" small />
-            Generate
+            {t('note.generate')}
           </button>
         ) : null}
       </header>
       {!loaded ? (
-        <Loading label="Loading summaries…" className="lb-sheet sum">
+        <Loading label={t('note.loadingSummaries')} className="lb-sheet sum">
           <Skeleton title lines={5} ruled />
         </Loading>
       ) : null}
@@ -120,8 +122,8 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
               <button
                 className="lb-ib"
                 type="button"
-                aria-label="Edit summary"
-                title="Edit summary"
+                aria-label={t('note.editSummary')}
+                title={t('note.editSummary')}
                 onClick={() => {
                   setDraft(summary.markdown);
                   setEditing(true);
@@ -132,8 +134,8 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
               <button
                 className="lb-ib"
                 type="button"
-                aria-label="Delete summary"
-                title="Delete summary"
+                aria-label={t('note.deleteSummary')}
+                title={t('note.deleteSummary')}
                 onClick={() => setConfirmDelete(true)}
               >
                 <Icon name="trash" small />
@@ -141,7 +143,7 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
             </div>
           )}
           <h2 className="lb-h2" id={headingId}>
-            Whole note
+            {t('note.wholeNote')}
           </h2>
           {editing ? (
             <form
@@ -158,17 +160,17 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
             >
               <textarea
                 className="lb-in"
-                aria-label="Summary text"
+                aria-label={t('note.summaryText')}
                 autoFocus
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
               />
               <div className="lb-dlga">
                 <button className="lb-btn p" type="submit" disabled={busy || !draft.trim()}>
-                  Save
+                  {t('common.save')}
                 </button>
                 <button className="lb-btn g" type="button" onClick={() => setEditing(false)}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
               </div>
             </form>
@@ -180,20 +182,20 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
           {summary.stale ? (
             <p className="lb-lbl lb-sst">
               <Icon name="info" small />
-              The note changed after this summary.
+              {t('note.noteChanged')}
             </p>
           ) : null}
         </article>
       ) : null}
       {confirmDelete ? (
         <ConfirmDialog
-          title="Delete this summary?"
-          confirmLabel="Delete summary"
+          title={t('note.deleteSummaryTitle')}
+          confirmLabel={t('note.deleteSummary')}
           icon="trash"
           onConfirm={remove}
           onClose={() => setConfirmDelete(false)}
         >
-          The note stays as it is. You can generate a new summary at any time.
+          {t('note.deleteSummaryBody')}
         </ConfirmDialog>
       ) : null}
     </div>

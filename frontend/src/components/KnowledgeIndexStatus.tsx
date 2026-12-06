@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {GetRAGStatus, ReindexKnowledge} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {t, useT} from '../i18n';
 
 type SyncPayload = {
   Status?: string;
@@ -20,14 +21,15 @@ const initialView: IndexView = {indexedNotes: 0, syncing: false, done: 0, total:
 
 function describe(view: IndexView): string {
   if (view.syncing) {
-    return view.total > 0 ? `Indexing notes… ${view.done}/${view.total}` : 'Indexing notes…';
+    return view.total > 0 ? t('chat.indexingProgress', {done: view.done, total: view.total}) : t('chat.indexing');
   }
-  if (view.waiting) return 'Indexing is waiting for the embedding model.';
-  return `${view.indexedNotes} ${view.indexedNotes === 1 ? 'note' : 'notes'} indexed for search`;
+  if (view.waiting) return t('chat.indexWaiting');
+  return t('chat.indexed', {count: view.indexedNotes});
 }
 
 /** Shows how current the note index behind general chat is, with a manual rebuild. */
 export function KnowledgeIndexStatus() {
+  useT();
   const [view, setView] = useState<IndexView>(initialView);
   const [error, setError] = useState('');
 
@@ -60,7 +62,7 @@ export function KnowledgeIndexStatus() {
     try {
       await ReindexKnowledge();
     } catch {
-      setError('Could not start reindexing.');
+      setError(t('chat.reindexFailed'));
     }
   }
 
@@ -68,7 +70,7 @@ export function KnowledgeIndexStatus() {
     <div className="lb-idxs">
       <span role="status">{describe(view)}</span>
       <button className="lb-btn" type="button" disabled={view.syncing} onClick={() => void handleReindex()}>
-        Reindex
+        {t('chat.reindex')}
       </button>
       {error ? (
         <span role="alert" className="text-[var(--bad-text)]">

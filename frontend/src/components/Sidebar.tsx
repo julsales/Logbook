@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useT} from '../i18n';
 import {Icon} from './ui/Icon';
 import type {IconName} from './ui/Icon';
 import type {AppView} from './types';
@@ -35,7 +36,7 @@ export function Sidebar({
   activeView = 'today',
   notesOpen = false,
   importBadge = 'none',
-  importLabel = 'Import',
+  importLabel,
   onToday,
   onToggleNotes,
   onChat,
@@ -43,30 +44,44 @@ export function Sidebar({
   onImports,
   onSettings,
 }: SidebarProps) {
+  const t = useT();
   const [expanded, setExpanded] = useState(false);
   const inNotes = activeView === 'notes' || activeView === 'notebooks' || activeView === 'notebook';
   const items: RailItem[] = [
-    {label: 'Today', icon: 'home', current: activeView === 'today', onClick: onToday},
-    {label: 'Notes', icon: 'note', current: inNotes, expanded: notesOpen, onClick: onToggleNotes},
-    {label: 'Chat', icon: 'chat', current: activeView === 'chat', onClick: onChat},
+    {label: t('shell.today'), icon: 'home', current: activeView === 'today', onClick: onToday},
+    {label: t('shell.notes'), icon: 'note', current: inNotes, expanded: notesOpen, onClick: onToggleNotes},
+    {label: t('shell.chat'), icon: 'chat', current: activeView === 'chat', onClick: onChat},
     {
-      label: 'Study',
+      label: t('shell.study'),
       icon: 'study',
       current: activeView === 'study' || activeView === 'review' || activeView === 'quiz',
       onClick: onStudy,
     },
-    {label: 'Import', name: importLabel, icon: 'download', current: false, badge: importBadge, onClick: onImports},
-    {label: 'Settings', icon: 'settings', current: activeView === 'settings', bottom: true, onClick: onSettings},
+    {
+      label: t('shell.import'),
+      name: importLabel ?? t('shell.import'),
+      icon: 'download',
+      current: false,
+      badge: importBadge,
+      onClick: onImports,
+    },
+    {
+      label: t('shell.settings'),
+      icon: 'settings',
+      current: activeView === 'settings',
+      bottom: true,
+      onClick: onSettings,
+    },
   ];
 
   return (
-    <nav className="lb-rail" aria-label="Main" data-expanded={expanded}>
+    <nav className="lb-rail" aria-label={t('shell.railMain')} data-expanded={expanded}>
       <button
         className="lb-rb lb-rtg"
         type="button"
-        aria-label={expanded ? 'Collapse menu' : 'Expand menu'}
+        aria-label={expanded ? t('shell.collapseMenu') : t('shell.expandMenu')}
         aria-expanded={expanded}
-        title={expanded ? 'Collapse menu' : 'Expand menu'}
+        title={expanded ? t('shell.collapseMenu') : t('shell.expandMenu')}
         onClick={() => setExpanded((open) => !open)}
       >
         <Icon name="chevronRight" />

@@ -16,6 +16,8 @@ import {
   StartModelPull,
   StartObsidianImport,
 } from '../../../wailsjs/go/main/App';
+import {t as translate} from '../../i18n';
+import type {LanguagePreference} from '../../i18n';
 import type {TextSize} from '../../lib/preferences';
 import type {Theme} from '../types';
 import {Logo} from '../ui/Logo';
@@ -37,11 +39,11 @@ import type {ImportSource, SetupScreen, SetupState} from './setupFlow';
 
 type FirstRunProps = {
   theme: Theme;
-  language: string;
+  language: LanguagePreference;
   /** The size of note text; medium until the person picks one. */
   textSize?: TextSize;
   onThemeChange: (theme: Theme) => void;
-  onLanguageChange: (code: string) => void;
+  onLanguageChange: (code: LanguagePreference) => void;
   onTextSizeChange?: (size: TextSize) => void;
   /** The setup ended and a workspace exists; it never shows again. */
   onComplete: () => void;
@@ -145,14 +147,14 @@ export function FirstRun({
     await run(async () => {
       await OpenDefaultWorkspace();
       await finish();
-    }, 'Could not open the workspace.');
+    }, translate('firstRun.openWorkspaceFailed'));
   }
 
   async function chooseWorkspaceFolder() {
     await run(async () => {
       const filesDir = await PickWorkspaceFilesFolder();
       if (filesDir) patch({filesDir});
-    }, 'Could not open the file explorer.');
+    }, translate('firstRun.openExplorerFailed'));
   }
 
   async function chooseSource() {
@@ -161,7 +163,7 @@ export function FirstRun({
     await run(async () => {
       const sourcePath = await PICKERS[source]();
       if (sourcePath) patch({sourcePath, screen: 'source'});
-    }, 'Could not open the file explorer.');
+    }, translate('firstRun.openExplorerFailed'));
   }
 
   async function startImport() {
@@ -173,7 +175,7 @@ export function FirstRun({
       await ensureWorkspace(current);
       await importer(current.sourcePath);
       patch({importedPath: current.sourcePath});
-    }, 'Import failed.');
+    }, translate('firstRun.importFailed'));
     if (ok) patch({screen: 'ai'});
   }
 
@@ -181,7 +183,7 @@ export function FirstRun({
     if (!model) return;
     const ok = await run(async () => {
       await StartModelPull(model.id);
-    }, 'Could not start the download.');
+    }, translate('firstRun.startDownloadFailed'));
     if (ok) patch({modelID: model.id, aiChoice: 'download', screen: 'appearance'});
   }
 
@@ -197,7 +199,7 @@ export function FirstRun({
     await run(async () => {
       await ensureWorkspace(current);
       await finish();
-    }, 'Could not create the workspace.');
+    }, translate('firstRun.createWorkspaceFailed'));
   }
 
   const back = () => goTo(previousScreen(state));

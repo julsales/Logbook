@@ -325,8 +325,8 @@ describe('QuizTab ENEM questions', () => {
     const user = userEvent.setup();
     const {onRun} = renderTab();
 
-    const enem = await screen.findByRole('region', {name: 'Questões do ENEM'});
-    const start = within(enem).getByRole('button', {name: 'Questões do ENEM'});
+    const enem = await screen.findByRole('region', {name: 'ENEM questions'});
+    const start = within(enem).getByRole('button', {name: 'ENEM questions'});
     await waitFor(() => expect(start).toBeEnabled());
     await user.click(start);
     expect(onRun).toHaveBeenCalledWith({kind: 'enem'});
@@ -335,6 +335,6 @@ describe('QuizTab ENEM questions', () => {
   it('hides that section without the ENEM model', async () => {
     renderTab();
     await screen.findByRole('region', {name: 'Quizzes'});
-    expect(screen.queryByRole('region', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'ENEM questions'})).not.toBeInTheDocument();
   });
 });

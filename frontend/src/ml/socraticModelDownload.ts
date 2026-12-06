@@ -1,6 +1,7 @@
 import {useSyncExternalStore} from 'react';
 import {CancelModelPull, StartSocraticModelDownload} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {t} from '../i18n';
 
 type PullPayload = {model?: string; status?: string; completed?: number; total?: number; message?: string};
 
@@ -41,7 +42,7 @@ export async function startSocraticModelDownload(model: string) {
       stopListening();
       set({
         ...idle,
-        error: status === 'error' ? payload.message || 'Could not download the Socratic model. Check the internet connection and try again.' : '',
+        error: status === 'error' ? payload.message || t('ml.socraticDownloadFailed') : '',
       });
       return;
     }
@@ -52,7 +53,7 @@ export async function startSocraticModelDownload(model: string) {
     await StartSocraticModelDownload();
   } catch (err) {
     stopListening();
-    set({...idle, error: err instanceof Error ? err.message : 'Could not download the Socratic model.'});
+    set({...idle, error: err instanceof Error ? err.message : t('ml.socraticDownloadFailedShort')});
   }
 }
 

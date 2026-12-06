@@ -1,6 +1,7 @@
 import {ListDueCards, ListDueCardsForNotes} from '../../wailsjs/go/main/App';
 import type {DueCard} from '../components/types';
 import type {Notebook} from './notebooks';
+import {t} from '../i18n';
 import {notebookTitle} from './notebooks';
 
 /** What a review covers: the cards of these notes. No scope is every due card. */
@@ -76,14 +77,14 @@ export function formatIntervalLabel(dueAt: string, now = Date.now()): string {
   const due = Date.parse(dueAt);
   if (Number.isNaN(due)) return '—';
   const deltaMs = Math.max(0, due - now);
-  if (deltaMs < 60_000) return '<1m';
+  if (deltaMs < 60_000) return t('study.intervalLessThanMinute');
   const minutes = Math.round(deltaMs / 60_000);
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return t('study.intervalMinutes', {count: minutes});
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
+  if (hours < 24) return t('study.intervalHours', {count: hours});
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d`;
+  if (days < 30) return t('study.intervalDays', {count: days});
   const months = Math.round(days / 30);
-  if (months < 12) return `${months}mo`;
-  return `${Math.round(months / 12)}y`;
+  if (months < 12) return t('study.intervalMonths', {count: months});
+  return t('study.intervalYears', {count: Math.round(months / 12)});
 }

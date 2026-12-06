@@ -1,4 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
+import {useT} from '../i18n';
+import type {MessageKey} from '../i18n';
 import type {Notebook} from '../lib/notebooks';
 import {colorClass, notebookTitle} from '../lib/notebooks';
 import {usePresence} from '../lib/usePresence';
@@ -27,13 +29,13 @@ type NotesDrawerProps = {
   onNewNotebook: () => void;
 };
 
-const SOURCE_FILTERS = [
-  {value: 'all', label: 'All sources'},
-  {value: 'manual', label: 'Written here'},
-  {value: 'markdown', label: 'Markdown'},
-  {value: 'obsidian', label: 'Folder or Obsidian'},
-  {value: 'txt', label: 'TXT'},
-  {value: 'pdf', label: 'PDF'},
+const SOURCE_FILTERS: {value: string; label: MessageKey}[] = [
+  {value: 'all', label: 'library.sourceAll'},
+  {value: 'manual', label: 'library.sourceManual'},
+  {value: 'markdown', label: 'library.sourceMarkdown'},
+  {value: 'obsidian', label: 'library.sourceObsidian'},
+  {value: 'txt', label: 'library.sourceTxt'},
+  {value: 'pdf', label: 'library.sourcePdf'},
 ];
 
 type TreeSection = {name: string; notes: NoteSummary[]};
@@ -106,6 +108,7 @@ export function NotesDrawer({
   onAllNotebooks,
   onNewNotebook,
 }: NotesDrawerProps) {
+  const t = useT();
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const query = searchText.trim().toLowerCase();
   const filtering = query !== '' || sourceFilter !== 'all';
@@ -154,7 +157,7 @@ export function NotesDrawer({
       />
       <aside
         className="lb-drawer"
-        aria-label="Note list"
+        aria-label={t('common.noteList')}
         data-state={state}
         aria-hidden={presence.closing ? true : undefined}
         // On its way out it takes no click, key or focus.
@@ -162,28 +165,40 @@ export function NotesDrawer({
         ref={presence.ref}
       >
         <div className="lb-dh">
-          <h2>Notes</h2>
-          <button className="lb-ib" type="button" title="New note" aria-label="New note" onClick={onCreateNote}>
+          <h2>{t('library.drawerNotes')}</h2>
+          <button
+            className="lb-ib"
+            type="button"
+            title={t('library.newNote')}
+            aria-label={t('library.newNote')}
+            onClick={onCreateNote}
+          >
             <Icon name="plus" small />
           </button>
-          <button className="lb-ib" type="button" title="Close" aria-label="Close notes panel" onClick={onClose}>
+          <button
+            className="lb-ib"
+            type="button"
+            title={t('common.close')}
+            aria-label={t('library.closeNotesPanel')}
+            onClick={onClose}
+          >
             <Icon name="close" small />
           </button>
         </div>
 
         <div className="lb-dtools">
           <label className="lb-srch">
-            <span className="lb-vh">Filter notes</span>
+            <span className="lb-vh">{t('library.filterNotes')}</span>
             <Icon name="search" small />
             <input
               className="lb-in"
               type="search"
-              placeholder="Filter notes..."
+              placeholder={t('library.filterNotesPlaceholder')}
               value={searchText}
               onChange={(event) => onSearchChange(event.target.value)}
             />
           </label>
-          <Menu label="Filter by source" icon="filter" active={sourceFilter !== 'all'}>
+          <Menu label={t('library.filterBySource')} icon="filter" active={sourceFilter !== 'all'}>
             {(close) =>
               SOURCE_FILTERS.map((filter) => (
                 <button
@@ -196,7 +211,7 @@ export function NotesDrawer({
                     close();
                   }}
                 >
-                  {filter.label}
+                  {t(filter.label)}
                 </button>
               ))
             }
@@ -205,17 +220,17 @@ export function NotesDrawer({
 
         <div className="lb-dlist">
           {loading ? (
-            <Loading label="Loading notes…">
+            <Loading label={t('library.loadingDrawer')}>
               <SkeletonRows rows={6} />
             </Loading>
           ) : notes.length === 0 ? (
             <p className="lb-lbl lb-dempty">
-              <strong className="lb-tt2">No notes yet</strong>
+              <strong className="lb-tt2">{t('library.noNotesTitle')}</strong>
               <br />
-              Create a note or import what you already have.
+              {t('library.noNotesLead')}
             </p>
           ) : visible.length === 0 ? (
-            <p className="lb-lbl lb-dempty">No notes match this filter.</p>
+            <p className="lb-lbl lb-dempty">{t('library.noNotesMatch')}</p>
           ) : (
             visible.map((entry) => (
               <NotebookGroup
@@ -232,13 +247,13 @@ export function NotesDrawer({
 
         <div className="lb-dfoot">
           <button className="lb-ln" type="button" onClick={onAllNotebooks}>
-            All notebooks
+            {t('library.allNotebooks')}
           </button>
           <button
             className="lb-ib"
             type="button"
-            title="New notebook"
-            aria-label="New notebook"
+            title={t('library.newNotebook')}
+            aria-label={t('library.newNotebook')}
             onClick={onNewNotebook}
           >
             <Icon name="plus" small />
@@ -263,6 +278,7 @@ type NotebookGroupProps = {
 };
 
 function NotebookGroup({entry, expanded, activeNoteID, onToggle, onOpenNote}: NotebookGroupProps) {
+  const t = useT();
   const {notebook} = entry;
   return (
     <div className={`lb-nbd ${colorClass(notebook.loose ? 'neutral' : notebook.color)}`}>
@@ -273,7 +289,7 @@ function NotebookGroup({entry, expanded, activeNoteID, onToggle, onOpenNote}: No
       </button>
       {expanded ? (
         <div role="group" aria-label={notebookTitle(notebook)}>
-          {entry.count === 0 ? <p className="lb-tsec">No notes yet</p> : null}
+          {entry.count === 0 ? <p className="lb-tsec">{t('library.noNotesTitle')}</p> : null}
           <NoteRows notes={entry.notes} activeNoteID={activeNoteID} onOpenNote={onOpenNote} />
           {entry.sections
             .filter((section) => section.notes.length > 0)
@@ -300,6 +316,7 @@ type NoteRowsProps = {
 };
 
 function NoteRows({notes, nested = false, activeNoteID, onOpenNote}: NoteRowsProps) {
+  const t = useT();
   const [limit, setLimit] = useState(ROWS_STEP);
   const activeIndex = notes.findIndex((note) => note.id === activeNoteID);
   const shown = Math.max(limit, activeIndex + 1);
@@ -310,7 +327,7 @@ function NoteRows({notes, nested = false, activeNoteID, onOpenNote}: NoteRowsPro
       ))}
       {notes.length > shown ? (
         <button className={`lb-tn${nested ? ' d2' : ''}`} type="button" onClick={() => setLimit(shown + ROWS_STEP)}>
-          <span className="lb-lbl">Show {Math.min(ROWS_STEP, notes.length - shown)} more</span>
+          <span className="lb-lbl">{t('library.showMore', {count: Math.min(ROWS_STEP, notes.length - shown)})}</span>
         </button>
       ) : null}
     </>

@@ -1,5 +1,6 @@
+import {t as translate, tRich, useT} from '../../i18n';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
-import {colorClass, countLabel, longDate, notebookTitle, shortDate, todayStrip} from '../../lib/notebooks';
+import {colorClass, longDate, notebookTitle, shortDate, todayStrip} from '../../lib/notebooks';
 import {FavoriteToggle} from '../notebooks/FavoriteToggle';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
 import type {NoteSummary} from '../types';
@@ -36,6 +37,7 @@ const RECENT_NOTES = 4;
 
 /** The home screen: pick up the last note, review, the notebooks, recent notes. */
 export function Today(props: TodayProps) {
+  const t = useT();
   const hasNotebooks = props.notebooks.some((notebook) => !notebook.loose);
   if (!props.loading && props.notes.length === 0 && !hasNotebooks) return <TodayEmpty {...props} />;
 
@@ -48,13 +50,13 @@ export function Today(props: TodayProps) {
       <div className="lb-page">
         <header className="lb-ph">
           <div className="lb-pht">
-            <p className="lb-eyebrow">Overview</p>
-            <h1 className="lb-h1">Today</h1>
+            <p className="lb-eyebrow">{t('library.overview')}</p>
+            <h1 className="lb-h1">{t('library.today')}</h1>
             <p className="lb-lbl">{longDate(today)}</p>
           </div>
           <button className="lb-btn" type="button" onClick={props.onNewNote}>
             <Icon name="plus" small />
-            New note
+            {t('library.newNote')}
           </button>
         </header>
 
@@ -62,13 +64,13 @@ export function Today(props: TodayProps) {
           <TodayLoading />
         ) : (
           <div className="lb-hgrid">
-            <section className="lb-hk" aria-label="Pick up where you left off">
+            <section className="lb-hk" aria-label={t('library.pickUp')}>
               <div className="lb-hka">
                 {lastNote ? (
                   <button className="lb-hp" type="button" onClick={() => props.onOpenNote(lastNote.id)}>
                     <Icon name="pencil" />
                     <span className="lb-hpt">
-                      <b>Keep writing</b> <span className="lb-lbl">{lastNote.title}</span>
+                      <b>{t('library.keepWriting')}</b> <span className="lb-lbl">{lastNote.title}</span>
                     </span>
                     <Icon name="chevronRight" small />
                   </button>
@@ -76,18 +78,18 @@ export function Today(props: TodayProps) {
                   <button className="lb-hp" type="button" onClick={props.onNewNote}>
                     <Icon name="pencil" />
                     <span className="lb-hpt">
-                      <b>Start writing</b> <span className="lb-lbl">A new note</span>
+                      <b>{t('library.startWriting')}</b> <span className="lb-lbl">{t('library.aNewNote')}</span>
                     </span>
                     <Icon name="chevronRight" small />
                   </button>
                 )}
                 <button className="lb-hp rev" type="button" onClick={props.onReview}>
                   <span className="lb-hpt">
-                    <b>Review</b> <span className="lb-lbl">{dueLabel(dueCount)}</span>
+                    <b>{t('library.review')}</b> <span className="lb-lbl">{dueLabel(dueCount)}</span>
                   </span>{' '}
                   <span className="lb-btn p">
                     <Icon name="study" small />
-                    Start
+                    {t('library.start')}
                   </span>
                 </button>
               </div>
@@ -97,9 +99,9 @@ export function Today(props: TodayProps) {
             <section className="lb-hsec" aria-labelledby="today-notebooks">
               <div className="lb-hsh">
                 <h2 className="lb-h2" id="today-notebooks">
-                  Notebooks
+                  {t('library.notebooks')}
                 </h2>
-                <span className="lb-lbl">Favorites first</span>
+                <span className="lb-lbl">{t('library.favoritesFirst')}</span>
               </div>
               <div className="lb-nbs" data-count={strip.length}>
                 {strip.map((notebook) => {
@@ -119,7 +121,7 @@ export function Today(props: TodayProps) {
                   );
                 })}
                 <button className="lb-nbm all" type="button" onClick={props.onAllNotebooks}>
-                  <span>All notebooks</span>
+                  <span>{t('library.allNotebooks')}</span>
                   <Icon name="arrowRight" small />
                 </button>
               </div>
@@ -128,7 +130,7 @@ export function Today(props: TodayProps) {
             {notes.length > 0 ? (
               <section className="lb-hsec" aria-labelledby="today-recent">
                 <h2 className="lb-h2" id="today-recent">
-                  Recent notes
+                  {t('library.recentNotes')}
                 </h2>
                 <ul className="lb-rg">
                   {notes.slice(0, RECENT_NOTES).map((note) => (
@@ -147,9 +149,9 @@ export function Today(props: TodayProps) {
 }
 
 function dueLabel(dueCount: number | undefined): string {
-  if (dueCount === undefined) return 'Flashcards';
-  if (dueCount === 0) return 'No cards due';
-  return countLabel(dueCount, 'card due', 'cards due');
+  if (dueCount === undefined) return translate('library.flashcards');
+  if (dueCount === 0) return translate('library.noCardsDue');
+  return translate('common.cardDue', {count: dueCount});
 }
 
 type RecentNoteProps = {
@@ -159,6 +161,7 @@ type RecentNoteProps = {
 };
 
 function RecentNote({note, placement, onOpen}: RecentNoteProps) {
+  const t = useT();
   const loose = placement?.loose ?? true;
   const color = loose ? 'neutral' : (placement?.color ?? 'neutral');
   const edited = shortDate(note.updatedAt);
@@ -168,11 +171,11 @@ function RecentNote({note, placement, onOpen}: RecentNoteProps) {
       <NotebookIcon notebook={{color, loose}} />
       <b>{note.title}</b>{' '}
       <span className="lb-lbl">
-        <span className="lb-vh">Notebook:</span> {placement?.title ?? 'Loose notes'}
+        <span className="lb-vh">{t('library.notebookLabel')}</span> {placement?.title ?? t('common.looseNotes')}
         {edited ? (
           <>
             {' · '}
-            <span className="lb-vh">edited</span> <time dateTime={note.updatedAt}>{edited}</time>
+            <span className="lb-vh">{t('library.edited')}</span> <time dateTime={note.updatedAt}>{edited}</time>
           </>
         ) : null}
       </span>
@@ -182,8 +185,9 @@ function RecentNote({note, placement, onOpen}: RecentNoteProps) {
 
 /** Today before the library is read: bars where the text of each section will be. */
 function TodayLoading() {
+  const t = useT();
   return (
-    <Loading label="Loading your notes…" className="lb-hgrid">
+    <Loading label={t('library.loadingNotes')} className="lb-hgrid">
       <div className="lb-hk">
         <div className="lb-hka">
           <div className="lb-skc">
@@ -220,33 +224,35 @@ function TodayLoading() {
 
 /** First open after the setup: one question and the two ways to start. */
 function TodayEmpty({modelDownload, onNewNote, onImport}: TodayProps) {
+  const t = useT();
   return (
     <div className="lb-scroll">
       <section className="lb-emp" aria-labelledby="today-empty">
         <h1 className="lb-h1" id="today-empty">
-          What are you studying?
+          {t('library.whatStudying')}
         </h1>
-        <p className="lb-lead">Create a note or import what you already have.</p>
+        <p className="lb-lead">{t('library.emptyLead')}</p>
         <div className="lb-list">
           <button className="lb-act pri" type="button" onClick={onNewNote}>
             <Icon name="plus" />
-            New note
+            {t('library.newNote')}
           </button>
           <button className="lb-act" type="button" onClick={onImport}>
             <Icon name="download" />
-            Import
+            {t('library.import')}
           </button>
         </div>
         {modelDownload ? (
           <div className="lb-prog">
             <p className="lb-lbl">
-              Downloading <span className="lb-mono">{modelDownload.model}</span> in the background. You can start
-              writing now.
+              {tRich('library.downloadingInBackground', {
+                model: <span className="lb-mono">{modelDownload.model}</span>,
+              })}
             </p>
             <div
               className={`lb-progt${modelDownload.percent < 0 ? ' ind' : ''}`}
               role="progressbar"
-              aria-label="Model download"
+              aria-label={t('library.modelDownload')}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={modelDownload.percent < 0 ? undefined : modelDownload.percent}
