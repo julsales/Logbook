@@ -9,6 +9,7 @@ import {
 } from '../../lib/quiz';
 import type {QuizItem, QuizItemDraft, QuizItemErrors, QuizItemType} from '../../lib/quiz';
 import {Icon} from '../ui/Icon';
+import {LineField} from '../ui/LineField';
 import {Modal} from '../ui/Modal';
 
 type QuizItemDialogProps = {
@@ -163,14 +164,13 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
                     {entry.correct ? <Icon name="check" small /> : letter}
                   </span>
                 </label>
-                <input
+                <LineField
                   className="lb-in"
-                  type="text"
                   aria-label={`Alternative ${letter}`}
                   placeholder={`Alternative ${letter}`}
                   aria-invalid={errors.alternatives && !entry.text.trim() ? true : undefined}
                   value={entry.text}
-                  onChange={(event) => changeAlternative(at, event.target.value)}
+                  onChange={(text) => changeAlternative(at, text)}
                 />
                 <button
                   className="lb-ib"
@@ -200,15 +200,14 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
       ) : (
         <div className="lb-field">
           <label htmlFor={`${id}-answer`}>Answer</label>
-          <input
+          <LineField
             className="lb-in"
             id={`${id}-answer`}
-            type="text"
             placeholder="Capitals and spacing do not matter when it is checked"
             aria-invalid={errors.answer ? true : undefined}
             aria-describedby={errors.answer ? `${id}-answer-error` : undefined}
             value={draft.answer}
-            onChange={(event) => change({answer: event.target.value})}
+            onChange={(answer) => change({answer})}
           />
           <FieldError id={`${id}-answer-error`} text={errors.answer} />
         </div>

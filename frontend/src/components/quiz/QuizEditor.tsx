@@ -12,6 +12,7 @@ import {countLabel} from '../../lib/notebooks';
 import {errorMessage, itemInput, itemTypeLabel, normalizeQuiz} from '../../lib/quiz';
 import type {Quiz, QuizItem, QuizItemDraft} from '../../lib/quiz';
 import {Icon} from '../ui/Icon';
+import {LineField} from '../ui/LineField';
 import {QuizItemDialog} from './QuizItemDialog';
 
 type QuizEditorProps = {
@@ -130,15 +131,14 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
       <header className="lb-qeh">
         <div className="lb-field">
           <label htmlFor={titleId}>Quiz title</label>
-          <input
+          <LineField
             className="lb-in"
             id={titleId}
-            type="text"
             value={title}
             disabled={!quiz}
             aria-invalid={titleError ? true : undefined}
             aria-describedby={titleError ? `${titleId}-error` : undefined}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={setTitle}
             onBlur={() => void rename()}
             onKeyDown={(event) => {
               if (event.key === 'Enter') void rename();

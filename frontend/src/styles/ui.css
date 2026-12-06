@@ -224,6 +224,15 @@
   .lb-in:hover {
     border-color: var(--accent);
   }
+  /* One line of text that wraps instead of being cut off (LineField sets
+     the height). */
+  textarea.lb-in.lb-line {
+    display: block;
+    min-width: 0;
+    resize: none;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
   .lb-in::placeholder {
     color: var(--text2);
   }
