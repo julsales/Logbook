@@ -2,6 +2,7 @@
 @import './styles/tokens.css';
 @import './styles/ui.css';
 @import './styles/library.css';
+@import './styles/trash.css';
 @import './styles/note.css';
 @import './styles/study.css';
 @import './styles/quiz.css';

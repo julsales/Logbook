@@ -5,7 +5,6 @@ import type {Notebook, NotePlacement} from '../lib/notebooks';
 import {FlashcardEditor} from './FlashcardEditor';
 import {ExportNoteDialog} from './note/ExportNoteDialog';
 import type {ExportKind} from './note/ExportNoteDialog';
-import {MoveNoteDialog} from './note/MoveNoteDialog';
 import {NoteSheet} from './note/NoteSheet';
 import type {SelectionAction} from './note/NoteSheet';
 import {SummariesTab} from './note/SummariesTab';
@@ -13,7 +12,6 @@ import {QuizRun} from './quiz/QuizRun';
 import type {QuizRunSource} from './quiz/QuizRun';
 import {QuizTab} from './quiz/QuizTab';
 import {isWritableFileStatus, type Note, type Tag} from './types';
-import {ConfirmDialog} from './ui/ConfirmDialog';
 import {Icon} from './ui/Icon';
 import type {IconName} from './ui/Icon';
 import {Menu} from './ui/Menu';
@@ -73,11 +71,11 @@ type NoteEditorProps = {
   onTabChange?: (tab: NoteTab) => void;
   /** Where the note lives, for the path above the sheet. */
   placement?: NotePlacement;
-  notebooks?: Notebook[];
   /** Changes when the AI panel saved a summary or kept a card. */
   studyRevision?: number;
   onChange: (note: Note) => void;
   onCreateTag: (name: string) => Promise<void>;
+  /** Moves the note to the trash; nothing asks first, a toast offers Undo. */
   onDelete: () => void;
   onRemove: () => void;
   onDetachTag: (id: number) => Promise<void>;
@@ -94,12 +92,12 @@ type NoteEditorProps = {
   /** Runs a quiz on its own screen; without it the quiz runs inside the tab. */
   onRunQuiz?: (source: QuizRunSource) => void;
   onSelectionChange?: (selection: string) => void;
-  /** Resolves to an error message, or to nothing when the note moved. */
-  onMove?: (notebook: string, section: string) => Promise<string | void>;
+  /** Opens the Move to… picker for this note. */
+  onMove?: () => void;
   onOpenNotebook?: (notebook: Pick<Notebook, 'name' | 'loose'>) => void;
 };
 
-type OpenDialog = 'move' | 'export' | 'delete' | null;
+type OpenDialog = 'export' | null;
 
 /** One note: its view tabs, its actions and the open view. */
 export function NoteEditor({
@@ -109,7 +107,6 @@ export function NoteEditor({
   tab,
   onTabChange,
   placement,
-  notebooks = [],
   studyRevision = 0,
   onChange,
   onCreateTag,
@@ -255,11 +252,11 @@ export function NoteEditor({
                   role="menuitem"
                   onClick={() => {
                     close();
-                    setDialog('move');
+                    onMove();
                   }}
                 >
                   <Icon name="folder" small />
-                  Move to notebook
+                  Move to…
                 </button>
               ) : null}
               <button
@@ -278,7 +275,7 @@ export function NoteEditor({
                 role="menuitem"
                 onClick={() => {
                   close();
-                  setDialog('delete');
+                  onDelete();
                 }}
               >
                 <Icon name="trash" small />
@@ -378,34 +375,8 @@ export function NoteEditor({
         )}
       </div>
 
-      {dialog === 'move' && onMove ? (
-        <MoveNoteDialog
-          notebooks={notebooks}
-          placement={placement}
-          onMove={async (notebook, section) => {
-            const failure = await onMove(notebook, section);
-            if (!failure) setDialog(null);
-            return failure;
-          }}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
       {dialog === 'export' ? (
         <ExportNoteDialog onExport={(kind) => void exportAs(kind)} onClose={() => setDialog(null)} />
-      ) : null}
-      {dialog === 'delete' ? (
-        <ConfirmDialog
-          title="Delete this note?"
-          confirmLabel="Delete note"
-          icon="trash"
-          onConfirm={() => {
-            setDialog(null);
-            onDelete();
-          }}
-          onClose={() => setDialog(null)}
-        >
-          {note.title || 'Untitled'} and its Markdown file are deleted, with its summary, flashcards and quiz history.
-        </ConfirmDialog>
       ) : null}
     </section>
   );

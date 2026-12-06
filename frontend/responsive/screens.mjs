@@ -7,8 +7,12 @@
  * a third item types that text into the control, and `['key', 'Enter']`
  * presses a key.
  *
+ * A screen with `pinned` is also checked at every window size in SIZES, in
+ * both themes: those controls (a toast, a selection bar, the actions of a
+ * dialog) must be on screen without scrolling.
+ *
  * @typedef {[string, string | RegExp, string?]} Target
- * @typedef {{name: string, scenario?: {firstRun?: boolean, empty?: boolean, ai?: boolean, quizzes?: boolean}, steps: Target[], visible: Target[]}} Screen
+ * @typedef {{name: string, scenario?: {firstRun?: boolean, empty?: boolean, ai?: boolean, quizzes?: boolean}, steps: Target[], visible: Target[], pinned?: Target[]}} Screen
  */
 
 const SETUP = [
@@ -29,6 +33,14 @@ const QUIZ_BLANK = [...QUIZ_CHECKED, ['button', 'Next question']];
 const QUIZ_BLANK_CHECKED = [...QUIZ_BLANK, ['textbox', 'Missing word', 'matrix'], ['key', 'Enter']];
 const QUIZ_TYPED = [...QUIZ_BLANK_CHECKED, ['button', 'Next question']];
 const QUIZ_TYPED_CHECKED = [...QUIZ_TYPED, ['textbox', 'Your answer', 'It pumps protons'], ['key', 'Enter']];
+const NOTEBOOK = [['button', 'Biology']];
+const TRASH = [['button', 'Trash']];
+const MOVE_NOTE = [...NOTE, ['button', 'More actions'], ['menuitem', 'Move to…']];
+const SELECT_TWO = [...NOTEBOOK, ['checkbox', 'Select Photosynthesis'], ['checkbox', 'Select Mitochondria']];
+const UNDO_TOAST = [
+  ['button', 'Undo'],
+  ['button', 'Dismiss notification'],
+];
 const RATE = [
   ['button', /^Show answer/],
   ['radio', /^Good/],
@@ -227,7 +239,7 @@ export const SCREENS = [
     name: 'note-menu',
     steps: [...NOTE, ['button', 'More actions']],
     visible: [
-      ['menuitem', 'Move to notebook'],
+      ['menuitem', 'Move to…'],
       ['menuitem', 'Share or export'],
       ['menuitem', 'Delete note'],
     ],
@@ -607,8 +619,46 @@ export const SCREENS = [
   },
   {
     name: 'note-move',
-    steps: [...NOTE, ['button', 'More actions'], ['menuitem', 'Move to notebook']],
-    visible: [['dialog', /./]],
+    steps: MOVE_NOTE,
+    visible: [
+      ['dialog', 'Move note'],
+      ['radio', /^Cells/],
+      ['radio', 'Loose notes'],
+      ['button', 'New notebook'],
+      ['button', 'Close'],
+    ],
+    pinned: [
+      ['button', 'Move'],
+      ['button', 'Cancel'],
+    ],
+  },
+  {
+    name: 'move-new-notebook',
+    steps: [...MOVE_NOTE, ['button', 'New notebook'], ['textbox', 'Notebook name', 'Physics and astronomy']],
+    visible: [
+      ['textbox', 'Notebook name'],
+      ['button', 'Create'],
+      ['button', 'Cancel new notebook'],
+    ],
+    pinned: [['button', 'Move']],
+  },
+  {
+    name: 'move-selection',
+    steps: [...SELECT_TWO, ['button', 'Move to…']],
+    visible: [
+      ['dialog', 'Move 2 notes'],
+      ['radio', 'History of the modern world'],
+    ],
+    pinned: [
+      ['button', 'Move'],
+      ['button', 'Cancel'],
+    ],
+  },
+  {
+    name: 'toast-moved',
+    steps: [...MOVE_NOTE, ['radio', 'Loose notes'], ['button', 'Move']],
+    visible: [['text', 'Moved to Loose notes']],
+    pinned: [['text', 'Moved to Loose notes'], ...UNDO_TOAST],
   },
   {
     name: 'note-export',
@@ -616,9 +666,159 @@ export const SCREENS = [
     visible: [['dialog', /./]],
   },
   {
-    name: 'note-delete',
+    name: 'toast-note-deleted',
     steps: [...NOTE, ['button', 'More actions'], ['menuitem', 'Delete note']],
-    visible: [['dialog', /./]],
+    visible: [['heading', 'Today']],
+    pinned: [['text', 'Note moved to trash'], ...UNDO_TOAST],
+  },
+  {
+    name: 'toast-notebook-deleted',
+    steps: [...NOTEBOOK, ['button', 'More actions'], ['menuitem', 'Delete notebook']],
+    visible: [['heading', 'Notebooks']],
+    pinned: [['text', 'Notebook moved to trash'], ...UNDO_TOAST],
+  },
+  {
+    name: 'toast-notes-deleted',
+    steps: [...SELECT_TWO, ['button', 'Delete']],
+    visible: [['heading', 'Biology']],
+    pinned: [['text', '2 notes moved to trash'], ...UNDO_TOAST],
+  },
+  {
+    name: 'notebook-note-menu',
+    steps: [...NOTEBOOK, ['button', 'Note actions']],
+    visible: [
+      ['menuitem', 'Move to…'],
+      ['menuitem', 'Delete'],
+    ],
+  },
+  {
+    name: 'notebook-selection',
+    steps: SELECT_TWO,
+    visible: [
+      ['checkbox', 'Select Photosynthesis'],
+      ['button', 'Note actions'],
+    ],
+    pinned: [
+      ['toolbar', 'Selection'],
+      ['text', '2 selected'],
+      ['button', 'Clear selection'],
+      ['button', 'Select all'],
+      ['button', 'Move to…'],
+      ['button', 'Delete'],
+    ],
+  },
+  {
+    name: 'loose-notes-selection',
+    steps: [
+      ['button', 'All notebooks'],
+      ['button', /^Loose notes/],
+      ['checkbox', 'Select Reading list'],
+    ],
+    visible: [['heading', 'Loose notes']],
+    pinned: [
+      ['text', '1 selected'],
+      ['button', 'Move to…'],
+      ['button', 'Delete'],
+    ],
+  },
+  {
+    name: 'drawer-note-menu',
+    steps: [
+      ['button', 'Notes'],
+      ['button', 'Note actions'],
+    ],
+    visible: [
+      ['menuitem', 'Move to…'],
+      ['menuitem', 'Delete'],
+    ],
+  },
+  {
+    name: 'drawer-selection',
+    steps: [
+      ['button', 'Notes'],
+      ['checkbox', 'Select Mitochondria'],
+      ['checkbox', 'Select Photosynthesis'],
+    ],
+    visible: [['button', 'Close notes panel']],
+    pinned: [
+      ['text', '2 selected'],
+      ['button', 'Clear selection'],
+      ['button', 'Move to…'],
+      ['button', 'Delete'],
+      ['button', 'All notebooks'],
+    ],
+  },
+  {
+    name: 'today-note-menu',
+    steps: [['button', 'Note actions']],
+    visible: [
+      ['menuitem', 'Move to…'],
+      ['menuitem', 'Delete'],
+    ],
+  },
+  {
+    name: 'trash',
+    steps: TRASH,
+    visible: [
+      ['heading', 'Trash'],
+      ['button', 'Empty trash'],
+      ['checkbox', 'Select Organic chemistry'],
+      ['button', 'Restore Organic chemistry'],
+      ['button', 'Delete Organic chemistry forever'],
+      ['button', /^Restore Shopping list/],
+      ['button', /^Delete Shopping list .* forever$/],
+      ['text', /Deleted forever in 1 day/],
+    ],
+    pinned: [
+      ['heading', 'Trash'],
+      ['button', 'Empty trash'],
+      ['button', 'Restore Organic chemistry'],
+    ],
+  },
+  {
+    name: 'trash-empty',
+    scenario: {empty: true},
+    steps: TRASH,
+    visible: [
+      ['heading', 'Trash'],
+      ['text', 'Trash is empty'],
+    ],
+    pinned: [['text', 'Trash is empty']],
+  },
+  {
+    name: 'trash-selection',
+    steps: [...TRASH, ['checkbox', 'Select Organic chemistry'], ['checkbox', 'Select Krebs cycle']],
+    visible: [['heading', 'Trash']],
+    pinned: [
+      ['text', '2 selected'],
+      ['button', 'Select all'],
+      ['button', 'Restore'],
+      ['button', 'Delete forever'],
+    ],
+  },
+  {
+    name: 'trash-delete-forever',
+    steps: [...TRASH, ['button', /^Delete Shopping list .* forever$/]],
+    visible: [['dialog', /^Delete Shopping list/]],
+    pinned: [
+      ['button', 'Delete forever'],
+      ['button', 'Cancel'],
+    ],
+  },
+  {
+    name: 'trash-empty-confirm',
+    steps: [...TRASH, ['button', 'Empty trash']],
+    visible: [['dialog', 'Empty trash?']],
+    pinned: [['button', 'Cancel']],
+  },
+  {
+    name: 'trash-restored',
+    steps: [...TRASH, ['button', 'Restore Organic chemistry']],
+    visible: [['heading', 'Trash']],
+    pinned: [
+      ['text', 'Restored Organic chemistry, renamed to Organic chemistry 2'],
+      ['button', 'Dismiss notification'],
+    ],
   },
   {
     name: 'note-ai-generating',

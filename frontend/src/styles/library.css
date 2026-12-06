@@ -422,7 +422,7 @@
   .lb-rl li {
     position: relative;
   }
-  .lb-rl li > button:first-child {
+  .lb-rl li > button:first-of-type {
     width: 100%;
     min-height: 52px;
     display: flex;
@@ -437,16 +437,16 @@
     text-align: left;
     cursor: pointer;
   }
-  .lb-rl li:last-child > button:first-child {
+  .lb-rl li:last-child > button:first-of-type {
     border-bottom: 0;
   }
-  .lb-rl li > button:first-child:hover {
+  .lb-rl li > button:first-of-type:hover {
     background: var(--elevated);
   }
-  .lb-rl li > button:first-child:hover > span:not(.lb-lbl) {
+  .lb-rl li > button:first-of-type:hover > span:not(.lb-lbl) {
     text-decoration: underline;
   }
-  .lb-rl li > button:first-child:focus-visible {
+  .lb-rl li > button:first-of-type:focus-visible {
     outline-offset: -2px;
   }
   .lb-rl li > button > span:not(.lb-lbl) {
@@ -459,7 +459,7 @@
     margin-left: auto;
     flex: none;
   }
-  .lb-rl.nbl li > button:first-child {
+  .lb-rl.nbl li > button:first-of-type {
     min-height: 64px;
     padding-right: 68px;
     font-weight: 600;

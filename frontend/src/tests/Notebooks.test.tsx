@@ -2,7 +2,6 @@ import '@testing-library/jest-dom/vitest';
 import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {DeleteNotebookDialog} from '../components/notebooks/DeleteNotebookDialog';
 import {NotebookDialog} from '../components/notebooks/NotebookDialog';
 import {NotebookPage} from '../components/notebooks/NotebookPage';
 import {NotebookShelf} from '../components/notebooks/NotebookShelf';
@@ -99,6 +98,8 @@ function renderPage(overrides: Partial<Parameters<typeof NotebookPage>[0]> = {})
     onRename: vi.fn(),
     onDelete: vi.fn(),
     onExport: vi.fn(),
+    onMoveNotes: vi.fn(),
+    onDeleteNotes: vi.fn(),
     onAddSection: vi.fn(async (): Promise<string | void> => undefined),
   };
   render(<NotebookPage notebook={shelf[0]} notes={notes} dueCount={3} {...handlers} {...overrides} />);
@@ -112,8 +113,8 @@ describe('NotebookPage', () => {
     expect(screen.getByRole('heading', {level: 1, name: 'Biology'})).toBeInTheDocument();
     expect(screen.getByText('4 notes, 3 cards due')).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: 'All notes'})).toHaveAttribute('aria-selected', 'true');
-    const rows = within(screen.getByRole('tabpanel')).getAllByRole('button');
-    expect(rows.map((row) => row.textContent)).toEqual([
+    const rows = within(screen.getByRole('tabpanel')).getAllByRole('listitem');
+    expect(rows.map((row) => within(row).getAllByRole('button')[0].textContent)).toEqual([
       'Cell respiration Cells 3 Nov',
       'Photosynthesis Plants 26 Oct',
       'Mitochondria Cells 20 Oct',
@@ -131,8 +132,8 @@ describe('NotebookPage', () => {
     const panel = screen.getByRole('tabpanel');
     expect(
       within(panel)
-        .getAllByRole('button')
-        .map((row) => row.textContent),
+        .getAllByRole('listitem')
+        .map((row) => within(row).getAllByRole('button')[0].textContent),
     ).toEqual(['Cell respiration  3 Nov', 'Mitochondria  20 Oct']);
 
     await user.click(within(panel).getByRole('button', {name: /Mitochondria/}));
@@ -295,27 +296,5 @@ describe('NotebookDialog', () => {
 
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalled();
-  });
-});
-
-describe('DeleteNotebookDialog', () => {
-  it('says the notebook goes to the trash and deletes only after the confirmation', async () => {
-    const user = userEvent.setup();
-    const onConfirm = vi.fn(async (): Promise<string | void> => undefined);
-    const onClose = vi.fn();
-    render(<DeleteNotebookDialog notebook={shelf[0]} onConfirm={onConfirm} onClose={onClose} />);
-
-    const dialog = screen.getByRole('dialog', {name: 'Delete Biology?'});
-    expect(dialog).toHaveTextContent('It goes to the trash with its 4 notes. You can restore it for 30 days.');
-    // Cancel has the focus, so Enter cannot delete by accident.
-    expect(within(dialog).getByRole('button', {name: 'Cancel'})).toHaveFocus();
-    expect(onConfirm).not.toHaveBeenCalled();
-
-    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
-    expect(onClose).toHaveBeenCalled();
-    expect(onConfirm).not.toHaveBeenCalled();
-
-    await user.click(within(dialog).getByRole('button', {name: 'Delete notebook'}));
-    expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });

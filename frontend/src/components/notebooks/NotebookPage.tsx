@@ -1,9 +1,12 @@
 import {useEffect, useId, useState} from 'react';
 import type {Notebook} from '../../lib/notebooks';
 import {colorClass, countLabel, notebookNotes, notebookTitle, shortDate} from '../../lib/notebooks';
+import {useSelection} from '../../lib/useSelection';
+import {NoteActionsMenu} from '../note/NoteActionsMenu';
 import type {NoteSummary} from '../types';
 import {Icon} from '../ui/Icon';
 import {Menu} from '../ui/Menu';
+import {RowCheckbox, SelectionBar} from '../ui/SelectionBar';
 import {FavoriteToggle} from './FavoriteToggle';
 import {NotebookIcon} from './NotebookIcon';
 
@@ -18,8 +21,13 @@ type NotebookPageProps = {
   onNewNote: (section: string) => void;
   onToggleFavorite: () => void;
   onRename: () => void;
+  /** Moves the notebook to the trash; nothing asks first, a toast offers Undo. */
   onDelete: () => void;
   onExport: () => void;
+  /** Opens the Move to… picker for these notes; `done` is called once they moved. */
+  onMoveNotes: (noteIds: number[], done: () => void) => void;
+  /** Moves these notes to the trash as one action. */
+  onDeleteNotes: (noteIds: number[]) => void;
   /** Resolves to an error message, or to nothing when the section was made. */
   onAddSection: (name: string) => Promise<string | void>;
 };
@@ -38,6 +46,8 @@ export function NotebookPage({
   onRename,
   onDelete,
   onExport,
+  onMoveNotes,
+  onDeleteNotes,
   onAddSection,
 }: NotebookPageProps) {
   const [tab, setTab] = useState(ALL);
@@ -48,10 +58,12 @@ export function NotebookPage({
   const title = notebookTitle(notebook);
   const section = notebook.sections.some((entry) => entry.name === tab) ? tab : ALL;
   const rows = notebookNotes(notebook, notes, section === ALL ? undefined : section);
+  const selection = useSelection(rows.map((row) => row.note.id));
 
   useEffect(() => {
     setTab(ALL);
     setAdding(false);
+    selection.clear();
   }, [notebook.name, notebook.loose]);
 
   async function addSection() {
@@ -222,21 +234,67 @@ export function NotebookPage({
                 </p>
               </div>
             ) : (
-              <ul className={`lb-rl${notebook.loose ? '' : ' dvl'}`}>
+              <ul className={`lb-rl sel${notebook.loose ? '' : ' dvl'}`} data-selecting={selection.count > 0}>
                 {rows.map(({note, section: noteSection}) => (
-                  <li key={note.id}>
-                    <button type="button" onClick={() => onOpenNote(note.id)}>
-                      <span>{note.title}</span> <span className="lb-lbl rs">{section === ALL ? noteSection : ''}</span>{' '}
-                      <span className="lb-lbl">{shortDate(note.updatedAt)}</span>
-                    </button>
-                  </li>
+                  <NoteRow
+                    key={note.id}
+                    note={note}
+                    section={section === ALL ? noteSection : ''}
+                    selected={selection.has(note.id)}
+                    onToggle={(range) => selection.toggle(note.id, range)}
+                    onOpen={() => onOpenNote(note.id)}
+                    onMove={() => onMoveNotes([note.id], selection.clear)}
+                    onDelete={() => onDeleteNotes([note.id])}
+                  />
                 ))}
               </ul>
             )}
           </div>
         </section>
+        <SelectionBar selection={selection}>
+          <button className="lb-btn" type="button" onClick={() => onMoveNotes(selection.ids, selection.clear)}>
+            <Icon name="folder" small />
+            Move to…
+          </button>
+          <button
+            className="lb-btn"
+            type="button"
+            onClick={() => {
+              onDeleteNotes(selection.ids);
+              selection.clear();
+            }}
+          >
+            <Icon name="trash" small />
+            Delete
+          </button>
+        </SelectionBar>
       </div>
     </div>
+  );
+}
+
+type NoteRowProps = {
+  note: NoteSummary;
+  /** The section to show beside the title; empty when the list is one section. */
+  section: string;
+  selected: boolean;
+  onToggle: (range: boolean) => void;
+  onOpen: () => void;
+  onMove: () => void;
+  onDelete: () => void;
+};
+
+function NoteRow({note, section, selected, onToggle, onOpen, onMove, onDelete}: NoteRowProps) {
+  const titleId = useId();
+  return (
+    <li data-selected={selected}>
+      <RowCheckbox name={note.title} checked={selected} onToggle={onToggle} />
+      <button type="button" onClick={onOpen}>
+        <span id={titleId}>{note.title}</span> <span className="lb-lbl rs">{section}</span>{' '}
+        <span className="lb-lbl">{shortDate(note.updatedAt)}</span>
+      </button>
+      <NoteActionsMenu describedBy={titleId} onMove={onMove} onDelete={onDelete} />
+    </li>
   );
 }
 

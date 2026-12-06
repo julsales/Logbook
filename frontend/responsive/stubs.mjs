@@ -220,7 +220,115 @@ export function installStubs(scenario) {
           quizSummary(7, 'Written by hand', 'general', 0, 0, false),
         ];
 
+  // The trash: one notebook, a note of a notebook and a loose note with a long
+  // name, the oldest on its last day. Deleting adds to it, restoring takes away.
+  const trashItem = (id, kind, name, notebookName, section, color, noteIds, daysAgo) => ({
+    id,
+    kind,
+    name,
+    notebook: notebookName,
+    section,
+    color,
+    noteCount: noteIds.length,
+    noteIds,
+    trashedAt: new Date(Date.now() - daysAgo * day).toISOString(),
+    purgeAt: new Date(Date.now() + (30 - daysAgo) * day).toISOString(),
+  });
+  let trash = empty
+    ? []
+    : [
+        trashItem(101, 'notebook', 'Organic chemistry', 'Organic chemistry', '', 'moss', [50, 51, 52, 53], 1),
+        trashItem(102, 'note', 'Krebs cycle', 'Biology', 'Cells', '', [54], 3),
+        trashItem(
+          103,
+          'note',
+          'Shopping list for the lab practical and everything else to bring on Thursday',
+          '',
+          '',
+          '',
+          [55],
+          29,
+        ),
+      ];
+  let nextTrashId = 200;
+  const dropNotes = (ids) => {
+    for (const id of ids) {
+      const index = notes.findIndex((item) => item.ID === id);
+      if (index >= 0) notes.splice(index, 1);
+    }
+    for (const entry of notebooks) {
+      entry.noteIds = entry.noteIds.filter((id) => !ids.includes(id));
+      for (const section of entry.sections) section.noteIds = section.noteIds.filter((id) => !ids.includes(id));
+      entry.noteCount =
+        entry.noteIds.length + entry.sections.reduce((total, section) => total + section.noteIds.length, 0);
+    }
+  };
+  const placeOf = (id) => {
+    for (const entry of notebooks) {
+      if (entry.noteIds.includes(id)) return [entry.name, ''];
+      const section = entry.sections.find((candidate) => candidate.noteIds.includes(id));
+      if (section) return [entry.name, section.name];
+    }
+    return ['', ''];
+  };
+
   const app = {
+    ListTrash: async () => trash,
+    TrashNotes: async (ids) => {
+      const items = ids.map((id) => {
+        const [notebookName, section] = placeOf(id);
+        const title = notes.find((item) => item.ID === id)?.Title ?? 'Untitled';
+        return trashItem(nextTrashId++, 'note', title, notebookName, section, '', [id], 0);
+      });
+      dropNotes(ids);
+      trash = [...items, ...trash];
+      return {items};
+    },
+    TrashNotebook: async (name) => {
+      const index = notebooks.findIndex((entry) => entry.name === name && !entry.loose);
+      const [entry] = notebooks.splice(index, 1);
+      const ids = [...entry.noteIds, ...entry.sections.flatMap((section) => section.noteIds)];
+      dropNotes(ids);
+      const item = trashItem(nextTrashId++, 'notebook', name, name, '', entry.color, ids, 0);
+      trash = [item, ...trash];
+      return item;
+    },
+    RestoreFromTrash: async (ids) => {
+      const restored = trash
+        .filter((item) => ids.includes(item.id))
+        .map((item) => ({
+          itemId: item.id,
+          kind: item.kind,
+          name: item.name,
+          notebook: item.kind === 'notebook' ? `${item.name} 2` : item.notebook,
+          section: item.section,
+          noteIds: item.noteIds,
+          renamed: item.kind === 'notebook',
+        }));
+      trash = trash.filter((item) => !ids.includes(item.id));
+      return restored;
+    },
+    DeleteFromTrashForever: async (ids) => {
+      trash = trash.filter((item) => !ids.includes(item.id));
+      return ids.length;
+    },
+    EmptyTrash: async () => {
+      const count = trash.length;
+      trash = [];
+      return count;
+    },
+    MoveNotesToNotebook: async (ids, toNotebook, toSection) => ({
+      moves: ids.map((noteId) => {
+        const [fromNotebook, fromSection] = placeOf(noteId);
+        return {noteId, fromNotebook, fromSection, toNotebook, toSection};
+      }),
+    }),
+    UndoMoveNotes: async () => ({moves: []}),
+    CreateNotebook: async (name, color) => {
+      const created = notebook(name, color, false, []);
+      notebooks.unshift(created);
+      return created;
+    },
     ListQuizzes: async () => quizList,
     ListQuizAttempts: async () =>
       quizList.length === 0

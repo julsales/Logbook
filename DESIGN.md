@@ -564,6 +564,31 @@ still).
   `bad`, Hard `warn`, Good `ok`, Easy `info`); the marked one takes the `bg`
   fill and an ink outline. Colour is never the only mark: each has an icon, a
   name and its key.
+- `toast` (`ui/Toast.tsx`): what just happened, with at most one action
+  (Undo). An inverted bar (`text` fill, `bg` text) at the bottom left of the
+  screen, beside the open Notes drawer and above a selection bar. It is a
+  polite live region, leaves after 8 seconds, waits while the pointer or the
+  focus is on it, and its action also answers Ctrl+Z when nobody is typing.
+  It rises 8px in `--t-view`, only when motion is allowed. Moving to the
+  trash and moving notes never ask first: the toast undoes them.
+- Row selection (`ui/SelectionBar.tsx`): a native checkbox in `primary` at
+  the start of a note row, shown under the pointer or the focus and on every
+  row once one is selected (always where nothing hovers); a selected row
+  takes `primary` at 9%. The selection bar is a `card` with `s2` that sticks
+  to the bottom of the list (a strip above the footer in the Notes drawer):
+  Clear, "N selected", Select all, then the actions. Shift-click selects a
+  range, Esc clears, Ctrl+A selects all.
+- Note row menu: the three-dot button of a note row opens against the
+  window, so a list that clips its rows cannot cut it off, and upwards when
+  there is no room below.
+- Move to… picker: the notebook › section tree as one radio group in a
+  `card` box, sections indented 48px, the choice on `primary` at 12% with a
+  check, "Current location" beside where the note is, and New notebook
+  inline under the tree.
+- Trash rows: two lines (name with what it is, then "Deleted <date> ·
+  Deleted forever in N days"), the notebook's book icon in its colour, and
+  Restore and Delete forever as ghost buttons that keep only their icon
+  under 980px. Delete forever and Empty trash are the only confirmations.
 - `skeleton` (`ui/Skeleton.tsx`): bars shaped like lines of text, 12px high
   and fully rounded, 16px apart, in the `bar` colour (`--skel`), the last line
   shorter. It stands wherever text is loading, in place of a spinner or a

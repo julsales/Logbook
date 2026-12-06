@@ -100,7 +100,9 @@ describe('Today', () => {
     const handlers = renderToday();
     const recent = screen.getByRole('region', {name: 'Recent notes'});
 
-    const cards = within(recent).getAllByRole('button');
+    const cards = within(recent)
+      .getAllByRole('listitem')
+      .map((item) => within(item).getAllByRole('button')[0]);
     expect(cards.map((card) => within(card).getByText(/./, {selector: 'b'}).textContent)).toEqual([
       'Cell respiration',
       'French Revolution',

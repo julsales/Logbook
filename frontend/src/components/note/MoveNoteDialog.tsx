@@ -1,97 +1,189 @@
 import {useId, useState} from 'react';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
-import {notebookTitle} from '../../lib/notebooks';
+import {countLabel, notebookTitle} from '../../lib/notebooks';
+import {placeLabel} from '../../lib/trash';
+import {NotebookIcon} from '../notebooks/NotebookIcon';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
 
 type MoveNoteDialogProps = {
   notebooks: Notebook[];
-  /** Where the note is now. */
-  placement?: NotePlacement;
-  /** Resolves to an error message, or to nothing when the note moved. */
+  /** How many notes move; the title says so when it is more than one. */
+  count?: number;
+  /** Where the notes are now, when they are all in one place. */
+  placement?: Pick<NotePlacement, 'notebook' | 'section'>;
+  /** Resolves to an error message, or to nothing when the notes moved. */
   onMove: (notebook: string, section: string) => Promise<string | void>;
+  /** Makes a notebook; resolves to its name, or to an error message. */
+  onCreateNotebook?: (name: string) => Promise<{name: string} | {error: string}>;
   onClose: () => void;
 };
 
-/** Picks the notebook and the section a note moves to. */
-export function MoveNoteDialog({notebooks, placement, onMove, onClose}: MoveNoteDialogProps) {
+type Destination = {notebook: string; section: string};
+
+const SEPARATOR = '\u0000';
+
+function key(destination: Destination): string {
+  return `${destination.notebook}${SEPARATOR}${destination.section}`;
+}
+
+/** The notebook › section tree, where the notes of a move are sent. */
+export function MoveNoteDialog({
+  notebooks,
+  count = 1,
+  placement,
+  onMove,
+  onCreateNotebook,
+  onClose,
+}: MoveNoteDialogProps) {
   const titleId = useId();
-  const notebookId = useId();
-  const sectionId = useId();
-  const [notebook, setNotebook] = useState(placement?.notebook ?? '');
-  const [section, setSection] = useState(placement?.section ?? '');
+  const groupName = useId();
+  const nameId = useId();
+  const current = placement ? key(placement) : undefined;
+  const [picked, setPicked] = useState<Destination | undefined>(
+    placement ? {notebook: placement.notebook, section: placement.section} : undefined,
+  );
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const sections = notebooks.find((entry) => !entry.loose && entry.name === notebook)?.sections ?? [];
-  const unchanged = notebook === (placement?.notebook ?? '') && section === (placement?.section ?? '');
+  const pickedKey = picked ? key(picked) : undefined;
+  const unchanged = pickedKey === undefined || pickedKey === current;
+  const focusKey =
+    current ?? (notebooks[0] ? key({notebook: notebooks[0].loose ? '' : notebooks[0].name, section: ''}) : '');
 
   async function submit() {
-    if (busy || unchanged) return;
+    if (busy || unchanged || !picked) return;
     setBusy(true);
-    const failure = await onMove(notebook, section);
+    const failure = await onMove(picked.notebook, picked.section);
     setBusy(false);
     if (failure) setError(failure);
+  }
+
+  async function createNotebook() {
+    const name = newName.trim();
+    if (!name || busy || !onCreateNotebook) return;
+    setBusy(true);
+    const result = await onCreateNotebook(name);
+    setBusy(false);
+    if ('error' in result) {
+      setError(result.error);
+      return;
+    }
+    setPicked({notebook: result.name, section: ''});
+    setCreating(false);
+    setNewName('');
+    setError('');
+  }
+
+  function row(destination: Destination, label: string, notebook?: Notebook) {
+    const value = key(destination);
+    return (
+      <label className={`lb-mvr${notebook ? '' : ' sub'}`} key={value}>
+        <input
+          className="lb-vh"
+          type="radio"
+          name={groupName}
+          value={value}
+          checked={pickedKey === value}
+          data-autofocus={value === focusKey ? true : undefined}
+          onChange={() => {
+            setPicked(destination);
+            setError('');
+          }}
+        />
+        <span>
+          {notebook ? <NotebookIcon notebook={notebook} /> : null}
+          <span className="lb-mvn">{label}</span>
+          {value === current ? <span className="lb-lbl">Current location</span> : null}
+          <Icon name="check" small />
+        </span>
+      </label>
+    );
   }
 
   return (
     <Modal labelledBy={titleId} onClose={onClose} onSubmit={() => void submit()}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={titleId}>
-          Move note
+          {count === 1 ? 'Move note' : `Move ${countLabel(count, 'note')}`}
         </h2>
         <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
           <Icon name="close" small />
         </button>
       </div>
-      <div className="lb-pick2">
-        <div className="lb-field">
-          <label htmlFor={notebookId}>Notebook</label>
-          <select
-            className="lb-in"
-            id={notebookId}
-            data-autofocus
-            value={notebook}
-            onChange={(event) => {
-              setNotebook(event.target.value);
-              setSection('');
-              setError('');
-            }}
-          >
-            {notebooks.map((entry) => (
-              <option key={entry.loose ? '' : entry.name} value={entry.loose ? '' : entry.name}>
-                {notebookTitle(entry)}
-              </option>
-            ))}
-          </select>
+      <div className="lb-mv">
+        <div className="lb-mvt" role="radiogroup" aria-label="Move to">
+          {notebooks.map((notebook) => {
+            const name = notebook.loose ? '' : notebook.name;
+            return [
+              row({notebook: name, section: ''}, notebookTitle(notebook), notebook),
+              ...notebook.sections.map((section) => row({notebook: name, section: section.name}, section.name)),
+            ];
+          })}
         </div>
-        <div className="lb-field">
-          <label htmlFor={sectionId}>Section</label>
-          <select
-            className="lb-in"
-            id={sectionId}
-            value={section}
-            disabled={sections.length === 0}
-            onChange={(event) => {
-              setSection(event.target.value);
-              setError('');
-            }}
-          >
-            <option value="">No section</option>
-            {sections.map((entry) => (
-              <option key={entry.name} value={entry.name}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {onCreateNotebook ? (
+          creating ? (
+            <div className="lb-mvnew">
+              <label className="lb-vh" htmlFor={nameId}>
+                Notebook name
+              </label>
+              <input
+                className="lb-in"
+                id={nameId}
+                type="text"
+                placeholder="Notebook name"
+                maxLength={80}
+                autoFocus
+                value={newName}
+                onChange={(event) => {
+                  setNewName(event.target.value);
+                  setError('');
+                }}
+                onKeyDown={(event) => {
+                  // Enter makes the notebook, not the move; Esc leaves only this field.
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void createNotebook();
+                  }
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    setCreating(false);
+                  }
+                }}
+              />
+              <button
+                className="lb-btn"
+                type="button"
+                disabled={busy || !newName.trim()}
+                onClick={() => void createNotebook()}
+              >
+                Create
+              </button>
+              <button
+                className="lb-ib"
+                type="button"
+                aria-label="Cancel new notebook"
+                title="Cancel new notebook"
+                onClick={() => setCreating(false)}
+              >
+                <Icon name="close" small />
+              </button>
+            </div>
+          ) : (
+            <button className="lb-ln" type="button" onClick={() => setCreating(true)}>
+              <Icon name="plus" small />
+              New notebook
+            </button>
+          )
+        ) : null}
       </div>
-      <p className="lb-lbl" aria-live="polite">
-        {error
-          ? error
-          : notebook === ''
-            ? 'Loose notes holds notes without a notebook. The note file moves with the note.'
-            : 'The note file moves into the folder of this notebook.'}
+      <p className={error ? 'lb-alert' : 'lb-lbl'} aria-live="polite">
+        {error ||
+          (picked
+            ? `${count === 1 ? 'The note file moves' : 'The note files move'} to ${placeLabel(picked.notebook, picked.section)}.`
+            : 'Pick a notebook or a section.')}
       </p>
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit" disabled={busy || unchanged}>

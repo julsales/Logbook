@@ -1,0 +1,365 @@
+/*
+ * Delete, trash and move, as Google Drive does them: the toast with Undo,
+ * the checkbox and three-dot menu of a note row, the selection bar, the
+ * Move to… picker and the Trash page. Values come from the tokens.
+ */
+@layer components {
+  /* ---------- Toast ---------- */
+  .lb-toasts {
+    position: absolute;
+    z-index: 50;
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    justify-content: flex-start;
+    pointer-events: none;
+  }
+  /* Beside the open drawer when there is room, and above a selection bar. */
+  .lb-main:has(.lb-drawer[data-state='open']) .lb-toasts {
+    left: 336px;
+  }
+  .lb-main:has(.lb-view .lb-selbar) .lb-toasts {
+    bottom: 84px;
+  }
+  .lb-toast {
+    max-width: min(480px, 100%);
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 4px 4px 16px;
+    border-radius: var(--r-box);
+    background: var(--text);
+    box-shadow: var(--s3);
+    color: var(--bg);
+    font: 400 16px/1.4 var(--ui);
+    pointer-events: auto;
+  }
+  .lb-toast > span {
+    min-width: 0;
+    padding: 6px 12px 6px 0;
+    overflow-wrap: anywhere;
+  }
+  .lb-toasta {
+    min-height: 44px;
+    flex: none;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: inherit;
+    font: 600 16px var(--ui);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .lb-toast .lb-ib {
+    color: inherit;
+  }
+  .lb-toasta:hover,
+  .lb-toast .lb-ib:hover {
+    background: color-mix(in srgb, var(--bg) 16%, transparent);
+    color: inherit;
+  }
+  .lb-toasta:active {
+    transform: translateY(1px);
+  }
+  .lb-toast :focus-visible {
+    outline-color: var(--bg);
+  }
+
+  /* ---------- Row checkbox and row menu ---------- */
+  .lb-ck {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 4px;
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    opacity: 0;
+  }
+  .lb-ck input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+  /* The checkbox shows under the pointer or the focus, and on every row once
+     one is selected. Where nothing hovers it always shows. */
+  :is(li, .lb-tr):hover > .lb-ck,
+  :is(li, .lb-tr):focus-within > .lb-ck,
+  [data-selecting='true'] .lb-ck {
+    opacity: 1;
+  }
+  .lb-rl.sel li > button:first-of-type {
+    padding-left: 52px;
+    padding-right: 60px;
+  }
+  .lb-rl.sel li > .lb-menu {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    margin-top: -22px;
+  }
+  .lb-rl.sel li[data-selected='true'],
+  .lb-tr[data-selected='true'] {
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+  .lb-menup.fl {
+    z-index: 55;
+  }
+
+  /* A note of the drawer tree: the checkbox sits in the indent. */
+  .lb-tr {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .lb-tr > .lb-tn {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    padding-right: 4px;
+  }
+  .lb-tr > .lb-ck {
+    left: 0;
+    width: 32px;
+    height: 48px;
+    margin-top: -24px;
+  }
+  .lb-tr.d2 > .lb-ck {
+    left: 24px;
+  }
+  .lb-tr > .lb-menu {
+    margin-right: 4px;
+    opacity: 0;
+  }
+  .lb-tr:hover > .lb-menu,
+  .lb-tr:focus-within > .lb-menu,
+  .lb-tr > .lb-menu:has([aria-expanded='true']) {
+    opacity: 1;
+  }
+  .lb-tr:hover,
+  .lb-tr:has(> .lb-tn[aria-current='true']) {
+    background: var(--elevated);
+  }
+
+  /* A recent note on Today: the menu sits on the colour band. */
+  .lb-rg li {
+    position: relative;
+  }
+  .lb-rg li > .lb-menu {
+    position: absolute;
+    top: -2px;
+    right: 2px;
+  }
+  .lb-rg li > .lb-menu > .lb-ib {
+    color: var(--text);
+  }
+
+  /* ---------- Selection bar ---------- */
+  .lb-selbar {
+    position: sticky;
+    z-index: 3;
+    bottom: 16px;
+    min-height: 60px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: -16px;
+    padding: 8px 12px 8px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--s2);
+    font: 400 16px/1.5 var(--ui);
+    color: var(--text);
+  }
+  .lb-selbarn {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .lb-selbara {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+  }
+  /* In the drawer it is a strip above the footer. */
+  .lb-drawer > .lb-selbar {
+    position: static;
+    flex: none;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* ---------- Move to… picker ---------- */
+  .lb-mv {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lb-mvt {
+    /* Short enough that Move stays on screen in the smallest window. */
+    max-height: min(336px, max(132px, 100vh - 420px));
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-box);
+    background: var(--card);
+    overflow: hidden auto;
+  }
+  .lb-mvr {
+    position: relative;
+    flex: none;
+    display: block;
+    cursor: pointer;
+  }
+  .lb-mvr > span {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+    border-radius: var(--r-ctl);
+    font-weight: 600;
+  }
+  .lb-mvr.sub > span {
+    padding-left: 48px;
+    font-weight: 400;
+  }
+  .lb-mvn {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-mvr .lb-lbl {
+    flex: none;
+    font-weight: 400;
+  }
+  .lb-mvr > span > .lb-i.s {
+    flex: none;
+    color: var(--primary);
+    visibility: hidden;
+  }
+  .lb-mvr:hover > span {
+    background: var(--elevated);
+  }
+  .lb-mvr > input:checked + span {
+    background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  }
+  .lb-mvr > input:checked + span > .lb-i.s {
+    visibility: visible;
+  }
+  .lb-mvr > input:focus-visible + span {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .lb-mvnew {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lb-mvnew .lb-in {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  /* ---------- Trash page ---------- */
+  .lb-rl.trl li {
+    min-height: 72px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px 8px 52px;
+    border-bottom: 1px solid var(--border);
+  }
+  .lb-rl.trl li:last-child {
+    border-bottom: 0;
+  }
+  .lb-trm {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .lb-trm > .lb-i {
+    flex: none;
+  }
+  .lb-trt {
+    min-width: 0;
+  }
+  .lb-trt p {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-trt b {
+    font-weight: 600;
+  }
+  .lb-rl.trl .lb-lbl {
+    margin-left: 0;
+  }
+  .lb-tra {
+    flex: none;
+    display: flex;
+    gap: 4px;
+  }
+
+  @media (max-width: 980px) {
+    /* The two actions of a trash row keep their name, and show only the icon. */
+    .lb-tra .lb-btn {
+      width: 44px;
+      padding: 0;
+      justify-content: center;
+    }
+    .lb-tra .lb-btn > span {
+      display: none;
+    }
+  }
+  @media (max-width: 640px) {
+    .lb-main:has(.lb-drawer[data-state='open']) .lb-toasts {
+      left: 16px;
+    }
+    .lb-selbar {
+      bottom: 8px;
+    }
+  }
+  @media (hover: none) {
+    .lb-ck,
+    .lb-tr > .lb-menu {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .lb-toast {
+      animation: lb-toast-in var(--t-view) var(--ease-out);
+    }
+    .lb-ck,
+    .lb-tr > .lb-menu {
+      transition: opacity var(--t-fast) var(--ease-out);
+    }
+  }
+}
+
+@keyframes lb-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

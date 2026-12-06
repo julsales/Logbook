@@ -1,11 +1,15 @@
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import type {Notebook} from '../lib/notebooks';
 import {colorClass, notebookTitle} from '../lib/notebooks';
 import {usePresence} from '../lib/usePresence';
+import type {Selection} from '../lib/useSelection';
+import {useSelection} from '../lib/useSelection';
+import {NoteActionsMenu} from './note/NoteActionsMenu';
 import {NotebookIcon} from './notebooks/NotebookIcon';
 import type {NoteSummary} from './types';
 import {Icon} from './ui/Icon';
 import {Menu} from './ui/Menu';
+import {RowCheckbox, SelectionBar} from './ui/SelectionBar';
 import {Loading, SkeletonRows} from './ui/Skeleton';
 
 type NotesDrawerProps = {
@@ -25,7 +29,26 @@ type NotesDrawerProps = {
   onSourceFilterChange: (filter: string) => void;
   onAllNotebooks: () => void;
   onNewNotebook: () => void;
+  /** Opens the Move to… picker for these notes; `done` is called once they moved. */
+  onMoveNotes?: (noteIds: number[], done: () => void) => void;
+  /** Moves these notes to the trash as one action. */
+  onDeleteNotes?: (noteIds: number[]) => void;
 };
+
+/** What a row needs to be selected, moved and deleted. */
+type RowActions = {
+  selection: Selection;
+  onMove: (noteIds: number[]) => void;
+  onDelete: (noteIds: number[]) => void;
+};
+
+/** The notes of the tree in the order they are listed, for a Shift-click range. */
+function listedNoteIds(tree: TreeNotebook[], expanded: (key: string) => boolean): number[] {
+  return tree
+    .filter((entry) => expanded(entry.key))
+    .flatMap((entry) => [...entry.notes, ...entry.sections.flatMap((section) => section.notes)])
+    .map((note) => note.id);
+}
 
 const SOURCE_FILTERS = [
   {value: 'all', label: 'All sources'},
@@ -105,6 +128,8 @@ export function NotesDrawer({
   onSourceFilterChange,
   onAllNotebooks,
   onNewNotebook,
+  onMoveNotes,
+  onDeleteNotes,
 }: NotesDrawerProps) {
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const query = searchText.trim().toLowerCase();
@@ -139,6 +164,19 @@ export function NotesDrawer({
     if (key in toggled) return toggled[key];
     return key === (activeKey ?? firstWithNotes);
   }
+
+  const selection = useSelection(open ? listedNoteIds(visible, isExpanded) : []);
+  const actions: RowActions | undefined =
+    onMoveNotes && onDeleteNotes
+      ? {
+          selection,
+          onMove: (noteIds) => onMoveNotes(noteIds, selection.clear),
+          onDelete: (noteIds) => {
+            onDeleteNotes(noteIds);
+            selection.clear();
+          },
+        }
+      : undefined;
 
   // The drawer slides out before it leaves the page; see usePresence.
   if (!presence.mounted) return null;
@@ -203,7 +241,7 @@ export function NotesDrawer({
           </Menu>
         </div>
 
-        <div className="lb-dlist">
+        <div className="lb-dlist" data-selecting={selection.count > 0}>
           {loading ? (
             <Loading label="Loading notes…">
               <SkeletonRows rows={6} />
@@ -225,10 +263,24 @@ export function NotesDrawer({
                 activeNoteID={activeNoteID}
                 onToggle={() => setToggled((current) => ({...current, [entry.key]: !isExpanded(entry.key)}))}
                 onOpenNote={onOpenNote}
+                actions={actions}
               />
             ))
           )}
         </div>
+
+        {actions ? (
+          <SelectionBar selection={selection}>
+            <button className="lb-btn" type="button" onClick={() => actions.onMove(selection.ids)}>
+              <Icon name="folder" small />
+              Move to…
+            </button>
+            <button className="lb-btn" type="button" onClick={() => actions.onDelete(selection.ids)}>
+              <Icon name="trash" small />
+              Delete
+            </button>
+          </SelectionBar>
+        ) : null}
 
         <div className="lb-dfoot">
           <button className="lb-ln" type="button" onClick={onAllNotebooks}>
@@ -260,9 +312,10 @@ type NotebookGroupProps = {
   activeNoteID?: number;
   onToggle: () => void;
   onOpenNote: (id: number) => void;
+  actions?: RowActions;
 };
 
-function NotebookGroup({entry, expanded, activeNoteID, onToggle, onOpenNote}: NotebookGroupProps) {
+function NotebookGroup({entry, expanded, activeNoteID, onToggle, onOpenNote, actions}: NotebookGroupProps) {
   const {notebook} = entry;
   return (
     <div className={`lb-nbd ${colorClass(notebook.loose ? 'neutral' : notebook.color)}`}>
@@ -274,13 +327,19 @@ function NotebookGroup({entry, expanded, activeNoteID, onToggle, onOpenNote}: No
       {expanded ? (
         <div role="group" aria-label={notebookTitle(notebook)}>
           {entry.count === 0 ? <p className="lb-tsec">No notes yet</p> : null}
-          <NoteRows notes={entry.notes} activeNoteID={activeNoteID} onOpenNote={onOpenNote} />
+          <NoteRows notes={entry.notes} activeNoteID={activeNoteID} onOpenNote={onOpenNote} actions={actions} />
           {entry.sections
             .filter((section) => section.notes.length > 0)
             .map((section) => (
               <div key={section.name} role="group" aria-label={section.name}>
                 <p className="lb-tsec">{section.name}</p>
-                <NoteRows notes={section.notes} nested activeNoteID={activeNoteID} onOpenNote={onOpenNote} />
+                <NoteRows
+                  notes={section.notes}
+                  nested
+                  activeNoteID={activeNoteID}
+                  onOpenNote={onOpenNote}
+                  actions={actions}
+                />
               </div>
             ))}
         </div>
@@ -297,16 +356,24 @@ type NoteRowsProps = {
   nested?: boolean;
   activeNoteID?: number;
   onOpenNote: (id: number) => void;
+  actions?: RowActions;
 };
 
-function NoteRows({notes, nested = false, activeNoteID, onOpenNote}: NoteRowsProps) {
+function NoteRows({notes, nested = false, activeNoteID, onOpenNote, actions}: NoteRowsProps) {
   const [limit, setLimit] = useState(ROWS_STEP);
   const activeIndex = notes.findIndex((note) => note.id === activeNoteID);
   const shown = Math.max(limit, activeIndex + 1);
   return (
     <>
       {notes.slice(0, shown).map((note) => (
-        <NoteRow key={note.id} note={note} nested={nested} active={note.id === activeNoteID} onOpenNote={onOpenNote} />
+        <NoteRow
+          key={note.id}
+          note={note}
+          nested={nested}
+          active={note.id === activeNoteID}
+          onOpenNote={onOpenNote}
+          actions={actions}
+        />
       ))}
       {notes.length > shown ? (
         <button className={`lb-tn${nested ? ' d2' : ''}`} type="button" onClick={() => setLimit(shown + ROWS_STEP)}>
@@ -322,17 +389,36 @@ type NoteRowProps = {
   active: boolean;
   nested?: boolean;
   onOpenNote: (id: number) => void;
+  actions?: RowActions;
 };
 
-function NoteRow({note, active, nested = false, onOpenNote}: NoteRowProps) {
-  return (
+function NoteRow({note, active, nested = false, onOpenNote, actions}: NoteRowProps) {
+  const titleId = useId();
+  const open = (
     <button
       className={`lb-tn${nested ? ' d2' : ''}`}
       type="button"
       aria-current={active ? 'true' : undefined}
       onClick={() => onOpenNote(note.id)}
     >
-      <span>{note.title}</span>
+      <span id={titleId}>{note.title}</span>
     </button>
+  );
+  if (!actions) return open;
+  const selected = actions.selection.has(note.id);
+  return (
+    <div className={`lb-tr${nested ? ' d2' : ''}`} data-selected={selected}>
+      <RowCheckbox
+        name={note.title}
+        checked={selected}
+        onToggle={(range) => actions.selection.toggle(note.id, range)}
+      />
+      {open}
+      <NoteActionsMenu
+        describedBy={titleId}
+        onMove={() => actions.onMove([note.id])}
+        onDelete={() => actions.onDelete([note.id])}
+      />
+    </div>
   );
 }

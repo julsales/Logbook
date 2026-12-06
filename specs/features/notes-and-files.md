@@ -31,6 +31,7 @@ The decision is [0054](../../docs/decisions/0054-deleted-notebooks-and-notes-go-
 - The trash lists each item with the date it was deleted and the date it will be deleted forever (30 days later), with Restore and Delete forever, and an Empty trash action; the permanent ones ask first.
 - Restoring a note puts it back in its notebook and section, or in Loose notes when that folder is gone or in the trash. Restoring a notebook brings it back whole with its colour and favourite, under a numbered name when its name is taken.
 - Items older than 30 days are deleted forever in the background when a workspace opens.
+- In the interface a delete or a move shows a toast with Undo instead of asking first. Trash is a screen of the rail. Every note row (a notebook's notes, Loose notes, the Notes drawer, Today's recent notes) has a three-dot menu with Move to… and Delete; the lists of a notebook, Loose notes and the drawer also select several notes (checkbox, Shift for a range, Select all, Esc to clear) and move or delete them as one action with one Undo. Move to… picks from the notebook › section tree and can create a notebook there.
 - Colour and favourite are app metadata in SQLite, keyed by folder name. Everything else comes from the folders.
 
 ## Import

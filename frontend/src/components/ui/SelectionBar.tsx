@@ -1,0 +1,59 @@
+import type {ReactNode} from 'react';
+import type {Selection} from '../../lib/useSelection';
+import {Icon} from './Icon';
+
+type SelectionBarProps = {
+  selection: Selection;
+  /** The actions on the selection, as buttons. */
+  children: ReactNode;
+};
+
+/** "3 selected" with the actions on the selection. It shows once a row is selected. */
+export function SelectionBar({selection, children}: SelectionBarProps) {
+  if (selection.count === 0) return null;
+  return (
+    <div className="lb-selbar" role="toolbar" aria-label="Selection">
+      <button
+        className="lb-ib"
+        type="button"
+        aria-label="Clear selection"
+        title="Clear selection (Esc)"
+        onClick={selection.clear}
+      >
+        <Icon name="close" small />
+      </button>
+      <span className="lb-selbarn" aria-live="polite">
+        {selection.count} selected
+      </span>
+      {selection.all ? null : (
+        <button className="lb-btn g" type="button" onClick={selection.selectAll}>
+          Select all
+        </button>
+      )}
+      <span className="lb-selbara">{children}</span>
+    </div>
+  );
+}
+
+type RowCheckboxProps = {
+  /** What the row holds, for the checkbox's name: "Select Mitochondria". */
+  name: string;
+  checked: boolean;
+  /** `range` is true when Shift was held. */
+  onToggle: (range: boolean) => void;
+};
+
+/** The checkbox of one row. Shift-click selects the rows in between. */
+export function RowCheckbox({name, checked, onToggle}: RowCheckboxProps) {
+  return (
+    <label className="lb-ck">
+      <input
+        type="checkbox"
+        aria-label={`Select ${name}`}
+        checked={checked}
+        // A checkbox changes on a click, so the event says whether Shift was held.
+        onChange={(event) => onToggle(Boolean((event.nativeEvent as MouseEvent).shiftKey))}
+      />
+    </label>
+  );
+}
