@@ -56,3 +56,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0048](0048-a-notebook-is-a-folder.md) | A notebook is a folder | 2026-12-05 | Accepted |
 | [0049](0049-review-advances-with-next-and-study-comes-first.md) | A review advances with Next, and Study comes first | 2026-12-05 | Accepted |
 | [0050](0050-note-text-size-is-a-saved-preference.md) | Note text size is a saved preference | 2026-12-05 | Accepted |
+| [0051](0051-the-chat-model-is-switched-in-the-chats-and-settings.md) | The chat model is switched in the chats and in Settings | 2026-12-06 | Accepted |

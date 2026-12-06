@@ -19,6 +19,7 @@ const inlineCodeText = Decoration.mark({class: 'cm-md-inline-code'});
 const linkText = Decoration.mark({class: 'cm-md-link-text'});
 const imageText = Decoration.mark({class: 'cm-md-image'});
 const strikethroughText = Decoration.mark({class: 'cm-md-strikethrough'});
+const highlightText = Decoration.mark({class: 'cm-md-highlight'});
 const wikilinkText = Decoration.mark({class: 'cm-md-wikilink'});
 const embedText = Decoration.mark({class: 'cm-md-embed'});
 
@@ -94,24 +95,61 @@ const livePreviewTheme = EditorView.theme({
   },
 });
 
-const livePreview = ViewPlugin.fromClass(class {
-  decorations: DecorationSet;
+const livePreview = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
 
-  constructor(view: EditorView) {
-    this.decorations = buildLivePreviewDecorations(view);
-  }
-
-  update(update: ViewUpdate) {
-    if (update.docChanged || update.selectionSet || update.viewportChanged) {
-      this.decorations = buildLivePreviewDecorations(update.view);
+    constructor(view: EditorView) {
+      this.decorations = buildLivePreviewDecorations(view);
     }
-  }
-}, {decorations: (plugin) => plugin.decorations});
 
-const listIndentKeymap = Prec.highest(keymap.of([
-  {key: 'Tab', run: indentListItem},
-  {key: 'Shift-Tab', run: outdentListItem},
-]));
+    update(update: ViewUpdate) {
+      // Focus counts too: the line under the caret shows its Markdown only
+      // while the editor is being written in.
+      if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged) {
+        this.decorations = buildLivePreviewDecorations(update.view);
+      }
+    }
+  },
+  {decorations: (plugin) => plugin.decorations},
+);
+
+/**
+ * A press anywhere outside the text (the empty sheet under it, the margins,
+ * the rest of the window) leaves the line being edited, so it is rendered.
+ * Not every such place takes the focus by itself in a WebView, so the editor
+ * gives it up. A control that keeps the selection on purpose (it cancels the
+ * press) is left alone.
+ */
+const leaveOnOutsidePress = ViewPlugin.fromClass(
+  class {
+    private readonly view: EditorView;
+    private readonly root: Document;
+
+    constructor(view: EditorView) {
+      this.view = view;
+      this.root = view.dom.ownerDocument;
+      this.root.addEventListener('mousedown', this.onPress);
+    }
+
+    private onPress = (event: MouseEvent) => {
+      if (event.defaultPrevented || !this.view.hasFocus) return;
+      if (event.target instanceof Node && this.view.contentDOM.contains(event.target)) return;
+      this.view.contentDOM.blur();
+    };
+
+    destroy() {
+      this.root.removeEventListener('mousedown', this.onPress);
+    }
+  },
+);
+
+const listIndentKeymap = Prec.highest(
+  keymap.of([
+    {key: 'Tab', run: indentListItem},
+    {key: 'Shift-Tab', run: outdentListItem},
+  ]),
+);
 
 const editorExtensions = [
   markdown({base: markdownLanguage, codeLanguages: languages}),
@@ -123,6 +161,7 @@ const editorExtensions = [
   // while the caret is on a list line (browser/WebView otherwise moves focus).
   listIndentKeymap,
   livePreview,
+  leaveOnOutsidePress,
 ];
 
 export function BlockEditor({markdown, onChange, onSelectionChange}: BlockEditorProps) {
@@ -231,6 +270,9 @@ function isVisible(view: EditorView, from: number, to: number): boolean {
 
 function activePreviewBlocks(view: EditorView): Array<{from: number; to: number}> {
   const blocks: Array<{from: number; to: number}> = [];
+  // Nothing is being edited while the editor is not focused: a note that was
+  // just opened, or one the person clicked out of, is fully rendered.
+  if (!view.hasFocus) return blocks;
   for (const range of view.state.selection.ranges) {
     const headLine = view.state.doc.lineAt(range.head);
     blocks.push({from: headLine.from, to: headLine.to});
@@ -310,7 +352,12 @@ function looksLikeTableDivider(text: string): boolean {
   return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(text);
 }
 
-function decoratePreviewLine(ranges: Range<Decoration>[], lineStart: number, text: string, context: {codeLine: boolean; fenceLine: boolean; hideSyntax: boolean; table?: 'row' | 'divider'}) {
+function decoratePreviewLine(
+  ranges: Range<Decoration>[],
+  lineStart: number,
+  text: string,
+  context: {codeLine: boolean; fenceLine: boolean; hideSyntax: boolean; table?: 'row' | 'divider'},
+) {
   if (context.fenceLine) {
     addLine(ranges, lineStart, codeFenceLine);
     if (context.hideSyntax) addHidden(ranges, lineStart, lineStart + text.length);
@@ -335,6 +382,7 @@ function decoratePreviewLine(ranges: Range<Decoration>[], lineStart: number, tex
   decoratePairs(ranges, lineStart, text, /\*\*([^*]+)\*\*/g, 2, strongText, context.hideSyntax);
   decoratePairs(ranges, lineStart, text, /__([^_]+)__/g, 2, strongText, context.hideSyntax);
   decoratePairs(ranges, lineStart, text, /~~([^~]+)~~/g, 2, strikethroughText, context.hideSyntax);
+  decoratePairs(ranges, lineStart, text, /==([^=]+)==/g, 2, highlightText, context.hideSyntax);
   decoratePairs(ranges, lineStart, text, /`([^`]+)`/g, 1, inlineCodeText, context.hideSyntax);
   decoratePairs(ranges, lineStart, text, /(?<!\*)\*([^*]+)\*(?!\*)/g, 1, emphasisText, context.hideSyntax);
   decorateLinksAndImages(ranges, lineStart, text, context.hideSyntax);
@@ -384,7 +432,16 @@ function decorateBlockSyntax(ranges: Range<Decoration>[], lineStart: number, tex
   }
 }
 
-function decoratePairs(ranges: Range<Decoration>[], lineStart: number, text: string, pattern: RegExp, markerLength: number, contentDecoration: Decoration, hideSyntax: boolean, prefixLength = 0) {
+function decoratePairs(
+  ranges: Range<Decoration>[],
+  lineStart: number,
+  text: string,
+  pattern: RegExp,
+  markerLength: number,
+  contentDecoration: Decoration,
+  hideSyntax: boolean,
+  prefixLength = 0,
+) {
   for (const match of text.matchAll(pattern)) {
     if (match.index === undefined) continue;
     const start = lineStart + match.index + prefixLength;

@@ -240,6 +240,90 @@ describe('Note screen tabs', () => {
   });
 });
 
+describe('Note screen views when the tab changes', () => {
+  const panel = (id: string) => document.getElementById(`note-view-${id}`)!;
+
+  it('builds a view the first time it is opened, and not before', async () => {
+    const user = userEvent.setup();
+    renderNote();
+
+    expect(panel('summaries')).toBeNull();
+    expect(mocks.getNoteSummary).not.toHaveBeenCalled();
+    expect(mocks.listFlashcards).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', {name: 'Summaries'}));
+    expect(panel('summaries')).toHaveAttribute('data-active', 'in');
+    expect(mocks.getNoteSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a view that was opened, so coming back shows it at once with nothing loading', async () => {
+    mocks.getNoteSummary.mockResolvedValue({NoteID: 1, Markdown: 'ATP is made in the mitochondria.'});
+    const user = userEvent.setup();
+    renderNote();
+
+    await user.click(screen.getByRole('tab', {name: 'Summaries'}));
+    expect(await screen.findByText('ATP is made in the mitochondria.')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', {name: 'Note'}));
+
+    // Still built, but out of reach: hidden from a screen reader and inert.
+    expect(panel('summaries')).toHaveAttribute('aria-hidden', 'true');
+    expect(panel('summaries')).toHaveAttribute('inert');
+    expect(panel('summaries')).not.toHaveAttribute('data-active');
+    expect(screen.queryByRole('heading', {name: 'Summaries'})).not.toBeInTheDocument();
+
+    // The answer to the second read never comes: the summary must already be there.
+    mocks.getNoteSummary.mockReturnValue(new Promise(() => {}));
+    await user.click(screen.getByRole('tab', {name: 'Summaries'}));
+    expect(screen.getByText('ATP is made in the mitochondria.')).toBeInTheDocument();
+    expect(within(panel('summaries')).queryByRole('status')).not.toBeInTheDocument();
+    // It still asks again, so a change made elsewhere shows up.
+    expect(mocks.getNoteSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps what was typed in the note while another view shows', async () => {
+    const user = userEvent.setup();
+    renderNote();
+    const editor = screen.getByRole('textbox', {name: 'Markdown note editor'});
+
+    await user.click(screen.getByRole('tab', {name: 'Quiz'}));
+    await user.click(screen.getByRole('tab', {name: 'Note'}));
+    // The same editor, not a new one: its caret and undo history are intact.
+    expect(screen.getByRole('textbox', {name: 'Markdown note editor'})).toBe(editor);
+  });
+
+  it('names each view after its tab', async () => {
+    const user = userEvent.setup();
+    renderNote();
+    await user.click(screen.getByRole('tab', {name: 'Quiz'}));
+
+    expect(screen.getByRole('tabpanel', {name: 'Quiz'})).toBe(panel('quiz'));
+    expect(screen.getByRole('tab', {name: 'Quiz'})).toHaveAttribute('aria-controls', 'note-view-quiz');
+  });
+
+  it('starts over with the views of another note', async () => {
+    const user = userEvent.setup();
+    const {rerender} = renderNote();
+    await user.click(screen.getByRole('tab', {name: 'Summaries'}));
+    await user.click(screen.getByRole('tab', {name: 'Note'}));
+    expect(panel('summaries')).not.toBeNull();
+
+    rerender(
+      <NoteEditor
+        note={{...note, id: 2, title: 'Chloroplasts'}}
+        tags={[]}
+        saveState="saved"
+        onChange={() => {}}
+        onCreateTag={async () => {}}
+        onDelete={() => {}}
+        onRemove={() => {}}
+        onDetachTag={async () => {}}
+      />,
+    );
+    expect(panel('summaries')).toBeNull();
+    expect(panel('note')).toHaveAttribute('data-active', 'true');
+  });
+});
+
 describe('Note screen sheet', () => {
   it('shows the path to the note above a ruled sheet with holes', () => {
     renderNote();

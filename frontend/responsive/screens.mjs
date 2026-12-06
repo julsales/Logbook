@@ -355,9 +355,25 @@ export const SCREENS = [
     visible: [['menuitemradio', /./]],
   },
   {
+    // The model is chosen in a chat, never in the title bar.
     name: 'model-picker',
-    steps: [['button', /^Chat model/]],
-    visible: [['option', /^gemma3:4b/]],
+    steps: [
+      ['button', 'Chat'],
+      ['button', /^Chat model/],
+    ],
+    visible: [
+      ['option', /^gemma3:4b/],
+      ['option', /^qwen3:14b/],
+    ],
+  },
+  {
+    name: 'model-picker-ai-panel',
+    scenario: {ai: true},
+    steps: [...NOTE, ['button', 'Study with AI'], ['button', /^Chat model/]],
+    visible: [
+      ['option', /^gemma3:4b/],
+      ['option', /^qwen3:14b/],
+    ],
   },
   {
     name: 'notebook-menu',
@@ -481,4 +497,35 @@ export const SCREENS = [
 ];
 
 export const WIDTHS = [800, 1024, 1280, 1440];
+
+/**
+ * Window sizes for the checks on height: the size the app was reported at
+ * (1236x830), common laptop and desktop sizes, and the smallest supported.
+ * @type {[number, number][]}
+ */
+export const SIZES = [
+  [1236, 830],
+  [1280, 720],
+  [1366, 768],
+  [1440, 900],
+  [1920, 1080],
+  [800, 600],
+];
+
+/**
+ * First-run steps whose content is taller than the smallest window: there
+ * the step scrolls inside itself, under a title bar and actions that stay.
+ * Everywhere else a step must fit without scrolling.
+ */
+export const SCROLLS_INSIDE = {
+  'setup-notes': ['800x600'],
+  'setup-import': ['800x600'],
+};
+
+/** The three Text size choices and the size of note text each one sets. */
+export const TEXT_SIZES = [
+  ['Small', 16],
+  ['Medium', 18],
+  ['Large', 21],
+];
 export const THEMES = ['light', 'dark'];

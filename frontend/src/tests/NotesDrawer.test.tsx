@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {useState} from 'react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {NotesDrawer} from '../components/NotesDrawer';
 import {note, notebook, notes, shelf} from './notebookFixtures';
+import css from '../styles/library.css?raw';
 
 afterEach(cleanup);
 
@@ -238,5 +239,84 @@ describe('NotesDrawer', () => {
     await user.click(screen.getByRole('button', {name: 'Show 200 more'}));
     expect(screen.getByRole('button', {name: 'Note 0400'})).toBeInTheDocument();
     expect(noteTitles().length).toBeLessThan(450);
+  });
+});
+
+describe('NotesDrawer opening and closing', () => {
+  /** Answers prefers-reduced-motion the way the person's system would. */
+  function setReducedMotion(reduce: boolean) {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: reduce && query.includes('prefers-reduced-motion: reduce'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('slides out before it leaves the page', () => {
+    setReducedMotion(false);
+    const {rerender} = render(<Harness />);
+    const drawer = document.querySelector('.lb-drawer')!;
+    expect(drawer).toHaveAttribute('data-state', 'open');
+
+    rerender(<Harness open={false} />);
+    // Still drawn, on its way out, and out of reach of the keyboard and a screen reader.
+    expect(drawer).toBeInTheDocument();
+    expect(drawer).toHaveAttribute('data-state', 'closing');
+    expect(drawer).toHaveAttribute('inert');
+    expect(screen.queryByRole('complementary', {name: 'Note list'})).not.toBeInTheDocument();
+    expect(document.querySelector('.lb-dscrim')).toHaveAttribute('data-state', 'closing');
+
+    fireEvent.animationEnd(drawer);
+    expect(document.querySelector('.lb-drawer')).not.toBeInTheDocument();
+    expect(document.querySelector('.lb-dscrim')).not.toBeInTheDocument();
+  });
+
+  it('leaves even when the browser reports no end of the animation', () => {
+    vi.useFakeTimers();
+    setReducedMotion(false);
+    const {rerender} = render(<Harness />);
+    rerender(<Harness open={false} />);
+    expect(document.querySelector('.lb-drawer')).toBeInTheDocument();
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(document.querySelector('.lb-drawer')).not.toBeInTheDocument();
+  });
+
+  it('opens again at once when it is reopened while sliding out', () => {
+    setReducedMotion(false);
+    const {rerender} = render(<Harness />);
+    rerender(<Harness open={false} />);
+    rerender(<Harness />);
+    const drawer = document.querySelector('.lb-drawer')!;
+    expect(drawer).toHaveAttribute('data-state', 'open');
+    expect(drawer).not.toHaveAttribute('inert');
+  });
+
+  it('is gone at once under prefers-reduced-motion', () => {
+    setReducedMotion(true);
+    const {rerender} = render(<Harness />);
+    rerender(<Harness open={false} />);
+    expect(document.querySelector('.lb-drawer')).not.toBeInTheDocument();
+    expect(document.querySelector('.lb-dscrim')).not.toBeInTheDocument();
+  });
+
+  it('slides in the stylesheet, and not under prefers-reduced-motion', () => {
+    const start = css.indexOf('@media (prefers-reduced-motion: reduce)');
+    const reduced = css.slice(start, css.indexOf('\n  }\n', start));
+    const moving = css.replace(reduced, '');
+    expect(moving).toMatch(/\.lb-drawer\[data-state='open'\] \{[^}]*animation: lb-drawer-in var\(--t-drawer\)/);
+    expect(moving).toMatch(/\.lb-drawer\[data-state='closing'\] \{\s*animation: lb-drawer-out var\(--t-drawer\)/);
+    expect(css).toMatch(/@keyframes lb-drawer-in \{\s*from \{\s*transform: translateX\(-100%\)/);
+    for (const selector of [".lb-drawer[data-state='open']", ".lb-drawer[data-state='closing']", '.lb-dscrim']) {
+      expect(reduced, selector).toContain(selector);
+    }
+    expect(reduced).toMatch(/\.lb-drawer\[data-state='closing'\] \{\s*animation: none/);
   });
 });

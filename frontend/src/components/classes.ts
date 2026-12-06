@@ -31,29 +31,14 @@ export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[va
 export const chatMessages =
   'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
 
-export const modelPickerButton =
-  'inline-flex max-w-[11rem] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.8125rem] font-semibold tracking-[0.02em] text-[var(--text)] transition hover:border-[var(--warning)] hover:text-[var(--text)]';
-
 // Two-line options at this height show five whole choices, so the menu never
 // cuts a row in half and claims the list is longer than it can present.
 export const modelPickerMenu =
   'absolute right-0 top-full z-50 mt-1 min-w-[18rem] max-w-[calc(100vw-32px)] overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-3)]';
 
-// Under a chat box at the bottom of a panel the same menu opens upwards.
-export const modelPickerMenuAbove =
-  'absolute right-0 bottom-full z-50 mb-1 w-[18rem] max-w-[calc(100vw-32px)] overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-3)]';
-
 // The list scrolls; the signpost below it does not, so it can never sit on top
 // of an option and make the menu look cut off.
 export const modelPickerList = 'model-picker-list m-0 max-h-80 list-none overflow-y-auto p-1';
-
-// The menu has no download control by design, so this is how it hands the
-// request to the surface that does.
-export const modelPickerFooterButton =
-  'flex min-h-11 w-full items-center gap-1 border-0 border-t border-[var(--warning)] bg-transparent px-3 text-left text-[0.8125rem] font-semibold text-[var(--warn-text)] transition hover:bg-[var(--elevated)]';
-
-export const modelPickerGroupLabel =
-  'm-0 px-2 pt-2 pb-1 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 export const modelPickerOption =
   'flex w-full flex-col items-start gap-0.5 rounded-[4px] border-0 bg-transparent px-2 py-1.5 text-left text-[0.875rem] text-[var(--text)] transition hover:bg-[var(--elevated)]';

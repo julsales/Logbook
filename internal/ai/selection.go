@@ -19,6 +19,12 @@ type ChatModelChoice struct {
 	Installed         bool    `json:"installed"`
 	Summary           string  `json:"summary"`
 	WeightGB          float64 `json:"weightGB"`
+	// NeedsGB is the memory the model takes once loaded; BudgetGB is what
+	// this machine can give it, from BudgetSource ("gpu" or "ram"). Compatible
+	// is NeedsGB <= BudgetGB: a picker shows these to say why a model fits.
+	NeedsGB      float64 `json:"needsGB"`
+	BudgetGB     float64 `json:"budgetGB"`
+	BudgetSource string  `json:"budgetSource"`
 }
 
 // MarkInstalledChoices flags the choices that are already on this machine, so a
@@ -50,6 +56,7 @@ func ListChatModelChoicesForLanguage(h Hardware, language string) []ChatModelCho
 	}
 	entries := ChatCatalog()
 	sortCatalogForLanguage(entries, language)
+	budget, source := memoryBudgetGB(h), memoryBudgetSource(h)
 
 	var fitting []ChatModelChoice
 	var extra []ChatModelChoice
@@ -63,6 +70,9 @@ func ListChatModelChoicesForLanguage(h Hardware, language string) []ChatModelCho
 			Recommended:       entry.ID == rec.ChatModel,
 			Summary:           entry.Summary,
 			WeightGB:          entry.WeightGB,
+			NeedsGB:           estimatedLoadGB(entry.WeightGB),
+			BudgetGB:          budget,
+			BudgetSource:      source,
 		}
 		if ok {
 			fitting = append(fitting, choice)
@@ -84,6 +94,11 @@ type DownloadableModel struct {
 	Embed             bool    `json:"embed"`
 	WeightGB          float64 `json:"weightGB"`
 	Summary           string  `json:"summary"`
+	// The same fit figures as ChatModelChoice; zero for the embedding model,
+	// which fits every machine.
+	NeedsGB      float64 `json:"needsGB"`
+	BudgetGB     float64 `json:"budgetGB"`
+	BudgetSource string  `json:"budgetSource"`
 }
 
 // ListDownloadableModels returns catalog chat models plus embeddings for this host.
@@ -115,6 +130,9 @@ func ListDownloadableModelsForLanguage(h Hardware, installed []string, language 
 			Recommended:       choice.Recommended,
 			WeightGB:          weight,
 			Summary:           summary,
+			NeedsGB:           choice.NeedsGB,
+			BudgetGB:          choice.BudgetGB,
+			BudgetSource:      choice.BudgetSource,
 		})
 	}
 	out = append(out, DownloadableModel{

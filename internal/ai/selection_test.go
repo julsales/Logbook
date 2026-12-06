@@ -245,3 +245,52 @@ func TestEveryCatalogModelDocumentsEnglish(t *testing.T) {
 		}
 	}
 }
+
+// A 16 GB graphics card with 31 GB of system memory: the budget is the card,
+// qwen3:14b (9.3 GB, about 10.4 GB loaded) is the best model that fits and
+// qwen3:30b (about 21.1 GB loaded) does not fit.
+func TestChatModelChoicesSayWhyAModelFits(t *testing.T) {
+	choices := ListChatModelChoicesFor(Hardware{VRAMGB: 16, RAMGB: 31})
+	byID := map[string]ChatModelChoice{}
+	for _, choice := range choices {
+		byID[choice.ID] = choice
+		if choice.BudgetSource != "gpu" || choice.BudgetGB != 16 {
+			t.Fatalf("%s: budget = %v GB from %q, want 16 GB from gpu", choice.ID, choice.BudgetGB, choice.BudgetSource)
+		}
+		if choice.Compatible != (choice.NeedsGB <= choice.BudgetGB) {
+			t.Fatalf("%s: compatible = %v with %v GB needed of %v", choice.ID, choice.Compatible, choice.NeedsGB, choice.BudgetGB)
+		}
+	}
+	best := byID["qwen3:14b"]
+	if !best.Recommended || !best.Compatible || best.NeedsGB < 10.4 || best.NeedsGB > 10.5 {
+		t.Fatalf("qwen3:14b = %+v, want the recommended fit at about 10.4 GB", best)
+	}
+	if big := byID["qwen3:30b"]; big.Compatible || big.Recommended || big.NeedsGB <= 16 {
+		t.Fatalf("qwen3:30b = %+v, want it not to fit in 16 GB", big)
+	}
+}
+
+// Without a graphics card the budget is half of the system memory.
+func TestChatModelChoicesBudgetFromSystemMemory(t *testing.T) {
+	choices := ListChatModelChoicesFor(Hardware{RAMGB: 16})
+	if len(choices) == 0 {
+		t.Fatal("no choices")
+	}
+	if choices[0].BudgetSource != "ram" || choices[0].BudgetGB != 8 {
+		t.Fatalf("budget = %v GB from %q, want 8 GB from ram", choices[0].BudgetGB, choices[0].BudgetSource)
+	}
+}
+
+func TestDownloadableModelsCarryTheFitFigures(t *testing.T) {
+	for _, model := range ListDownloadableModelsFor(Hardware{VRAMGB: 16, RAMGB: 31}, nil) {
+		if model.Embed {
+			if model.BudgetGB != 0 || model.NeedsGB != 0 {
+				t.Fatalf("embed model carries fit figures: %+v", model)
+			}
+			continue
+		}
+		if model.BudgetSource != "gpu" || model.BudgetGB != 16 || model.NeedsGB <= model.WeightGB {
+			t.Fatalf("%s = %+v, want 16 GB from gpu and a load above its weight", model.ID, model)
+		}
+	}
+}

@@ -472,7 +472,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         </div>
         <div className="lb-cbar">
           <ChatModeMenu options={CHAT_MODE_OPTIONS} value={mode} disabled={!ollamaReady} onChange={setMode} />
-          <ModelPicker variant="composer" />
+          <ModelPicker />
         </div>
       </form>
     </section>

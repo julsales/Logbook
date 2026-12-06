@@ -1,6 +1,4 @@
 import {useLayoutEffect, useRef, useState} from 'react';
-import {statusDotOnline, statusDotStandby} from './classes';
-import {ModelPicker} from './ModelPicker';
 import type {Theme} from './types';
 import {Icon} from './ui/Icon';
 import {Logo} from './ui/Logo';
@@ -16,20 +14,11 @@ type TitlebarProps = {
   openTabs: OpenNoteTab[];
   onCloseTab: (id: number) => void;
   theme: Theme;
-  ollamaReady?: boolean;
   onSelectTab: (id: number) => void;
   onToggleTheme: () => void;
 };
 
-export function Titlebar({
-  activeNoteID,
-  openTabs,
-  onCloseTab,
-  theme,
-  ollamaReady = false,
-  onSelectTab,
-  onToggleTheme,
-}: TitlebarProps) {
+export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab, onToggleTheme}: TitlebarProps) {
   const tablistRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -98,15 +87,6 @@ export function Titlebar({
       </div>
 
       <div className="lb-tbtools">
-        <span
-          className="inline-flex items-center px-1"
-          role="status"
-          aria-label={ollamaReady ? 'Local AI running' : 'Local AI on standby'}
-          title={ollamaReady ? 'Local AI running' : 'Local AI on standby, starts with the first download'}
-        >
-          <span className={ollamaReady ? statusDotOnline : statusDotStandby} aria-hidden="true" />
-        </span>
-        <ModelPicker />
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
     </header>

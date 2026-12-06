@@ -21,6 +21,10 @@ export type DownloadableModel = {
   summary: string;
   languageFit?: string;
   languageSupported?: boolean;
+  /** Memory the model takes once loaded, and what this machine can give it. */
+  needsGB?: number;
+  budgetGB?: number;
+  budgetSource?: 'gpu' | 'ram';
 };
 
 type PullPayload = {
@@ -53,6 +57,9 @@ function normalizeModel(raw: unknown): DownloadableModel | null {
     summary: String(rec.summary ?? rec.Summary ?? ''),
     languageFit: String(rec.languageFit ?? ''),
     languageSupported: Boolean(rec.languageSupported),
+    needsGB: Number(rec.needsGB ?? rec.NeedsGB ?? 0),
+    budgetGB: Number(rec.budgetGB ?? rec.BudgetGB ?? 0),
+    budgetSource: String(rec.budgetSource ?? rec.BudgetSource ?? '') === 'gpu' ? 'gpu' : 'ram',
   };
 }
 
@@ -111,7 +118,7 @@ export function useModelLibrary(active: boolean) {
     }
     setCatalogLoaded(true);
     try {
-      const selected = String(await safeCall(SelectedChatModel, '') ?? '');
+      const selected = String((await safeCall(SelectedChatModel, '')) ?? '');
       if (epoch !== loadEpochRef.current) return;
       setActiveModel(selected);
     } catch {
@@ -123,13 +130,18 @@ export function useModelLibrary(active: boolean) {
   useEffect(() => {
     if (!active) return;
     void loadModels();
-    const reload = () => {void loadModels();};
+    const reload = () => {
+      void loadModels();
+    };
     window.addEventListener(AI_LANGUAGE_EVENT, reload);
     void safeCall(GetChatPreprompt, '').then((value) => {
       setPreprompt(value);
       setSavedPreprompt(value);
     });
-    return () => {loadEpochRef.current++; window.removeEventListener(AI_LANGUAGE_EVENT, reload);};
+    return () => {
+      loadEpochRef.current++;
+      window.removeEventListener(AI_LANGUAGE_EVENT, reload);
+    };
   }, [active]);
 
   useEffect(() => {

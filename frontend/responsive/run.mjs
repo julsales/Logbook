@@ -1,14 +1,17 @@
 /**
  * Layout checks jsdom cannot make: every redesigned screen is rendered in a
  * real browser, with the Go bindings stubbed, at each supported window width
- * and in both themes. Run with `npm run test:responsive`; set
+ * and in both themes. The first-run screens are also checked at each window
+ * size in SIZES (their height matters: the actions must stay in view), and
+ * ruled text is checked to sit on its rules at every Text size. Run with `npm run test:responsive`; set
  * RESPONSIVE_ONLY to a pattern to run only the screens whose name matches.
  */
 import assert from 'node:assert/strict';
 import {after, before, describe, test} from 'node:test';
 import {launchBrowser} from './browser.mjs';
 import {locate, openScreen} from './drive.mjs';
-import {SCREENS, THEMES, WIDTHS} from './screens.mjs';
+import {heightProblems, ruledTextProblems} from './heights.mjs';
+import {SCREENS, SCROLLS_INSIDE, SIZES, TEXT_SIZES, THEMES, WIDTHS} from './screens.mjs';
 import {startServer} from './server.mjs';
 
 const only = new RegExp(process.env.RESPONSIVE_ONLY || '.');
@@ -34,6 +37,8 @@ function layoutProblems() {
   const problems = [];
   const root = document.documentElement;
   if (root.scrollWidth > width + 1) problems.push(`the page scrolls sideways (${root.scrollWidth}px wide)`);
+  // The window itself never scrolls: a screen scrolls its own content.
+  if (root.scrollHeight > height + 1) problems.push(`the page scrolls down (${root.scrollHeight}px tall)`);
 
   const name = (element) =>
     `${element.tagName.toLowerCase()} "${(element.getAttribute('aria-label') || element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
@@ -109,3 +114,79 @@ for (const theme of THEMES) {
     }
   });
 }
+
+const firstRun = screens.filter((screen) => screen.scenario?.firstRun);
+
+describe('window heights', () => {
+  for (const screen of firstRun) {
+    test(screen.name, async () => {
+      for (const [width, height] of SIZES) {
+        const page = await openScreen(browser, server.url, screen, width, 'light', height);
+        try {
+          const at = `${screen.name}, ${width}x${height}`;
+          for (const control of screen.visible) {
+            await locate(page, control)
+              .waitFor({state: 'visible', timeout: 5000})
+              .catch(() => assert.fail(`${at}: ${control[0]} ${control[1]} is not visible`));
+          }
+          const scrollsInside = (SCROLLS_INSIDE[screen.name] ?? []).includes(`${width}x${height}`);
+          assert.deepEqual(await page.evaluate(heightProblems, {scrollsInside}), [], at);
+        } finally {
+          await page.context().close();
+        }
+      }
+    });
+  }
+});
+
+describe('text on the rules', () => {
+  const appearance = SCREENS.find((screen) => screen.name === 'setup-appearance');
+  const note = SCREENS.find((screen) => screen.name === 'note');
+
+  test('the Text size preview of the setup', {skip: !only.test('setup-appearance')}, async () => {
+    for (const [width, height] of SIZES) {
+      const page = await openScreen(browser, server.url, appearance, width, 'light', height);
+      try {
+        for (const [label, size] of TEXT_SIZES) {
+          await locate(page, ['radio', label]).check({force: true});
+          const at = `preview, ${label}, ${width}x${height}`;
+          assert.deepEqual(
+            await page.evaluate(ruledTextProblems, {sheet: '.lb-pv', text: '.lb-pv', size, minLines: 4}),
+            [],
+            at,
+          );
+        }
+      } finally {
+        await page.context().close();
+      }
+    }
+  });
+
+  test('the note sheet', {skip: !only.test('note')}, async () => {
+    for (const width of WIDTHS) {
+      const page = await openScreen(browser, server.url, note, width, 'light');
+      try {
+        await page.locator('.lb-sheet .cm-content').waitFor({state: 'visible', timeout: 5000});
+        for (const [label, size] of TEXT_SIZES) {
+          // What the Text size setting does: it selects the size on <html>.
+          await page.evaluate((value) => {
+            document.documentElement.dataset.textSize = value;
+          }, label.toLowerCase());
+          const at = `note sheet, ${label}, ${width}px`;
+          assert.deepEqual(
+            await page.evaluate(ruledTextProblems, {
+              sheet: '.lb-sheet',
+              text: '.lb-sheet .cm-content',
+              size,
+              minLines: 6,
+            }),
+            [],
+            at,
+          );
+        }
+      } finally {
+        await page.context().close();
+      }
+    }
+  });
+});

@@ -360,7 +360,7 @@ export function AIPanel({
       </div>
 
       {activeTab === 'study' ? (
-        <div className="lb-pb">
+        <div className="lb-pb lb-arrive">
           {!ollamaReady ? (
             <p className="lb-lbl">Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.</p>
           ) : null}

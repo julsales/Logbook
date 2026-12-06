@@ -1789,7 +1789,7 @@ describe('Logbook app shell', () => {
     expect(rule).toMatch(/flex-wrap: wrap/);
   });
 
-  it('shows a corner chat model picker in the titlebar', async () => {
+  it('switches the chat model in the chat, not in the title bar', async () => {
     mocks.listChatModelChoices.mockResolvedValue([
       {id: 'gemma3:4b', compatible: true, recommended: true},
       {id: 'qwen3:4b', compatible: true, recommended: false},
@@ -1797,6 +1797,11 @@ describe('Logbook app shell', () => {
     const user = userEvent.setup();
     render(<App />);
 
+    await screen.findByRole('heading', {name: 'Today'});
+    expect(screen.queryByRole('button', {name: /^Chat model/})).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Local AI (running|on standby)$/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Chat'}));
     const chip = await screen.findByRole('button', {name: /^Chat model/});
     expect(chip).toHaveTextContent('gemma3:4b');
 
@@ -1824,7 +1829,8 @@ describe('Logbook app shell', () => {
     expect(screen.getByRole('button', {name: 'Install nomic-embed-text'})).toBeEnabled();
     expect(screen.queryByRole('combobox', {name: /chat model/i})).not.toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', {name: /^Chat model/})).not.toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
+    // The chips are in the chats; Settings has its own model list.
+    expect(screen.queryByRole('button', {name: /^Chat model/})).not.toBeInTheDocument();
   });
 
   it('opens the general chat page from the Chat nav control', async () => {

@@ -72,6 +72,18 @@
 
   /* Note text size: the Text size preference sets data-text-size */
   --note-size: 18px;
+  /* How far ruled text is lowered (position: relative; top) so its baseline
+     lands on the rule. A 36px line puts the baseline of Newsreader at
+     18px + 0.23em, and the rule is drawn at 35px; the em is that of the text
+     itself, so every Text size and every heading lands on the same rule. */
+  --on-rule: calc(17px - 0.23em);
+
+  /* Motion: one short step for small state changes, one for a view that
+     arrives, one curve for both (DESIGN.md, Motion). */
+  --t-fast: 160ms;
+  --t-view: 220ms;
+  --t-drawer: 240ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   /* Skeleton: bars that stand for text that is loading */
   --skel: var(--bar);

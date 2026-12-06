@@ -5,10 +5,10 @@ export function locate(page, [role, name]) {
   return page.getByRole(role, {name, exact: typeof name === 'string'}).first();
 }
 
-/** Opens a fresh page on one screen, at one width and theme. */
-export async function openScreen(browser, url, screen, width, theme) {
+/** Opens a fresh page on one screen, at one window size and theme. */
+export async function openScreen(browser, url, screen, width, theme, height) {
   const context = await browser.newContext({
-    viewport: {width, height: Number(process.env.RESPONSIVE_HEIGHT) || 720},
+    viewport: {width, height: height || Number(process.env.RESPONSIVE_HEIGHT) || 720},
     reducedMotion: 'reduce',
   });
   const page = await context.newPage();

@@ -96,6 +96,27 @@ describe('Note screen at a narrow window', () => {
     expect(rule('.lb-cm .lb-menup')).toMatch(/max-width: calc\(100vw - 32px\)/);
   });
 
+  it('fades a view in over the last one, with nothing moving', () => {
+    // All views share one cell, so a change of view cannot shift the layout.
+    expect(rule('.lb-nviews')).toMatch(/display: grid/);
+    expect(rule('.lb-nview')).toMatch(/grid-area: 1 \/ 1/);
+    // The open view is on top; the last one stays drawn under it until the fade ends.
+    expect(rule(".lb-nview[data-active='in']")).toMatch(/animation: lb-nview-in var\(--t-view\) var\(--ease-out\)/);
+    expect(rule('.lb-nview:not([data-active])')).toMatch(/transition: visibility 0s linear var\(--t-view\)/);
+    expect(rule('.lb-nview')).toMatch(/background: var\(--bg\)/);
+    expect(css).toMatch(/@keyframes lb-nview-in \{\s*from \{\s*opacity: 0;\s*\}\s*\}/);
+    // The AI panel's Study and Chat tabs arrive with the same fade.
+    expect(rule('.lb-arrive')).toMatch(/animation: lb-nview-in var\(--t-view\) var\(--ease-out\)/);
+  });
+
+  it('switches view at once under prefers-reduced-motion', () => {
+    const reduced = mediaBlock('prefers-reduced-motion: reduce');
+    // No fade for a note view or an AI panel tab.
+    expect(reduced).toMatch(/\.lb-nview\[data-active='in'\],\s*\.lb-arrive \{\s*animation: none;/);
+    // The view that was open leaves with no delay.
+    expect(reduced).toMatch(/\.lb-nview:not\(\[data-active\]\) \{\s*transition: none;/);
+  });
+
   it('stops every animation under prefers-reduced-motion', () => {
     const reduced = mediaBlock('prefers-reduced-motion: reduce');
     const animated = rulesIn(css.replace(reduced, '')).filter((entry) => /transition:|animation:/.test(entry.body));
