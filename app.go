@@ -163,6 +163,9 @@ func newApp(logger *slog.Logger) *App {
 	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {
 		app.emitEvent(event, payload)
 	})
+	// A finished download of the embedding model is the moment notes that
+	// were waiting for it can be embedded.
+	app.models.SetOnInstalled(ragSync.OnModelInstalled)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
 	return app
 }
@@ -178,6 +181,12 @@ func (a *App) startup(ctx context.Context) {
 		defer cancel()
 		if err := a.runtime.Start(startCtx); err != nil {
 			a.logger.Warn("ollama runtime start deferred")
+			return
+		}
+		// The workspace may have opened, and failed its catch-up pass, before
+		// the local engine was ready.
+		if a.ragSync != nil {
+			a.ragSync.Resync()
 		}
 	}()
 }

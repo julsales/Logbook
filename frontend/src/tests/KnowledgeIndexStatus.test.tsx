@@ -47,6 +47,46 @@ describe('KnowledgeIndexStatus', () => {
     expect(await screen.findByText('5 notes indexed for search')).toBeInTheDocument();
   });
 
+  it('exposes the progress of an automatic pass to assistive technology', async () => {
+    mocks.getRAGStatus.mockResolvedValue({IndexedNotes: 1, PendingSources: 0});
+    render(<KnowledgeIndexStatus />);
+    await screen.findByText('1 note indexed for search');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+
+    act(() => emitWailsEvent('rag:sync', {Status: 'running', Done: 1, Total: 4}));
+
+    const bar = screen.getByRole('progressbar', {name: 'Indexing notes'});
+    expect(bar).toHaveAttribute('value', '1');
+    expect(bar).toHaveAttribute('max', '4');
+
+    act(() => emitWailsEvent('rag:sync', {Status: 'idle'}));
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+  });
+
+  it('picks up a pass already running when the component mounts', async () => {
+    mocks.getRAGStatus.mockResolvedValue({
+      IndexedNotes: 1,
+      PendingSources: 3,
+      Sync: {Status: 'running', Done: 2, Total: 5},
+    });
+    render(<KnowledgeIndexStatus />);
+
+    expect(await screen.findByText('Indexing notes… 2/5')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', {name: 'Indexing notes'})).toHaveAttribute('value', '2');
+    expect(screen.getByRole('button', {name: 'Rebuild index'})).toBeDisabled();
+  });
+
+  it('picks up a wait for the embedding model already reported at mount', async () => {
+    mocks.getRAGStatus.mockResolvedValue({
+      IndexedNotes: 0,
+      PendingSources: 2,
+      Sync: {Status: 'error'},
+    });
+    render(<KnowledgeIndexStatus />);
+
+    expect(await screen.findByText('Indexing is waiting for the embedding model.')).toBeInTheDocument();
+  });
+
   it('explains when indexing waits for the embedding model', async () => {
     mocks.getRAGStatus.mockResolvedValue({IndexedNotes: 0, PendingSources: 2});
     render(<KnowledgeIndexStatus />);
@@ -56,14 +96,14 @@ describe('KnowledgeIndexStatus', () => {
     expect(screen.getByText('Indexing is waiting for the embedding model.')).toBeInTheDocument();
   });
 
-  it('starts a rebuild from the Reindex button', async () => {
+  it('starts a rebuild from the Rebuild index fallback button', async () => {
     mocks.getRAGStatus.mockResolvedValue({IndexedNotes: 2, PendingSources: 0});
     mocks.reindexKnowledge.mockResolvedValue(undefined);
     const user = userEvent.setup();
     render(<KnowledgeIndexStatus />);
     await screen.findByText('2 notes indexed for search');
 
-    await user.click(screen.getByRole('button', {name: 'Reindex'}));
+    await user.click(screen.getByRole('button', {name: 'Rebuild index'}));
 
     await waitFor(() => expect(mocks.reindexKnowledge).toHaveBeenCalledTimes(1));
   });
@@ -75,8 +115,8 @@ describe('KnowledgeIndexStatus', () => {
     render(<KnowledgeIndexStatus />);
     await screen.findByText('2 notes indexed for search');
 
-    await user.click(screen.getByRole('button', {name: 'Reindex'}));
+    await user.click(screen.getByRole('button', {name: 'Rebuild index'}));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not start reindexing.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not start rebuilding the index.');
   });
 });
