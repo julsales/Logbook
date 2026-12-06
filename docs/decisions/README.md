@@ -58,3 +58,4 @@ ML training decisions are in [Logbook-ML `docs/decisions/`](https://github.com/L
 | [0050](0050-note-text-size-is-a-saved-preference.md) | Note text size is a saved preference | 2026-12-05 | Accepted |
 | [0051](0051-the-chat-model-is-switched-in-the-chats-and-settings.md) | The chat model is switched in the chats and in Settings | 2026-12-06 | Accepted |
 | [0052](0052-a-quiz-is-a-saved-artifact-of-its-note.md) | A quiz is a saved artifact of its note | 2026-12-05 | Accepted |
+| [0054](0054-the-interface-is-in-english-and-brazilian-portuguese.md) | The interface is in English and Brazilian Portuguese | 2026-12-06 | Accepted |

@@ -20,6 +20,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0047](docs/decisions/0047-first-run-setup-shows-once.md) First-run setup shows once
 - [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder
 - [0050](docs/decisions/0050-note-text-size-is-a-saved-preference.md) Note text size is a saved preference
+- [0054](docs/decisions/0054-the-interface-is-in-english-and-brazilian-portuguese.md) The interface is in English and Brazilian Portuguese
 
 **Study features**
 - [0006](docs/decisions/0006-agent-generated-study-artifacts.md) Agent-generated study artifacts
