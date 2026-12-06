@@ -43,6 +43,15 @@ describe('NotesDrawer', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
+  it('shows row placeholders while the notes are read, not the empty message', () => {
+    render(<Harness loading notes={[]} notebooks={[]} />);
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Loading notes…');
+    expect(status.querySelectorAll('.lb-skr')).toHaveLength(6);
+    expect(screen.queryByText('No notes yet')).not.toBeInTheDocument();
+  });
+
   it('shows the notebooks as a tree, with the open note and its notebook expanded', () => {
     render(<Harness activeNoteID={2} />);
     const drawer = screen.getByRole('complementary', {name: 'Note list'});

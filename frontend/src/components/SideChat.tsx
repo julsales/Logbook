@@ -22,6 +22,7 @@ import {MarkdownView} from './MarkdownView';
 import {ModelPicker} from './ModelPicker';
 import {Icon} from './ui/Icon';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
+import {Loading, Skeleton} from './ui/Skeleton';
 import {useChatGeneration} from './useChatGeneration';
 
 type ChatMessage = {
@@ -158,6 +159,8 @@ export function SideChat({
   const [selectionMessage, setSelectionMessage] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionStatus, setActionStatus] = useState('');
+  /** False while the messages of this note's chat are being read. */
+  const [transcriptLoaded, setTranscriptLoaded] = useState(false);
   const pendingSeqRef = useRef(0);
   const noteIdRef = useRef(noteId);
   const loadEpochRef = useRef(0);
@@ -179,8 +182,10 @@ export function SideChat({
       const raw = await ListChatMessages(noteId);
       if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
+      setTranscriptLoaded(true);
     } catch {
       if (loadEpochRef.current !== epoch) return;
+      setTranscriptLoaded(true);
       setErrorText('Could not load chat history.');
     }
   }, [noteId, open]);
@@ -192,6 +197,7 @@ export function SideChat({
     loadEpochRef.current += 1;
     setErrorText('');
     setMessages([]);
+    setTranscriptLoaded(false);
     setProposal(null);
     setSelectionMessage('');
     setActionBusy(false);
@@ -583,7 +589,16 @@ export function SideChat({
             aria-busy={status !== 'idle'}
             onScroll={onMessagesScroll}
           >
-            {messages.length === 0 ? (
+            {!transcriptLoaded && messages.length === 0 ? (
+              <Loading label="Loading conversation…" className="lb-skchat">
+                <div className="lb-m u">
+                  <Skeleton lines={1} />
+                </div>
+                <div className="lb-m a">
+                  <Skeleton lines={3} />
+                </div>
+              </Loading>
+            ) : messages.length === 0 ? (
               <p className="lb-lbl">Ask a question about the note you're reading.</p>
             ) : (
               messages.map((message) => (
@@ -596,7 +611,13 @@ export function SideChat({
                 </div>
               ))
             )}
-            {status !== 'idle' ? <ChatGenerationStatus stopping={status === 'stopping'} onStop={stop} /> : null}
+            {status !== 'idle' ? (
+              <ChatGenerationStatus
+                stopping={status === 'stopping'}
+                waiting={!messages.some((message) => message.streaming)}
+                onStop={stop}
+              />
+            ) : null}
           </div>
 
           <section className="lb-pacts" aria-label="Chat study actions" aria-busy={actionBusy}>

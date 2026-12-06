@@ -42,6 +42,11 @@ func (a *App) SetInterfaceLanguage(code string) error {
 	return a.preferences.SetLanguage(code)
 }
 
+// SetTextSizePreference saves the size of note text: small, medium or large.
+func (a *App) SetTextSizePreference(size string) error {
+	return a.preferences.SetTextSize(size)
+}
+
 func (a *App) MachineSummary() MachineSummary {
 	hardware := ai.ProbeHardware()
 	return MachineSummary{RAMGB: hardware.RAMGB, VRAMGB: hardware.VRAMGB}

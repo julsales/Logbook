@@ -71,6 +71,8 @@ export function useModelLibrary(active: boolean) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [filter, setFilter] = useState('');
   const [catalogError, setCatalogError] = useState(false);
+  /** False until the catalog answered once, so the list can show it is loading. */
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [confirmId, setConfirmId] = useState('');
   const [pulling, setPulling] = useState('');
   const [pullJob, setPullJob] = useState('');
@@ -107,6 +109,7 @@ export function useModelLibrary(active: boolean) {
         setCatalogError(true);
       }
     }
+    setCatalogLoaded(true);
     try {
       const selected = String(await safeCall(SelectedChatModel, '') ?? '');
       if (epoch !== loadEpochRef.current) return;
@@ -292,6 +295,7 @@ export function useModelLibrary(active: boolean) {
     filter,
     setFilter,
     catalogError,
+    catalogLoaded,
     confirmId,
     setConfirmId,
     pulling,

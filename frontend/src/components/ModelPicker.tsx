@@ -11,6 +11,7 @@ import {
   modelPickerOptionActive,
   statusDotMissing,
 } from './classes';
+import {Loading, SkeletonRows} from './ui/Skeleton';
 import {
   AI_LANGUAGE_EVENT,
   CHAT_MODEL_EVENT,
@@ -62,6 +63,8 @@ export function ModelPicker({variant = 'default'}: ModelPickerProps = {}) {
   const [open, setOpen] = useState(false);
   const [modelID, setModelID] = useState('');
   const [choices, setChoices] = useState<ChatModelChoice[]>([]);
+  /** False until the models were read once: an open list shows it is loading. */
+  const [loaded, setLoaded] = useState(false);
   const [chooseError, setChooseError] = useState('');
   const [pullPercent, setPullPercent] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -87,6 +90,7 @@ export function ModelPicker({variant = 'default'}: ModelPickerProps = {}) {
           setChoices([]);
         }
       }
+      if (active) setLoaded(true);
     }
 
     void load();
@@ -231,7 +235,13 @@ export function ModelPicker({variant = 'default'}: ModelPickerProps = {}) {
                 {chooseError}
               </li>
             ) : null}
-            {choices.length === 0 ? (
+            {!loaded ? (
+              <li>
+                <Loading label="Loading models…">
+                  <SkeletonRows rows={3} />
+                </Loading>
+              </li>
+            ) : choices.length === 0 ? (
               <li className="px-2 py-1.5 text-[0.75rem] text-[var(--text-muted)]">No catalog models.</li>
             ) : (
               groupChoices(choices).map((group) => (

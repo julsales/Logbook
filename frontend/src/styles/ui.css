@@ -596,7 +596,9 @@
     border-right: 1px solid var(--border);
     overflow: hidden auto;
     scrollbar-width: none;
-    transition: width 160ms ease;
+    transition: width 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    /* The browser is told what moves, so the slide stays smooth. */
+    will-change: width;
   }
   .lb-rb {
     position: relative;
@@ -630,31 +632,46 @@
     font: 400 15px var(--ui);
   }
   .lb-rtg .lb-i {
-    transition: transform 160ms ease;
+    transition: transform 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
+  /*
+   * Beside the screen the rail opens like a drawer: only its width moves.
+   * The buttons and their labels are laid out the same way open or closed
+   * (the closed rail simply clips them), so nothing inside jumps.
+   */
   @media (min-width: 641px) {
-    .lb-rail[data-expanded='true'] {
-      width: 216px;
+    .lb-rail {
       align-items: stretch;
-      padding: 12px;
+      /* 11px on the right makes room for the border: a button is 48px. */
+      padding: 12px 11px 12px 12px;
     }
-    .lb-rail[data-expanded='true'] .lb-rb {
+    .lb-rb {
       width: auto;
       justify-content: flex-start;
       gap: 12px;
       padding: 0 12px;
+      overflow: hidden;
+    }
+    .lb-rb > .lb-i {
+      flex: none;
+    }
+    .lb-rbl {
+      display: block;
+      opacity: 0;
+      transition: opacity 160ms ease;
+    }
+    .lb-rtg {
+      align-self: flex-end;
+      width: 48px;
+    }
+    .lb-rail[data-expanded='true'] {
+      width: 216px;
     }
     .lb-rail[data-expanded='true'] .lb-rbl {
-      display: block;
+      opacity: 1;
     }
     .lb-rail[data-expanded='true'] .lb-rb[aria-current='page'] .lb-rbl {
       font-weight: 600;
-    }
-    .lb-rail[data-expanded='true'] .lb-rtg {
-      align-self: flex-end;
-      width: 48px;
-      justify-content: center;
-      padding: 0;
     }
     .lb-rail[data-expanded='true'] .lb-rtg .lb-i {
       transform: rotate(180deg);
@@ -1106,27 +1123,41 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 280px);
     gap: 24px;
   }
+  .lb-opts2 {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .lb-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  /* A corner of a note sheet: real text at the chosen Text size, on the rules. */
   .lb-pv {
     align-self: start;
-    padding: 20px;
+    min-width: 0;
+    padding: 0 20px 36px;
     border-radius: 2px;
-    background: var(--card);
+    background-color: var(--paper);
+    background-image: repeating-linear-gradient(180deg, transparent 0 35px, var(--rule) 35px 36px);
     box-shadow: var(--s2);
+    overflow-wrap: break-word;
+  }
+  .lb-pv > * {
+    /* Lowers the text so it is written on the rule, as on the sheet. */
+    position: relative;
+    top: 6px;
   }
   .lb-pv b {
     display: block;
-    margin-bottom: 12px;
-    font: 500 18px/1.4 var(--note);
+    padding-top: 36px;
+    font: 500 calc(var(--note-size) * 1.333) / 36px var(--note);
   }
-  .lb-bars {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-  .lb-bar {
-    height: 12px;
-    border-radius: 6px;
-    background: var(--bar);
+  .lb-pv p {
+    margin: 0;
+    font: 400 var(--note-size) / 36px var(--note);
   }
   .lb-sum {
     display: flex;
@@ -1354,10 +1385,194 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .lb-rail,
+    .lb-rbl,
     .lb-rtg .lb-i,
     .lb-next,
     .lb-next .lb-i {
       transition: none;
+    }
+  }
+}
+
+/* ---------- Loading: skeleton bars and the typing dots ---------- */
+@layer components {
+  .lb-load {
+    min-width: 0;
+  }
+  .lb-sk {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--skel-gap);
+  }
+  .lb-skl {
+    display: block;
+    flex: none;
+    max-width: 100%;
+    height: var(--skel-h);
+    border-radius: calc(var(--skel-h) / 2);
+    background-color: var(--skel);
+  }
+  /* Where a title will be. */
+  .lb-skl.t {
+    width: min(48%, 200px);
+    height: 20px;
+    border-radius: 10px;
+  }
+  /* The mark at the start of a list row: an icon, a star, a swatch. */
+  .lb-skl.m {
+    width: 20px;
+    height: 20px;
+    border-radius: var(--r-ctl);
+  }
+  /* On a sheet each bar sits on its own rule. */
+  .lb-sk.ruled {
+    gap: 0;
+  }
+  .lb-sk.ruled .lb-skl {
+    margin: 14px 0 10px;
+  }
+  .lb-sk.ruled .lb-skl.t {
+    width: 56%;
+    height: 28px;
+    margin: 30px 0 14px;
+    border-radius: 14px;
+  }
+  .lb-skrs {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .lb-skr {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 8px;
+  }
+  .lb-skrt {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  /* A card, tile or box that is loading: the surface is there, its text is bars. */
+  .lb-skc {
+    min-width: 0;
+    min-height: 72px;
+    display: flex;
+    align-items: center;
+    padding: 16px;
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+  }
+  .lb-skc.tall {
+    min-height: 128px;
+  }
+  /* A flashcard on its way, in the middle of a review. */
+  .lb-skc.card {
+    width: min(560px, 100%);
+    min-height: 240px;
+    padding: 32px;
+    border-radius: var(--r-paper);
+    background: var(--paper);
+    box-shadow: var(--s2);
+  }
+  .lb-skg {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .lb-skg.n4 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+  .lb-skbox {
+    padding: 8px;
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+  }
+  .lb-skbox .lb-skr {
+    min-height: 64px;
+  }
+  /* One line of supporting text under a heading. */
+  .lb-sk.lb-skin {
+    width: min(280px, 100%);
+    padding: 6px 0;
+  }
+  .lb-skidx {
+    justify-content: center;
+  }
+  /* A conversation that is being read: a question and an answer. */
+  .lb-skchat {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .lb-skchat .lb-m.u {
+    width: 44%;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .lb-skchat .lb-m.a {
+    width: 68%;
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+  .lb-dots {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    color: var(--text2);
+  }
+  .lb-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.6;
+  }
+  /* Without motion the bars and the dots are simply there. */
+  @media (prefers-reduced-motion: no-preference) {
+    .lb-skl {
+      background-image: linear-gradient(100deg, transparent 30%, var(--skel-hi) 50%, transparent 70%);
+      background-size: 300% 100%;
+      animation: lb-skel 1.6s linear infinite;
+    }
+    .lb-dots i {
+      opacity: 0.35;
+      animation: lb-dot 1.2s ease-in-out infinite;
+    }
+    .lb-dots i:nth-child(2) {
+      animation-delay: 0.15s;
+    }
+    .lb-dots i:nth-child(3) {
+      animation-delay: 0.3s;
+    }
+  }
+  @keyframes lb-skel {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: 0 0;
+    }
+  }
+  @keyframes lb-dot {
+    0%,
+    60%,
+    100% {
+      transform: translateY(0);
+      opacity: 0.35;
+    }
+    30% {
+      transform: translateY(-3px);
+      opacity: 1;
     }
   }
 }

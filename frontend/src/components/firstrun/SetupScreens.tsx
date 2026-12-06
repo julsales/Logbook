@@ -1,5 +1,7 @@
 import type {ReactNode} from 'react';
+import type {TextSize} from '../../lib/preferences';
 import type {Theme} from '../types';
+import {TextSizeChoice} from '../ui/TextSizeChoice';
 import {Icon} from '../ui/Icon';
 import type {IconName} from '../ui/Icon';
 import {
@@ -432,14 +434,18 @@ function modelNote(model: NonNullable<RecommendedModel>, started: boolean): stri
 export function AppearanceScreen({
   error,
   theme,
+  textSize,
   onBack,
   onThemeChange,
+  onTextSizeChange,
   onContinue,
 }: {
   error: SetupError;
   theme: Theme;
+  textSize: TextSize;
   onBack: () => void;
   onThemeChange: (theme: Theme) => void;
+  onTextSizeChange: (size: TextSize) => void;
   onContinue: () => void;
 }) {
   return (
@@ -456,43 +462,46 @@ export function AppearanceScreen({
       }
     >
       <div className="lb-two">
-        <fieldset className="lb-fs">
-          <legend className="lb-lbl">Theme</legend>
-          <div className="lb-opt">
-            <label className="lb-op">
-              <input
-                type="radio"
-                name="setup-theme"
-                checked={theme === 'light'}
-                onChange={() => onThemeChange('light')}
-              />
-              <Icon name="sun" />
-              <span>
-                <b>Light paper</b>
-              </span>
-            </label>
-            <label className="lb-op">
-              <input
-                type="radio"
-                name="setup-theme"
-                checked={theme === 'dark'}
-                onChange={() => onThemeChange('dark')}
-              />
-              <Icon name="moon" />
-              <span>
-                <b>Dark desk</b>
-              </span>
-            </label>
+        <div className="lb-opts2">
+          <fieldset className="lb-fs">
+            <legend className="lb-lbl">Theme</legend>
+            <div className="lb-opt">
+              <label className="lb-op">
+                <input
+                  type="radio"
+                  name="setup-theme"
+                  checked={theme === 'light'}
+                  onChange={() => onThemeChange('light')}
+                />
+                <Icon name="sun" />
+                <span>
+                  <b>Light paper</b>
+                </span>
+              </label>
+              <label className="lb-op">
+                <input
+                  type="radio"
+                  name="setup-theme"
+                  checked={theme === 'dark'}
+                  onChange={() => onThemeChange('dark')}
+                />
+                <Icon name="moon" />
+                <span>
+                  <b>Dark desk</b>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+          <div className="lb-field">
+            <p className="lb-lbl">Text size</p>
+            <TextSizeChoice name="setup-text-size" value={textSize} onChange={onTextSizeChange} />
           </div>
-        </fieldset>
-        <div className="lb-pv" aria-hidden="true">
+        </div>
+        {/* A sample of note text at the chosen size; decoration for a screen reader. */}
+        <div className="lb-pv" data-testid="text-size-preview" data-text-size={textSize} aria-hidden="true">
           <b>Cell respiration</b>
-          <div className="lb-bars">
-            <div className="lb-bar" />
-            <div className="lb-bar w-[90%]" />
-            <div className="lb-bar w-[95%]" />
-            <div className="lb-bar w-[60%]" />
-          </div>
+          <p>Cells turn glucose into ATP in three stages.</p>
+          <p>Glycolysis happens in the cytoplasm.</p>
         </div>
       </div>
     </ScreenFrame>
@@ -504,10 +513,11 @@ export function ReadyScreen({
   error,
   busy,
   theme,
+  textSize,
   onBack,
   onGoTo,
   onOpen,
-}: Common & {theme: Theme; onGoTo: (screen: SetupScreen) => void; onOpen: () => void}) {
+}: Common & {theme: Theme; textSize: TextSize; onGoTo: (screen: SetupScreen) => void; onOpen: () => void}) {
   const model = state.modelID && state.aiChoice !== 'skip' && state.aiChoice !== 'pending';
   return (
     <ScreenFrame
@@ -549,7 +559,7 @@ export function ReadyScreen({
           change={() => onGoTo('appearance')}
           changeLabel="Change appearance"
         >
-          {themeName(theme)}
+          {themeName(theme)}, {textSize} text
         </SummaryRow>
       </div>
     </ScreenFrame>

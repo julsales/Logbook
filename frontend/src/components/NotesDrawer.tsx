@@ -5,9 +5,12 @@ import {NotebookIcon} from './notebooks/NotebookIcon';
 import type {NoteSummary} from './types';
 import {Icon} from './ui/Icon';
 import {Menu} from './ui/Menu';
+import {Loading, SkeletonRows} from './ui/Skeleton';
 
 type NotesDrawerProps = {
   open: boolean;
+  /** True while the notes are still being read. */
+  loading?: boolean;
   /** Every note of the workspace; the drawer applies the search and filter. */
   notes: NoteSummary[];
   notebooks: Notebook[];
@@ -88,6 +91,7 @@ function buildTree(notebooks: Notebook[], notes: NoteSummary[], query: string, s
 /** The notes drawer: the notebooks as a tree that opens and closes. */
 export function NotesDrawer({
   open,
+  loading = false,
   notes,
   notebooks,
   activeNoteID,
@@ -183,7 +187,11 @@ export function NotesDrawer({
         </div>
 
         <div className="lb-dlist">
-          {notes.length === 0 ? (
+          {loading ? (
+            <Loading label="Loading notes…">
+              <SkeletonRows rows={6} />
+            </Loading>
+          ) : notes.length === 0 ? (
             <p className="lb-lbl lb-dempty">
               <strong className="lb-tt2">No notes yet</strong>
               <br />

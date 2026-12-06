@@ -448,7 +448,16 @@
     color: var(--text2);
   }
   .lb-m.gen p {
+    flex: 1 1 auto;
     margin: 0;
+  }
+  /* Before the first words: lines of text are on their way. */
+  .lb-m.gen.wait {
+    width: 360px;
+    padding-bottom: 16px;
+  }
+  .lb-m.gen.wait .lb-sk {
+    padding-right: 8px;
   }
   .lb-m.gen .lb-btn {
     height: 36px;
@@ -462,7 +471,13 @@
     font-size: 15px;
   }
   .lb-pchat .lb-m.gen {
+    max-width: 100%;
+    gap: 8px 12px;
     padding: 4px 4px 4px 12px;
+  }
+  .lb-pchat .lb-m.gen.wait {
+    width: 100%;
+    padding-bottom: 12px;
   }
   .lb-cites {
     display: flex;

@@ -14,6 +14,7 @@ import {ENEMFlashcardsAction} from '../ml/ENEMFlashcardsAction';
 import {FlashcardDialog} from './note/FlashcardDialog';
 import type {Flashcard, ReviewHistoryEntry} from './types';
 import {Icon} from './ui/Icon';
+import {Loading, Skeleton} from './ui/Skeleton';
 
 type FlashcardEditorProps = {
   noteId: number;
@@ -175,11 +176,13 @@ export function FlashcardEditor({
 
   const editingIndex = cards.findIndex((card) => card.id === editing);
   const editingCard = editingIndex >= 0 ? cards[editingIndex] : undefined;
-  const summary = loading
-    ? 'Loading flashcards…'
-    : cards.length === 0
-      ? 'No flashcards yet. Add one, or generate some from this note.'
-      : [countLabel(cards.length, 'card'), dueCount === undefined ? '' : `${dueCount} due`].filter(Boolean).join(', ');
+  const summary = loading ? (
+    <Skeleton lines={1} className="lb-skin" />
+  ) : cards.length === 0 ? (
+    'No flashcards yet. Add one, or generate some from this note.'
+  ) : (
+    [countLabel(cards.length, 'card'), dueCount === undefined ? '' : `${dueCount} due`].filter(Boolean).join(', ')
+  );
 
   return (
     <>
@@ -210,7 +213,15 @@ export function FlashcardEditor({
         ) : null}
       </header>
 
-      {loading ? null : (
+      {loading ? (
+        <Loading label="Loading flashcards…" className="lb-deck">
+          {Array.from({length: 3}, (_, index) => (
+            <div className="lb-idx lb-skidx" key={index}>
+              <Skeleton lines={3} />
+            </div>
+          ))}
+        </Loading>
+      ) : (
         <ul className="lb-deck" aria-label="Flashcard deck">
           {cards.map((card) => (
             <li className="lb-fc" key={card.id}>

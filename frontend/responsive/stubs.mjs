@@ -279,7 +279,8 @@ export function installStubs(scenario) {
       quizAnswers.set(31, 1).set(32, 'matrix').set(33, 'It makes ATP from ADP using the proton gradient');
       return finishedAttempt(id, '2026-11-03T10:00:00Z');
     },
-    GetPreferences: async () => ({setupCompleted: !firstRun, theme: scenario.theme, language: 'en'}),
+    // The largest note text, so a sheet is measured where it has the least room.
+    GetPreferences: async () => ({setupCompleted: !firstRun, theme: scenario.theme, language: 'en', textSize: 'large'}),
     OpenDefaultWorkspace: async () => {
       if (!hasWorkspace) throw new Error('workspace is not open');
       return {Name: 'My study notes'};

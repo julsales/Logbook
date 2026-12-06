@@ -6,6 +6,7 @@ import type {SavedSummary} from '../../lib/noteSummary';
 import {MarkdownView} from '../MarkdownView';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
 import {Icon} from '../ui/Icon';
+import {Loading, Skeleton} from '../ui/Skeleton';
 
 type SummariesTabProps = {
   noteId: number;
@@ -86,7 +87,13 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
         <div className="lb-pht">
           <h1 className="lb-h1">Summaries</h1>
           <p className="lb-lbl">
-            {!loaded ? 'Loading…' : summary ? '1 saved' : 'No summaries yet. Generate one and save it to keep it here.'}
+            {!loaded ? (
+              <Skeleton lines={1} className="lb-skin" />
+            ) : summary ? (
+              '1 saved'
+            ) : (
+              'No summaries yet. Generate one and save it to keep it here.'
+            )}
           </p>
         </div>
         {onGenerate ? (
@@ -96,6 +103,11 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
           </button>
         ) : null}
       </header>
+      {!loaded ? (
+        <Loading label="Loading summaries…" className="lb-sheet sum">
+          <Skeleton title lines={5} ruled />
+        </Loading>
+      ) : null}
       {summary ? (
         <article className="lb-sheet sum" aria-labelledby={headingId}>
           {date ? (

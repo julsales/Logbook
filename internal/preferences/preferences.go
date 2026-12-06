@@ -1,6 +1,6 @@
 // Package preferences keeps the choices that belong to this installation of
 // Logbook rather than to a workspace: whether the first-run setup was already
-// shown, the theme and the interface language.
+// shown, the theme, the interface language and the size of note text.
 package preferences
 
 import (
@@ -27,11 +27,15 @@ type Preferences struct {
 	// Language is the interface-language preference. It is stored only; the
 	// interface is not translated.
 	Language string `json:"language"`
+	// TextSize is the size of note text: "small", "medium" or "large". Empty
+	// when the user never chose one, which reads as medium.
+	TextSize string `json:"textSize"`
 }
 
 var (
 	themes    = map[string]bool{"light": true, "dark": true}
 	languages = map[string]bool{"en": true, "pt-BR": true}
+	textSizes = map[string]bool{"small": true, "medium": true, "large": true}
 )
 
 // Store reads and writes the preferences file.
@@ -85,6 +89,13 @@ func (s *Store) SetLanguage(language string) error {
 	return s.update(func(p *Preferences) { p.Language = language })
 }
 
+func (s *Store) SetTextSize(size string) error {
+	if !textSizes[size] {
+		return fmt.Errorf("unknown text size %q", size)
+	}
+	return s.update(func(p *Preferences) { p.TextSize = size })
+}
+
 func (s *Store) load() (Preferences, error) {
 	if s.path == "" {
 		return Preferences{}, errors.New("preferences path is not available")
@@ -105,6 +116,9 @@ func (s *Store) load() (Preferences, error) {
 	}
 	if !languages[prefs.Language] {
 		prefs.Language = ""
+	}
+	if !textSizes[prefs.TextSize] {
+		prefs.TextSize = ""
 	}
 	return prefs, nil
 }

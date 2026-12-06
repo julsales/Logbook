@@ -42,6 +42,7 @@ import {
 } from './classes';
 import type {DownloadableModel, PullProgress} from './useModelLibrary';
 import {useModelLibrary} from './useModelLibrary';
+import {Loading, SkeletonRows} from './ui/Skeleton';
 import {LanguageSettings} from './LanguageSettings';
 import {ContextSettings} from './ContextSettings';
 import {DownloadIcon} from './DownloadIcon';
@@ -270,6 +271,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
     libraryEmpty,
     matchedExtra,
     downloadable,
+    catalogLoaded,
   } = useModelLibrary(true);
 
   useEffect(() => {
@@ -467,6 +469,10 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
               Try again
             </button>
           </div>
+        ) : !catalogLoaded ? (
+          <Loading label="Loading models…" className="px-2 pb-4">
+            <SkeletonRows rows={3} detail />
+          </Loading>
         ) : models.length === 0 ? (
           <p className={`${settingDesc} px-4 pb-4`}>No catalog models.</p>
         ) : (

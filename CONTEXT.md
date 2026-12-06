@@ -19,6 +19,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0002](docs/decisions/0002-import-and-pdf-scope.md) Selectable-text PDF only; OCR is expansion scope.
 - [0047](docs/decisions/0047-first-run-setup-shows-once.md) First-run setup shows once
 - [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder
+- [0050](docs/decisions/0050-note-text-size-is-a-saved-preference.md) Note text size is a saved preference
 
 **Study features**
 - [0006](docs/decisions/0006-agent-generated-study-artifacts.md) Models propose flashcards and quizzes; nothing persists without confirmation.
@@ -27,7 +28,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0020](docs/decisions/0020-study-indicators-per-enem-area.md) Read-only study indicators per ENEM area.
 - [0022](docs/decisions/0022-enem-derived-questions-in-the-quiz-and-as-flashcards.md) ENEM-derived questions as a quiz source and, after confirmation, flashcards.
 - [0049](docs/decisions/0049-review-advances-with-next-and-study-comes-first.md) A review advances with Next, and Study comes first
-- [0050](docs/decisions/0050-a-quiz-is-a-saved-artifact-of-its-note.md) A quiz is a saved artifact of its note
+- [0051](docs/decisions/0051-a-quiz-is-a-saved-artifact-of-its-note.md) A quiz is a saved artifact of its note
 
 **Chat and AI**
 - [0015](docs/decisions/0015-chat-generation-controls.md) Generation shows at once, can be stopped, and keeps running in the background.
@@ -43,14 +44,14 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 
 **Machine learning**
 - [0014](docs/decisions/0014-machine-learning-track-scope-sr1-revision.md) ML track scope; the contract lives in Logbook-ML.
-- [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) The ENEM and Socratic models are downloads; without the Socratic model, Socratic mode uses the current instruction ([0030](docs/decisions/0030-socratic-mode-falls-back-to-the-current-instruction-without-the-model.md)).
-- [0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md) Training lives in Logbook-ML; this repository runs the models. What goes where: [`docs/ml.md`](docs/ml.md).
+- [0025](docs/decisions/0025-ml-features-are-downloadable-predictive-models.md) ML features are downloadable predictive models
+- [0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md) ML training lives in Logbook-ML; the app runs the models
 - [0017](docs/decisions/0017-rag-evaluation.md) RAG evaluation protocol (RF08), with human raters only.
 - [0031](docs/decisions/0031-derived-question-command-and-alternatives-must-agree.md) Derived questions: complete command, alternatives share one grammatical form that completes it.
 - [0032](docs/decisions/0032-the-training-dataset-is-generated-in-logbook-ml.md) The training dataset is generated in Logbook-ML; this repository keeps only the runtime generator.
 - [0033](docs/decisions/0033-sampling-and-labeling-commands-moved-to-logbook-ml.md) Sampling, report and labeling commands moved to Logbook-ML; `classify-features` and `bench` stay.
 - [0034](docs/decisions/0034-rag-scoring-and-plan-b-pack-moved-to-logbook-ml.md) `rag-score` and `planb-pack` moved to Logbook-ML; `enem-retrieve` removed.
-- [0035](docs/decisions/0035-notes-are-indexed-incrementally-in-the-background.md) Notes are chunked and embedded incrementally in the background when created, edited, imported or deleted.
+- [0035](docs/decisions/0035-notes-are-indexed-incrementally-in-the-background.md) Notes are indexed incrementally in the background
 - [0036](docs/decisions/0036-the-enem-model-declares-its-features-and-the-app-computes-them.md) The ENEM model declares its features by name; the app computes them and runs the models.
 
 **Repository and workflow**

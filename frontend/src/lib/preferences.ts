@@ -1,5 +1,23 @@
-import {GetPreferences, SetInterfaceLanguage, SetThemePreference} from '../../wailsjs/go/main/App';
+import {
+  GetPreferences,
+  SetInterfaceLanguage,
+  SetTextSizePreference,
+  SetThemePreference,
+} from '../../wailsjs/go/main/App';
 import type {Theme} from '../components/types';
+
+/** The size of note text. Medium is the size the sheet was drawn for. */
+export type TextSize = 'small' | 'medium' | 'large';
+
+export const TEXT_SIZES: {id: TextSize; label: string}[] = [
+  {id: 'small', label: 'Small'},
+  {id: 'medium', label: 'Medium'},
+  {id: 'large', label: 'Large'},
+];
+
+function asTextSize(value: unknown): TextSize {
+  return value === 'small' || value === 'large' ? value : 'medium';
+}
 
 /** What this installation remembers between launches, outside any workspace. */
 export type AppPreferences = {
@@ -8,6 +26,8 @@ export type AppPreferences = {
   /** Empty when the person never chose a theme. */
   theme: Theme | '';
   language: string;
+  /** Medium when the person never chose a size. */
+  textSize: TextSize;
 };
 
 const THEME_CACHE_KEY = 'logbook.theme';
@@ -23,9 +43,10 @@ export async function loadPreferences(): Promise<AppPreferences> {
       setupCompleted: Boolean(raw?.setupCompleted),
       theme: raw?.theme === 'light' || raw?.theme === 'dark' ? raw.theme : '',
       language: raw?.language || 'en',
+      textSize: asTextSize(raw?.textSize),
     };
   } catch {
-    return {setupCompleted: true, theme: '', language: 'en'};
+    return {setupCompleted: true, theme: '', language: 'en', textSize: 'medium'};
   }
 }
 
@@ -45,6 +66,20 @@ export function saveTheme(theme: Theme) {
 export function saveLanguage(code: string) {
   void Promise.resolve()
     .then(() => SetInterfaceLanguage(code))
+    .catch(() => undefined);
+}
+
+/**
+ * Sets the size of note text for the whole window: the sheet reads it from
+ * `--note-size`, which `data-text-size` on <html> selects.
+ */
+export function applyTextSize(size: TextSize) {
+  document.documentElement.dataset.textSize = size;
+}
+
+export function saveTextSize(size: TextSize) {
+  void Promise.resolve()
+    .then(() => SetTextSizePreference(size))
     .catch(() => undefined);
 }
 

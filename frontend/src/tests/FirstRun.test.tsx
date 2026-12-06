@@ -44,6 +44,7 @@ const handlers = {
   onComplete: vi.fn(),
   onLanguageChange: vi.fn(),
   onThemeChange: vi.fn(),
+  onTextSizeChange: vi.fn(),
 };
 
 beforeEach(() => {
@@ -361,6 +362,52 @@ describe('step 4, appearance, and the summary', () => {
     expect(handlers.onThemeChange).toHaveBeenCalledWith('dark');
   });
 
+  it('shows sample note text in the preview, not placeholder bars', async () => {
+    const user = userEvent.setup();
+    await reachAppearance(user);
+
+    const preview = screen.getByTestId('text-size-preview');
+    expect(within(preview).getByText('Cell respiration')).toBeInTheDocument();
+    expect(within(preview).getByText('Cells turn glucose into ATP in three stages.')).toBeInTheDocument();
+    expect(within(preview).getByText('Glycolysis happens in the cytoplasm.')).toBeInTheDocument();
+    expect(preview.querySelector('.lb-sk, .lb-bar')).not.toBeInTheDocument();
+  });
+
+  it('offers three text sizes, medium first, and reports the choice', async () => {
+    const user = userEvent.setup();
+    await reachAppearance(user);
+
+    const sizes = within(screen.getByRole('radiogroup', {name: 'Text size'}));
+    expect(sizes.getAllByRole('radio').map((radio) => radio.parentElement?.textContent)).toEqual([
+      'Small',
+      'Medium',
+      'Large',
+    ]);
+    expect(sizes.getByRole('radio', {name: 'Medium'})).toBeChecked();
+    expect(screen.getByTestId('text-size-preview')).toHaveAttribute('data-text-size', 'medium');
+
+    await user.click(sizes.getByRole('radio', {name: 'Large'}));
+
+    expect(handlers.onTextSizeChange).toHaveBeenCalledWith('large');
+  });
+
+  it('draws the preview at the chosen text size', async () => {
+    const user = userEvent.setup();
+    render(<FirstRun theme="light" language="en" textSize="large" {...handlers} />);
+    await user.click(screen.getByRole('button', {name: 'Next'}));
+    await user.click(screen.getByRole('button', {name: 'Create new workspace'}));
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    await user.click(await screen.findByRole('button', {name: 'Download and continue'}));
+    await screen.findByRole('heading', {name: 'Choose how it looks'});
+
+    expect(screen.getByRole('radio', {name: 'Large'})).toBeChecked();
+    expect(screen.getByTestId('text-size-preview')).toHaveAttribute('data-text-size', 'large');
+
+    await user.click(screen.getByRole('button', {name: 'Continue'}));
+    expect(screen.getByText('Light paper, large text')).toBeInTheDocument();
+  });
+
   it('switches the theme from the title bar on any setup screen', async () => {
     const user = userEvent.setup();
     await openSetup(user);
@@ -380,7 +427,7 @@ describe('step 4, appearance, and the summary', () => {
     expect(screen.getByText('My study notes')).toBeInTheDocument();
     expect(screen.getByText('Start empty')).toBeInTheDocument();
     expect(screen.getByText('gemma3:4b')).toBeInTheDocument();
-    expect(screen.getByText('Light paper')).toBeInTheDocument();
+    expect(screen.getByText('Light paper, medium text')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Change workspace'}));
     await user.type(screen.getByLabelText('Workspace name'), 'History');

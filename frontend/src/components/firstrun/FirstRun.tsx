@@ -16,6 +16,7 @@ import {
   StartModelPull,
   StartObsidianImport,
 } from '../../../wailsjs/go/main/App';
+import type {TextSize} from '../../lib/preferences';
 import type {Theme} from '../types';
 import {Logo} from '../ui/Logo';
 import {ThemeToggle} from '../ui/ThemeToggle';
@@ -37,8 +38,11 @@ import type {ImportSource, SetupScreen, SetupState} from './setupFlow';
 type FirstRunProps = {
   theme: Theme;
   language: string;
+  /** The size of note text; medium until the person picks one. */
+  textSize?: TextSize;
   onThemeChange: (theme: Theme) => void;
   onLanguageChange: (code: string) => void;
+  onTextSizeChange?: (size: TextSize) => void;
   /** The setup ended and a workspace exists; it never shows again. */
   onComplete: () => void;
 };
@@ -59,7 +63,15 @@ const IMPORTERS: Record<Exclude<ImportSource, 'empty'>, (path: string) => Promis
  * The first launch: an animated welcome, then the setup. It owns the flow and
  * the calls into the app; the screens only draw.
  */
-export function FirstRun({theme, language, onThemeChange, onLanguageChange, onComplete}: FirstRunProps) {
+export function FirstRun({
+  theme,
+  language,
+  textSize = 'medium',
+  onThemeChange,
+  onLanguageChange,
+  onTextSizeChange,
+  onComplete,
+}: FirstRunProps) {
   const [introDone, setIntroDone] = useState(false);
   const [state, setState] = useState<SetupState>(INITIAL_SETUP);
   const [error, setError] = useState<SetupError>(null);
@@ -263,13 +275,21 @@ export function FirstRun({theme, language, onThemeChange, onLanguageChange, onCo
             <AppearanceScreen
               error={error}
               theme={theme}
+              textSize={textSize}
               onBack={back}
               onThemeChange={onThemeChange}
+              onTextSizeChange={(size) => onTextSizeChange?.(size)}
               onContinue={() => goTo('ready')}
             />
           ) : null}
           {state.screen === 'ready' ? (
-            <ReadyScreen {...common} theme={theme} onGoTo={goTo} onOpen={() => void openWorkspace()} />
+            <ReadyScreen
+              {...common}
+              theme={theme}
+              textSize={textSize}
+              onGoTo={goTo}
+              onOpen={() => void openWorkspace()}
+            />
           ) : null}
         </main>
       </div>

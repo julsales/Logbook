@@ -4,9 +4,11 @@ import {LogFilePath} from '../../wailsjs/go/main/App';
 import {CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
 import {LANGUAGES} from './firstrun/SetupScreens';
 import {SettingsAI} from './SettingsAI';
+import type {TextSize} from '../lib/preferences';
 import type {Theme} from './types';
 import {Icon} from './ui/Icon';
 import type {IconName} from './ui/Icon';
+import {TextSizeChoice} from './ui/TextSizeChoice';
 
 type SettingsSection = 'personalization' | 'workspace' | 'sync' | 'integrations' | 'ai' | 'account';
 
@@ -33,18 +35,23 @@ type SettingsProps = {
   theme?: Theme;
   /** Interface language preference. It is stored only; the interface is not translated. */
   language?: string;
+  /** The size of note text. */
+  textSize?: TextSize;
   workspaceLabel?: string;
   onToggleTheme?: () => void;
   onLanguageChange?: (code: string) => void;
+  onTextSizeChange?: (size: TextSize) => void;
 };
 
 export function Settings({
   ollamaReady = false,
   theme = 'dark',
   language = 'en',
+  textSize = 'medium',
   workspaceLabel = 'No workspace open',
   onToggleTheme,
   onLanguageChange,
+  onTextSizeChange,
 }: SettingsProps) {
   const [section, setSection] = useState<SettingsSection>('personalization');
   const [installFocusToken, setInstallFocusToken] = useState(0);
@@ -116,6 +123,16 @@ export function Settings({
                     ))}
                   </select>
                 </label>
+              </SettingRow>
+              <SettingRow
+                label="Text size"
+                description="Applies to the note you are reading or writing, and to its summaries."
+              >
+                <TextSizeChoice
+                  name="settings-text-size"
+                  value={textSize}
+                  onChange={(size) => onTextSizeChange?.(size)}
+                />
               </SettingRow>
             </SettingsGroup>
           </SettingsPanel>

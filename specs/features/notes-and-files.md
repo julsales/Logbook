@@ -32,6 +32,9 @@ The decision is [0048](../../docs/decisions/0048-a-notebook-is-a-folder.md).
 - Imported files/content are untrusted input and must pass path/content safety checks.
 - First-run import may create or restore the default workspace.
 - The first launch ever shows a welcome and a setup (workspace, notes, local AI, appearance); it never shows again, and later changes live in Settings ([0047](../../docs/decisions/0047-first-run-setup-shows-once.md)). With no workspace open after that, a small dialog offers to create or open one.
+- Note text has three sizes, Small, Medium (default) and Large, chosen in the setup's Appearance step (with a live sample of note text) and in Settings under Personalization, and saved per installation. It applies to the note sheet and to summary sheets; the rules of the sheet stay 36px apart ([0050](../../docs/decisions/0050-note-text-size-is-a-saved-preference.md)).
+- A long note title wraps on the sheet instead of being cut off; the title grows in whole rules, so the text under it stays on the rules. Enter does not add a line to a title.
+- While the notes, the notebooks, a note, its summary or its flashcards are being read, the screen shows text-shaped placeholder bars where the text will be, never the empty-state message; a screen reader hears what is loading once.
 
 ## Export
 

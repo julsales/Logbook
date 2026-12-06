@@ -1,4 +1,4 @@
-# 0050. A quiz is a saved artifact of its note
+# 0051. A quiz is a saved artifact of its note
 
 - Status: Accepted
 - Date: 2026-12-05

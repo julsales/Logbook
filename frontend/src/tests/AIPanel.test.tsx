@@ -479,6 +479,27 @@ describe('AIPanel progress', () => {
     emitWailsEvent('ai:progress', {phase: 'generate_summary', status: 'done'});
     await waitFor(() => expect(screen.queryByText('Writing a summary…')).not.toBeInTheDocument());
   });
+
+  it('shows typing dots and a text placeholder while the model writes, announced once', async () => {
+    let resolve!: (value: {NoteID: number; Markdown: string; SourceHash: string}) => void;
+    mocks.draftNoteSummary.mockReturnValue(new Promise((r) => (resolve = r)));
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    await user.click(await screen.findByRole('button', {name: 'Summarize note'}));
+
+    const working = await screen.findByTestId('ai-panel-working');
+    const status = within(working).getByRole('status');
+    expect(status).toHaveTextContent('Writing a summary…');
+    expect(working.querySelector('.lb-dots')).toHaveAttribute('aria-hidden', 'true');
+    expect(working.querySelector('.lb-sk')).toHaveAttribute('aria-hidden', 'true');
+    expect(working.querySelectorAll('.lb-skl')).toHaveLength(4);
+
+    resolve({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
+
+    expect(await screen.findByText('Draft summary')).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-panel-working')).not.toBeInTheDocument();
+  });
 });
 
 describe('AIPanel untrusted markdown', () => {
