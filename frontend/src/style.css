@@ -4,6 +4,7 @@
 @import './styles/library.css';
 @import './styles/note.css';
 @import './styles/study.css';
+@import './styles/quiz.css';
 
 /* Machine strings: model IDs, file paths, JSON. Named so components do not
    repeat the font stack. */

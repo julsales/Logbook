@@ -40,7 +40,8 @@ import {Today} from './components/today/Today';
 import {useDueCards} from './components/today/useDueCards';
 import {useModelDownload} from './components/today/useModelDownload';
 import {OllamaUpdateDialog} from './components/OllamaUpdateDialog';
-import {QuizPanel} from './components/QuizPanel';
+import {QuizRun} from './components/quiz/QuizRun';
+import type {QuizRunSource} from './components/quiz/QuizRun';
 import {ReviewSession} from './components/ReviewSession';
 import type {ReviewProgress} from './components/ReviewSession';
 import {StudyHub} from './components/study/StudyHub';
@@ -122,8 +123,7 @@ function App() {
   const [pausedReview, setPausedReview] = useState<PausedReview | null>(null);
   // The note whose Flashcards tab opens with a new card, asked for on Study.
   const [newCardNoteId, setNewCardNoteId] = useState<number | null>(null);
-  const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
-  const [quizStart, setQuizStart] = useState<unknown>(null);
+  const [quizRun, setQuizRun] = useState<{noteId: number; source: QuizRunSource; run: number} | null>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiRequest, setAiRequest] = useState<AIPanelRequest | null>(null);
@@ -481,6 +481,26 @@ function App() {
     aiRequestSeq.current += 1;
     setAiRequest({action: requested, nonce: aiRequestSeq.current});
     setAiPanelOpen(true);
+  }
+
+  /** Opens the AI panel and has it write a quiz of the note. */
+  function openQuizGeneration(kind: 'general' | 'enem') {
+    aiRequestSeq.current += 1;
+    setAiRequest({action: kind === 'enem' ? 'enem-quiz' : 'quiz', nonce: aiRequestSeq.current});
+    setAiPanelOpen(true);
+  }
+
+  /** A quiz runs on its own screen, like a review; leaving it goes back to the note's Quiz tab. */
+  function runQuiz(noteId: number, source: QuizRunSource) {
+    setAiPanelOpen(false);
+    setQuizRun((current) => ({noteId, source, run: (current?.run ?? 0) + 1}));
+    setAppView('quiz');
+  }
+
+  function leaveQuiz(tab: NoteTab) {
+    setNoteTab(tab);
+    setAppView('notes');
+    setQuizRun(null);
   }
 
   async function moveSelectedNote(notebook: string, section: string): Promise<string | void> {
@@ -948,16 +968,14 @@ function App() {
                   onExport={() => void exportNotebook(currentNotebook)}
                   onAddSection={(name) => addSection(currentNotebook, name)}
                 />
-              ) : view === 'quiz' && quizNoteId ? (
-                <QuizPanel
-                  noteId={quizNoteId}
-                  initialQuiz={quizStart}
+              ) : view === 'quiz' && quizRun ? (
+                <QuizRun
+                  key={quizRun.run}
+                  noteId={quizRun.noteId}
+                  source={quizRun.source}
                   onError={(message) => setBannerError(message)}
-                  onExit={() => {
-                    setAppView('notes');
-                    setQuizNoteId(null);
-                    setQuizStart(null);
-                  }}
+                  onExit={() => leaveQuiz('quiz')}
+                  onOpenNote={() => leaveQuiz('note')}
                 />
               ) : loadingNote ? (
                 <NoteLoading />
@@ -986,6 +1004,8 @@ function App() {
                   newCardRequested={newCardNoteId === selectedNote.id}
                   onNewCardOpened={() => setNewCardNoteId(null)}
                   onOpenAI={openAIPanel}
+                  onGenerateQuiz={openQuizGeneration}
+                  onRunQuiz={(source) => runQuiz(selectedNote.id, source)}
                   onSelectionChange={setEditorSelection}
                   onMove={moveSelectedNote}
                   onOpenNotebook={showNotebook}
@@ -1026,12 +1046,8 @@ function App() {
                   setNoteTab('summaries');
                 }}
                 onFlashcardKept={() => setStudyRevision((revision) => revision + 1)}
-                onQuizStarted={(quiz) => {
-                  setAiPanelOpen(false);
-                  setQuizStart(quiz ?? null);
-                  setQuizNoteId(selectedNote.id);
-                  setAppView('quiz');
-                }}
+                onQuizSaved={() => setStudyRevision((revision) => revision + 1)}
+                onQuizStarted={(quiz) => runQuiz(selectedNote.id, {kind: 'started', start: quiz})}
               />
             ) : null}
           </main>

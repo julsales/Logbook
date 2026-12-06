@@ -3,13 +3,15 @@ import type {KeyboardEvent} from 'react';
 import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
 import type {Notebook, NotePlacement} from '../lib/notebooks';
 import {FlashcardEditor} from './FlashcardEditor';
-import {QuizPanel} from './QuizPanel';
 import {ExportNoteDialog} from './note/ExportNoteDialog';
 import type {ExportKind} from './note/ExportNoteDialog';
 import {MoveNoteDialog} from './note/MoveNoteDialog';
 import {NoteSheet} from './note/NoteSheet';
 import type {SelectionAction} from './note/NoteSheet';
 import {SummariesTab} from './note/SummariesTab';
+import {QuizRun} from './quiz/QuizRun';
+import type {QuizRunSource} from './quiz/QuizRun';
+import {QuizTab} from './quiz/QuizTab';
 import {isWritableFileStatus, type Note, type Tag} from './types';
 import {ConfirmDialog} from './ui/ConfirmDialog';
 import {Icon} from './ui/Icon';
@@ -50,6 +52,10 @@ type NoteEditorProps = {
   onNewCardOpened?: () => void;
   /** Opens the AI panel, optionally on what the selection toolbar asked for. */
   onOpenAI?: (action?: SelectionAction) => void;
+  /** Opens the AI panel to write a quiz of this kind. */
+  onGenerateQuiz?: (kind: 'general' | 'enem') => void;
+  /** Runs a quiz on its own screen; without it the quiz runs inside the tab. */
+  onRunQuiz?: (source: QuizRunSource) => void;
   onSelectionChange?: (selection: string) => void;
   /** Resolves to an error message, or to nothing when the note moved. */
   onMove?: (notebook: string, section: string) => Promise<string | void>;
@@ -79,12 +85,15 @@ export function NoteEditor({
   newCardRequested = false,
   onNewCardOpened,
   onOpenAI,
+  onGenerateQuiz,
+  onRunQuiz,
   onSelectionChange,
   onMove,
   onOpenNotebook,
 }: NoteEditorProps) {
   const [ownTab, setOwnTab] = useState<NoteTab>('note');
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [ownQuiz, setOwnQuiz] = useState<{noteId: number; source: QuizRunSource; run: number} | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const activeTab = tab ?? ownTab;
   const writable = isWritableFileStatus(note.fileStatus);
@@ -265,16 +274,32 @@ export function NoteEditor({
             />
           </div>
         </div>
+      ) : ownQuiz && ownQuiz.noteId === note.id ? (
+        <QuizRun
+          key={ownQuiz.run}
+          noteId={note.id}
+          source={ownQuiz.source}
+          onError={onError}
+          onExit={() => setOwnQuiz(null)}
+          onOpenNote={() => {
+            setOwnQuiz(null);
+            selectTab('note');
+          }}
+        />
       ) : (
         <div className="lb-scroll">
           <div className="lb-page">
-            <header className="lb-ph">
-              <div className="lb-pht">
-                <h1 className="lb-h1">Quiz</h1>
-                <p className="lb-lbl">Practice from this note. Your cards are not used.</p>
-              </div>
-            </header>
-            <QuizPanel key={note.id} noteId={note.id} onError={onError} />
+            <QuizTab
+              key={note.id}
+              noteId={note.id}
+              refreshKey={studyRevision}
+              onError={onError}
+              onGenerate={onGenerateQuiz}
+              onRun={
+                onRunQuiz ??
+                ((source) => setOwnQuiz((current) => ({noteId: note.id, source, run: (current?.run ?? 0) + 1})))
+              }
+            />
           </div>
         </div>
       )}

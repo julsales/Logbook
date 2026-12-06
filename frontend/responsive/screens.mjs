@@ -3,11 +3,12 @@
  * and the controls a person must be able to see there.
  *
  * A step or a control is `[role, accessible name]`; a string name matches
- * exactly. A step with a third item types that text into the control, and
- * `['key', 'Enter']` presses a key.
+ * exactly, and the role `text` finds a message by what it says. A step with
+ * a third item types that text into the control, and `['key', 'Enter']`
+ * presses a key.
  *
  * @typedef {[string, string | RegExp, string?]} Target
- * @typedef {{name: string, scenario?: {firstRun?: boolean, empty?: boolean, ai?: boolean}, steps: Target[], visible: Target[]}} Screen
+ * @typedef {{name: string, scenario?: {firstRun?: boolean, empty?: boolean, ai?: boolean, quizzes?: boolean}, steps: Target[], visible: Target[]}} Screen
  */
 
 const SETUP = [
@@ -19,6 +20,15 @@ const REVIEW = [
   ['button', 'Study'],
   ['button', 'Start review'],
 ];
+const QUIZ_TAB = [...NOTE, ['tab', 'Quiz']];
+const QUIZ_EDITOR = [...QUIZ_TAB, ['button', /^Edit quiz: Cell respiration/]];
+const QUIZ = [...QUIZ_TAB, ['button', /^Start quiz: Cell respiration/]];
+/** The first question answered wrong, then on to the blank. */
+const QUIZ_CHECKED = [...QUIZ, ['radio', /^B:/], ['button', 'Check answer']];
+const QUIZ_BLANK = [...QUIZ_CHECKED, ['button', 'Next question']];
+const QUIZ_BLANK_CHECKED = [...QUIZ_BLANK, ['textbox', 'Missing word', 'matrix'], ['key', 'Enter']];
+const QUIZ_TYPED = [...QUIZ_BLANK_CHECKED, ['button', 'Next question']];
+const QUIZ_TYPED_CHECKED = [...QUIZ_TYPED, ['textbox', 'Your answer', 'It pumps protons'], ['key', 'Enter']];
 const RATE = [
   ['button', /^Show answer/],
   ['radio', /^Good/],
@@ -265,6 +275,195 @@ export const SCREENS = [
     name: 'note-flashcard-edit',
     steps: [...NOTE, ['tab', 'Flashcards'], ['button', 'Add flashcard']],
     visible: [['dialog', /./]],
+  },
+  {
+    name: 'note-quiz',
+    steps: QUIZ_TAB,
+    visible: [
+      ['heading', 'Quiz'],
+      ['button', 'Create quiz'],
+      ['button', 'Create ENEM quiz'],
+      ['button', 'New quiz'],
+      ['button', /^Start quiz: Cell respiration/],
+      ['button', /^Edit quiz: Cell respiration/],
+      ['button', /^Delete quiz: Cell respiration/],
+      ['button', 'Start quiz: ENEM: Cell respiration'],
+      ['button', 'Quick quiz: fill in the blanks'],
+      ['heading', 'Past attempts'],
+      ['button', /^2 out of 3/],
+    ],
+  },
+  {
+    name: 'note-quiz-empty',
+    scenario: {quizzes: false},
+    steps: QUIZ_TAB,
+    visible: [
+      ['heading', 'Quiz'],
+      ['button', 'Create quiz'],
+      ['button', 'Create ENEM quiz'],
+      ['button', 'New quiz'],
+      ['button', 'Quick quiz: fill in the blanks'],
+    ],
+  },
+  {
+    name: 'note-quiz-enem-dialog',
+    steps: [...QUIZ_TAB, ['button', 'Create ENEM quiz']],
+    visible: [
+      ['dialog', 'Download the ENEM model first'],
+      ['button', 'Download ENEM model'],
+      ['button', 'Cancel'],
+      ['button', 'Close'],
+    ],
+  },
+  {
+    name: 'note-quiz-new',
+    steps: [...QUIZ_TAB, ['button', 'New quiz']],
+    visible: [
+      ['dialog', 'New quiz'],
+      ['textbox', 'Title'],
+      ['button', 'Create quiz'],
+      ['button', 'Cancel'],
+    ],
+  },
+  {
+    name: 'note-quiz-delete',
+    steps: [...QUIZ_TAB, ['button', /^Delete quiz: Cell respiration/]],
+    visible: [
+      ['dialog', 'Delete this quiz?'],
+      ['button', 'Delete quiz'],
+      ['button', 'Cancel'],
+    ],
+  },
+  {
+    name: 'note-quiz-editor',
+    steps: QUIZ_EDITOR,
+    visible: [
+      ['button', 'All quizzes'],
+      ['textbox', 'Quiz title'],
+      ['button', 'Start quiz'],
+      ['button', 'Delete quiz'],
+      ['button', 'Move question 1 down'],
+      ['button', /^Edit question 1:/],
+      ['button', /^Delete question 3:/],
+      ['button', 'Add question'],
+    ],
+  },
+  {
+    name: 'note-quiz-question-choice',
+    steps: [...QUIZ_EDITOR, ['button', /^Edit question 1:/]],
+    visible: [
+      ['dialog', 'Question 1 of 3'],
+      ['radio', 'Multiple choice'],
+      ['radio', 'Typed answer'],
+      ['textbox', 'Question'],
+      ['radio', 'A is the correct alternative'],
+      ['textbox', 'Alternative D'],
+      ['button', 'Remove alternative D'],
+      ['button', 'Add alternative'],
+      ['textbox', 'Explanation (optional)'],
+      ['button', 'Save'],
+      ['button', 'Cancel'],
+      ['button', 'Delete question'],
+    ],
+  },
+  {
+    name: 'note-quiz-question-invalid',
+    steps: [...QUIZ_EDITOR, ['button', 'Add question'], ['button', 'Save']],
+    visible: [
+      ['dialog', 'New question'],
+      ['text', 'Write the question.'],
+      ['text', /^Fill in every alternative/],
+      ['button', 'Save'],
+    ],
+  },
+  {
+    name: 'note-quiz-question-typed',
+    steps: [...QUIZ_EDITOR, ['button', /^Edit question 3:/]],
+    visible: [
+      ['dialog', 'Question 3 of 3'],
+      ['textbox', 'Question'],
+      ['textbox', 'Answer'],
+      ['button', 'Move question up'],
+      ['button', 'Save'],
+    ],
+  },
+  {
+    name: 'note-ai-quiz',
+    steps: [...QUIZ_TAB, ['button', 'Create quiz']],
+    visible: [
+      ['button', 'Close AI panel'],
+      ['button', 'Generate quiz'],
+      ['heading', 'Suggested quiz'],
+      ['button', 'Dismiss'],
+      ['button', 'Start quiz'],
+      ['textbox', 'Chat message'],
+    ],
+  },
+  {
+    name: 'quiz-question',
+    steps: QUIZ,
+    visible: [
+      ['button', 'Exit'],
+      ['radio', /^A:/],
+      ['radio', /^D:/],
+      ['button', 'Check answer'],
+    ],
+  },
+  {
+    name: 'quiz-feedback',
+    steps: QUIZ_CHECKED,
+    visible: [
+      ['button', 'Exit'],
+      ['list', 'Answers'],
+      ['button', 'See it in the note'],
+      ['button', 'Next question'],
+    ],
+  },
+  {
+    name: 'quiz-blank',
+    steps: QUIZ_BLANK,
+    visible: [
+      ['button', 'Exit'],
+      ['textbox', 'Missing word'],
+      ['button', 'Check answer'],
+    ],
+  },
+  {
+    name: 'quiz-blank-feedback',
+    steps: QUIZ_BLANK_CHECKED,
+    visible: [
+      ['button', 'Exit'],
+      ['button', 'See it in the note'],
+      ['button', 'Next question'],
+    ],
+  },
+  {
+    name: 'quiz-typed',
+    steps: QUIZ_TYPED,
+    visible: [
+      ['button', 'Exit'],
+      ['textbox', 'Your answer'],
+      ['button', 'Check answer'],
+    ],
+  },
+  {
+    name: 'quiz-result',
+    steps: [...QUIZ_TYPED_CHECKED, ['button', 'See result']],
+    visible: [
+      ['heading', 'Quiz complete'],
+      ['list', 'Questions'],
+      ['button', 'Retake'],
+      ['button', 'Done'],
+    ],
+  },
+  {
+    name: 'quiz-past-result',
+    steps: [...QUIZ_TAB, ['button', /^2 out of 3/]],
+    visible: [
+      ['heading', 'Quiz result'],
+      ['button', 'Retake'],
+      ['button', 'Done'],
+    ],
   },
   {
     name: 'study',
