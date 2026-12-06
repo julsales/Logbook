@@ -93,7 +93,10 @@ cd frontend
 npm run typecheck
 npm run test
 npm run format:check   # Prettier; `npm run format` rewrites
+npm run test:responsive   # layout in a real browser; see below
 ```
+
+`test:responsive` renders every screen with the Go bindings stubbed, at 800, 1024, 1280 and 1440px wide in both themes, and fails on sideways scroll or a control that is cut off or missing. It needs a Chromium already on the machine (the one Playwright manages, the system Chrome, or the binary named by `LOGBOOK_CHROMIUM`) and never downloads one. `RESPONSIVE_ONLY=<pattern>` runs only the matching screens. The screens live in `frontend/responsive/screens.mjs`: add a new screen there.
 
 Additional checks used by CI and packaging work:
 

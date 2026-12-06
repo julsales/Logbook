@@ -2,7 +2,7 @@ export const iconButton =
   'inline-flex h-[34px] w-[34px] items-center justify-center rounded-[4px] border-0 bg-transparent text-[var(--text-secondary)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]';
 
 export const chip =
-  'inline-flex items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
+  'inline-flex items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]';
 
 export const secondaryButton =
   'inline-flex items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-xs font-semibold leading-snug text-[var(--text)] transition hover:-translate-y-px';
@@ -31,19 +31,13 @@ export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[va
 export const chatMessages =
   'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
 
-export const chatBubbleUser =
-  'self-end max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
-
-export const chatBubbleAssistant =
-  'self-start max-w-[90%] rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[0.8125rem] text-[var(--text)]';
-
 export const modelPickerButton =
-  'inline-flex max-w-[11rem] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold tracking-[0.02em] text-[var(--text)] transition hover:border-[var(--warning)] hover:text-[var(--text)]';
+  'inline-flex max-w-[11rem] items-center gap-1 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.8125rem] font-semibold tracking-[0.02em] text-[var(--text)] transition hover:border-[var(--warning)] hover:text-[var(--text)]';
 
 // Two-line options at this height show five whole choices, so the menu never
 // cuts a row in half and claims the list is longer than it can present.
 export const modelPickerMenu =
-  'absolute right-0 z-50 mt-1 min-w-[18rem] overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-3)]';
+  'absolute right-0 top-full z-50 mt-1 min-w-[18rem] max-w-[calc(100vw-32px)] overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-3)]';
 
 // Under a chat box at the bottom of a panel the same menu opens upwards.
 export const modelPickerMenuAbove =
@@ -56,13 +50,13 @@ export const modelPickerList = 'model-picker-list m-0 max-h-80 list-none overflo
 // The menu has no download control by design, so this is how it hands the
 // request to the surface that does.
 export const modelPickerFooterButton =
-  'flex min-h-11 w-full items-center gap-1 border-0 border-t border-[var(--warning)] bg-transparent px-3 text-left text-[0.6875rem] font-semibold text-[var(--warning)] transition hover:bg-[var(--elevated)]';
+  'flex min-h-11 w-full items-center gap-1 border-0 border-t border-[var(--warning)] bg-transparent px-3 text-left text-[0.8125rem] font-semibold text-[var(--warn-text)] transition hover:bg-[var(--elevated)]';
 
 export const modelPickerGroupLabel =
-  'm-0 px-2 pt-2 pb-1 text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+  'm-0 px-2 pt-2 pb-1 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 export const modelPickerOption =
-  'flex w-full flex-col items-start gap-0.5 rounded-[4px] border-0 bg-transparent px-2 py-1.5 text-left text-[0.75rem] text-[var(--text)] transition hover:bg-[var(--elevated)]';
+  'flex w-full flex-col items-start gap-0.5 rounded-[4px] border-0 bg-transparent px-2 py-1.5 text-left text-[0.875rem] text-[var(--text)] transition hover:bg-[var(--elevated)]';
 
 export const modelPickerOptionActive = 'bg-[var(--elevated)]';
 
@@ -73,7 +67,7 @@ export const settingsSectionTitle = 'lb-h2 mb-6';
 export const modelFilterRow = 'flex items-center gap-3 border-b border-[var(--border)] px-6 py-2';
 
 export const modelFilterInput =
-  'w-full rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[0.8125rem] text-[var(--text)] outline-none placeholder:italic focus:border-[var(--warning)]';
+  'w-full rounded-[4px] border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[0.9375rem] text-[var(--text)] placeholder:text-[var(--text2)]';
 
 export const settingsCard =
   'mb-4 overflow-hidden rounded-[8px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--sbox)]';
@@ -100,14 +94,14 @@ export const settingDesc = 'text-[0.9375rem] leading-normal text-[var(--text2)]'
 export const settingHint = 'px-6 py-2 text-[0.9375rem] leading-normal text-[var(--text2)]';
 
 export const settingTextarea =
-  'w-full min-h-[96px] resize-y rounded-[6px] border border-[var(--ctl)] bg-[var(--card)] px-3 py-2 text-[1rem] text-[var(--text)] outline-none hover:border-[var(--accent)] focus:border-[var(--accent)]';
+  'w-full min-h-[96px] resize-y rounded-[6px] border border-[var(--ctl)] bg-[var(--card)] px-3 py-2 text-[1rem] text-[var(--text)] hover:border-[var(--accent)]';
 
 // Bounded so a twelve-model catalog cannot stretch the page, but tall enough to
 // show whole rows now that the filter lives inside the well.
 export const modelListScroll = 'model-catalog-scroll paper-scrollbar h-72 overflow-y-scroll overscroll-contain';
 
 export const modelGroupLabel =
-  'm-0 flex min-h-9 items-center border-b border-[var(--border)] bg-[var(--elevated)] px-6 text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
+  'm-0 flex min-h-9 items-center border-b border-[var(--border)] bg-[var(--elevated)] px-6 text-[0.8125rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]';
 
 // Every model row uses the same column widths so names, sizes, flags, and
 // actions line up across the installed, recommended, and extra groups.
@@ -119,24 +113,24 @@ export const modelDownloadName = 'flex min-w-0 flex-1 flex-col gap-0.5 py-2';
 export const modelDownloadID = 'machine-text truncate text-[0.8125rem] font-semibold text-[var(--text)]';
 
 export const modelFitBadge =
-  'shrink-0 rounded-[4px] border border-[var(--ok)] px-1.5 py-0.5 text-[0.625rem] font-semibold uppercase tracking-[0.06em] text-[var(--ok-text)]';
+  'shrink-0 rounded-[4px] border border-[var(--ok)] px-1.5 py-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[var(--ok-text)]';
 
-export const modelDownloadSummary = 'truncate text-[0.6875rem] text-[var(--text-secondary)]';
+export const modelDownloadSummary = 'truncate text-[0.8125rem] text-[var(--text-secondary)]';
 
 export const modelDownloadMeta =
-  'w-[6.75rem] shrink-0 text-right text-[0.6875rem] tabular-nums text-[var(--text-secondary)]';
+  'w-[9.5rem] shrink-0 whitespace-nowrap text-right text-[0.8125rem] tabular-nums text-[var(--text-secondary)]';
 
-export const modelDownloadFlag = 'w-24 shrink-0 text-right text-[0.6875rem] text-[var(--text-secondary)]';
+export const modelDownloadFlag = 'w-24 shrink-0 text-right text-[0.8125rem] text-[var(--text-secondary)]';
 
 export const modelRowAction = 'flex w-[7.5rem] shrink-0 items-center justify-end';
 
 export const modelDownloadButton =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
 
 // Exactly one filled button is on screen at a time: the download that unblocks
 // chat while the selection is missing, and the hardware pick once it is not.
 export const modelDownloadButtonPrimary =
-  'inline-flex min-h-11 items-center gap-1.5 rounded-[4px] border border-[var(--primary)] bg-[var(--primary)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--on-primary)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex min-h-11 items-center gap-1.5 rounded-[4px] border border-[var(--primary)] bg-[var(--primary)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--on-primary)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
 export const modelProgressTrack = 'h-1.5 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
 
@@ -159,20 +153,20 @@ export const settingsActionButton = 'lb-btn';
 // Destructive confirmations carry the danger colour so the safe option is not
 // the only thing telling them apart.
 export const settingsDangerButton =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--danger)] bg-transparent px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--danger)] transition hover:bg-[color-mix(in_srgb,var(--danger)_12%,transparent)]';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--danger)] bg-transparent px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--bad-text)] transition hover:bg-[color-mix(in_srgb,var(--danger)_12%,transparent)]';
 
 // The risky half of a confirmation should not look like the safe half.
 export const settingsWarningButton =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--warning)] bg-transparent px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--warning)] transition hover:bg-[color-mix(in_srgb,var(--warning)_12%,transparent)]';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--warning)] bg-transparent px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--warn-text)] transition hover:bg-[color-mix(in_srgb,var(--warning)_12%,transparent)]';
 
 export const settingsInlineButton =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
 
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
 
 export const settingValue = 'shrink-0 text-[0.9375rem] font-semibold text-[var(--text)]';
 
 export const settingsAlert =
-  'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-6 py-3 text-[0.8125rem] text-[var(--danger)] last:border-b-0';
+  'flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-6 py-3 text-[0.9375rem] text-[var(--bad-text)] last:border-b-0';
 
 export const backendRow = 'flex items-center gap-4 border-b border-[var(--border)] px-6 py-3 last:border-b-0';

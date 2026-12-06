@@ -47,7 +47,8 @@ import {ContextSettings} from './ContextSettings';
 import {DownloadIcon} from './DownloadIcon';
 import {MLModelsCard} from '../ml/MLModelsCard';
 
-const saveShortcut = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd+S' : 'Ctrl+S';
+const saveShortcut =
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd+S' : 'Ctrl+S';
 
 function formatSize(gb: number): string {
   if (!Number.isFinite(gb) || gb <= 0) return '';
@@ -73,7 +74,9 @@ function ModelGroup({label, children, sticky = false}: {label: string; children:
   return (
     <div>
       <p className={sticky ? `${modelGroupLabel} sticky top-0 z-10` : modelGroupLabel}>{label}</p>
-      <div className="flex flex-col" role="list" aria-label={label}>{children}</div>
+      <div className="flex flex-col" role="list" aria-label={label}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -119,7 +122,9 @@ function CatalogDownloadRow({
         <span className={modelRowAction}>
           {busy ? (
             <>
-              <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">{flag}</span>
+              <span className="text-[0.8125rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
+                {flag}
+              </span>
               <button
                 className={settingsInlineButton}
                 type="button"
@@ -136,7 +141,9 @@ function CatalogDownloadRow({
               aria-label={label}
               disabled={pulling !== ''}
               title={pulling !== '' ? 'Another download is running' : label}
-              onClick={() => { onDownload(model.id); }}
+              onClick={() => {
+                onDownload(model.id);
+              }}
             >
               <DownloadIcon />
               Install
@@ -163,13 +170,18 @@ function CatalogDownloadRow({
       ) : null}
       {awaitingConfirm ? (
         <div className={modelConfirmStrip}>
-          <span>{model.id} is larger than this machine comfortably runs. Installing is allowed; it takes the disk space either way and does not change what chat uses.</span>
+          <span>
+            {model.id} is larger than this machine comfortably runs. Installing is allowed; it takes the disk space
+            either way and does not change what chat uses.
+          </span>
           <span className="flex gap-2">
             <button
               className={settingsWarningButton}
               type="button"
               aria-label={`Confirm install ${model.id}`}
-              onClick={() => { onDownload(model.id); }}
+              onClick={() => {
+                onDownload(model.id);
+              }}
             >
               Install anyway
             </button>
@@ -271,7 +283,13 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
         <span>{errorText}</span>
         <span className="flex gap-2">
           {failedId ? (
-            <button className={settingsInlineButton} type="button" onClick={() => { void download(failedId, true); }}>
+            <button
+              className={settingsInlineButton}
+              type="button"
+              onClick={() => {
+                void download(failedId, true);
+              }}
+            >
               Try again
             </button>
           ) : null}
@@ -285,12 +303,14 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
 
   return (
     <section aria-labelledby="settings-ai">
-      <h3 className={settingsSectionTitle} id="settings-ai">AI and Chat</h3>
+      <h2 className={settingsSectionTitle} id="settings-ai">
+        AI and Chat
+      </h2>
       <LanguageSettings />
       <ContextSettings />
 
       <div className={settingsCard}>
-        <h4 className={settingsCardHeader}>Active Model</h4>
+        <h3 className={settingsCardHeader}>Active Model</h3>
         <p className={settingHint}>
           {activeMissing
             ? 'The local AI behind chat and summaries. Download it to start chat.'
@@ -318,7 +338,9 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                       : activeUnfit
                         ? 'Not on this machine yet, and larger than it fits'
                         : 'Not on this machine yet',
-                  ].filter(Boolean).join(' · ')}
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               </span>
             ) : null}
@@ -326,14 +348,16 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
           <span className={modelRowAction}>
             {activePulling ? (
               <>
-                <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
+                <span className="text-[0.8125rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
                   {activePercent >= 0 ? `${activePercent}%` : progress?.status || 'Starting…'}
                 </span>
                 <button
                   className={settingsInlineButton}
                   type="button"
                   aria-label={`Stop downloading ${activeModel}`}
-                  onClick={() => { void cancelDownload(); }}
+                  onClick={() => {
+                    void cancelDownload();
+                  }}
                 >
                   {stopRequested ? 'Stopping…' : 'Stop'}
                 </button>
@@ -345,7 +369,9 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                 ref={downloadRef}
                 aria-label={`Download ${activeModel} for chat`}
                 disabled={pulling !== ''}
-                onClick={() => { void download(activeModel); }}
+                onClick={() => {
+                  void download(activeModel);
+                }}
               >
                 <DownloadIcon />
                 Download
@@ -353,7 +379,12 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
             ) : null}
           </span>
         </div>
-        {activeEntry?.languageFit ? <p className={settingHint} role={activeEntry.languageSupported ? undefined : 'status'}>{activeEntry.languageFit}{!activeEntry.languageSupported ? '. Consider a model with documented support for this language.' : ''}</p> : null}
+        {activeEntry?.languageFit ? (
+          <p className={settingHint} role={activeEntry.languageSupported ? undefined : 'status'}>
+            {activeEntry.languageFit}
+            {!activeEntry.languageSupported ? '. Consider a model with documented support for this language.' : ''}
+          </p>
+        ) : null}
         {errorText && failedId === activeModel ? <PullAlert /> : null}
         {activePulling ? (
           <div className={modelProgressRow}>
@@ -374,13 +405,17 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
         ) : null}
         {activeMissing && confirmId === activeModel ? (
           <div className={modelConfirmStrip}>
-            <span>{activeModel} is larger than this machine comfortably runs. Downloading is allowed, but chat may be slow.</span>
+            <span>
+              {activeModel} is larger than this machine comfortably runs. Downloading is allowed, but chat may be slow.
+            </span>
             <span className="flex gap-2">
               <button
                 className={settingsWarningButton}
                 type="button"
                 aria-label={`Confirm download ${activeModel}`}
-                onClick={() => { void download(activeModel, true); }}
+                onClick={() => {
+                  void download(activeModel, true);
+                }}
               >
                 Download anyway
               </button>
@@ -407,20 +442,30 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
       </div>
 
       <div className={settingsCard}>
-        <h4 className={libraryEmpty ? settingsCardHeaderQuiet : settingsCardHeader}>Models</h4>
+        <h3 className={libraryEmpty ? settingsCardHeaderQuiet : settingsCardHeader}>Models</h3>
         <p className={settingHint}>
           {activeMissing
             ? 'Extra models you can keep on this machine. They do not start chat.'
             : 'Bigger models answer better, smaller ones run faster. Installing keeps a model here without changing what chat uses.'}
         </p>
         {pulling ? (
-          <p className={settingHint} role="status">Downloading {pulling}. Other installs wait their turn.</p>
+          <p className={settingHint} role="status">
+            Downloading {pulling}. Other installs wait their turn.
+          </p>
         ) : null}
         {errorText && failedId !== activeModel ? <PullAlert /> : null}
         {catalogError ? (
           <div className={settingsAlert} role="alert">
             <span>Could not load the model catalog.</span>
-            <button className={settingsInlineButton} type="button" onClick={() => { void loadModels(); }}>Try again</button>
+            <button
+              className={settingsInlineButton}
+              type="button"
+              onClick={() => {
+                void loadModels();
+              }}
+            >
+              Try again
+            </button>
           </div>
         ) : models.length === 0 ? (
           <p className={`${settingDesc} px-4 pb-4`}>No catalog models.</p>
@@ -435,9 +480,12 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                         <span className={modelDownloadName}>
                           <span className={modelDownloadID}>{model.id}</span>
                           <span className={modelDownloadSummary}>{model.summary}</span>
-          {model.languageFit ? <span className={modelDownloadSummary}>{model.languageFit}</span> : null}
+                          {model.languageFit ? <span className={modelDownloadSummary}>{model.languageFit}</span> : null}
                         </span>
-                        <span className={modelDownloadMeta} aria-label={`${model.id} occupies ${formatDisk(model.weightGB)}`}>
+                        <span
+                          className={modelDownloadMeta}
+                          aria-label={`${model.id} occupies ${formatDisk(model.weightGB)}`}
+                        >
                           {formatDisk(model.weightGB)}
                         </span>
                         <span className={modelDownloadFlag}>
@@ -458,14 +506,18 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                         <div className={modelConfirmStrip}>
                           <span>
                             Remove {model.id} and free about {formatSize(model.weightGB)} on this machine?
-                            {model.id === activeModel ? ' Chat will stop answering until a model is downloaded again.' : ''}
+                            {model.id === activeModel
+                              ? ' Chat will stop answering until a model is downloaded again.'
+                              : ''}
                           </span>
                           <span className="flex gap-2">
                             <button
                               className={settingsDangerButton}
                               type="button"
                               aria-label={`Confirm removing ${model.id}`}
-                              onClick={() => { void remove(model.id); }}
+                              onClick={() => {
+                                void remove(model.id);
+                              }}
                             >
                               Remove
                             </button>
@@ -495,9 +547,13 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                     pulling={pulling}
                     progress={progress}
                     confirmId={confirmId}
-                    onDownload={(id) => { void download(id); }}
+                    onDownload={(id) => {
+                      void download(id);
+                    }}
                     onCancelConfirm={() => setConfirmId('')}
-                    onCancelDownload={() => { void cancelDownload(); }}
+                    onCancelDownload={() => {
+                      void cancelDownload();
+                    }}
                     stopping={stopRequested}
                     primary={false}
                   />
@@ -505,7 +561,9 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
               </ModelGroup>
             ) : null}
             {downloadable.length === 0 ? (
-              <p className={`${settingDesc} border-t border-[var(--border)] px-4 py-4`}>Every catalog model is already downloaded.</p>
+              <p className={`${settingDesc} border-t border-[var(--border)] px-4 py-4`}>
+                Every catalog model is already downloaded.
+              </p>
             ) : null}
             {extra.length > 0 ? (
               <>
@@ -519,7 +577,9 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                   hidden={!moreOpen}
                 >
                   {activeMissing ? (
-                    <p className={`${settingDesc} sticky top-0 z-30 m-0 flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2`}>
+                    <p
+                      className={`${settingDesc} sticky top-0 z-30 m-0 flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2`}
+                    >
                       <span className={statusDotMissing} aria-hidden="true" />
                       {`Chat still needs ${activeModel}. These stay on the machine only.`}
                     </p>
@@ -548,9 +608,13 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                             pulling={pulling}
                             progress={progress}
                             confirmId={confirmId}
-                            onDownload={(id) => { void download(id); }}
+                            onDownload={(id) => {
+                              void download(id);
+                            }}
                             onCancelConfirm={() => setConfirmId('')}
-                            onCancelDownload={() => { void cancelDownload(); }}
+                            onCancelDownload={() => {
+                              void cancelDownload();
+                            }}
                             stopping={stopRequested}
                             primary={false}
                           />
@@ -583,11 +647,16 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
       <MLModelsCard />
 
       <div className={settingsCard}>
-        <h4 className={prepromptOpen ? settingsCardHeader : settingsCardHeaderQuiet}>Chat Pre-Prompt</h4>
+        <h3 className={prepromptOpen ? settingsCardHeader : settingsCardHeaderQuiet}>Chat Pre-Prompt</h3>
         <p className={settingHint}>
-          A standing instruction for how chat should answer. Applies to chat only, not to summaries, flashcards, or quizzes.
+          A standing instruction for how chat should answer. Applies to chat only, not to summaries, flashcards, or
+          quizzes.
         </p>
-        {prepromptError ? <p className={settingsAlert} role="alert">{prepromptError}</p> : null}
+        {prepromptError ? (
+          <p className={settingsAlert} role="alert">
+            {prepromptError}
+          </p>
+        ) : null}
         {prepromptOpen ? (
           <div className={settingRowVertical}>
             <textarea
@@ -620,7 +689,9 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                   type="button"
                   aria-live="polite"
                   title={saveShortcut}
-                  onClick={() => { void savePreprompt(); }}
+                  onClick={() => {
+                    void savePreprompt();
+                  }}
                 >
                   {prepromptSaved ? 'Saved' : `Save (${saveShortcut})`}
                 </button>

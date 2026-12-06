@@ -857,7 +857,7 @@
       animation: lb-rise 620ms cubic-bezier(0.2, 0.7, 0.2, 1) 980ms both;
     }
     .lb-next {
-      animation: lb-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 1350ms both;
+      animation: lb-pop 420ms cubic-bezier(0.16, 1, 0.3, 1) 1350ms both;
     }
     .lb-step {
       animation: lb-step 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;

@@ -152,6 +152,59 @@ describe('NotesDrawer', () => {
     expect(handlers.onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('closes on Escape while focus is still on the button that opened it', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <>
+        <button type="button">Notes</button>
+        <Harness onClose={onClose} />
+      </>,
+    );
+
+    screen.getByRole('button', {name: 'Notes'}).focus();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Escape to its own filter menu and to a dialog on top', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const {rerender} = render(<Harness onClose={onClose} />);
+
+    await user.click(screen.getByRole('button', {name: 'Filter by source'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(
+      <>
+        <div role="dialog" aria-modal="true" aria-label="On top" />
+        <Harness onClose={onClose} />
+      </>,
+    );
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('walks the filter menu with the arrow keys', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByRole('button', {name: 'Filter by source'}));
+    const rows = screen.getAllByRole('menuitemradio');
+    await user.keyboard('{ArrowDown}');
+    expect(rows[0]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(rows[1]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(rows[rows.length - 1]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(rows[0]).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(rows[rows.length - 1]).toHaveFocus();
+  });
+
   it('lists a note the shelf does not know yet under Loose notes', () => {
     render(<Harness notes={[note(77, 'Just created', '2026-11-04T10:00:00Z')]} notebooks={[]} />);
 

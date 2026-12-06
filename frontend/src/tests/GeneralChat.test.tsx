@@ -196,6 +196,24 @@ describe('GeneralChat citations and streaming', () => {
     expect(screen.getByRole('button', {name: 'New chat'})).toBeDisabled();
   });
 
+  it('closes the history list on Escape and returns focus to its button', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue([{id: 5, role: 'user', body: 'current'}]);
+    mocks.listGeneralChats.mockResolvedValue([
+      {id: 2, title: 'current', updatedAt: '2026-12-02T10:00:00Z', current: true},
+    ]);
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    expect(await screen.findByText('current')).toBeInTheDocument();
+
+    const history = screen.getByRole('button', {name: 'History'});
+    await user.click(history);
+    expect(await screen.findByRole('list', {name: 'Conversation history'})).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('list', {name: 'Conversation history'})).not.toBeInTheDocument();
+    expect(history).toHaveFocus();
+  });
+
   it('lists past conversations and reopens one', async () => {
     mocks.listGeneralChatMessages.mockResolvedValue([{id: 5, role: 'user', body: 'atual'}]);
     mocks.listGeneralChats.mockResolvedValue([

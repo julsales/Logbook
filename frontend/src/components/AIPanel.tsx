@@ -386,7 +386,7 @@ export function AIPanel({
           {draft ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sum`}>
               <div className="lb-psh">
-                <h3 id={`${tabsId}-sum`}>Summary</h3>
+                <h2 id={`${tabsId}-sum`}>Summary</h2>
                 <span className="lb-lbl">Not saved yet</span>
               </div>
               {editingDraft ? (
@@ -441,7 +441,7 @@ export function AIPanel({
           ) : null}
 
           <section className="lb-ps" aria-labelledby={`${tabsId}-act`}>
-            <h3 id={`${tabsId}-act`}>Study actions</h3>
+            <h2 id={`${tabsId}-act`}>Study actions</h2>
             {hint ? <p className="lb-lbl">{hint}</p> : null}
             <div className="lb-pa">
               <button type="button" disabled={generationDisabled} onClick={summarizeNote}>
@@ -466,7 +466,7 @@ export function AIPanel({
           {selectionResult ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
               <div className="lb-psh">
-                <h3 id={`${tabsId}-sel`}>{selectionResult.title}</h3>
+                <h2 id={`${tabsId}-sel`}>{selectionResult.title}</h2>
                 <span className="lb-lbl">Not saved</span>
               </div>
               <div className="lb-pmd">
@@ -484,7 +484,7 @@ export function AIPanel({
           {suggestions.length > 0 || unreadCards ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sug`}>
               <div className="lb-psh">
-                <h3 id={`${tabsId}-sug`}>Suggested flashcards</h3>
+                <h2 id={`${tabsId}-sug`}>Suggested flashcards</h2>
                 <span className="lb-lbl">Not saved yet</span>
               </div>
               {unreadCards ? (

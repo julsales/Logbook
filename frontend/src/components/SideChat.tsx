@@ -14,7 +14,7 @@ import {
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
-import {chatBubbleAssistant, chatBubbleUser, chatMessages} from './classes';
+import {chatMessages} from './classes';
 import {ChatModeMenu} from './ChatModeMenu';
 import {CHAT_MODE_OPTIONS} from './chatModes';
 import type {ChatMode} from './chatModes';
@@ -589,7 +589,7 @@ export function SideChat({
               messages.map((message) => (
                 <div
                   key={message.id}
-                  className={message.role === 'user' ? chatBubbleUser : chatBubbleAssistant}
+                  className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`}
                   data-role={message.role}
                 >
                   {message.role === 'assistant' ? <MarkdownView markdown={message.body} /> : message.body}

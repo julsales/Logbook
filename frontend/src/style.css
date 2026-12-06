@@ -400,7 +400,7 @@ h2 {
 .live-markdown-editor .cm-md-task::before {
   position: absolute;
   content: '☑';
-  color: var(--success);
+  color: var(--ok-text);
   font-size: 0.9rem;
 }
 
@@ -469,6 +469,16 @@ h2 {
 }
 
 :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The message box is one control: the ring goes around the box, not the
+   field inside it. */
+.lb-cbox textarea:focus-visible {
+  outline: none;
+}
+.lb-cbox:has(textarea:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }

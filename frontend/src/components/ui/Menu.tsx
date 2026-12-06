@@ -13,6 +13,8 @@ type MenuProps = {
   children: (close: () => void) => ReactNode;
 };
 
+const MENU_KEYS: Record<string, number | 'first' | 'last'> = {ArrowDown: 1, ArrowUp: -1, Home: 'first', End: 'last'};
+
 /** An icon button that opens a small menu. Esc and a click outside close it. */
 export function Menu({label, icon = 'more', active = false, children}: MenuProps) {
   const [open, setOpen] = useState(false);
@@ -39,9 +41,30 @@ export function Menu({label, icon = 'more', active = false, children}: MenuProps
       className="lb-menu"
       ref={rootRef}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !open) return;
-        event.stopPropagation();
-        close();
+        if (!open) return;
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          close();
+          return;
+        }
+        // The arrow keys walk the rows, as in any menu.
+        const step = MENU_KEYS[event.key];
+        if (step === undefined) return;
+        const rows = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+        if (rows.length === 0) return;
+        event.preventDefault();
+        const current = rows.indexOf(document.activeElement as HTMLElement);
+        const next =
+          step === 'first'
+            ? 0
+            : step === 'last'
+              ? rows.length - 1
+              : current < 0
+                ? step > 0
+                  ? 0
+                  : rows.length - 1
+                : (current + step + rows.length) % rows.length;
+        rows[next].focus();
       }}
     >
       <button

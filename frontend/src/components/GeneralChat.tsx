@@ -11,7 +11,7 @@ import {
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
-import {modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive, secondaryButton} from './classes';
+import {modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
 import {MarkdownView} from './MarkdownView';
 import {KnowledgeIndexStatus} from './KnowledgeIndexStatus';
 import {ModelPicker} from './ModelPicker';
@@ -83,6 +83,8 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const historyRef = useRef<HTMLDivElement>(null);
+  const historyButtonRef = useRef<HTMLButtonElement>(null);
   // Set while the current conversation's messages could not be loaded:
   // sending stays off so a reply cannot land in a conversation not shown.
   const [transcriptFailed, setTranscriptFailed] = useState(false);
@@ -256,6 +258,25 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     if (historyOpen) void loadConversations();
   }
 
+  // Esc and a click elsewhere close the history list; Esc returns to its button.
+  useEffect(() => {
+    if (!historyOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      setHistoryOpen(false);
+      historyButtonRef.current?.focus();
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (!historyRef.current?.contains(event.target as Node)) setHistoryOpen(false);
+    }
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [historyOpen]);
+
   function toggleHistory() {
     if (!historyOpen) void loadConversations();
     setHistoryOpen(!historyOpen);
@@ -283,8 +304,9 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       <h1 className="lb-vh">Chat</h1>
       <div className="lb-chath">
         <KnowledgeIndexStatus />
-        <div className="lb-chatt">
+        <div className="lb-chatt" ref={historyRef}>
           <button
+            ref={historyButtonRef}
             className="lb-btn g"
             type="button"
             aria-expanded={historyOpen}
@@ -308,7 +330,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
                       }}
                     >
                       <span>{conversation.title || 'Untitled'}</span>
-                      <span className="text-[0.6875rem] text-[var(--text-secondary)]">
+                      <span className="text-[0.8125rem] text-[var(--text-secondary)]">
                         {formatDate(conversation.updatedAt)}
                       </span>
                     </button>
@@ -342,7 +364,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
             <>
               {' '}
               <button
-                className={secondaryButton}
+                className="lb-btn lb-sm"
                 type="button"
                 onClick={() => {
                   void retryLoadMessages();

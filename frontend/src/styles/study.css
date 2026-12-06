@@ -392,11 +392,21 @@
     gap: 4px;
     margin-left: auto;
   }
-  .lb-chatt .lb-btn {
+  .lb-chatt .lb-btn,
+  .lb-idxs .lb-btn,
+  .lb-chat .lb-btn.lb-sm {
     height: 36px;
     padding: 0 12px;
     font-size: 15px;
     font-weight: 400;
+  }
+  .lb-idxs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    font-size: 15px;
+    color: var(--text2);
   }
   .lb-msgs {
     flex: 1 1 auto;
@@ -427,6 +437,32 @@
     align-self: flex-start;
     background: var(--card);
     box-shadow: var(--sbox);
+  }
+  /* The reply that is still being written: what is happening, and Stop. */
+  .lb-m.gen {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 8px 8px 8px 16px;
+    color: var(--text2);
+  }
+  .lb-m.gen p {
+    margin: 0;
+  }
+  .lb-m.gen .lb-btn {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  /* In the AI panel the column is narrow, so bubbles use more of it. */
+  .lb-pchat .lb-m {
+    max-width: 92%;
+    padding: 8px 12px;
+    font-size: 15px;
+  }
+  .lb-pchat .lb-m.gen {
+    padding: 4px 4px 4px 12px;
   }
   .lb-cites {
     display: flex;
@@ -557,30 +593,37 @@
   margin: 0;
   font: 600 18px var(--ui);
 }
+.lb-ps h2 {
+  margin: 0;
+  font: 600 18px/1.4 var(--ui);
+  letter-spacing: 0;
+}
 
 /* An answer in the general chat reads in the interface face, at the size of
    the question above it. */
-.lb-m .markdown-body,
-.lb-m .markdown-body :is(p, ul, ol, li, h1, h2, h3, h4, h5, h6) {
+/* An answer reads in the interface face, at the size of the question above
+   it. Naming the answer bubble outranks the older chat rules in style.css. */
+.lb-m.a .markdown-body,
+.lb-m.a .markdown-body :is(p, ul, ol, li, h1, h2, h3, h4, h5, h6) {
   margin: 0;
   font-family: var(--ui);
-  font-size: 16px;
+  font-size: inherit;
   line-height: 1.6;
   letter-spacing: 0;
 }
-.lb-m .markdown-body :is(p, ul, ol, h1, h2, h3, h4, h5, h6):not(:last-child) {
+.lb-m.a .markdown-body :is(p, ul, ol, h1, h2, h3, h4, h5, h6):not(:last-child) {
   margin-bottom: 8px;
 }
-.lb-m .markdown-body :is(h1, h2, h3, h4, h5, h6) {
+.lb-m.a .markdown-body :is(h1, h2, h3, h4, h5, h6) {
   font-weight: 600;
 }
-.lb-m .markdown-body :is(ul, ol) {
+.lb-m.a .markdown-body :is(ul, ol) {
   padding-left: 24px;
 }
-.lb-m .markdown-body ul {
+.lb-m.a .markdown-body ul {
   list-style: disc;
 }
-.lb-m .markdown-body ol {
+.lb-m.a .markdown-body ol {
   list-style: decimal;
 }
 

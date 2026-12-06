@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {GetRAGStatus, ReindexKnowledge} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
-import {secondaryButton} from './classes';
 
 type SyncPayload = {
   Status?: string;
@@ -66,12 +65,16 @@ export function KnowledgeIndexStatus() {
   }
 
   return (
-    <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--text-secondary)]">
+    <div className="lb-idxs">
       <span role="status">{describe(view)}</span>
-      <button className={secondaryButton} type="button" disabled={view.syncing} onClick={() => void handleReindex()}>
+      <button className="lb-btn" type="button" disabled={view.syncing} onClick={() => void handleReindex()}>
         Reindex
       </button>
-      {error ? <span role="alert" className="text-[var(--danger)]">{error}</span> : null}
+      {error ? (
+        <span role="alert" className="text-[var(--bad-text)]">
+          {error}
+        </span>
+      ) : null}
     </div>
   );
 }

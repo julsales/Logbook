@@ -1141,8 +1141,13 @@ function errorMessage(err: unknown, fallback: string): string {
 function NoteLoading() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--warning)]" />
-      <p className="m-0 text-[0.8125rem] italic">Opening note...</p>
+      <div
+        className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--primary)]"
+        aria-hidden="true"
+      />
+      <p className="m-0 text-[0.9375rem]" role="status">
+        Opening note…
+      </p>
     </div>
   );
 }

@@ -48,26 +48,41 @@ mocks.listChatModelChoices.mockResolvedValue([
 
 describe('ModelPicker', () => {
   it('reloads the model order when the AI language changes and ignores a late older response', async () => {
-    let resolve!: (rows: unknown[])=>void;
-    mocks.listChatModelChoices.mockReturnValueOnce(new Promise((r)=>{resolve=r;})).mockResolvedValueOnce([
-      {id:'qwen3:8b',compatible:true,recommended:true,installed:true},
-      {id:'qwen3:4b',compatible:true,recommended:false,installed:true},
-    ]);
-    const user=userEvent.setup();render(<ModelPicker />);
-    await waitFor(()=>expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(1));
-    act(()=>window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
-    await waitFor(()=>expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(2));
-    await user.click(screen.getByRole('button',{name:/^Chat model/}));
-    expect(await screen.findByRole('option',{name:/qwen3:4b/})).toBeInTheDocument();
-    await act(async()=>resolve([{id:'qwen3:8b',compatible:true,recommended:true,installed:true}]));
-    expect(screen.getByRole('option',{name:/qwen3:4b/})).toBeInTheDocument();
+    let resolve!: (rows: unknown[]) => void;
+    mocks.listChatModelChoices
+      .mockReturnValueOnce(
+        new Promise((r) => {
+          resolve = r;
+        }),
+      )
+      .mockResolvedValueOnce([
+        {id: 'qwen3:8b', compatible: true, recommended: true, installed: true},
+        {id: 'qwen3:4b', compatible: true, recommended: false, installed: true},
+      ]);
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    await waitFor(() => expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(1));
+    act(() => window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
+    await waitFor(() => expect(mocks.listChatModelChoices).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole('button', {name: /^Chat model/}));
+    expect(await screen.findByRole('option', {name: /qwen3:4b/})).toBeInTheDocument();
+    await act(async () => resolve([{id: 'qwen3:8b', compatible: true, recommended: true, installed: true}]));
+    expect(screen.getByRole('option', {name: /qwen3:4b/})).toBeInTheDocument();
   });
   it('keeps language guidance out of the corner picker', async () => {
     mocks.listChatModelChoices.mockResolvedValueOnce([
-      {id:'qwen3:8b',compatible:true,recommended:true,installed:true,languageFit:'Japanese: support not documented',languageSupported:false},
+      {
+        id: 'qwen3:8b',
+        compatible: true,
+        recommended: true,
+        installed: true,
+        languageFit: 'Japanese: support not documented',
+        languageSupported: false,
+      },
     ]);
-    const user=userEvent.setup();render(<ModelPicker />);
-    const button=await screen.findByRole('button',{name:'Chat model qwen3:8b'});
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    const button = await screen.findByRole('button', {name: 'Chat model qwen3:8b'});
     await user.click(button);
     expect(screen.queryByText(/Japanese/)).not.toBeInTheDocument();
   });
@@ -90,6 +105,19 @@ describe('ModelPicker', () => {
     expect(options[options.length - 1]).toHaveFocus();
     await user.keyboard('{Home}');
     expect(options[0]).toHaveFocus();
+  });
+
+  it('closes on Escape and returns focus to its button', async () => {
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    const button = await screen.findByRole('button', {name: /^Chat model qwen3:8b/});
+
+    await user.click(button);
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
   });
 
   it('stays open after choosing a model that still has to be downloaded', async () => {
@@ -152,7 +180,9 @@ describe('ModelPicker', () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
     render(<ModelPicker />);
 
-    expect(await screen.findByRole('button', {name: 'Chat model qwen3:4b, not on this machine yet'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', {name: 'Chat model qwen3:4b, not on this machine yet'}),
+    ).toBeInTheDocument();
   });
 
   it('reports download progress on the chip, not just in settings', async () => {

@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import type {Notebook} from '../lib/notebooks';
 import {colorClass, notebookTitle} from '../lib/notebooks';
 import {NotebookIcon} from './notebooks/NotebookIcon';
@@ -112,6 +112,21 @@ export function NotesDrawer({
       entry.sections.some((section) => section.notes.some((note) => note.id === activeNoteID)),
   )?.key;
   const firstWithNotes = visible.find((entry) => entry.count > 0)?.key;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Esc closes the drawer from anywhere: focus stays on the rail button that
+  // opened it. A dialog or menu on top takes the key first.
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      onCloseRef.current();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   function isExpanded(key: string): boolean {
     if (filtering) return true;
@@ -124,13 +139,7 @@ export function NotesDrawer({
   return (
     <>
       <div className="lb-dscrim" aria-hidden="true" onClick={onClose} />
-      <aside
-        className="lb-drawer"
-        aria-label="Note list"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose();
-        }}
-      >
+      <aside className="lb-drawer" aria-label="Note list">
         <div className="lb-dh">
           <h2>Notes</h2>
           <button className="lb-ib" type="button" title="New note" aria-label="New note" onClick={onCreateNote}>

@@ -132,7 +132,10 @@ export function ModelPicker({variant = 'default'}: ModelPickerProps = {}) {
       }
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      // Focus goes back to the button that opened the list.
+      rootRef.current?.querySelector<HTMLElement>('[aria-haspopup="listbox"]')?.focus();
     }
     const focusTarget = optionRefs.current.get(modelID);
     if (focusTarget) focusTarget.focus();
@@ -196,11 +199,11 @@ export function ModelPicker({variant = 'default'}: ModelPickerProps = {}) {
         {missing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
         <span className="machine-text truncate">{label}</span>
         {pulling ? (
-          <span className="shrink-0 tabular-nums text-[0.625rem] text-[var(--text-secondary)]" aria-live="polite">
+          <span className="shrink-0 tabular-nums text-[0.75rem] text-[var(--text-secondary)]" aria-live="polite">
             {pullPercent !== null && pullPercent >= 0 ? `${pullPercent}%` : 'downloading'}
           </span>
         ) : missing ? (
-          <span className="shrink-0 text-[0.625rem] text-[var(--text-secondary)]">not here</span>
+          <span className="shrink-0 text-[0.75rem] text-[var(--text-secondary)]">not here</span>
         ) : null}
         <svg
           aria-hidden="true"
@@ -224,7 +227,7 @@ export function ModelPicker({variant = 'default'}: ModelPickerProps = {}) {
         <div className={composer ? modelPickerMenuAbove : modelPickerMenu}>
           <ul className={modelPickerList} role="listbox" aria-label="Chat models">
             {chooseError ? (
-              <li className="px-2 py-1.5 text-[0.75rem] text-[var(--danger)]" role="alert">
+              <li className="px-2 py-1.5 text-[0.8125rem] text-[var(--bad-text)]" role="alert">
                 {chooseError}
               </li>
             ) : null}
@@ -273,12 +276,12 @@ export function ModelPicker({variant = 'default'}: ModelPickerProps = {}) {
                             <span className="machine-text font-semibold">
                               {choice.id}
                               {selected ? (
-                                <span className="ml-1.5 text-[0.6875rem] font-normal text-[var(--text-secondary)]">
+                                <span className="ml-1.5 text-[0.8125rem] font-normal text-[var(--text-secondary)]">
                                   {choice.installed ? 'Using this' : 'Waiting for download'}
                                 </span>
                               ) : null}
                             </span>
-                            <span className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
+                            <span className="flex items-center gap-1.5 text-[0.8125rem] text-[var(--text-secondary)]">
                               {choice.installed ? null : <span className={statusDotMissing} aria-hidden="true" />}
                               <span className="truncate">
                                 {[
