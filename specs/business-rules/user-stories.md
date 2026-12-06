@@ -109,7 +109,7 @@ This file converts business rules and product use cases into user stories. Busin
 - As a free user, I can start Socratic review from a note, failed quiz, or weak flashcard so Logbook can turn mistakes into guided practice.
   - Rules: RN-05, RN-19, RN-20, RN-29
   - Use cases: study-this action, post-quiz guided review, weak-card remediation
-- As a free user, I can retake or regenerate quizzes so quiz output remains generated practice rather than hand-edited note content.
+- As a free user, I can keep, edit, retake or regenerate the quizzes of a note so practice stays reusable without becoming note content.
   - Rules: RN-29
   - Use cases: quiz attempts, regeneration, retake flow
 
@@ -261,7 +261,7 @@ This file converts business rules and product use cases into user stories. Busin
 
 - Manual note creation is not the same thing as import; both exist in Phase 1.
 - Chat pre-prompts do not affect summaries, flashcards, or quizzes.
-- Quizzes are generated practice artifacts, not hand-authored Markdown notes.
+- Quizzes are saved study artifacts of a note, not hand-authored Markdown notes.
 - PDF export is a rendered/sharable view, not the authoritative source format.
 - Slides export is post-MVP and may become Pro if it becomes a classroom workflow feature.
 - Developer servers do not receive user study data by default.

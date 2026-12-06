@@ -848,14 +848,72 @@ export namespace preferences {
 
 }
 
+export namespace quizgen {
+	
+	export class Request {
+	    noteId: number;
+	    modelId: string;
+	    kind: string;
+	    multipleChoice: number;
+	    typed: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Request(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.noteId = source["noteId"];
+	        this.modelId = source["modelId"];
+	        this.kind = source["kind"];
+	        this.multipleChoice = source["multipleChoice"];
+	        this.typed = source["typed"];
+	    }
+	}
+	export class Status {
+	    enemAvailable: boolean;
+	    enemMessage?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enemAvailable = source["enemAvailable"];
+	        this.enemMessage = source["enemMessage"];
+	    }
+	}
+
+}
+
 export namespace quizzes {
 	
+	export class Alternative {
+	    text: string;
+	    correct: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Alternative(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.correct = source["correct"];
+	    }
+	}
 	export class Question {
 	    id: number;
 	    attemptId: number;
+	    itemId?: number;
+	    type: string;
 	    prompt: string;
+	    alternatives: Alternative[];
 	    answer: string;
+	    explanation?: string;
 	    userAnswer?: string;
+	    chosenIndex: number;
 	    correct: boolean;
 	    sortOrder: number;
 	    area?: string;
@@ -868,16 +926,40 @@ export namespace quizzes {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
 	        this.attemptId = source["attemptId"];
+	        this.itemId = source["itemId"];
+	        this.type = source["type"];
 	        this.prompt = source["prompt"];
+	        this.alternatives = this.convertValues(source["alternatives"], Alternative);
 	        this.answer = source["answer"];
+	        this.explanation = source["explanation"];
 	        this.userAnswer = source["userAnswer"];
+	        this.chosenIndex = source["chosenIndex"];
 	        this.correct = source["correct"];
 	        this.sortOrder = source["sortOrder"];
 	        this.area = source["area"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Attempt {
 	    id: number;
+	    quizId: number;
 	    noteId: number;
 	    score: number;
 	    total: number;
@@ -891,6 +973,7 @@ export namespace quizzes {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.quizId = source["quizId"];
 	        this.noteId = source["noteId"];
 	        this.score = source["score"];
 	        this.total = source["total"];
@@ -916,7 +999,285 @@ export namespace quizzes {
 		    return a;
 		}
 	}
+	export class QuestionView {
+	    id: number;
+	    attemptId: number;
+	    type: string;
+	    prompt: string;
+	    alternatives: string[];
+	    sortOrder: number;
+	    area?: string;
 	
+	    static createFrom(source: any = {}) {
+	        return new QuestionView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.attemptId = source["attemptId"];
+	        this.type = source["type"];
+	        this.prompt = source["prompt"];
+	        this.alternatives = source["alternatives"];
+	        this.sortOrder = source["sortOrder"];
+	        this.area = source["area"];
+	    }
+	}
+	export class AttemptView {
+	    attempt: Attempt;
+	    questions: QuestionView[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AttemptView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.attempt = this.convertValues(source["attempt"], Attempt);
+	        this.questions = this.convertValues(source["questions"], QuestionView);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PreviewItem {
+	    type: string;
+	    prompt: string;
+	    alternatives: string[];
+	    area?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PreviewItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.prompt = source["prompt"];
+	        this.alternatives = source["alternatives"];
+	        this.area = source["area"];
+	    }
+	}
+	export class DraftPreview {
+	    quizId: number;
+	    noteId: number;
+	    title: string;
+	    kind: string;
+	    items: PreviewItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DraftPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.quizId = source["quizId"];
+	        this.noteId = source["noteId"];
+	        this.title = source["title"];
+	        this.kind = source["kind"];
+	        this.items = this.convertValues(source["items"], PreviewItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Item {
+	    id: number;
+	    quizId: number;
+	    type: string;
+	    prompt: string;
+	    alternatives: Alternative[];
+	    answer: string;
+	    explanation: string;
+	    area?: string;
+	    sortOrder: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Item(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.quizId = source["quizId"];
+	        this.type = source["type"];
+	        this.prompt = source["prompt"];
+	        this.alternatives = this.convertValues(source["alternatives"], Alternative);
+	        this.answer = source["answer"];
+	        this.explanation = source["explanation"];
+	        this.area = source["area"];
+	        this.sortOrder = source["sortOrder"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ItemInput {
+	    type: string;
+	    prompt: string;
+	    alternatives: Alternative[];
+	    answer: string;
+	    explanation: string;
+	    area?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ItemInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.type = source["type"];
+	        this.prompt = source["prompt"];
+	        this.alternatives = this.convertValues(source["alternatives"], Alternative);
+	        this.answer = source["answer"];
+	        this.explanation = source["explanation"];
+	        this.area = source["area"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	
+	
+	export class Quiz {
+	    id: number;
+	    noteId: number;
+	    title: string;
+	    kind: string;
+	    createdAt: string;
+	    updatedAt: string;
+	    items: Item[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Quiz(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.noteId = source["noteId"];
+	        this.title = source["title"];
+	        this.kind = source["kind"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.items = this.convertValues(source["items"], Item);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class QuizSummary {
+	    id: number;
+	    noteId: number;
+	    title: string;
+	    kind: string;
+	    createdAt: string;
+	    updatedAt: string;
+	    itemCount: number;
+	    multipleChoiceCount: number;
+	    typedCount: number;
+	    attemptCount: number;
+	    lastScore: number;
+	    lastTotal: number;
+	    lastCompletedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new QuizSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.noteId = source["noteId"];
+	        this.title = source["title"];
+	        this.kind = source["kind"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.itemCount = source["itemCount"];
+	        this.multipleChoiceCount = source["multipleChoiceCount"];
+	        this.typedCount = source["typedCount"];
+	        this.attemptCount = source["attemptCount"];
+	        this.lastScore = source["lastScore"];
+	        this.lastTotal = source["lastTotal"];
+	        this.lastCompletedAt = source["lastCompletedAt"];
+	    }
+	}
 	export class StartResult {
 	    attempt: Attempt;
 	    questions: Question[];

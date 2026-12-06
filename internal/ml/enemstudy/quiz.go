@@ -1,0 +1,82 @@
+package enemstudy
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"logbook/internal/ml/derived"
+	"logbook/internal/notes"
+	"logbook/internal/quizgen"
+	"logbook/internal/quizzes"
+)
+
+// QuizAvailable reports whether ENEM quizzes can be generated: only with the
+// ENEM model installed.
+func (s *Service) QuizAvailable() bool {
+	status, err := s.ModelStatus()
+	return err == nil && status.Installed
+}
+
+// StartQuizGeneration generates an ENEM quiz draft for noteID in a background
+// job, with the ENEM sibling-question generator (internal/ml/derived) and the
+// RF06 filter. Every question is multiple choice. The result arrives through
+// quizgen.EventGenerationDone / quizgen.EventGenerationError, the events of
+// the general quiz generation.
+func (s *Service) StartQuizGeneration(noteID int64, modelID string) (string, error) {
+	return s.startNoteJob(noteID, modelID, "quiz", func(ctx context.Context, id string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
+		preview, rejected, err := s.generateQuiz(ctx, db, note, modelID, emit)
+		if err != nil {
+			s.emitEvent(quizgen.EventGenerationError, quizgen.GenerationError{JobID: id, NoteID: noteID, Kind: quizzes.KindENEM, Message: publicMessage(err)})
+			return "", err
+		}
+		s.emitEvent(quizgen.EventGenerationDone, quizgen.GenerationDone{JobID: id, NoteID: noteID, Kind: quizzes.KindENEM, Draft: preview, Rejected: rejected})
+		return fmt.Sprintf("%d questions", len(preview.Items)), nil
+	})
+}
+
+// generateQuiz returns the draft and how many derived questions the RF06
+// filter rejected.
+func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note, modelID string, emit func(int, int, string)) (quizzes.DraftPreview, int, error) {
+	done, items, err := s.generate(ctx, db, note, modelID, emit)
+	if err != nil {
+		return quizzes.DraftPreview{}, 0, err
+	}
+	if len(items) == 0 {
+		return quizzes.DraftPreview{}, done.Rejected, errors.New("the model produced no usable ENEM questions")
+	}
+	if len(items) > quizSize {
+		items = items[:quizSize]
+	}
+	preview, err := s.quizzes.CreateDraftOn(db, note.ID, enemQuizTitle(note.Title), quizzes.KindENEM, items)
+	return preview, done.Rejected, err
+}
+
+// quizItem turns a derived pair into a multiple-choice item with its key
+// marked correct. Pairs that fail the quiz checks are left out.
+func quizItem(pair derived.Pair, area string) (quizzes.ItemInput, bool) {
+	key := strings.Index("ABCDE", pair.Key)
+	if pair.Key == "" || key < 0 || key >= len(pair.Alternatives) {
+		return quizzes.ItemInput{}, false
+	}
+	alternatives := make([]quizzes.Alternative, len(pair.Alternatives))
+	for i, text := range pair.Alternatives {
+		alternatives[i] = quizzes.Alternative{Text: text, Correct: i == key}
+	}
+	item, err := quizzes.ValidateGenerated(quizzes.ItemInput{Type: quizzes.ItemMultipleChoice, Prompt: pair.Question, Alternatives: alternatives, Area: area})
+	return item, err == nil
+}
+
+func enemQuizTitle(noteTitle string) string {
+	title := []rune(strings.TrimSpace(noteTitle))
+	if len(title) == 0 {
+		return "ENEM quiz"
+	}
+	const prefix = "ENEM: "
+	if limit := quizzes.MaxTitleRunes - len(prefix); len(title) > limit {
+		title = title[:limit]
+	}
+	return prefix + string(title)
+}
