@@ -1,6 +1,6 @@
 # 0046. CONTEXT.md lists decisions by title
 
-- Status: Accepted
+- Status: Superseded by [0055](0055-the-decision-index-is-generated-from-the-adr-files.md)
 - Date: 2026-12-05
 
 ## Context

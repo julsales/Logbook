@@ -8,7 +8,7 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 | --- | --- |
 | [`../README.md`](../README.md) | Current capabilities plus setup, test, build, packaging, and release commands. |
 | [`../AGENTS.md`](../AGENTS.md) | Repository-wide agent/engineering rules and context-loading policy. |
-| [`../CONTEXT.md`](../CONTEXT.md) | Short index of the decisions in force and shared terminology. |
+| [`../CONTEXT.md`](../CONTEXT.md) | How to record decisions, and shared terminology. |
 | [`decisions/`](decisions/README.md) | One ADR per durable decision, including superseded ones. |
 | [`../specs/README.md`](../specs/README.md) | Router to focused current product/business/technical specs. |
 | [`../DESIGN.md`](../DESIGN.md) | Design tokens and visual-system rules. |
@@ -28,7 +28,7 @@ Dated files under `specs/**/changelog/` preserve decision/rationale history. Com
 
 ## User decisions
 
-Each durable decision from the user/maintainer is an ADR in [`decisions/`](decisions/README.md), and `CONTEXT.md` lists the ones in force. A new decision is a new ADR; a changed decision supersedes the old ADR instead of editing it. The rules are in `AGENTS.md`.
+Each durable decision from the user/maintainer is an ADR in [`decisions/`](decisions/README.md), and `go run ./cmd/adr list` prints the ones in force. A new decision is a new ADR; a changed decision supersedes the old ADR instead of editing it. The rules are in `AGENTS.md`.
 
 ## Kinds of documentation
 
