@@ -982,3 +982,75 @@ func assertOwnerRestricted(t *testing.T, path string) {
 		}
 	}
 }
+
+func TestOpenWorkspaceTurnsQuizAttemptsIntoSavedQuizzes(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "version12.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	for _, migration := range sqlitemigrations.Migrations {
+		if migration.Version > 12 {
+			break
+		}
+		if _, err := db.Exec(migration.SQL); err != nil {
+			t.Fatalf("apply migration %d: %v", migration.Version, err)
+		}
+	}
+	if _, err := db.Exec(`
+INSERT INTO notes (id, title, body_markdown, source_type, source_path) VALUES (7, 'Cells', 'body', 'manual', '7-cells.md');
+INSERT INTO quiz_attempts (id, note_id, score, total, completed_at) VALUES (4, 7, 1, 2, '2026-11-02T10:00:00Z'), (9, 7, 0, 1, '');
+INSERT INTO quiz_questions (attempt_id, prompt, answer, user_answer, correct, sort_order, enem_area) VALUES
+  (4, 'Fill in: ____ makes ATP', 'mitochondria', 'mitochondria', 1, 0, ''),
+  (4, 'Fill in: the ____ wall', 'cell', 'plant', 0, 1, ''),
+  (9, 'Qual área?', 'Biologia', '', 0, 0, 'natureza');
+PRAGMA user_version = 12;
+`); err != nil {
+		t.Fatalf("prepare version 12 data: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	rows, err := workspace.DB().Query(`SELECT a.id, a.quiz_id, q.note_id, q.kind, q.status, q.title, (SELECT COUNT(*) FROM quiz_items i WHERE i.quiz_id = q.id AND i.type = 'typed') FROM quiz_attempts a JOIN quizzes q ON q.id = a.quiz_id ORDER BY a.id`)
+	if err != nil {
+		t.Fatalf("read migrated quizzes: %v", err)
+	}
+	defer rows.Close()
+	type migrated struct {
+		attempt, quiz, note int64
+		kind, status, title string
+		items               int
+	}
+	var got []migrated
+	for rows.Next() {
+		var m migrated
+		if err := rows.Scan(&m.attempt, &m.quiz, &m.note, &m.kind, &m.status, &m.title, &m.items); err != nil {
+			t.Fatalf("scan migrated quiz: %v", err)
+		}
+		got = append(got, m)
+	}
+	if len(got) != 2 {
+		t.Fatalf("migrated attempts = %+v, want both attempts linked to a quiz", got)
+	}
+	if got[0].note != 7 || got[0].kind != "general" || got[0].status != "saved" || got[0].items != 2 || got[0].title == "" {
+		t.Fatalf("first migrated quiz = %+v, want a saved general quiz with the two questions", got[0])
+	}
+	if got[1].kind != "enem" || got[1].items != 1 || got[0].quiz == got[1].quiz {
+		t.Fatalf("second migrated quiz = %+v, want its own ENEM quiz", got[1])
+	}
+	var userAnswer, itemType string
+	var correct int
+	if err := workspace.DB().QueryRow(`SELECT user_answer, correct, item_type FROM quiz_questions WHERE attempt_id = 4 AND sort_order = 0`).Scan(&userAnswer, &correct, &itemType); err != nil {
+		t.Fatalf("read migrated result: %v", err)
+	}
+	if userAnswer != "mitochondria" || correct != 1 || itemType != "typed" {
+		t.Fatalf("migrated result = %q %d %q, want the old answer kept", userAnswer, correct, itemType)
+	}
+}

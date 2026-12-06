@@ -1,4 +1,4 @@
-# 0052. Deleted notebooks and notes go to a trash for 30 days
+# 0054. Deleted notebooks and notes go to a trash for 30 days
 
 - Status: Accepted
 - Date: 2026-12-06

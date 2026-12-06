@@ -82,7 +82,7 @@ Explicit decisions from the user/maintainer are first-class project input ([0027
 - Manual note creation and import are separate flows.
 - Normal import UX uses native file/folder pickers.
 - Obsidian integration is import-only unless a current focused spec explicitly changes it.
-- Summaries and flashcards are editable artifacts; quizzes are generated practice artifacts.
+- Summaries, flashcards and quizzes are editable artifacts; quiz attempts are practice records.
 - Note side chat is note-scoped. General chat is cross-note RAG with citations.
 - Chat pre-prompts affect chat only, not generation/safety prompts.
 - AI-generated flashcards require confirmation before persistence.

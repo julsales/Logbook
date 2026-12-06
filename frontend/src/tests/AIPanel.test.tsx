@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
+import {resetQuizGeneration} from '../components/quiz/quizGeneration';
 import {Titlebar} from '../components/Titlebar';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
@@ -23,6 +24,10 @@ const mocks = vi.hoisted(() => ({
   setSelectedChatModel: vi.fn(),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
+  confirmQuizDraft: vi.fn(),
+  dismissQuizDraft: vi.fn(),
+  startQuizAttempt: vi.fn(),
+  startQuizGeneration: vi.fn(),
 }));
 
 vi.mock('../lib/wailsEvents', async () => {
@@ -49,6 +54,11 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SetSelectedChatModel: mocks.setSelectedChatModel,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
+  CancelOperation: vi.fn(),
+  ConfirmQuizDraft: mocks.confirmQuizDraft,
+  DismissQuizDraft: mocks.dismissQuizDraft,
+  StartQuizAttempt: mocks.startQuizAttempt,
+  StartQuizGeneration: mocks.startQuizGeneration,
 }));
 
 beforeAll(() => {
@@ -63,6 +73,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
+  resetQuizGeneration();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
   mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
@@ -100,10 +111,81 @@ describe('AIPanel without local AI', () => {
     render(<AIPanel noteId={41} open ollamaReady={false} selection="ATP" onClose={() => {}} />);
 
     expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
-    for (const name of ['Summarize note', 'Summarize selection', 'Explain selection', 'Generate flashcards']) {
+    for (const name of [
+      'Summarize note',
+      'Summarize selection',
+      'Explain selection',
+      'Generate flashcards',
+      'Generate quiz',
+    ]) {
       expect(screen.getByRole('button', {name})).toBeDisabled();
     }
     expect(screen.getByRole('button', {name: 'Send'})).toBeDisabled();
+  });
+});
+
+describe('AIPanel suggested quiz', () => {
+  const draft = {
+    quizId: 77,
+    noteId: 41,
+    title: 'Cell respiration',
+    kind: 'general',
+    items: [
+      {
+        type: 'multiple_choice',
+        prompt: 'Why does the chain need oxygen?',
+        alternatives: ['To accept electrons', 'To split glucose'],
+      },
+      {type: 'typed', prompt: 'The Krebs cycle happens in the ____.', alternatives: []},
+    ],
+  };
+
+  it('writes a quiz from Generate quiz and previews it without answers', async () => {
+    mocks.startQuizGeneration.mockResolvedValue('job-quiz');
+    mocks.confirmQuizDraft.mockResolvedValue({id: 77, noteId: 41, title: 'Cell respiration'});
+    mocks.startQuizAttempt.mockResolvedValue({attempt: {id: 9, quizId: 77}, questions: [{id: 1, prompt: 'Q'}]});
+    const onQuizStarted = vi.fn();
+    const onQuizSaved = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <AIPanel
+        noteId={41}
+        open
+        ollamaReady
+        onClose={() => {}}
+        onQuizStarted={onQuizStarted}
+        onQuizSaved={onQuizSaved}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    expect(await screen.findByText('Writing a quiz…')).toBeInTheDocument();
+    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(expect.objectContaining({noteId: 41, kind: 'general'}));
+    expect(screen.getByRole('button', {name: 'Generate quiz'})).toBeDisabled();
+
+    act(() => emitWailsEvent('quiz:generation:done', {jobId: 'job-quiz', noteId: 41, draft, rejected: 1}));
+
+    const preview = screen.getByRole('region', {name: 'Suggested quiz'});
+    expect(within(preview).getAllByRole('listitem')).toHaveLength(2);
+    expect(preview).toHaveTextContent('Multiple choice');
+    expect(preview).toHaveTextContent('Fill the blank');
+    expect(preview).toHaveTextContent('1 question the model wrote was left out');
+    expect(preview).not.toHaveTextContent('To accept electrons');
+
+    await user.click(within(preview).getByRole('button', {name: 'Start quiz'}));
+    await waitFor(() =>
+      expect(onQuizStarted).toHaveBeenCalledWith({attempt: {id: 9, quizId: 77}, questions: [{id: 1, prompt: 'Q'}]}),
+    );
+    expect(mocks.confirmQuizDraft).toHaveBeenCalledWith(77);
+    expect(onQuizSaved).toHaveBeenCalled();
+  });
+
+  it('writes an ENEM quiz when the Quiz tab asks for one', async () => {
+    mocks.startQuizGeneration.mockResolvedValue('job-quiz');
+    render(<AIPanel noteId={41} open ollamaReady request={{action: 'enem-quiz', nonce: 7}} onClose={() => {}} />);
+
+    expect(await screen.findByText('Writing an ENEM quiz…')).toBeInTheDocument();
+    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(expect.objectContaining({noteId: 41, kind: 'enem'}));
   });
 });
 

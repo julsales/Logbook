@@ -20,4 +20,4 @@
 - Notes remain editable Markdown.
 - Summaries are editable artifacts.
 - Flashcards are editable records.
-- Quizzes are generated practice artifacts, not hand-edited documents.
+- Quizzes are saved artifacts of a note, edited item by item like flashcards, not Markdown documents.

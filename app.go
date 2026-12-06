@@ -22,6 +22,7 @@ import (
 	"logbook/internal/notes"
 	"logbook/internal/platform"
 	"logbook/internal/preferences"
+	"logbook/internal/quizgen"
 	"logbook/internal/quizzes"
 	"logbook/internal/rag"
 	"logbook/internal/review"
@@ -62,6 +63,7 @@ type App struct {
 	picked        *appinfra.PickedPaths
 	preferences   *preferences.Store
 	quizzes       *quizzes.Service
+	quizgen       *quizgen.Service
 	rag           *rag.Service
 	ragSync       *rag.AutoSync
 	review        *review.Service
@@ -134,6 +136,7 @@ func newApp(logger *slog.Logger) *App {
 		picked:        appinfra.NewPickedPaths(),
 		preferences:   newPreferencesStore(),
 		quizzes:       quizService,
+		quizgen:       quizgen.NewService(workspaces, noteService, quizService, completer, logger),
 		rag:           ragService,
 		ragSync:       ragSync,
 		review:        reviewService,
@@ -168,6 +171,9 @@ func newApp(logger *slog.Logger) *App {
 	chatService.SetJobStarter(app.ops)
 	enemStudy.SetJobStarter(app.ops)
 	enemStudy.SetEmit(app.emitEvent)
+	app.quizgen.SetJobStarter(app.ops)
+	app.quizgen.SetEmit(app.emitEvent)
+	app.quizgen.SetENEM(enemStudy)
 	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
 	app.folderImports = appinfra.NewFolderImports(app.ops, app.ingest)
@@ -678,22 +684,6 @@ func (a *App) PreviewCardRatings(reviewItemID int64) ([]review.RatingPreview, er
 
 func (a *App) ListReviewHistory(noteID int64) ([]review.HistoryEntry, error) {
 	return a.review.ListHistory(noteID)
-}
-
-func (a *App) StartQuiz(noteID int64) (quizzes.StartResult, error) {
-	return a.quizzes.Start(noteID)
-}
-
-func (a *App) SubmitQuizAnswer(attemptID int64, questionID int64, userAnswer string) (quizzes.Question, error) {
-	return a.quizzes.SubmitAnswer(attemptID, questionID, userAnswer)
-}
-
-func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
-	return a.quizzes.Complete(attemptID)
-}
-
-func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
-	return a.quizzes.ListAttempts(noteID)
 }
 
 func (a *App) OllamaReady() bool {

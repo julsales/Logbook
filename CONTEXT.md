@@ -18,8 +18,8 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0001](docs/decisions/0001-data-ownership-and-recovery.md) Data ownership and recovery
 - [0002](docs/decisions/0002-import-and-pdf-scope.md) Import and PDF scope
 - [0047](docs/decisions/0047-first-run-setup-shows-once.md) First-run setup shows once
-- [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder ([0052](docs/decisions/0052-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md))
-- [0052](docs/decisions/0052-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md) Deleted notebooks and notes go to a trash for 30 days
+- [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder ([0054](docs/decisions/0054-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md))
+- [0054](docs/decisions/0054-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md) Deleted notebooks and notes go to a trash for 30 days
 - [0050](docs/decisions/0050-note-text-size-is-a-saved-preference.md) Note text size is a saved preference
 
 **Study features**
@@ -28,6 +28,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0011](docs/decisions/0011-notes-chat-and-flashcard-presentation.md) Notes, chat, and flashcard presentation
 - [0020](docs/decisions/0020-study-indicators-per-enem-area.md) Study indicators per ENEM area
 - [0022](docs/decisions/0022-enem-derived-questions-in-the-quiz-and-as-flashcards.md) ENEM-derived questions in the quiz and as flashcards
+- [0052](docs/decisions/0052-a-quiz-is-a-saved-artifact-of-its-note.md) A quiz is a saved artifact of its note
 - [0049](docs/decisions/0049-review-advances-with-next-and-study-comes-first.md) A review advances with Next, and Study comes first
 
 **Chat and AI**

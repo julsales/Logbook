@@ -1,0 +1,340 @@
+import '@testing-library/jest-dom/vitest';
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {QuizTab} from '../components/quiz/QuizTab';
+import {resetENEMModelDownload} from '../ml/enemModelDownload';
+import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
+
+const mocks = vi.hoisted(() => ({
+  cancelOperation: vi.fn(),
+  createQuiz: vi.fn(),
+  deleteQuiz: vi.fn(),
+  enemModelStatus: vi.fn(),
+  getQuiz: vi.fn(),
+  listENEMDerivedQuestions: vi.fn(),
+  listQuizAttempts: vi.fn(),
+  listQuizzes: vi.fn(),
+  quizGenerationStatus: vi.fn(),
+  startENEMModelDownload: vi.fn(),
+}));
+
+vi.mock('../lib/wailsEvents', async () => {
+  const mock = await import('./wailsEventMock');
+  return {onWailsEvent: mock.onWailsEvent};
+});
+
+vi.mock('../../wailsjs/go/main/App', () => ({
+  AddQuizItem: vi.fn(),
+  CancelOperation: mocks.cancelOperation,
+  CreateQuiz: mocks.createQuiz,
+  DeleteQuiz: mocks.deleteQuiz,
+  DeleteQuizItem: vi.fn(),
+  ENEMModelStatus: mocks.enemModelStatus,
+  GetQuiz: mocks.getQuiz,
+  ListENEMDerivedQuestions: mocks.listENEMDerivedQuestions,
+  ListQuizAttempts: mocks.listQuizAttempts,
+  ListQuizzes: mocks.listQuizzes,
+  QuizGenerationStatus: mocks.quizGenerationStatus,
+  RenameQuiz: vi.fn(),
+  ReorderQuizItems: vi.fn(),
+  SelectedChatModel: vi.fn(async () => 'gemma3:4b'),
+  StartENEMGeneration: vi.fn(),
+  StartENEMModelDownload: mocks.startENEMModelDownload,
+  UpdateQuizItem: vi.fn(),
+}));
+
+const QUIZZES = [
+  {
+    id: 5,
+    noteId: 41,
+    title: 'Cell respiration',
+    kind: 'general',
+    itemCount: 5,
+    multipleChoiceCount: 3,
+    typedCount: 2,
+    attemptCount: 2,
+    lastScore: 3,
+    lastTotal: 5,
+    lastCompletedAt: '2026-11-03T10:00:00Z',
+  },
+  {
+    id: 6,
+    noteId: 41,
+    title: 'ENEM: Cell respiration',
+    kind: 'enem',
+    itemCount: 4,
+    multipleChoiceCount: 4,
+    typedCount: 0,
+    attemptCount: 0,
+    lastScore: 0,
+    lastTotal: 0,
+    lastCompletedAt: '',
+  },
+  {id: 7, noteId: 41, title: 'Draft by hand', kind: 'general', itemCount: 0, multipleChoiceCount: 0, typedCount: 0},
+];
+const ATTEMPTS = [
+  {id: 31, quizId: 5, noteId: 41, score: 3, total: 5, completedAt: '2026-11-03T10:00:00Z'},
+  {id: 30, quizId: 5, noteId: 41, score: 2, total: 5, completedAt: '2026-10-26T10:00:00Z'},
+  {id: 32, quizId: 6, noteId: 41, score: 0, total: 4, completedAt: ''},
+];
+
+function setENEMModel(installed: boolean) {
+  mocks.enemModelStatus.mockResolvedValue({
+    published: true,
+    installed,
+    questions: installed ? 180 : 0,
+    classifier: 'logistic',
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({now: new Date('2026-12-05T12:00:00Z'), toFake: ['Date']});
+  mocks.listQuizzes.mockResolvedValue(QUIZZES);
+  mocks.listQuizAttempts.mockResolvedValue(ATTEMPTS);
+  mocks.listENEMDerivedQuestions.mockResolvedValue([]);
+  mocks.quizGenerationStatus.mockResolvedValue({
+    enemAvailable: false,
+    enemMessage: 'download the ENEM model in Settings → AI and Chat first',
+  });
+  mocks.startENEMModelDownload.mockResolvedValue('job-enem-model');
+  mocks.createQuiz.mockResolvedValue({id: 9, noteId: 41, title: 'By hand', kind: 'general', items: []});
+  mocks.getQuiz.mockResolvedValue({id: 9, noteId: 41, title: 'By hand', kind: 'general', items: []});
+  mocks.deleteQuiz.mockResolvedValue(undefined);
+  setENEMModel(false);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+  resetWailsEventMock();
+  resetENEMModelDownload();
+});
+
+function renderTab(props: Partial<Parameters<typeof QuizTab>[0]> = {}) {
+  const onRun = vi.fn();
+  const onGenerate = vi.fn();
+  render(<QuizTab noteId={41} onRun={onRun} onGenerate={onGenerate} {...props} />);
+  return {onRun, onGenerate};
+}
+
+describe('QuizTab', () => {
+  it('lists the quizzes of the note with their questions and last score', async () => {
+    renderTab();
+
+    expect(screen.getByRole('heading', {name: 'Quiz'})).toBeInTheDocument();
+    const list = within(await screen.findByRole('region', {name: 'Quizzes'})).getAllByRole('listitem');
+    expect(mocks.listQuizzes).toHaveBeenCalledWith(41);
+    expect(list[0]).toHaveTextContent('Cell respiration');
+    expect(list[0]).toHaveTextContent('5 questions: 3 multiple choice, 2 typed · Last 3 / 5 on 3 Nov');
+    expect(list[1]).toHaveTextContent('ENEM');
+    expect(list[1]).toHaveTextContent('4 multiple-choice questions · Not taken yet');
+    expect(list[2]).toHaveTextContent('No questions yet');
+    expect(screen.getByRole('button', {name: 'Start quiz: Draft by hand'})).toBeDisabled();
+  });
+
+  it('starts a quiz', async () => {
+    const user = userEvent.setup();
+    const {onRun} = renderTab();
+
+    await user.click(await screen.findByRole('button', {name: 'Start quiz: Cell respiration'}));
+    expect(onRun).toHaveBeenCalledWith({kind: 'quiz', quizId: 5});
+  });
+
+  it('lists finished attempts with their score and opens one', async () => {
+    const user = userEvent.setup();
+    const {onRun} = renderTab();
+
+    const attempts = within(await screen.findByRole('region', {name: 'Past attempts'})).getAllByRole('button');
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]).toHaveTextContent('3 / 5');
+    expect(attempts[0]).toHaveTextContent('Cell respiration');
+    expect(attempts[0]).toHaveTextContent('3 Nov');
+    expect(attempts[1]).toHaveAccessibleName('2 out of 5, Cell respiration, 26 Oct');
+
+    await user.click(attempts[1]);
+    expect(onRun).toHaveBeenCalledWith({kind: 'result', attemptId: 30});
+  });
+
+  it('says so when the note has no quiz yet', async () => {
+    mocks.listQuizzes.mockResolvedValue([]);
+    mocks.listQuizAttempts.mockResolvedValue([]);
+    renderTab();
+
+    expect(await screen.findByText(/^No quizzes yet\./)).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Past attempts'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Create quiz'})).toHaveClass('p');
+  });
+
+  it('keeps the offline fill-in-the-blank quiz one click away', async () => {
+    const user = userEvent.setup();
+    const {onRun} = renderTab();
+
+    await user.click(await screen.findByRole('button', {name: 'Quick quiz: fill in the blanks'}));
+    expect(onRun).toHaveBeenCalledWith({kind: 'offline'});
+  });
+});
+
+describe('QuizTab AI buttons', () => {
+  it('asks the AI panel for a quiz on Create quiz', async () => {
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create quiz'}));
+    expect(onGenerate).toHaveBeenCalledWith('general');
+    expect(mocks.quizGenerationStatus).not.toHaveBeenCalled();
+  });
+
+  it('generates the ENEM quiz when the ENEM model is installed', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledWith('enem'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('explains the ENEM model and offers its download when it is missing', async () => {
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Download the ENEM model first'});
+    expect(onGenerate).not.toHaveBeenCalled();
+    expect(dialog).toHaveTextContent('a classifier that checks each new question');
+    expect(dialog).toHaveTextContent('the set of questions');
+    const download = within(dialog).getByRole('button', {name: 'Download ENEM model'});
+    await waitFor(() => expect(download).toBeEnabled());
+    expect(download).toHaveFocus();
+
+    await user.click(download);
+    await waitFor(() => expect(mocks.startENEMModelDownload).toHaveBeenCalled());
+    const progress = await within(dialog).findByRole('progressbar', {name: 'Downloading the ENEM model'});
+    expect(progress).not.toHaveAttribute('aria-valuenow');
+
+    act(() =>
+      emitWailsEvent('operation:progress', {
+        JobID: 'job-enem-model',
+        Current: 1,
+        Total: 4,
+        DisplayLabel: 'Downloading questions',
+      }),
+    );
+    expect(progress).toHaveAttribute('aria-valuenow', '25');
+    expect(within(dialog).getByText('Downloading questions')).toBeInTheDocument();
+
+    // The download ends and the model reports itself installed.
+    act(() => {
+      emitWailsEvent('operation:done', {JobID: 'job-enem-model', Status: 'done'});
+      emitWailsEvent('enem:model:installed', {
+        published: true,
+        installed: true,
+        questions: 180,
+        classifier: 'logistic',
+      });
+    });
+    const ready = await screen.findByRole('dialog', {name: 'The ENEM model is ready'});
+    await user.click(within(ready).getByRole('button', {name: 'Create ENEM quiz'}));
+    expect(onGenerate).toHaveBeenCalledWith('enem');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('cannot download a model that is not published', async () => {
+    mocks.enemModelStatus.mockResolvedValue({published: false, installed: false, questions: 0, classifier: ''});
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', {name: 'Download ENEM model'})).toBeDisabled();
+    expect(dialog).toHaveTextContent('not published yet');
+  });
+
+  it('shows why the download failed and closes with Esc', async () => {
+    mocks.startENEMModelDownload.mockRejectedValue(new Error('no internet connection'));
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    const dialog = await screen.findByRole('dialog');
+    const download = within(dialog).getByRole('button', {name: 'Download ENEM model'});
+    await waitFor(() => expect(download).toBeEnabled());
+    await user.click(download);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('no internet connection');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('QuizTab manual quizzes', () => {
+  it('creates a quiz by hand and opens its editor', async () => {
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'New quiz'}));
+    const dialog = screen.getByRole('dialog', {name: 'New quiz'});
+    await user.click(within(dialog).getByRole('button', {name: 'Create quiz'}));
+    expect(within(dialog).getByRole('textbox', {name: 'Title'})).toHaveAccessibleDescription('Give the quiz a title.');
+    expect(mocks.createQuiz).not.toHaveBeenCalled();
+
+    await user.type(within(dialog).getByRole('textbox', {name: 'Title'}), 'By hand{Enter}');
+    await waitFor(() => expect(mocks.createQuiz).toHaveBeenCalledWith(41, 'By hand'));
+    expect(await screen.findByRole('textbox', {name: 'Quiz title'})).toHaveValue('By hand');
+    expect(mocks.getQuiz).toHaveBeenCalledWith(9);
+    expect(screen.getByRole('button', {name: 'Add question'})).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'All quizzes'}));
+    expect(await screen.findByRole('region', {name: 'Quizzes'})).toBeInTheDocument();
+  });
+
+  it('opens the editor of a saved quiz', async () => {
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(await screen.findByRole('button', {name: 'Edit quiz: Cell respiration'}));
+    await waitFor(() => expect(mocks.getQuiz).toHaveBeenCalledWith(5));
+  });
+
+  it('asks before deleting a quiz and its attempts', async () => {
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(await screen.findByRole('button', {name: 'Delete quiz: Cell respiration'}));
+    const dialog = screen.getByRole('dialog', {name: 'Delete this quiz?'});
+    expect(dialog).toHaveTextContent('Cell respiration is deleted with its questions and every attempt made on it.');
+    expect(mocks.deleteQuiz).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', {name: 'Delete quiz'}));
+    await waitFor(() => expect(mocks.deleteQuiz).toHaveBeenCalledWith(5));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mocks.listQuizzes).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('QuizTab ENEM questions', () => {
+  it('still starts the quiz of ENEM-derived questions when the model is installed', async () => {
+    setENEMModel(true);
+    mocks.listENEMDerivedQuestions.mockResolvedValue([
+      {id: 7, noteId: 41, question: 'Qual processo produz O2?', answer: 'Fotossíntese'},
+    ]);
+    const user = userEvent.setup();
+    const {onRun} = renderTab();
+
+    const enem = await screen.findByRole('region', {name: 'Questões do ENEM'});
+    const start = within(enem).getByRole('button', {name: 'Questões do ENEM'});
+    await waitFor(() => expect(start).toBeEnabled());
+    await user.click(start);
+    expect(onRun).toHaveBeenCalledWith({kind: 'enem'});
+  });
+
+  it('hides that section without the ENEM model', async () => {
+    renderTab();
+    await screen.findByRole('region', {name: 'Quizzes'});
+    expect(screen.queryByRole('region', {name: 'Questões do ENEM'})).not.toBeInTheDocument();
+  });
+});
