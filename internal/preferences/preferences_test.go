@@ -168,3 +168,35 @@ func TestTextSizeRejectsAndDropsUnknownValues(t *testing.T) {
 		t.Fatalf("Load() = %+v, want the unknown text size dropped and the theme kept", prefs)
 	}
 }
+
+func TestAutoIsAValidInterfaceLanguageAndPersists(t *testing.T) {
+	store := NewStore(filepath.Join(t.TempDir(), "preferences.json"))
+	if err := store.SetLanguage("auto"); err != nil {
+		t.Fatalf("SetLanguage(auto) error = %v", err)
+	}
+	prefs, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if prefs.Language != "auto" {
+		t.Fatalf("Language = %q, want auto", prefs.Language)
+	}
+}
+
+func TestResolveLanguageFollowsTheSystemLocale(t *testing.T) {
+	cases := map[string]string{
+		"pt_BR.UTF-8": "pt-BR",
+		"pt-PT":       "pt-BR",
+		"pt":          "pt-BR",
+		"PT_BR":       "pt-BR",
+		"en_US.UTF-8": "en",
+		"de_DE":       "en",
+		"C":           "en",
+		"":            "en",
+	}
+	for locale, want := range cases {
+		if got := ResolveLanguage(locale); got != want {
+			t.Errorf("ResolveLanguage(%q) = %q, want %q", locale, got, want)
+		}
+	}
+}

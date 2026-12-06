@@ -42,6 +42,17 @@ func (a *App) SetInterfaceLanguage(code string) error {
 	return a.preferences.SetLanguage(code)
 }
 
+// SystemInterfaceLanguage is the interface language Auto resolves to on this
+// computer: "pt-BR" or "en". It is empty when the system locale is unknown, so
+// the window can use its own.
+func (a *App) SystemInterfaceLanguage() string {
+	locale := platform.SystemLocale()
+	if locale == "" {
+		return ""
+	}
+	return preferences.ResolveLanguage(locale)
+}
+
 // SetTextSizePreference saves the size of note text: small, medium or large.
 func (a *App) SetTextSizePreference(size string) error {
 	return a.preferences.SetTextSize(size)

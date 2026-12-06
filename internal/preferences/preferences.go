@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"logbook/internal/platform"
@@ -24,8 +25,9 @@ type Preferences struct {
 	SetupCompleted bool `json:"setupCompleted"`
 	// Theme is "light", "dark", or empty when the user never chose one.
 	Theme string `json:"theme"`
-	// Language is the interface-language preference. It is stored only; the
-	// interface is not translated.
+	// Language is the interface-language preference: "auto" (follow the system
+	// language), "en" or "pt-BR". Empty means the person never chose, which
+	// reads as auto.
 	Language string `json:"language"`
 	// TextSize is the size of note text: "small", "medium" or "large". Empty
 	// when the user never chose one, which reads as medium.
@@ -34,9 +36,22 @@ type Preferences struct {
 
 var (
 	themes    = map[string]bool{"light": true, "dark": true}
-	languages = map[string]bool{"en": true, "pt-BR": true}
+	languages = map[string]bool{"auto": true, "en": true, "pt-BR": true}
 	textSizes = map[string]bool{"small": true, "medium": true, "large": true}
 )
+
+// ResolveLanguage maps a system locale such as "pt_BR.UTF-8" to the interface
+// language Auto uses: Brazilian Portuguese for any Portuguese locale, English
+// for everything else, including an unknown locale.
+func ResolveLanguage(locale string) string {
+	parts := strings.FieldsFunc(locale, func(r rune) bool {
+		return r == '-' || r == '_' || r == '.' || r == '@'
+	})
+	if len(parts) > 0 && strings.EqualFold(parts[0], "pt") {
+		return "pt-BR"
+	}
+	return "en"
+}
 
 // Store reads and writes the preferences file.
 type Store struct {
