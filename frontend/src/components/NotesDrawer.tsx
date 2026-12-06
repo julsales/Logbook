@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import type {Notebook} from '../lib/notebooks';
 import {colorClass, notebookTitle} from '../lib/notebooks';
+import {usePresence} from '../lib/usePresence';
 import {NotebookIcon} from './notebooks/NotebookIcon';
 import type {NoteSummary} from './types';
 import {Icon} from './ui/Icon';
@@ -116,6 +117,7 @@ export function NotesDrawer({
       entry.sections.some((section) => section.notes.some((note) => note.id === activeNoteID)),
   )?.key;
   const firstWithNotes = visible.find((entry) => entry.count > 0)?.key;
+  const presence = usePresence<HTMLElement>(open);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -138,12 +140,27 @@ export function NotesDrawer({
     return key === (activeKey ?? firstWithNotes);
   }
 
-  if (!open) return null;
+  // The drawer slides out before it leaves the page; see usePresence.
+  if (!presence.mounted) return null;
+  const state = presence.closing ? 'closing' : 'open';
 
   return (
     <>
-      <div className="lb-dscrim" aria-hidden="true" onClick={onClose} />
-      <aside className="lb-drawer" aria-label="Note list">
+      <div
+        className="lb-dscrim"
+        data-state={state}
+        aria-hidden="true"
+        onClick={presence.closing ? undefined : onClose}
+      />
+      <aside
+        className="lb-drawer"
+        aria-label="Note list"
+        data-state={state}
+        aria-hidden={presence.closing ? true : undefined}
+        // On its way out it takes no click, key or focus.
+        {...(presence.closing ? {inert: ''} : {})}
+        ref={presence.ref}
+      >
         <div className="lb-dh">
           <h2>Notes</h2>
           <button className="lb-ib" type="button" title="New note" aria-label="New note" onClick={onCreateNote}>

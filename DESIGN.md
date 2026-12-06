@@ -433,14 +433,16 @@ Note text has three sizes, chosen as Text size in the setup and in Settings:
 Small 16px, Medium 18px (the default) and Large 21px. The token is
 `--note-size`, selected by `data-text-size` on `<html>`; headings on a sheet
 scale with it. The rules of a sheet stay 36px apart at every size, and the
-interface does not change size. A note title that does not fit wraps and grows
+interface does not change size. Ruled text is lowered by `--on-rule`
+(`17px - 0.23em`, the em being the text's own) so its baseline lands on the
+rule at every size; a heading, being larger, is raised by the difference. A note title that does not fit wraps and grows
 in whole rules.
 
 ## Layout
 
 | Region    | Size           | Content                                              |
 |-----------|----------------|------------------------------------------------------|
-| Title bar | 52px high      | Logo (72px), note tabs, model picker, theme button   |
+| Title bar | 52px high      | Logo (72px), note tabs, theme button                 |
 | Rail      | 72px, or 216px | Icon navigation; expands to show labels              |
 | Main area | flex           | The current screen                                   |
 | Drawer    | 320px          | Notes drawer, over the main area                     |
@@ -449,11 +451,20 @@ in whole rules.
 Spacing follows a 4px baseline. Controls are 44px high, rail buttons 48px,
 so every target is easy to hit. Page content is centred with a maximum width
 (1040px for Settings, 800px for a setup step). The window can be as narrow as
-about 800px: at 1100px the setup panel shrinks and two-column blocks stack;
-at 820px the setup steps become a row; at 640px the rail moves to the bottom.
+about 800px: at 1100px the setup panel shrinks; at 960px two-column blocks
+stack; at 820px the setup steps become a row (and the blocks have room for
+two columns again); at 640px the rail moves to the bottom.
 
-The first-run setup is full screen: its own title bar with the logo and the
-theme button, a step panel on the left (480px) and the step on the right.
+The window itself never scrolls, at any height. Each screen fills the window
+(a column whose scrolling part has `min-height: 0`) and scrolls only its own
+content. The first-run setup is full screen: its own title bar with the logo
+and the theme button, a step panel on the left (480px, as tall as its four
+steps) and the step on the right. The title bar, the step panel and the
+step's actions stay in place; the actions keep at least 16px from the bottom
+edge, and only the step's content scrolls, when the window is too short for
+it (it fades out under the actions). Below 780px of height the spacing
+tightens, and again below 640px, so a step still fits: every step fits from
+1024x768 up, and at 800x600 only the two import steps scroll.
 
 ## Elevation & Depth
 
@@ -473,21 +484,54 @@ shadows. A scrim (`rgba(16,22,32,.28)`) sits behind dialogs.
 
 ## Motion
 
-Motion is short and has a job: 160ms for hover, the rail and small state
-changes; 260ms for a setup step arriving. The welcome intro is the one staged
+Motion is short and has a job. Three durations and one curve are tokens in
+`tokens.css`:
+
+| Token        | Value                             | For                                           |
+| ------------ | --------------------------------- | --------------------------------------------- |
+| `--t-fast`   | 160ms                             | Hover, small state changes, labels fading in  |
+| `--t-view`   | 220ms                             | A view that arrives: a note tab, an AI panel tab |
+| `--t-drawer` | 240ms                             | The rail and the Notes drawer opening and closing |
+| `--ease-out` | `cubic-bezier(0.2, 0.7, 0.2, 1)`  | All of the above                              |
+
+A setup step arrives in 260ms. The welcome intro is the one staged
 moment: the boat sails in, the wave draws, the title rises word by word, the
 Next button arrives last, and the boat keeps a slow bob. A review card turns
 over in 560ms and the next one slides in from the right in 320ms. The rail
 opens and closes like a drawer: only its width moves, in 240ms, while its
 buttons and labels keep one layout (the closed rail clips them) and the labels
-fade in over 160ms. Skeleton bars carry a slow 1.6s shimmer and the typing
-dots a 1.2s bounce. Everything respects
-`prefers-reduced-motion`: animations are skipped and content is simply there
-(the rail jumps to its width, skeleton bars and typing dots are still).
+fade in over 160ms. The Notes drawer slides in from the left edge and back
+out in `--t-drawer`, with its scrim fading; it leaves the page when the slide
+ends. Skeleton bars carry a slow 1.6s shimmer and the typing dots a 1.2s
+bounce.
+
+The views of a note (Note, Summaries, Flashcards, Quiz) are stacked in one
+cell and stay built once opened. The view that opens fades in over the last
+one in `--t-view`; the last one stays drawn underneath until the fade ends,
+so there is no blank frame, and nothing changes size or place. A view that is
+opened again shows what it held (text, scroll position, open forms) and reads
+its data again without going back to its loading state. The AI panel's Study
+and Chat tabs arrive with the same fade, and the chat thread comes back at
+the place the reader left it.
+
+Everything respects `prefers-reduced-motion`: animations are skipped and
+content is simply there (the rail jumps to its width, the drawer appears and
+goes at once, a view changes instantly, skeleton bars and typing dots are
+still).
 
 ## Components
 
 - `titlebar`, `titlebar-tab-active`: open notes are tabs in the title bar.
+  It holds the logo, the tabs and the theme button, and nothing about AI.
+- `model-picker`: the chip under a chat box (general chat and the AI panel's
+  chat) that switches the chat model; its list opens upwards, 384px wide (the
+  panel's width in the AI panel). A row wraps its text and never cuts it: the
+  model id in mono, its summary, its size with why it fits this machine
+  ("9.3 GB · Fits in 16 GB GPU"), and whether it is on this machine. The
+  model in use carries a petrol badge with a check and "Using this". An amber
+  dot always has its words beside it ("Not on this machine yet") and a legend
+  under the list. Arrow keys, Home and End move between rows, Enter picks,
+  Esc closes and returns focus to the chip.
   The active tab is a card with a 2px top stripe in the notebook colour
   (petrol when the note has no notebook).
 - `rail`, `rail-item-current`: icon buttons with a tooltip and an accessible

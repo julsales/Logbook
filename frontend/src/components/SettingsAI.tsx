@@ -1,3 +1,4 @@
+import {fitText} from '../lib/chatModel';
 import {Fragment, useEffect, useRef, type ReactNode} from 'react';
 import {
   backendRow,
@@ -115,6 +116,7 @@ function CatalogDownloadRow({
         <span className={modelDownloadName}>
           <span className={modelDownloadID}>{model.id}</span>
           <span className={modelDownloadSummary}>{model.summary}</span>
+          {model.embed ? null : <span className={modelDownloadSummary}>{fitText(model)}</span>}
           {model.languageFit ? <span className={modelDownloadSummary}>{model.languageFit}</span> : null}
         </span>
         <span className={modelDownloadMeta} aria-label={`${model.id} occupies ${formatDisk(model.weightGB)}`}>
@@ -486,6 +488,7 @@ export function SettingsAI({ollamaReady = false, installFocusToken = 0}: Setting
                         <span className={modelDownloadName}>
                           <span className={modelDownloadID}>{model.id}</span>
                           <span className={modelDownloadSummary}>{model.summary}</span>
+                          {model.embed ? null : <span className={modelDownloadSummary}>{fitText(model)}</span>}
                           {model.languageFit ? <span className={modelDownloadSummary}>{model.languageFit}</span> : null}
                         </span>
                         <span

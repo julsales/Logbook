@@ -874,7 +874,6 @@ function App() {
             void closeNoteTab(id);
           }}
           theme={theme}
-          ollamaReady={ollamaReady}
           onSelectTab={(id) => {
             void openNote(id, {collapseList: true});
           }}

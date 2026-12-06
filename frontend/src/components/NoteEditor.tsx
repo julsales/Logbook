@@ -1,5 +1,5 @@
 import {useRef, useState} from 'react';
-import type {KeyboardEvent} from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
 import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
 import type {Notebook, NotePlacement} from '../lib/notebooks';
 import {FlashcardEditor} from './FlashcardEditor';
@@ -26,6 +26,43 @@ const TABS: {id: NoteTab; label: string; icon: IconName}[] = [
   {id: 'flashcards', label: 'Flashcards', icon: 'study'},
   {id: 'quiz', label: 'Quiz', icon: 'quiz'},
 ];
+
+/** How often each view of one note was opened; a view that was never opened is not built. */
+type Visits = {noteId: number; counts: Partial<Record<NoteTab, number>>; switched: boolean};
+
+/**
+ * One view of the note. A view that was opened stays built while another one
+ * shows, so coming back to it does not load it again: its text, its scroll
+ * position and its open forms are where they were left. The stylesheet stacks
+ * the views and fades the open one in over the last one.
+ */
+function NoteView({
+  id,
+  active,
+  arriving,
+  children,
+}: {
+  id: NoteTab;
+  active: boolean;
+  arriving: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="lb-nview"
+      role="tabpanel"
+      id={`note-view-${id}`}
+      aria-labelledby={`note-tab-${id}`}
+      data-view={id}
+      data-active={active ? (arriving ? 'in' : 'true') : undefined}
+      aria-hidden={active ? undefined : true}
+      // A view that is not showing takes no click, key or focus.
+      {...(active ? {} : {inert: ''})}
+    >
+      {children}
+    </div>
+  );
+}
 
 type NoteEditorProps = {
   note: Note;
@@ -96,6 +133,30 @@ export function NoteEditor({
   const [ownQuiz, setOwnQuiz] = useState<{noteId: number; source: QuizRunSource; run: number} | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const activeTab = tab ?? ownTab;
+  const [visits, setVisits] = useState<Visits>({noteId: note.id, counts: {[activeTab]: 1}, switched: false});
+  const [shownTab, setShownTab] = useState(activeTab);
+  // Another note starts over; another tab counts one more visit. Set while
+  // rendering, so the view is never drawn one frame late.
+  let seen = visits;
+  if (visits.noteId !== note.id) {
+    seen = {noteId: note.id, counts: {[activeTab]: 1}, switched: false};
+    setVisits(seen);
+    setShownTab(activeTab);
+  } else if (shownTab !== activeTab) {
+    seen = {...visits, counts: {...visits.counts, [activeTab]: (visits.counts[activeTab] ?? 0) + 1}, switched: true};
+    setVisits(seen);
+    setShownTab(activeTab);
+  }
+  const visited = (id: NoteTab) => (seen.counts[id] ?? 0) > 0;
+  const view = (id: NoteTab, children: ReactNode) =>
+    visited(id) ? (
+      <NoteView id={id} active={activeTab === id} arriving={seen.switched} key={id}>
+        {children}
+      </NoteView>
+    ) : null;
+  // A view that stays built reads its data again each time it is opened,
+  // without going back to its loading state.
+  const revisionOf = (id: NoteTab) => studyRevision + (seen.counts[id] ?? 1) - 1;
   const writable = isWritableFileStatus(note.fileStatus);
 
   function selectTab(next: NoteTab) {
@@ -153,6 +214,8 @@ export function NoteEditor({
               key={entry.id}
               role="tab"
               type="button"
+              id={`note-tab-${entry.id}`}
+              aria-controls={visited(entry.id) ? `note-view-${entry.id}` : undefined}
               aria-selected={activeTab === entry.id}
               tabIndex={activeTab === entry.id ? 0 : -1}
               onClick={() => selectTab(entry.id)}
@@ -238,71 +301,82 @@ export function NoteEditor({
         </div>
       ) : null}
 
-      {activeTab === 'note' ? (
-        <NoteSheet
-          note={note}
-          tags={tags}
-          placement={placement}
-          onChange={onChange}
-          onCreateTag={onCreateTag}
-          onDetachTag={onDetachTag}
-          onSelectionChange={onSelectionChange}
-          onSelectionAction={onOpenAI}
-          onOpenNotebook={onOpenNotebook}
-        />
-      ) : activeTab === 'summaries' ? (
-        <SummariesTab
-          key={note.id}
-          noteId={note.id}
-          revision={studyRevision}
-          onGenerate={onOpenAI ? () => onOpenAI() : undefined}
-          onError={onError}
-        />
-      ) : activeTab === 'flashcards' ? (
-        <div className="lb-scroll">
-          <div className="lb-page">
-            <FlashcardEditor
-              key={note.id}
+      <div className="lb-nviews">
+        {view(
+          'note',
+          <NoteSheet
+            note={note}
+            tags={tags}
+            placement={placement}
+            onChange={onChange}
+            onCreateTag={onCreateTag}
+            onDetachTag={onDetachTag}
+            onSelectionChange={onSelectionChange}
+            onSelectionAction={onOpenAI}
+            onOpenNotebook={onOpenNotebook}
+          />,
+        )}
+        {view(
+          'summaries',
+          <SummariesTab
+            key={note.id}
+            noteId={note.id}
+            revision={revisionOf('summaries')}
+            onGenerate={onOpenAI ? () => onOpenAI() : undefined}
+            onError={onError}
+          />,
+        )}
+        {view(
+          'flashcards',
+          <div className="lb-scroll">
+            <div className="lb-page">
+              <FlashcardEditor
+                key={note.id}
+                noteId={note.id}
+                placementLabel={placementLabel}
+                refreshKey={revisionOf('flashcards')}
+                onError={onError}
+                onStartReview={onStartReview}
+                newCardRequested={newCardRequested}
+                onNewCardOpened={onNewCardOpened}
+                onGenerate={onOpenAI ? () => onOpenAI() : undefined}
+              />
+            </div>
+          </div>,
+        )}
+        {view(
+          'quiz',
+          ownQuiz && ownQuiz.noteId === note.id ? (
+            <QuizRun
+              key={ownQuiz.run}
               noteId={note.id}
-              placementLabel={placementLabel}
-              refreshKey={studyRevision}
+              source={ownQuiz.source}
               onError={onError}
-              onStartReview={onStartReview}
-              newCardRequested={newCardRequested}
-              onNewCardOpened={onNewCardOpened}
-              onGenerate={onOpenAI ? () => onOpenAI() : undefined}
+              onExit={() => setOwnQuiz(null)}
+              onOpenNote={() => {
+                setOwnQuiz(null);
+                selectTab('note');
+              }}
             />
-          </div>
-        </div>
-      ) : ownQuiz && ownQuiz.noteId === note.id ? (
-        <QuizRun
-          key={ownQuiz.run}
-          noteId={note.id}
-          source={ownQuiz.source}
-          onError={onError}
-          onExit={() => setOwnQuiz(null)}
-          onOpenNote={() => {
-            setOwnQuiz(null);
-            selectTab('note');
-          }}
-        />
-      ) : (
-        <div className="lb-scroll">
-          <div className="lb-page">
-            <QuizTab
-              key={note.id}
-              noteId={note.id}
-              refreshKey={studyRevision}
-              onError={onError}
-              onGenerate={onGenerateQuiz}
-              onRun={
-                onRunQuiz ??
-                ((source) => setOwnQuiz((current) => ({noteId: note.id, source, run: (current?.run ?? 0) + 1})))
-              }
-            />
-          </div>
-        </div>
-      )}
+          ) : (
+            <div className="lb-scroll">
+              <div className="lb-page">
+                <QuizTab
+                  key={note.id}
+                  noteId={note.id}
+                  refreshKey={revisionOf('quiz')}
+                  onError={onError}
+                  onGenerate={onGenerateQuiz}
+                  onRun={
+                    onRunQuiz ??
+                    ((source) => setOwnQuiz((current) => ({noteId: note.id, source, run: (current?.run ?? 0) + 1})))
+                  }
+                />
+              </div>
+            </div>
+          ),
+        )}
+      </div>
 
       {dialog === 'move' && onMove ? (
         <MoveNoteDialog

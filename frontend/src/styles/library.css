@@ -607,6 +607,20 @@
     z-index: 39;
     background: var(--scrim);
   }
+  .lb-dscrim[data-state='open'] {
+    animation: lb-fade-in var(--t-drawer) var(--ease-out);
+  }
+  .lb-dscrim[data-state='closing'] {
+    pointer-events: none;
+    animation: lb-fade-out var(--t-drawer) var(--ease-out) forwards;
+  }
+  .lb-drawer[data-state='open'] {
+    /* The drawer slides in from the left edge and back out, like the rail. */
+    animation: lb-drawer-in var(--t-drawer) var(--ease-out);
+  }
+  .lb-drawer[data-state='closing'] {
+    animation: lb-drawer-out var(--t-drawer) var(--ease-out) forwards;
+  }
   .lb-drawer {
     position: absolute;
     top: 0;
@@ -1041,5 +1055,32 @@
     .lb-impsk > button .lb-i {
       transition: none;
     }
+    .lb-dscrim[data-state='open'],
+    .lb-dscrim[data-state='closing'],
+    .lb-drawer[data-state='open'],
+    .lb-drawer[data-state='closing'] {
+      animation: none;
+    }
+  }
+}
+
+@keyframes lb-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes lb-drawer-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes lb-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lb-fade-out {
+  to {
+    opacity: 0;
   }
 }

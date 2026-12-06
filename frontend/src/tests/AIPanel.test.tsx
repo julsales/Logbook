@@ -517,44 +517,17 @@ describe('AIPanel untrusted markdown', () => {
   });
 });
 
-describe('Titlebar Ollama status', () => {
-  it('shows offline status when Ollama is not ready', () => {
-    render(
-      <Titlebar
-        openTabs={[]}
-        onCloseTab={() => {}}
-        theme="dark"
-        onSelectTab={() => {}}
-        onToggleTheme={() => {}}
-        ollamaReady={false}
-      />,
-    );
-
-    const status = screen.getByLabelText('Local AI on standby');
-    expect(status).toBeInTheDocument();
-    expect(status.parentElement?.className ?? '').not.toMatch(/\bhidden\b/);
-  });
-
-  it('shows a running status when Ollama is ready', () => {
-    render(
-      <Titlebar
-        openTabs={[]}
-        onCloseTab={() => {}}
-        theme="dark"
-        onSelectTab={() => {}}
-        onToggleTheme={() => {}}
-        ollamaReady
-      />,
-    );
-
-    expect(screen.getByLabelText('Local AI running')).toBeInTheDocument();
-  });
-
-  it('shows a corner chat model picker', async () => {
+describe('Titlebar', () => {
+  // Models are switched in the chats and in Settings, and Settings says
+  // whether local AI is running: the title bar carries neither.
+  it('has no chat model picker and no local AI status', async () => {
     render(
       <Titlebar openTabs={[]} onCloseTab={() => {}} theme="dark" onSelectTab={() => {}} onToggleTheme={() => {}} />,
     );
 
-    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
+    expect(screen.getByRole('button', {name: 'Switch theme'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /^Chat model/})).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Local AI/)).not.toBeInTheDocument();
+    expect(mocks.listChatModelChoices).not.toHaveBeenCalled();
   });
 });

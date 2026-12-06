@@ -89,6 +89,41 @@
     min-width: 0;
   }
 
+  /* ---------- The views of a note ----------
+     Every view that was opened is stacked in one cell, so changing view moves
+     nothing: the open one is on top and fades in over the last one, which
+     stays drawn underneath until the fade ends (no blank frame between). */
+  .lb-nviews {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .lb-nview {
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .lb-nview:not([data-active]) {
+    visibility: hidden;
+    transition: visibility 0s linear var(--t-view);
+  }
+  .lb-nview[data-active] {
+    z-index: 1;
+  }
+  .lb-nview[data-active='in'] {
+    animation: lb-nview-in var(--t-view) var(--ease-out);
+  }
+  /* A tab of the AI panel arrives the same way. Both tabs lie on the panel's
+     own surface, so nothing else shows through while it fades in. */
+  .lb-arrive {
+    animation: lb-nview-in var(--t-view) var(--ease-out);
+  }
+
   /* ---------- The desk and the sheet ---------- */
   .lb-nb {
     flex: 1 1 auto;
@@ -336,10 +371,10 @@
     gap: 4px;
   }
   .lb-sumbody {
-    /* Lowers the text so it is written on the rule, as in the note. */
+    /* Lowers the text so its baseline is on the rule, as in the note. */
     position: relative;
-    top: 6px;
     font: 400 var(--note-size) / 36px var(--note);
+    top: var(--on-rule);
     overflow-wrap: anywhere;
   }
   .lb-sumedit {
@@ -822,6 +857,160 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+  /* ---------- The chat model picker ----------
+     A chip under a chat box; its list opens upwards. A row wraps instead of
+     cutting its text, and says why the model is in its group. */
+  .lb-mpw {
+    position: relative;
+    min-width: 0;
+  }
+  .lb-mpst {
+    flex: none;
+    font-size: 13px;
+    color: var(--text2);
+    font-variant-numeric: tabular-nums;
+  }
+  .lb-mpdot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--warn);
+  }
+  .lb-mp {
+    position: absolute;
+    z-index: 50;
+    bottom: calc(100% + 4px);
+    /* The chip is at the right end of the bar under the chat box. */
+    right: 0;
+    width: 384px;
+    max-width: calc(100vw - 32px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--r-ctl);
+    background: var(--surface);
+    box-shadow: var(--s3);
+    font: 400 15px/1.5 var(--ui);
+    color: var(--text);
+    overflow: hidden;
+  }
+  /* The AI panel is narrower than the list: it takes the panel's width. */
+  .lb-panel .lb-mp {
+    width: 300px;
+  }
+  .lb-mpl {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: min(400px, 50vh);
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    overflow: hidden auto;
+  }
+  .lb-mpl ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lb-mpg {
+    margin: 0;
+    padding: 8px 8px 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text2);
+  }
+  .lb-mpnote {
+    padding: 8px;
+    font-size: 14px;
+    color: var(--text2);
+  }
+  .lb-mpnote.bad {
+    color: var(--bad-text);
+  }
+  .lb-mpo {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 8px;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-mpo:hover,
+  .lb-mpo[aria-selected='true'] {
+    background: var(--elevated);
+  }
+  .lb-mpn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  /* The model in use: a check and the words, set apart from the name. */
+  .lb-mpcur {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px 0 4px;
+    border-radius: var(--r-ctl);
+    background: var(--primary);
+    color: var(--on-primary);
+    font: 600 13px/24px var(--ui);
+  }
+  .lb-mpd {
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--text2);
+    overflow-wrap: anywhere;
+  }
+  .lb-mpi {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lb-mpleg {
+    flex: none;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text2);
+  }
+  .lb-mpf {
+    flex: none;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    background: transparent;
+    color: var(--warn-text);
+    font: 600 14px/1.4 var(--ui);
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .lb-mpf:hover {
+    background: var(--elevated);
+  }
   .lb-cm {
     position: relative;
     flex: none;
@@ -883,7 +1072,7 @@
       flex: none;
       padding: 0;
     }
-    .lb-main:has(> .lb-panel) .lb-note > .lb-scroll,
+    .lb-main:has(> .lb-panel) .lb-nview > .lb-scroll,
     .lb-main:has(> .lb-panel) .lb-nb.sums {
       padding-right: 340px;
     }
@@ -998,6 +1187,14 @@
     .lb-seltb button:active {
       transform: none;
     }
+    /* A view is simply there: no fade, and the last one leaves at once. */
+    .lb-nview:not([data-active]) {
+      transition: none;
+    }
+    .lb-nview[data-active='in'],
+    .lb-arrive {
+      animation: none;
+    }
   }
 }
 
@@ -1006,12 +1203,18 @@
  * in a layer, so these are not either: they win by naming the sheet.
  */
 .lb-sheet .live-markdown-editor {
-  /* Lowers the text so it is written on the rule instead of between two. */
+  /* Lowers the text so its baseline is on the rule instead of between two. */
   position: relative;
-  top: 6px;
+  top: var(--on-rule);
   /* The Text size preference. The rule stays 36px apart at every size. */
   font-size: var(--note-size);
   line-height: 36px;
+}
+/* A heading is larger than the text, so its baseline falls lower in its line:
+   it is raised by the difference and stays on the same rule. */
+.lb-sheet .live-markdown-editor .cm-md-heading {
+  position: relative;
+  top: calc(var(--note-size) * 0.23 - 0.23em);
 }
 .lb-sheet .live-markdown-editor .cm-line {
   line-height: 36px;
@@ -1100,4 +1303,10 @@
 .lb-pmd .markdown-body :is(h1, h2, h3, h4, h5, h6) {
   font-size: 16px;
   font-weight: 600;
+}
+
+@keyframes lb-nview-in {
+  from {
+    opacity: 0;
+  }
 }

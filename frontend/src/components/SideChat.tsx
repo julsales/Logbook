@@ -567,7 +567,7 @@ export function SideChat({
   return (
     <>
       {composerOnly ? null : (
-        <div className="lb-pchat">
+        <div className="lb-pchat lb-arrive">
           {chatDisabledCopy}
 
           {errorText || stopError ? (
@@ -750,7 +750,7 @@ export function SideChat({
           </div>
           <div className="lb-cbar">
             <ChatModeMenu options={CHAT_MODE_OPTIONS} value={mode} disabled={!ollamaReady} onChange={setMode} />
-            <ModelPicker variant="composer" />
+            <ModelPicker />
           </div>
         </form>
       </div>

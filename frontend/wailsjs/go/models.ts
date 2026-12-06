@@ -9,6 +9,9 @@ export namespace ai {
 	    installed: boolean;
 	    summary: string;
 	    weightGB: number;
+	    needsGB: number;
+	    budgetGB: number;
+	    budgetSource: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ChatModelChoice(source);
@@ -24,6 +27,9 @@ export namespace ai {
 	        this.installed = source["installed"];
 	        this.summary = source["summary"];
 	        this.weightGB = source["weightGB"];
+	        this.needsGB = source["needsGB"];
+	        this.budgetGB = source["budgetGB"];
+	        this.budgetSource = source["budgetSource"];
 	    }
 	}
 	export class ContextSettings {
@@ -54,6 +60,9 @@ export namespace ai {
 	    embed: boolean;
 	    weightGB: number;
 	    summary: string;
+	    needsGB: number;
+	    budgetGB: number;
+	    budgetSource: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DownloadableModel(source);
@@ -70,6 +79,9 @@ export namespace ai {
 	        this.embed = source["embed"];
 	        this.weightGB = source["weightGB"];
 	        this.summary = source["summary"];
+	        this.needsGB = source["needsGB"];
+	        this.budgetGB = source["budgetGB"];
+	        this.budgetSource = source["budgetSource"];
 	    }
 	}
 	export class LanguageOption {

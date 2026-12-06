@@ -72,3 +72,12 @@ func memoryBudgetGB(h Hardware) float64 {
 	}
 	return h.RAMGB * 0.5
 }
+
+// memoryBudgetSource names where memoryBudgetGB comes from: the graphics
+// card when there is one, otherwise half of the system memory.
+func memoryBudgetSource(h Hardware) string {
+	if h.VRAMGB >= 1 {
+		return "gpu"
+	}
+	return "ram"
+}

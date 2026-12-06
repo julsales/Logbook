@@ -118,6 +118,15 @@ export function installStubs(scenario) {
       summary: 'Quick answers',
     },
     {
+      id: 'qwen3:14b',
+      installed: false,
+      compatible: false,
+      recommended: false,
+      embed: false,
+      weightGB: 9.3,
+      summary: 'Strong reasoning on a roomy machine',
+    },
+    {
       id: 'nomic-embed-text',
       installed: false,
       compatible: true,
@@ -374,8 +383,15 @@ export function installStubs(scenario) {
     ENEMModelStatus: async () => ({published: true, installed: false, questions: 0, classifier: ''}),
     SocraticModelStatus: async () => ({id: 'socratic', published: true, installed: false, weightGB: 2}),
     MachineSummary: async () => ({ramGB: 15.6, vramGB: 8}),
-    ListDownloadableModels: async () => models,
-    ListChatModelChoices: async () => models.filter((model) => !model.embed),
+    ListDownloadableModels: async () =>
+      models.map((model) =>
+        model.embed ? model : {...model, needsGB: model.weightGB * 1.1 + 0.2, budgetGB: 8, budgetSource: 'gpu'},
+      ),
+    // What the app adds to each choice: why it fits this machine's 8 GB card.
+    ListChatModelChoices: async () =>
+      models
+        .filter((model) => !model.embed)
+        .map((model) => ({...model, needsGB: model.weightGB * 1.1 + 0.2, budgetGB: 8, budgetSource: 'gpu'})),
     SelectedChatModel: async () => 'gemma3:4b',
     RecommendedChatModel: async () => 'gemma3:4b',
     StartModelPull: async () => 'job',

@@ -341,6 +341,11 @@ h2 {
   font-weight: 400;
 }
 
+.live-markdown-editor .cm-md-highlight {
+  border-radius: 2px;
+  background: var(--sel);
+}
+
 .live-markdown-editor .cm-md-strikethrough {
   text-decoration: line-through;
   color: var(--text-muted);

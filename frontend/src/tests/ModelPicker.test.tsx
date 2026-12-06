@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import {act, cleanup, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModelPicker} from '../components/ModelPicker';
-import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT} from '../lib/chatModel';
+import noteCss from '../styles/note.css?raw';
+import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT, CHAT_MODEL_INSTALL_EVENT, fitText} from '../lib/chatModel';
 import {emitWorkspaceOpened} from '../lib/workspaceEvents';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
@@ -69,7 +70,7 @@ describe('ModelPicker', () => {
     await act(async () => resolve([{id: 'qwen3:8b', compatible: true, recommended: true, installed: true}]));
     expect(screen.getByRole('option', {name: /qwen3:4b/})).toBeInTheDocument();
   });
-  it('keeps language guidance out of the corner picker', async () => {
+  it('keeps language guidance out of the picker', async () => {
     mocks.listChatModelChoices.mockResolvedValueOnce([
       {
         id: 'qwen3:8b',
@@ -86,7 +87,7 @@ describe('ModelPicker', () => {
     await user.click(button);
     expect(screen.queryByText(/Japanese/)).not.toBeInTheDocument();
   });
-  it('shows the selected model in the corner control', async () => {
+  it('shows the selected model on the chip', async () => {
     render(<ModelPicker />);
     expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:8b');
   });
@@ -261,5 +262,124 @@ describe('ModelPicker', () => {
     expect(seen).toEqual(['qwen3:4b']);
     expect(screen.getByRole('button', {name: /^Chat model/})).toHaveTextContent('qwen3:4b');
     window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
+  });
+
+  it('marks the model in use with a check and the words, apart from its name', async () => {
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+
+    const current = screen.getByRole('option', {name: /qwen3:8b/, selected: true});
+    const badge = within(current).getByText('Using this');
+    expect(badge).toHaveClass('lb-mpcur');
+    expect(badge.querySelector('svg')).not.toBeNull();
+    // The name is the model id alone, in the machine font.
+    expect(current.querySelector('.machine-text')).toHaveTextContent(/^qwen3:8b$/);
+    expect(screen.getAllByText('Using this')).toHaveLength(1);
+  });
+
+  it('says why each model fits this machine, or does not', async () => {
+    mocks.listChatModelChoices.mockResolvedValue([
+      {
+        id: 'qwen3:14b',
+        compatible: true,
+        recommended: true,
+        installed: true,
+        weightGB: 9.3,
+        summary: 'Strong reasoning',
+        needsGB: 10.43,
+        budgetGB: 16,
+        budgetSource: 'gpu',
+      },
+      {
+        id: 'qwen3:8b',
+        compatible: true,
+        recommended: false,
+        installed: true,
+        weightGB: 5.2,
+        needsGB: 5.92,
+        budgetGB: 16,
+        budgetSource: 'gpu',
+      },
+      {
+        id: 'qwen3:30b',
+        compatible: false,
+        recommended: false,
+        installed: false,
+        weightGB: 19,
+        needsGB: 21.1,
+        budgetGB: 16,
+        budgetSource: 'gpu',
+      },
+    ]);
+    mocks.selectedChatModel.mockResolvedValue('qwen3:14b');
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+
+    const best = within(screen.getByRole('group', {name: 'Best for this machine'})).getByRole('option');
+    expect(best).toHaveTextContent('qwen3:14b');
+    expect(best).toHaveTextContent('Strong reasoning');
+    expect(best).toHaveTextContent('9.3 GB · Fits in 16 GB GPU');
+    expect(screen.getByRole('option', {name: /qwen3:30b/})).toHaveTextContent(
+      '19.0 GB · Needs about 22 GB, more than the 16 GB GPU',
+    );
+  });
+
+  it('names system memory when there is no graphics card, and stays plain without figures', () => {
+    expect(fitText({compatible: true, needsGB: 3, budgetGB: 7.5, budgetSource: 'ram'})).toBe(
+      'Fits in 7.5 GB of memory',
+    );
+    expect(fitText({compatible: true})).toBe('Fits this machine');
+    expect(fitText({compatible: false})).toBe('May not fit this machine');
+  });
+
+  it('explains the amber dot in words on the row and in a legend', async () => {
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+
+    const missing = screen.getByRole('option', {name: /qwen3:4b/});
+    expect(within(missing).getByText('Not on this machine yet')).toBeInTheDocument();
+    expect(missing.querySelector('.lb-mpdot')).toHaveAttribute('aria-hidden', 'true');
+    expect(
+      screen.getByText('Not on this machine yet. Choose it here, then download it in Settings.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no legend when every model is on this machine', async () => {
+    mocks.listChatModelChoices.mockResolvedValue([
+      {id: 'qwen3:8b', compatible: true, recommended: true, installed: true},
+    ]);
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    await user.click(await screen.findByRole('button', {name: /^Chat model/}));
+    expect(screen.queryByText(/then download it in Settings/)).not.toBeInTheDocument();
+  });
+
+  it('wraps a long description instead of cutting it', () => {
+    const body = (selector: string) =>
+      noteCss.match(new RegExp(`\\n  ${selector.replace('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+    for (const selector of ['.lb-mpd', '.lb-mpn']) {
+      expect(body(selector), selector).toMatch(/overflow-wrap: anywhere/);
+      expect(body(selector), selector).not.toMatch(/text-overflow|white-space: nowrap/);
+    }
+    expect(body('.lb-mp')).toMatch(/max-width: calc\(100vw - 32px\)/);
+  });
+
+  it('opens with the keyboard, picks with Enter and closes', async () => {
+    const user = userEvent.setup();
+    render(<ModelPicker />);
+    const chip = await screen.findByRole('button', {name: /^Chat model/});
+    chip.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('listbox', {name: 'Chat models'})).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('option', {name: /qwen3:8b/})).toHaveFocus());
+
+    await user.keyboard('{End}');
+    expect(screen.getByRole('option', {name: /qwen3:14b/})).toHaveFocus();
+    await user.keyboard('{Home}{Enter}');
+    await waitFor(() => expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:8b'));
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
   });
 });
