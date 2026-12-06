@@ -1,3 +1,4 @@
+import {useLayoutEffect, useRef} from 'react';
 import type {ReactNode} from 'react';
 import type {Selection} from '../../lib/useSelection';
 import {Icon} from './Icon';
@@ -10,9 +11,23 @@ type SelectionBarProps = {
 
 /** "3 selected" with the actions on the selection. It shows once a row is selected. */
 export function SelectionBar({selection, children}: SelectionBarProps) {
-  if (selection.count === 0) return null;
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = selection.count > 0;
+
+  // A toast rises above the bar of a page (not the drawer's): the page says
+  // the bar is there, so the stylesheet needs no :has() over the whole view.
+  useLayoutEffect(() => {
+    const main = shown ? ref.current?.closest('.lb-view')?.closest<HTMLElement>('.lb-main') : null;
+    if (!main) return;
+    main.dataset.selbar = 'true';
+    return () => {
+      delete main.dataset.selbar;
+    };
+  }, [shown]);
+
+  if (!shown) return null;
   return (
-    <div className="lb-selbar" role="toolbar" aria-label="Selection">
+    <div className="lb-selbar" role="toolbar" aria-label="Selection" ref={ref}>
       <button
         className="lb-ib"
         type="button"
