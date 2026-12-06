@@ -248,3 +248,36 @@ func TestListDueForNotesWithNoNotesIsEmpty(t *testing.T) {
 		t.Fatalf("due cards = %#v, want an empty list", due)
 	}
 }
+
+func TestListDueSkipsCardsOfNotesInTheTrash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	reviewService := NewService(provider)
+	noteService := notes.NewService(provider)
+
+	note, err := noteService.Create("Review", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	flashcardID := insertFlashcard(t, fixture, note.ID, "Front", "Back")
+	if _, err := reviewService.CreateForFlashcard(note.ID, flashcardID, fixture.DB()); err != nil {
+		t.Fatalf("CreateForFlashcard() error = %v", err)
+	}
+	item, err := noteService.TrashNote(note.ID, time.Now())
+	if err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+
+	if due, _ := reviewService.ListDue(10); len(due) != 0 {
+		t.Fatalf("ListDue() = %+v, want no card of a trashed note", due)
+	}
+	if due, _ := reviewService.ListDueForNotes([]int64{note.ID}, 10); len(due) != 0 {
+		t.Fatalf("ListDueForNotes() = %+v, want no card of a trashed note", due)
+	}
+	if _, err := noteService.RestoreNote(item.ID); err != nil {
+		t.Fatalf("RestoreNote() error = %v", err)
+	}
+	if due, _ := reviewService.ListDue(10); len(due) != 1 {
+		t.Fatalf("ListDue() after restore = %+v, want the card back", due)
+	}
+}

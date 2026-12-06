@@ -11,7 +11,7 @@ type DeleteNotebookDialogProps = {
   onClose: () => void;
 };
 
-/** Asks before a notebook is deleted, and says what happens to its notes. */
+/** Asks before a notebook goes to the trash, and says it can be restored. */
 export function DeleteNotebookDialog({notebook, onConfirm, onClose}: DeleteNotebookDialogProps) {
   const titleId = useId();
   const [error, setError] = useState('');
@@ -33,8 +33,8 @@ export function DeleteNotebookDialog({notebook, onConfirm, onClose}: DeleteNoteb
       </div>
       <p className="lb-lbl">
         {notebook.noteCount === 0
-          ? 'This notebook has no notes. Only its empty folder is removed.'
-          : `Its ${countLabel(notebook.noteCount, 'note')} ${notebook.noteCount === 1 ? 'moves' : 'move'} to Loose notes. No note is deleted.`}
+          ? 'It goes to the trash. You can restore it for 30 days.'
+          : `It goes to the trash with its ${countLabel(notebook.noteCount, 'note')}. You can restore it for 30 days.`}
       </p>
       {error ? (
         <p className="lb-alert" role="alert">

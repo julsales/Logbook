@@ -30,6 +30,7 @@ import (
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
+	"logbook/internal/trash"
 	"logbook/internal/workspace"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -73,6 +74,7 @@ type App struct {
 	studystats    *studystats.Service
 	summaries     *summaries.Service
 	tags          *tags.Service
+	trash         *trash.Service
 	watcher       *notes.Watcher
 	workspaces    *workspace.Service
 }
@@ -115,6 +117,7 @@ func newApp(logger *slog.Logger) *App {
 	if err != nil {
 		appDataRoot = ""
 	}
+	notebookService := notebooks.NewService(workspaces, noteService)
 	app := &App{
 		language:      language,
 		contextWindow: contextWindow,
@@ -125,7 +128,7 @@ func newApp(logger *slog.Logger) *App {
 		flashcards:    flashcardService,
 		generalchat:   generalChatService,
 		ingest:        ingest.NewService(noteService, workspaces),
-		notebooks:     notebooks.NewService(workspaces, noteService),
+		notebooks:     notebookService,
 		logger:        logger,
 		notes:         noteService,
 		picked:        appinfra.NewPickedPaths(),
@@ -140,6 +143,7 @@ func newApp(logger *slog.Logger) *App {
 		studystats:    studystats.NewService(workspaces),
 		summaries:     summaries.NewService(workspaces, noteService, aiCompleter, logger),
 		tags:          tags.NewService(workspaces),
+		trash:         trash.NewService(noteService, notebookService),
 		workspaces:    workspaces,
 	}
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
@@ -235,6 +239,7 @@ func (a *App) startWatcher(metadata workspace.WorkspaceMetadata) {
 	if a.ragSync != nil {
 		a.ragSync.Start()
 	}
+	a.purgeTrashInBackground()
 }
 
 func (a *App) CancelOperation(jobID string) {
@@ -333,10 +338,6 @@ func (a *App) UpdateNoteWithHash(req notes.SaveRequest) (notes.SaveResult, error
 
 func (a *App) GetRecoverySnapshot(snapshotID string) (notes.RecoverySnapshot, error) {
 	return a.notes.GetRecoverySnapshot(snapshotID)
-}
-
-func (a *App) DeleteNote(id int64) error {
-	return a.notes.Delete(id)
 }
 
 func (a *App) ListNotes() ([]notes.Summary, error) {

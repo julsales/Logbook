@@ -124,6 +124,7 @@ FROM review_items ri
 INNER JOIN flashcards f ON f.id = json_extract(ri.payload_json, '$.flashcard_id')
 WHERE ri.item_type = ? AND COALESCE(ri.due_at, '') <= ?
   AND (? = '' OR ri.note_id IN (SELECT value FROM json_each(?)))
+  AND ri.note_id NOT IN (SELECT id FROM notes WHERE trash_item_id IS NOT NULL)
 ORDER BY ri.due_at ASC, ri.id ASC
 LIMIT ?
 `, itemTypeFlashcard, now, noteIDsJSON, noteIDsJSON, limit)

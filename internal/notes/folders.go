@@ -119,6 +119,11 @@ func (s *Service) MoveToFolder(id int64, folder string) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
+	if itemID, err := repo.trashItemOf(id); err != nil {
+		return Note{}, err
+	} else if itemID != 0 {
+		return Note{}, fmt.Errorf("%w: note %d", ErrInTrash, id)
+	}
 	if note.SourcePath == "" {
 		return Note{}, fmt.Errorf("note %d has no Markdown file to move", id)
 	}
@@ -211,36 +216,6 @@ func (s *Service) RenameFolder(oldFolder string, newFolder string) error {
 		return recoverMutation(err, os.Rename(newFull, oldFull))
 	}
 	return nil
-}
-
-// RemoveEmptyFolder removes folder when it holds nothing but empty folders.
-// It reports false, and removes nothing, when any file is left inside.
-func (s *Service) RemoveEmptyFolder(folder string) (bool, error) {
-	s.pathMu.Lock()
-	defer s.pathMu.Unlock()
-
-	_, metadata, err := s.currentWorkspace()
-	if err != nil {
-		return false, err
-	}
-	if folder == "" {
-		return false, fmt.Errorf("a folder name is required")
-	}
-	full, err := ResolveFolder(metadata.FilesPath, folder)
-	if err != nil {
-		return false, err
-	}
-	info, err := os.Lstat(full)
-	if os.IsNotExist(err) {
-		return true, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("inspect folder: %w", err)
-	}
-	if !info.IsDir() {
-		return false, nil
-	}
-	return removeEmptyTree(full)
 }
 
 // removeEmptyTree deletes dir bottom-up with os.Remove, which fails on

@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
   createDefaultWorkspace: vi.fn(),
   createDefaultWorkspaceWithFilesDir: vi.fn(),
   createTag: vi.fn(),
-  deleteNote: vi.fn(),
+  trashNotes: vi.fn(),
   detachTag: vi.fn(),
   getNote: vi.fn(),
   importFile: vi.fn(),
@@ -45,7 +45,7 @@ const mocks = vi.hoisted(() => ({
   availableNotebookName: vi.fn(async (name: string) => name),
   createNotebook: vi.fn(),
   createNoteInNotebook: vi.fn(),
-  deleteNotebook: vi.fn(),
+  trashNotebook: vi.fn(),
   setNotebookFavorite: vi.fn(async () => undefined),
   listTagsForNote: vi.fn(),
   logFilePath: vi.fn(),
@@ -147,7 +147,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CreateDefaultWorkspace: mocks.createDefaultWorkspace,
   CreateDefaultWorkspaceWithFilesDir: mocks.createDefaultWorkspaceWithFilesDir,
   CreateTag: mocks.createTag,
-  DeleteNote: mocks.deleteNote,
+  TrashNotes: mocks.trashNotes,
   DetachTag: mocks.detachTag,
   GetNote: mocks.getNote,
   ImportFile: mocks.importFile,
@@ -174,7 +174,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   AvailableNotebookName: mocks.availableNotebookName,
   CreateNotebook: mocks.createNotebook,
   CreateNoteInNotebook: mocks.createNoteInNotebook,
-  DeleteNotebook: mocks.deleteNotebook,
+  TrashNotebook: mocks.trashNotebook,
   SetNotebookFavorite: mocks.setNotebookFavorite,
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: mocks.listReviewHistory,
@@ -243,7 +243,7 @@ afterEach(() => {
   mocks.availableNotebookName.mockImplementation(async (name: string) => name);
   mocks.setNotebookFavorite.mockResolvedValue(undefined);
   mocks.listTagsForNote.mockResolvedValue([]);
-  mocks.deleteNote.mockResolvedValue(undefined);
+  mocks.trashNotes.mockResolvedValue({items: []});
   mocks.removeNoteFromWorkspace.mockResolvedValue(undefined);
   mocks.syncBodyTags.mockResolvedValue([]);
   mocks.openDefaultWorkspace.mockResolvedValue({
@@ -404,7 +404,7 @@ describe('Logbook app shell', () => {
 
     await waitFor(() => {
       expect(mocks.removeNoteFromWorkspace).toHaveBeenCalledWith(41);
-      expect(mocks.deleteNote).not.toHaveBeenCalled();
+      expect(mocks.trashNotes).not.toHaveBeenCalled();
       expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
     });
   });
@@ -2123,9 +2123,9 @@ describe('Logbook app shell', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('deletes a notebook only after the confirmation and says when its folder stays', async () => {
+    it('moves a notebook to the trash only after the confirmation', async () => {
       withShelf();
-      mocks.deleteNotebook.mockResolvedValue({movedNotes: 1, folderKept: true});
+      mocks.trashNotebook.mockResolvedValue({id: 1, kind: 'notebook', name: 'Biology', noteCount: 1, noteIds: [1]});
       const user = userEvent.setup();
       render(<App />);
 
@@ -2133,12 +2133,12 @@ describe('Logbook app shell', () => {
       await user.click(await screen.findByRole('button', {name: 'More actions'}));
       await user.click(screen.getByRole('menuitem', {name: 'Delete notebook'}));
       const dialog = screen.getByRole('dialog', {name: 'Delete Biology?'});
-      expect(dialog).toHaveTextContent('Its 1 note moves to Loose notes. No note is deleted.');
-      expect(mocks.deleteNotebook).not.toHaveBeenCalled();
+      expect(dialog).toHaveTextContent('It goes to the trash with its 1 note. You can restore it for 30 days.');
+      expect(mocks.trashNotebook).not.toHaveBeenCalled();
 
       await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(mocks.deleteNotebook).not.toHaveBeenCalled();
+      expect(mocks.trashNotebook).not.toHaveBeenCalled();
 
       await user.click(screen.getByRole('button', {name: 'More actions'}));
       await user.click(screen.getByRole('menuitem', {name: 'Delete notebook'}));
@@ -2146,11 +2146,8 @@ describe('Logbook app shell', () => {
         within(screen.getByRole('dialog', {name: 'Delete Biology?'})).getByRole('button', {name: 'Delete notebook'}),
       );
 
-      expect(mocks.deleteNotebook).toHaveBeenCalledWith('Biology');
-      expect(
-        await screen.findByText(/Biology still has files that are not notes, so its folder stays/),
-      ).toBeInTheDocument();
-      expect(screen.getByRole('heading', {level: 1, name: 'Notebooks'})).toBeInTheDocument();
+      expect(mocks.trashNotebook).toHaveBeenCalledWith('Biology');
+      expect(await screen.findByRole('heading', {level: 1, name: 'Notebooks'})).toBeInTheDocument();
     });
 
     it('marks a favourite from Today and reads the shelf again', async () => {

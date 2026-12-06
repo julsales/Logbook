@@ -299,14 +299,14 @@ describe('NotebookDialog', () => {
 });
 
 describe('DeleteNotebookDialog', () => {
-  it('says the notes are kept and deletes only after the confirmation', async () => {
+  it('says the notebook goes to the trash and deletes only after the confirmation', async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn(async (): Promise<string | void> => undefined);
     const onClose = vi.fn();
     render(<DeleteNotebookDialog notebook={shelf[0]} onConfirm={onConfirm} onClose={onClose} />);
 
     const dialog = screen.getByRole('dialog', {name: 'Delete Biology?'});
-    expect(dialog).toHaveTextContent('Its 4 notes move to Loose notes. No note is deleted.');
+    expect(dialog).toHaveTextContent('It goes to the trash with its 4 notes. You can restore it for 30 days.');
     // Cancel has the focus, so Enter cannot delete by accident.
     expect(within(dialog).getByRole('button', {name: 'Cancel'})).toHaveFocus();
     expect(onConfirm).not.toHaveBeenCalled();

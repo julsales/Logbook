@@ -7,8 +7,6 @@ import {
   CreateNotebook,
   CreateNotebookSection,
   CreateTag,
-  DeleteNote,
-  DeleteNotebook,
   DetachTag,
   ExportNotebook,
   GetNote,
@@ -19,6 +17,8 @@ import {
   OpenDefaultWorkspace,
   RenameNotebook,
   SetNotebookColor,
+  TrashNotebook,
+  TrashNotes,
   UpdateNoteWithHash,
 } from '../wailsjs/go/main/App';
 import {AIPanel} from './components/AIPanel';
@@ -442,7 +442,7 @@ function App() {
     if (!selectedNote) return;
     const noteID = selectedNote.id;
     try {
-      await DeleteNote(noteID);
+      await TrashNotes([noteID]);
       setOpenTabs((current) => current.filter((tab) => tab.id !== noteID));
       setSelectedNote(null);
       setSelectedTags([]);
@@ -586,15 +586,11 @@ function App() {
 
   async function deleteNotebook(notebook: Notebook): Promise<string | void> {
     try {
-      const result = await DeleteNotebook(notebook.name);
+      await TrashNotebook(notebook.name);
       setNotebookToDelete(null);
       setOpenNotebook(null);
       setAppView('notebooks');
-      setNotice(
-        result.folderKept
-          ? `${notebook.name} still has files that are not notes, so its folder stays in your workspace. Its notes are in Loose notes.`
-          : null,
-      );
+      setNotice(null);
       await refreshNotes();
     } catch (err) {
       await refreshNotes();

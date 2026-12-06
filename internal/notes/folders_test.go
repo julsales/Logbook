@@ -177,32 +177,6 @@ func TestRenameFolderRefusesAnExistingDestination(t *testing.T) {
 	}
 }
 
-func TestRemoveEmptyFolderKeepsFoldersThatStillHoldFiles(t *testing.T) {
-	service, filesDir := newFolderService(t)
-	if err := os.MkdirAll(filepath.Join(filesDir, "Empty", "Section"), 0o700); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(filesDir, "Busy", "Section"), 0o700); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-	keep := filepath.Join(filesDir, "Busy", "Section", "drawing.png")
-	if err := os.WriteFile(keep, []byte("png"), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	removed, err := service.RemoveEmptyFolder("Empty")
-	if err != nil || !removed {
-		t.Fatalf("RemoveEmptyFolder(Empty) = %v, %v; want removed", removed, err)
-	}
-	removed, err = service.RemoveEmptyFolder("Busy")
-	if err != nil || removed {
-		t.Fatalf("RemoveEmptyFolder(Busy) = %v, %v; want kept", removed, err)
-	}
-	if _, err := os.Stat(keep); err != nil {
-		t.Fatalf("user file was deleted: %v", err)
-	}
-}
-
 func TestFreePathSkipsFilesOnDiskAndIndexedPaths(t *testing.T) {
 	service, filesDir := newFolderService(t)
 	if err := os.WriteFile(filepath.Join(filesDir, "Reading list.md"), []byte("x"), 0o600); err != nil {

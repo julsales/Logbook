@@ -18,7 +18,8 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0001](docs/decisions/0001-data-ownership-and-recovery.md) Data ownership and recovery
 - [0002](docs/decisions/0002-import-and-pdf-scope.md) Import and PDF scope
 - [0047](docs/decisions/0047-first-run-setup-shows-once.md) First-run setup shows once
-- [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder
+- [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder ([0052](docs/decisions/0052-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md))
+- [0052](docs/decisions/0052-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md) Deleted notebooks and notes go to a trash for 30 days
 - [0050](docs/decisions/0050-note-text-size-is-a-saved-preference.md) Note text size is a saved preference
 
 **Study features**

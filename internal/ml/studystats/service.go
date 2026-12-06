@@ -95,7 +95,8 @@ func (s *Service) cardIndicators(db *sql.DB, area func(string) *AreaIndicator) e
 SELECT f.enem_area, ri.payload_json
 FROM flashcards f
 INNER JOIN review_items ri ON ri.item_type = 'flashcard' AND json_extract(ri.payload_json, '$.flashcard_id') = f.id
-WHERE f.enem_area <> ''`)
+WHERE f.enem_area <> ''
+  AND f.note_id NOT IN (SELECT id FROM notes WHERE trash_item_id IS NOT NULL)`)
 	if err != nil {
 		return fmt.Errorf("list enem cards: %w", err)
 	}
@@ -140,7 +141,8 @@ SELECT f.enem_area, rl.result
 FROM review_logs rl
 INNER JOIN review_items ri ON ri.id = rl.review_item_id
 INNER JOIN flashcards f ON f.id = json_extract(ri.payload_json, '$.flashcard_id')
-WHERE f.enem_area <> ''`)
+WHERE f.enem_area <> ''
+  AND f.note_id NOT IN (SELECT id FROM notes WHERE trash_item_id IS NOT NULL)`)
 	if err != nil {
 		return fmt.Errorf("list enem reviews: %w", err)
 	}

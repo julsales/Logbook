@@ -52,11 +52,11 @@ type Notebook struct {
 	Sections    []Section `json:"sections"`
 }
 
-// DeleteResult says what deleting a notebook did. FolderKept is true when the
-// folder still holds files that are not notes, so it was left in place.
-type DeleteResult struct {
-	MovedNotes int  `json:"movedNotes"`
-	FolderKept bool `json:"folderKept"`
+// Metadata is what SQLite keeps about a notebook folder.
+type Metadata struct {
+	Color       string `json:"color"`
+	Favorite    bool   `json:"favorite"`
+	FavoritedAt string `json:"favoritedAt"`
 }
 
 // Placement returns the notebook and section a note file belongs to. Both are

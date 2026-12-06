@@ -26,3 +26,10 @@ func TestFileStatusFieldsUseDomainType(t *testing.T) {
 		})
 	}
 }
+
+func TestUniqueIDsKeepsTheFirstOrder(t *testing.T) {
+	got := UniqueIDs([]int64{3, 1, 3, 2, 1})
+	if len(got) != 3 || got[0] != 3 || got[1] != 1 || got[2] != 2 {
+		t.Fatalf("UniqueIDs() = %v, want [3 1 2]", got)
+	}
+}
