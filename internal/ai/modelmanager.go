@@ -18,8 +18,28 @@ type ModelManager struct {
 	logger *slog.Logger
 	emit   func(event string, payload map[string]any)
 
-	mu   sync.Mutex
-	jobs map[string]context.CancelFunc
+	mu          sync.Mutex
+	jobs        map[string]context.CancelFunc
+	onInstalled func(model string)
+}
+
+// SetOnInstalled registers a callback fired, before the terminal "done" event
+// of the model, each time a pull finishes successfully (a chat model pull can
+// also finish the embedding model). It must be cheap and non-blocking, and is
+// set once at wiring time.
+func (m *ModelManager) SetOnInstalled(fn func(model string)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onInstalled = fn
+}
+
+func (m *ModelManager) installed(model string) {
+	m.mu.Lock()
+	fn := m.onInstalled
+	m.mu.Unlock()
+	if fn != nil {
+		fn(model)
+	}
 }
 
 func NewModelManager(logger *slog.Logger, emit func(event string, payload map[string]any)) *ModelManager {
@@ -133,6 +153,7 @@ func (m *ModelManager) runPull(ctx context.Context, runtime *Runtime, jobID, mod
 		m.emitEvent("model:pull", map[string]any{"model": modelID, "status": status})
 		return
 	}
+	m.installed(modelID)
 	done := map[string]any{"model": modelID, "status": "done"}
 	if embed != "" {
 		// The job goes on with the embedding model; the UI keeps the job.
@@ -169,6 +190,7 @@ func (m *ModelManager) pullEmbed(ctx context.Context, puller *Puller, chatID str
 	err := puller.PullOne(ctx, EmbedModel, m.progress)
 	switch {
 	case err == nil:
+		m.installed(EmbedModel)
 		m.emitEvent("model:pull", map[string]any{"model": EmbedModel, "status": "done"})
 	case ctx.Err() != nil:
 		m.emitEvent("model:pull", map[string]any{"model": EmbedModel, "status": "canceled"})
