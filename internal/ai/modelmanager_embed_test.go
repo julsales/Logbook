@@ -101,6 +101,16 @@ func (r *pullRecorder) snapshot() []map[string]any {
 
 func startFakePull(t *testing.T, fake *fakeOllama, model string) (*ModelManager, *pullRecorder, string) {
 	t.Helper()
+	mgr, rec, rt := newFakePullManager(t, fake)
+	job, err := mgr.StartPull(rt, model)
+	if err != nil {
+		t.Fatalf("StartPull(%q) error = %v", model, err)
+	}
+	return mgr, rec, job
+}
+
+func newFakePullManager(t *testing.T, fake *fakeOllama) (*ModelManager, *pullRecorder, *Runtime) {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(fake.handler))
 	t.Cleanup(srv.Close)
 	rec := &pullRecorder{ended: make(chan struct{})}
@@ -114,11 +124,7 @@ func startFakePull(t *testing.T, fake *fakeOllama, model string) (*ModelManager,
 			return &noopProcessHandle{}, nil
 		},
 	}, logger)
-	job, err := mgr.StartPull(rt, model)
-	if err != nil {
-		t.Fatalf("StartPull(%q) error = %v", model, err)
-	}
-	return mgr, rec, job
+	return mgr, rec, rt
 }
 
 func waitEnded(t *testing.T, rec *pullRecorder) {
@@ -252,5 +258,49 @@ func TestStartPull_embedFailureKeepsChatSuccessAndReportsTheError(t *testing.T) 
 		if payload["model"] == "qwen3:4b" && payload["status"] == "error" {
 			t.Fatalf("chat download reported as failed: %v", payload)
 		}
+	}
+}
+
+func TestStartPull_reportsEachInstalledModel(t *testing.T) {
+	fake := &fakeOllama{}
+	mgr, rec, rt := newFakePullManager(t, fake)
+	var mu sync.Mutex
+	var installed []string
+	mgr.SetOnInstalled(func(model string) {
+		mu.Lock()
+		defer mu.Unlock()
+		installed = append(installed, model)
+	})
+	if _, err := mgr.StartPull(rt, "qwen3:4b"); err != nil {
+		t.Fatalf("StartPull() error = %v", err)
+	}
+	waitEnded(t, rec)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(installed) != 2 || installed[0] != "qwen3:4b" || installed[1] != EmbedModel {
+		t.Fatalf("installed = %v, want the chat model then %s", installed, EmbedModel)
+	}
+}
+
+func TestStartPull_doesNotReportAFailedOrCanceledPull(t *testing.T) {
+	fake := &fakeOllama{failPull: EmbedModel}
+	mgr, rec, rt := newFakePullManager(t, fake)
+	var mu sync.Mutex
+	var installed []string
+	mgr.SetOnInstalled(func(model string) {
+		mu.Lock()
+		defer mu.Unlock()
+		installed = append(installed, model)
+	})
+	if _, err := mgr.StartPull(rt, EmbedModel); err != nil {
+		t.Fatalf("StartPull() error = %v", err)
+	}
+	waitEnded(t, rec)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(installed) != 0 {
+		t.Fatalf("installed = %v, want none after a failed pull", installed)
 	}
 }
