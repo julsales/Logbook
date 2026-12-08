@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sync"
+	"time"
 	"unicode/utf8"
 
 	"logbook/internal/ai"
@@ -32,6 +32,8 @@ const (
 	baseQuestionsPerNote = 4
 	// quizSize is the most derived questions one quiz attempt serves.
 	quizSize = 10
+	// judgeStatusTimeout bounds asking Ollama which models it has.
+	judgeStatusTimeout = 10 * time.Second
 	// queryRunes bounds the note text sent to the embedding model.
 	queryRunes = 2000
 
@@ -115,16 +117,17 @@ type Service struct {
 	emit       func(event string, payload any)
 	logger     *slog.Logger
 	judging    Judging
-	// judged keeps one judged generation at a time, so a second job does not
-	// load its generator next to the judge of the first.
-	judged sync.Mutex
+	// judged is the turn of one judged generation at a time, so a second job
+	// does not load its generator next to the judge of the first. A channel,
+	// so that a job waiting for it can still be canceled.
+	judged chan struct{}
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, dataset Dataset, generator derived.Generator, filter Filter, cards *flashcards.Service, quizService *quizzes.Service, logger *slog.Logger) *Service {
 	if filter == nil {
 		filter = Unfiltered{}
 	}
-	return &Service{workspaces: workspaces, notes: noteService, dataset: dataset, generator: generator, filter: filter, flashcards: cards, quizzes: quizService, logger: logger}
+	return &Service{workspaces: workspaces, notes: noteService, dataset: dataset, generator: generator, filter: filter, flashcards: cards, quizzes: quizService, logger: logger, judged: make(chan struct{}, 1)}
 }
 
 func (s *Service) SetJobStarter(jobs JobStarter)                { s.jobs = jobs }
@@ -264,7 +267,9 @@ func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ct
 	if s.model == nil || !s.model.Installed() {
 		return "", ErrNoModel
 	}
-	checking, err := s.requireJudge(context.Background(), modelID)
+	statusCtx, cancel := context.WithTimeout(context.Background(), judgeStatusTimeout)
+	defer cancel()
+	checking, err := s.requireJudge(statusCtx, modelID)
 	if err != nil {
 		return "", err
 	}
@@ -302,10 +307,16 @@ func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, mod
 	var candidates quizCandidates
 	if checking.judge != "" {
 		// Generator and judge take turns in memory, and none stays after.
-		s.judged.Lock()
-		defer s.judged.Unlock()
+		select {
+		case s.judged <- struct{}{}:
+		case <-ctx.Done():
+			return done, quizCandidates{}, ctx.Err()
+		}
+		defer func() { <-s.judged }()
 		defer func() { _ = s.judging.Runner.Release(ctx, modelID, checking.judge, ai.EmbedModel) }()
-		if err := s.judging.Runner.Release(ctx, checking.judge); err != nil {
+		// Only a judge that stays in memory stops here; Ollama not answering is
+		// reported by the generation itself.
+		if err := s.judging.Runner.Release(ctx, checking.judge); errors.Is(err, judge.ErrNotFreed) {
 			return done, quizCandidates{}, err
 		}
 	}

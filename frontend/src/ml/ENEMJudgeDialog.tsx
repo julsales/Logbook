@@ -23,9 +23,9 @@ type ENEMJudgeDialogProps = {
 export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEMJudgeDialogProps) {
   const t = useT();
   const titleId = useId();
-  const download = useJudgeDownload();
-  const mine = block.kind === 'missing' && download.model === block.model;
-  const stage = block.kind === 'unchecked' ? 'unchecked' : mine && download.stage !== 'idle' ? download.stage : 'missing';
+  const model = block.kind === 'missing' ? block.model : '';
+  const download = useJudgeDownload(model);
+  const stage = block.kind === 'unchecked' ? 'unchecked' : download.stage === 'idle' ? 'missing' : download.stage;
   const belowMinimum = block.kind === 'unchecked' && block.belowMinimum;
   const title = belowMinimum
     ? t('ml.judgeMinimumTitle')
@@ -80,7 +80,7 @@ export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEM
         </div>
       ) : null}
 
-      {mine && download.error ? (
+      {download.error ? (
         <p className="lb-alert" role="alert">
           {download.error}
         </p>
@@ -97,7 +97,7 @@ export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEM
             {t('ml.judgeCreate')}
           </button>
         ) : stage === 'downloading' ? (
-          <button className="lb-btn" type="button" data-autofocus onClick={cancelJudgeDownload}>
+          <button className="lb-btn" type="button" data-autofocus onClick={() => cancelJudgeDownload(model)}>
             {t('quiz.stopDownload')}
           </button>
         ) : block.kind === 'missing' ? (

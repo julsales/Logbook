@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +18,10 @@ const (
 	// unloadPoll is how often UnloadModel looks whether the model is gone.
 	unloadPoll = 100 * time.Millisecond
 )
+
+// ErrStillLoaded means a model stayed in memory after it was asked to unload,
+// as when another request keeps it busy.
+var ErrStillLoaded = errors.New("model is still loaded")
 
 // CompleteJudge asks a local model to check generated content: the system and
 // user messages are sent as given (no output language directive, which would
@@ -72,12 +77,15 @@ func (c *ChatClient) UnloadModel(ctx context.Context, modelID string) error {
 	}
 	for {
 		loaded, err := isLoaded(ctx, client, tagsURL, modelID)
+		if ctx.Err() != nil {
+			return fmt.Errorf("%s: %w", modelID, ErrStillLoaded)
+		}
 		if err != nil || !loaded {
 			return err
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("%s is still loaded: %w", modelID, ctx.Err())
+			return fmt.Errorf("%s: %w", modelID, ErrStillLoaded)
 		case <-time.After(unloadPoll):
 		}
 	}

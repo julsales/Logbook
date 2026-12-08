@@ -15,6 +15,7 @@ import (
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/judge"
 	"logbook/internal/ml/validity"
+	"logbook/internal/notes"
 	"logbook/internal/quizgen"
 	"logbook/internal/quizzes"
 )
@@ -105,12 +106,13 @@ func TestENEMQuizServesTheOriginalAsMultipleChoice(t *testing.T) {
 // judgeClient answers as Ollama would: a candidate whose command is in good
 // passes, every other one fails.
 type judgeClient struct {
-	good     string
-	broken   bool
-	calls    []string
-	sequence []string // what was loaded and freed, in order
-	onJudge  func()
-	mu       sync.Mutex
+	good      string
+	broken    bool
+	calls     []string
+	sequence  []string // what was loaded and freed, in order
+	onJudge   func()
+	unloadErr error
+	mu        sync.Mutex
 }
 
 func (c *judgeClient) note(event string) {
@@ -158,7 +160,7 @@ func (c *judgeClient) CompleteJudge(_ context.Context, model, _, user string, _ 
 
 func (c *judgeClient) UnloadModel(_ context.Context, model string) error {
 	c.note("unload " + model)
-	return nil
+	return c.unloadErr
 }
 
 // recordingCompleter notes when the generator is asked.
@@ -328,4 +330,87 @@ func TestNoJudgeIsAskedForAClassifierThatDoesNotReadOne(t *testing.T) {
 	if err != nil || status.Required {
 		t.Fatalf("JudgeStatus() = %+v, %v", status, err)
 	}
+}
+
+// cancelableJobs starts every job at once and hands out their cancels.
+type cancelableJobs struct {
+	done    chan error
+	cancels chan context.CancelFunc
+}
+
+func (c cancelableJobs) Start(_, _ string, run func(context.Context, func(int, int, string)) (string, error)) (string, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancels <- cancel
+	go func() {
+		_, err := run(ctx, func(int, int, string) {})
+		c.done <- err
+	}()
+	return "job", nil
+}
+
+func TestAJobWaitingForItsTurnCanBeCanceled(t *testing.T) {
+	judging, resume := make(chan struct{}), make(chan struct{})
+	client := &judgeClient{}
+	var once sync.Once
+	client.onJudge = func() {
+		once.Do(func() { close(judging); <-resume })
+	}
+	h := judgedHarness(t, client, "llama3.1:8b")
+	jobs := cancelableJobs{done: make(chan error, 2), cancels: make(chan context.CancelFunc, 2)}
+	h.service.SetJobStarter(jobs)
+	h.service.SetEmit(func(string, any) {})
+	for range 2 {
+		if _, err := h.service.StartGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+			t.Fatal(err)
+		}
+		if len(jobs.cancels) == 1 {
+			<-judging
+		}
+	}
+	<-jobs.cancels
+	cancelSecond := <-jobs.cancels
+	cancelSecond()
+	select {
+	case err := <-jobs.done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("waiting job ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the canceled job is still waiting for the first one")
+	}
+	close(resume)
+	if err := <-jobs.done; err != nil {
+		t.Fatalf("first job = %v", err)
+	}
+}
+
+func TestOllamaNotAnsweringIsNotReportedAsAFullMemory(t *testing.T) {
+	client := &judgeClient{unloadErr: errors.New("connection refused")}
+	h := judgedHarness(t, client, "llama3.1:8b")
+	_, _, err := h.service.generate(context.Background(), h.fixture.DB(), mustNote(t, h), "qwen3:1.7b", mustPlan(t, h), func(int, int, string) {})
+	if err == nil || errors.Is(err, judge.ErrNotFreed) {
+		t.Fatalf("generate() error = %v, want the underlying failure", err)
+	}
+	// It went on to the generator, and stopped at the swap it could not confirm.
+	if client.count("generate") != 1 || client.count("judge") != 0 {
+		t.Fatalf("sequence = %v", client.sequence)
+	}
+}
+
+func mustNote(t *testing.T, h *harness) notes.Note {
+	t.Helper()
+	note, err := h.service.notes.Get(h.noteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return note
+}
+
+func mustPlan(t *testing.T, h *harness) plan {
+	t.Helper()
+	planned, err := h.service.requireJudge(context.Background(), "qwen3:1.7b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return planned
 }

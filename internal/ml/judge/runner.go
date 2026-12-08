@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"logbook/internal/ai"
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/validity"
@@ -134,16 +135,22 @@ func (r *Runner) ask(ctx context.Context, judge string, item Item) (*Verdict, er
 }
 
 // Release frees the models, even when the job was canceled. It returns
-// ErrNotFreed when one of them is still in memory.
+// ErrNotFreed when one of them stays in memory, and the underlying error when
+// Ollama could not be asked.
 func (r *Runner) Release(ctx context.Context, modelIDs ...string) error {
 	var failed error
 	for _, modelID := range modelIDs {
 		unloadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unloadTimeout)
 		err := r.Client.UnloadModel(unloadCtx, modelID)
 		cancel()
-		if err != nil {
-			r.log("model unload failed", "model", modelID, "error", err)
+		if err == nil {
+			continue
+		}
+		r.log("model unload failed", "model", modelID, "error", err)
+		if errors.Is(err, ai.ErrStillLoaded) {
 			failed = fmt.Errorf("%w: %s", ErrNotFreed, modelID)
+		} else if failed == nil {
+			failed = fmt.Errorf("unload %s: %w", modelID, err)
 		}
 	}
 	return failed

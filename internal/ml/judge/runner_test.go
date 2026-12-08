@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
+	"logbook/internal/ai"
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
 )
@@ -32,7 +34,7 @@ func (f *fakeClient) CompleteJudge(_ context.Context, model, _, user string, _ j
 func (f *fakeClient) UnloadModel(_ context.Context, model string) error {
 	f.calls = append(f.calls, "unload "+model)
 	if model == f.stuck {
-		return errors.New("still loaded")
+		return fmt.Errorf("%s: %w", model, ai.ErrStillLoaded)
 	}
 	return nil
 }

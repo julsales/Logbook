@@ -40,7 +40,7 @@ The app also kept or dropped each candidate on its own, which is not the Best-of
 - Judging takes one request per candidate, twelve for a note, plus two model loads. A trial with one base question took 42 s to write three candidates with `qwen3:14b` and about 19 s to judge them with `llama3.1:8b` on an RTX 5060 Ti 16 GB.
 - Logbook-ML trains one judge classifier today, for `llama3.1:8b`. Qwen, Gemma and Mistral generators are checked by it. Llama generators, and computers that cannot load an 8B judge, get the original questions until a classifier for `qwen3:14b` or `ministral-3:8b` exists. `ministral-3:8b` is not in the app's model catalog, so a model carrying its classifier needs it added first.
 - Packing a model with several judges: `enem-model-pack -classifier a.json -judge-classifier b.json`, in order of preference.
-- A chat during a judged generation still loads the chat model next to the judge; Ollama decides what stays.
+- A chat during a judged generation still loads the chat model next to the judge; Ollama decides what stays. A chat that keeps the generator busy for more than 30 seconds when the judge should load fails the generation.
 - Timing was measured on one graphics card only (16 GB). A 16 GB computer without one passes, and an 8B judge on the processor is expected to be much slower.
 - A judge that does not answer at all, or a generator that cannot be unloaded, fails the generation instead of serving unchecked questions.
 - A base question longer than a quiz item allows (2000 characters, about 2% of the ENEM stems) cannot be served in a quiz when it is the fallback.

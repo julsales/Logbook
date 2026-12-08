@@ -125,8 +125,13 @@ func TestChatClient_UnloadModel_failsWhenTheModelStays(t *testing.T) {
 	client := psServer(t, "nomic-embed-text:latest", 1000, &unloads)
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	if err := client.UnloadModel(ctx, EmbedModel); err == nil {
-		t.Fatal("UnloadModel() = nil while the model is still loaded")
+	if err := client.UnloadModel(ctx, EmbedModel); !errors.Is(err, ErrStillLoaded) {
+		t.Fatalf("UnloadModel() = %v while the model is still loaded", err)
+	}
+	// Ollama not answering is another failure: nothing is known to be loaded.
+	gone := &ChatClient{Host: "127.0.0.1:1"}
+	if err := gone.UnloadModel(context.Background(), EmbedModel); err == nil || errors.Is(err, ErrStillLoaded) {
+		t.Fatalf("UnloadModel() without Ollama = %v", err)
 	}
 }
 

@@ -237,6 +237,40 @@ describe('QuizTab AI buttons', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('offers the download again when a downloaded judge was removed later', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'done'}));
+    await user.click(await screen.findByRole('button', {name: 'Not now'}));
+
+    // Removed in Settings since: the app reports it missing again.
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    expect(await screen.findByRole('button', {name: 'Download llama3.1:8b'})).toBeInTheDocument();
+  });
+
+  it('downloads a second judge while the first one is still downloading', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
+    await user.click(screen.getByRole('button', {name: 'Keep downloading in the background'}));
+
+    // The student picked another chat model, which needs another judge.
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'qwen3:14b', sizeGb: 9.3});
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:14b'}));
+
+    expect(mocks.startModelPull).toHaveBeenLastCalledWith('qwen3:14b');
+    expect(screen.getByRole('progressbar', {name: 'Downloading qwen3:14b'})).toBeInTheDocument();
+  });
+
   it('shows and stops the same download when the dialog is opened again', async () => {
     mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
     mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});

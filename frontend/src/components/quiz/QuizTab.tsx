@@ -12,6 +12,7 @@ import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, qu
 import type {QuizAttempt, QuizKind, QuizSummary} from '../../lib/quiz';
 import {ENEMJudgeDialog} from '../../ml/ENEMJudgeDialog';
 import {enemJudgeBlock, type JudgeBlock} from '../../ml/enemJudge';
+import {forgetFinishedDownload} from '../../ml/enemJudgeDownload';
 import {ENEMQuizSection} from '../../ml/ENEMQuizSection';
 import {useENEMGeneration} from '../../ml/useENEMGeneration';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
@@ -90,6 +91,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   async function withJudge(run: () => void) {
     try {
       const judge = await enemJudgeBlock();
+      if (judge?.kind === 'missing') forgetFinishedDownload(judge.model);
       setDialog(judge ? {judge, run} : null);
       if (!judge) run();
     } catch (err) {

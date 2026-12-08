@@ -6,77 +6,85 @@ import {onWailsEvent} from '../lib/wailsEvents';
 type PullPayload = {model?: string; status?: string; completed?: number; total?: number; message?: string};
 
 export type JudgeDownload = {
-  model: string;
   stage: 'idle' | 'downloading' | 'done';
   percent: number;
   error: string;
 };
 
-const idle: JudgeDownload = {model: '', stage: 'idle', percent: -1, error: ''};
+type Running = {job: string; stopRequested: boolean; stopListening: () => void};
+
+const idle: JudgeDownload = {stage: 'idle', percent: -1, error: ''};
 
 // The state lives outside the dialog, which can be closed while the download
-// goes on, so opening it again shows and stops the same download.
-let state: JudgeDownload = idle;
-let job = '';
-let stopRequested = false;
+// goes on, so opening it again shows and stops the same download. Each judge
+// has its own: switching the chat model may ask for another one.
+const states = new Map<string, JudgeDownload>();
+const running = new Map<string, Running>();
 const subscribers = new Set<() => void>();
-let stopListening: (() => void) | null = null;
 
-function set(next: JudgeDownload) {
-  state = next;
+function read(model: string): JudgeDownload {
+  return states.get(model) ?? idle;
+}
+
+function set(model: string, next: JudgeDownload) {
+  states.set(model, next);
   subscribers.forEach((notify) => notify());
 }
 
-function finish(next: JudgeDownload) {
-  stopListening?.();
-  stopListening = null;
-  job = '';
-  set(next);
+function finish(model: string, next: JudgeDownload) {
+  running.get(model)?.stopListening();
+  running.delete(model);
+  set(model, next);
 }
 
 export async function startJudgeDownload(model: string) {
-  if (state.stage === 'downloading') return;
-  stopListening?.();
-  stopRequested = false;
-  set({model, stage: 'downloading', percent: -1, error: ''});
-  stopListening = onWailsEvent<PullPayload>('model:pull', (payload) => {
+  if (running.has(model)) return;
+  const current: Running = {job: '', stopRequested: false, stopListening: () => {}};
+  running.set(model, current);
+  set(model, {...idle, stage: 'downloading'});
+  current.stopListening = onWailsEvent<PullPayload>('model:pull', (payload) => {
     if (payload?.model !== model) return;
     const status = String(payload.status ?? '');
-    if (status === 'done') return finish({...idle, model, stage: 'done'});
-    if (status === 'canceled') return finish(idle);
-    if (status === 'error') return finish({...idle, model, error: payload.message || t('ml.judgeFailed')});
+    if (status === 'done') return finish(model, {...idle, stage: 'done'});
+    if (status === 'canceled') return finish(model, idle);
+    if (status === 'error') return finish(model, {...idle, error: payload.message || t('ml.judgeFailed')});
     const total = Number(payload.total ?? 0);
-    set({...state, percent: total > 0 ? Math.round((Number(payload.completed ?? 0) / total) * 100) : -1});
+    const percent = total > 0 ? Math.round((Number(payload.completed ?? 0) / total) * 100) : -1;
+    set(model, {...read(model), percent});
   });
   try {
-    job = String((await StartModelPull(model)) ?? '');
-    if (stopRequested) cancelJudgeDownload();
+    current.job = String((await StartModelPull(model)) ?? '');
+    if (current.stopRequested) cancelJudgeDownload(model);
   } catch (err) {
-    finish({...idle, model, error: err instanceof Error ? err.message : t('ml.judgeFailed')});
+    finish(model, {...idle, error: err instanceof Error ? err.message : t('ml.judgeFailed')});
   }
 }
 
-export function cancelJudgeDownload() {
-  if (state.stage !== 'downloading') return;
-  stopRequested = true;
-  if (job) void Promise.resolve(CancelModelPull(job)).catch(() => {});
+export function cancelJudgeDownload(model: string) {
+  const current = running.get(model);
+  if (!current) return;
+  current.stopRequested = true;
+  if (current.job) void Promise.resolve(CancelModelPull(current.job)).catch(() => {});
+}
+
+/** The app reports the model missing, so a finished download is old news: it may have been removed since. */
+export function forgetFinishedDownload(model: string) {
+  if (read(model).stage === 'done') set(model, idle);
 }
 
 /** Test hook: forget any download between tests. */
 export function resetJudgeDownload() {
-  stopListening?.();
-  stopListening = null;
-  job = '';
-  stopRequested = false;
-  state = idle;
+  running.forEach((current) => current.stopListening());
+  running.clear();
+  states.clear();
 }
 
-export function useJudgeDownload(): JudgeDownload {
+export function useJudgeDownload(model: string): JudgeDownload {
   return useSyncExternalStore(
     (notify) => {
       subscribers.add(notify);
       return () => subscribers.delete(notify);
     },
-    () => state,
+    () => read(model),
   );
 }
