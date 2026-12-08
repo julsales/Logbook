@@ -11,18 +11,23 @@ import {
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
-import {modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
+import {AllConversations} from './chat/AllConversations';
+import {ChatHistoryMenu} from './chat/ChatHistoryMenu';
+import {ConversationDialog} from './chat/ConversationDialog';
+import type {ConversationAction} from './chat/ConversationList';
+import {normalizeConversations} from '../lib/conversations';
+import type {Conversation} from '../lib/conversations';
 import {MarkdownView} from './MarkdownView';
 import {KnowledgeIndexStatus} from './KnowledgeIndexStatus';
 import {ModelPicker} from './ModelPicker';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {useChatGeneration} from './useChatGeneration';
 import {ChatModeMenu} from './ChatModeMenu';
-import {t as translate, useT, useLanguage} from '../i18n';
+import {t as translate, useT} from '../i18n';
 import {chatModeOptions} from './chatModes';
 import type {ChatMode} from './chatModes';
 import {Icon} from './ui/Icon';
-import {Loading, Skeleton, SkeletonRows} from './ui/Skeleton';
+import {Loading, Skeleton} from './ui/Skeleton';
 
 type Citation = {
   sourceKind: string;
@@ -61,13 +66,6 @@ type ErrorPayload = {
   JobID?: string;
 };
 
-type Conversation = {
-  id: number;
-  title: string;
-  updatedAt: string;
-  current: boolean;
-};
-
 type GeneralChatProps = {
   ollamaReady: boolean;
   /** Opens the note a citation points to. */
@@ -76,7 +74,6 @@ type GeneralChatProps = {
 
 export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const t = useT();
-  const language = useLanguage();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
@@ -84,8 +81,13 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
-  const historyRef = useRef<HTMLDivElement>(null);
-  const historyButtonRef = useRef<HTMLButtonElement>(null);
+  const closeHistory = useCallback(() => setHistoryOpen(false), []);
+  /** The "All conversations" page is showing instead of the chat. */
+  const [allOpen, setAllOpen] = useState(false);
+  /** The rename or delete being asked about. */
+  const [pending, setPending] = useState<ConversationAction | null>(null);
+  /** Counts renames and deletes, so the page reads its list again. */
+  const [historyVersion, setHistoryVersion] = useState(0);
   // Set while the current conversation's messages could not be loaded:
   // sending stays off so a reply cannot land in a conversation not shown.
   const [transcriptFailed, setTranscriptFailed] = useState(false);
@@ -263,43 +265,18 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     setTranscriptFailed(false);
     setErrorText('');
     setNotice('');
-    if (historyOpen) void loadConversations();
+    setHistoryOpen(false);
+    setAllOpen(false);
   }
-
-  // Esc and a click elsewhere close the history list; Esc returns to its button.
-  useEffect(() => {
-    if (!historyOpen) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      setHistoryOpen(false);
-      historyButtonRef.current?.focus();
-    }
-    function onPointerDown(event: MouseEvent) {
-      if (!historyRef.current?.contains(event.target as Node)) setHistoryOpen(false);
-    }
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
-    };
-  }, [historyOpen]);
 
   function toggleHistory() {
     if (!historyOpen) void loadConversations();
     setHistoryOpen(!historyOpen);
   }
 
-  async function handleOpenConversation(id: number) {
-    try {
-      await OpenGeneralChat(id);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : translate('chat.openConversationFailed'));
-      return;
-    }
-    setHistoryOpen(false);
+  /** The backend switched conversations: never keep showing the previous one. */
+  async function reloadTranscript() {
     loadEpochRef.current += 1;
-    // The backend switched: never keep showing the previous transcript.
     setMessages([]);
     setTranscriptLoaded(false);
     setTranscriptFailed(true);
@@ -308,54 +285,76 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     await loadMessages();
   }
 
+  async function handleOpenConversation({id}: Conversation) {
+    try {
+      await OpenGeneralChat(id);
+    } catch (err) {
+      setErrorText(err instanceof Error ? err.message : translate('chat.openConversationFailed'));
+      return;
+    }
+    setHistoryOpen(false);
+    setAllOpen(false);
+    await reloadTranscript();
+  }
+
+  function showAll() {
+    setHistoryOpen(false);
+    // A transcript that failed to load keeps its message and its Try again.
+    if (!transcriptFailed) setErrorText('');
+    setAllOpen(true);
+  }
+
+  function handleConversationChanged({kind, conversation}: ConversationAction) {
+    setPending(null);
+    setHistoryVersion((version) => version + 1);
+    if (historyOpen) void loadConversations();
+    // Deleting the open conversation leaves an empty one in its place.
+    if (kind === 'delete' && conversation.current) void reloadTranscript();
+  }
+
+  const dialog = pending ? (
+    <ConversationDialog action={pending} onDone={handleConversationChanged} onClose={() => setPending(null)} />
+  ) : null;
+
+  if (allOpen) {
+    return (
+      <>
+        <AllConversations
+          version={historyVersion}
+          error={errorText}
+          onBack={() => setAllOpen(false)}
+          onNewChat={() => {
+            void handleNewChat();
+          }}
+          onOpen={(conversation) => {
+            void handleOpenConversation(conversation);
+          }}
+          onAction={setPending}
+        />
+        {dialog}
+      </>
+    );
+  }
+
   return (
     <section className="lb-chat" aria-label={t('chat.generalChat')} data-testid="general-chat-page">
       <h1 className="lb-vh">{t('chat.chat')}</h1>
       <div className="lb-chath">
         <KnowledgeIndexStatus />
-        <div className="lb-chatt" ref={historyRef}>
-          <button
-            ref={historyButtonRef}
-            className="lb-btn g"
-            type="button"
-            aria-expanded={historyOpen}
+        <div className="lb-chatt">
+          <ChatHistoryMenu
+            open={historyOpen}
             disabled={status !== 'idle'}
-            onClick={toggleHistory}
-          >
-            {t('chat.history')}
-          </button>
-          {historyOpen && status === 'idle' ? (
-            <div className={modelPickerMenu}>
-              <ul className={modelPickerList} aria-label={t('chat.conversationHistory')}>
-                {conversations === null ? (
-                  <li>
-                    <Loading label={t('chat.loadingConversations')}>
-                      <SkeletonRows rows={3} />
-                    </Loading>
-                  </li>
-                ) : conversations.length === 0 ? (
-                  <li className="lb-lbl px-2 py-1.5">{t('chat.noEarlier')}</li>
-                ) : null}
-                {(conversations ?? []).map((conversation) => (
-                  <li key={conversation.id}>
-                    <button
-                      className={`${modelPickerOption} ${conversation.current ? modelPickerOptionActive : ''}`}
-                      type="button"
-                      aria-current={conversation.current ? 'true' : undefined}
-                      onClick={() => {
-                        void handleOpenConversation(conversation.id);
-                      }}
-                    >
-                      <span>{conversation.title || t('chat.untitled')}</span>
-                      <span className="text-[0.8125rem] text-[var(--text-secondary)]">
-                        {formatDate(conversation.updatedAt, language)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+            paused={pending !== null}
+            conversations={conversations}
+            onToggle={toggleHistory}
+            onClose={closeHistory}
+            onOpen={(conversation) => {
+              void handleOpenConversation(conversation);
+            }}
+            onAction={setPending}
+            onShowAll={showAll}
+          />
           <button
             className="lb-btn g"
             type="button"
@@ -479,6 +478,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
           <ModelPicker />
         </div>
       </form>
+      {dialog}
     </section>
   );
 }
@@ -539,22 +539,4 @@ function normalizeCitations(raw: unknown): Citation[] {
     citations.push(citation);
   }
   return citations;
-}
-
-function normalizeConversations(raw: unknown): Conversation[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item) => {
-    const record = item as Record<string, unknown>;
-    return {
-      id: Number(record.id ?? record.ID ?? 0),
-      title: String(record.title ?? record.Title ?? ''),
-      updatedAt: String(record.updatedAt ?? record.UpdatedAt ?? ''),
-      current: Boolean(record.current ?? record.Current),
-    };
-  });
-}
-
-function formatDate(value: string, language: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : date.toLocaleDateString(language);
 }

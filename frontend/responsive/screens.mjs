@@ -886,6 +886,19 @@ export const SCREENS = [
     visible: [['button', /^French Revolution causes/]],
   },
   {
+    name: 'chat-all-conversations',
+    steps: [
+      ['button', 'Chat'],
+      ['button', 'History'],
+      ['button', 'All conversations'],
+    ],
+    visible: [
+      ['searchbox', 'Search conversations'],
+      ['button', /^French Revolution causes/],
+      ['button', 'Back to chat'],
+    ],
+  },
+  {
     name: 'settings-workspace',
     steps: [
       ['button', 'Settings'],
