@@ -273,28 +273,35 @@ func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ct
 	return jobID, nil
 }
 
+// quizCandidates are the approved and unfiltered questions of a generation
+// as multiple-choice quiz items, and how many of them the quiz checks dropped.
+type quizCandidates struct {
+	items   []quizzes.ItemInput
+	dropped int
+}
+
 // generate derives, filters and stores questions for note. It also returns
 // the approved and unfiltered questions as multiple-choice quiz items.
-func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, modelID string, emit func(int, int, string)) (GenerationDone, []quizzes.ItemInput, error) {
+func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, modelID string, emit func(int, int, string)) (GenerationDone, quizCandidates, error) {
 	var done GenerationDone
-	var items []quizzes.ItemInput
+	var candidates quizCandidates
 	done.NoteID = note.ID
 	// A workspace opened after the download gets the model's questions now.
 	if _, err := s.prepareWorkspace(ctx, func(int, int, string) {}); err != nil {
-		return done, nil, err
+		return done, quizCandidates{}, err
 	}
 	hits, err := s.dataset.Retrieve(ctx, truncateRunes(note.BodyMarkdown, queryRunes), baseQuestionsPerNote, enem.Filter{})
 	if err != nil {
-		return done, nil, err
+		return done, quizCandidates{}, err
 	}
 	if len(hits) == 0 {
-		return done, nil, ErrNoDataset
+		return done, quizCandidates{}, ErrNoDataset
 	}
 	for i, hit := range hits {
 		emit(i, len(hits), "deriving ENEM questions")
 		generation, err := s.generator.Generate(ctx, hit.Question, "app", modelID)
 		if err != nil {
-			return done, nil, err
+			return done, quizCandidates{}, err
 		}
 		if !generation.FormatValid {
 			done.Failed++
@@ -302,10 +309,10 @@ func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, mod
 		}
 		verdicts, err := s.filter.Check(ctx, hit.Question, generation.Pairs)
 		if err != nil {
-			return done, nil, err
+			return done, quizCandidates{}, err
 		}
 		if len(verdicts) != len(generation.Pairs) {
-			return done, nil, fmt.Errorf("filter returned %d verdicts for %d pairs", len(verdicts), len(generation.Pairs))
+			return done, quizCandidates{}, fmt.Errorf("filter returned %d verdicts for %d pairs", len(verdicts), len(generation.Pairs))
 		}
 		rows := make([]DerivedQuestion, 0, len(generation.Pairs))
 		for j, pair := range generation.Pairs {
@@ -319,21 +326,23 @@ func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, mod
 			} else {
 				done.Stored++
 				if item, ok := quizItem(pair, string(hit.Question.Area)); ok {
-					items = append(items, item)
+					candidates.items = append(candidates.items, item)
+				} else {
+					candidates.dropped++
 				}
 			}
 			rows = append(rows, row)
 		}
 		if err := storeForBase(db, note.ID, hit.Question.ID, rows); err != nil {
-			return done, nil, err
+			return done, quizCandidates{}, err
 		}
 	}
 	emit(len(hits), len(hits), "deriving ENEM questions")
 	if done.Stored == 0 {
-		return done, nil, errors.New("the model produced no usable ENEM questions")
+		return done, quizCandidates{}, errors.New("the model produced no usable ENEM questions")
 	}
 	s.log("enem generation finished", "stored", done.Stored, "rejected", done.Rejected, "failed", done.Failed)
-	return done, items, nil
+	return done, candidates, nil
 }
 
 func storeForBase(db *sql.DB, noteID int64, baseID string, rows []DerivedQuestion) error {

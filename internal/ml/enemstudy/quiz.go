@@ -37,21 +37,23 @@ func (s *Service) StartQuizGeneration(noteID int64, modelID string) (string, err
 	})
 }
 
-// generateQuiz returns the draft and how many derived questions the RF06
-// filter rejected.
+// generateQuiz returns the draft and how many derived questions were left
+// out of it: rejected by the RF06 filter or dropped by the quiz checks.
 func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note, modelID string, emit func(int, int, string)) (quizzes.DraftPreview, int, error) {
-	done, items, err := s.generate(ctx, db, note, modelID, emit)
+	done, candidates, err := s.generate(ctx, db, note, modelID, emit)
 	if err != nil {
 		return quizzes.DraftPreview{}, 0, err
 	}
+	rejected := done.Rejected + candidates.dropped
+	items := candidates.items
 	if len(items) == 0 {
-		return quizzes.DraftPreview{}, done.Rejected, errors.New("the model produced no usable ENEM questions")
+		return quizzes.DraftPreview{}, rejected, errors.New("the model produced no usable ENEM questions")
 	}
 	if len(items) > quizSize {
 		items = items[:quizSize]
 	}
 	preview, err := s.quizzes.CreateDraftOn(db, note.ID, enemQuizTitle(note.Title), quizzes.KindENEM, items)
-	return preview, done.Rejected, err
+	return preview, rejected, err
 }
 
 // quizItem turns a derived pair into a multiple-choice item with its key
