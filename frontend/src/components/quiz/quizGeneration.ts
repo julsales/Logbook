@@ -88,8 +88,13 @@ function listen() {
   };
 }
 
-/** Asks the model for a quiz of this note; the draft arrives by event. */
-export async function startQuizGeneration(noteId: number, kind: QuizKind, type: QuizItemType = 'multiple_choice') {
+/** Asks the model for a quiz of this note, or of the selected text; the draft arrives by event. */
+export async function startQuizGeneration(
+  noteId: number,
+  kind: QuizKind,
+  type: QuizItemType = 'multiple_choice',
+  selection = '',
+) {
   const current = read(noteId);
   if (current.job) return;
   listen();
@@ -109,6 +114,7 @@ export async function startQuizGeneration(noteId: number, kind: QuizKind, type: 
         kind,
         multipleChoice: type === 'multiple_choice' ? QUESTIONS_PER_QUIZ : 0,
         typed: type === 'typed' ? QUESTIONS_PER_QUIZ : 0,
+        selection,
       }),
     );
     if (stopped()) {

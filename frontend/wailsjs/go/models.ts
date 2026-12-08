@@ -907,6 +907,7 @@ export namespace quizgen {
 	    kind: string;
 	    multipleChoice: number;
 	    typed: number;
+	    selection?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Request(source);
@@ -919,6 +920,7 @@ export namespace quizgen {
 	        this.kind = source["kind"];
 	        this.multipleChoice = source["multipleChoice"];
 	        this.typed = source["typed"];
+	        this.selection = source["selection"];
 	    }
 	}
 	export class Status {

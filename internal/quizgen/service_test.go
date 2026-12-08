@@ -123,6 +123,27 @@ func TestGenerationStoresADraftAndAnnouncesItsPreview(t *testing.T) {
 	}
 }
 
+func TestGenerationFromASelectionAsksAboutThatTextOnly(t *testing.T) {
+	cases := []struct{ name, selection, document string }{
+		{"selected text", "  organelles that make ATP \n", "organelles that make ATP"},
+		{"blank selection", " \n ", noteBody},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeCompleter{replies: map[string]string{"mc": mcReply}}
+			h := newServiceHarness(t, client)
+			request := Request{NoteID: h.noteID, ModelID: "gemma3:4b", MultipleChoice: 1, Selection: tc.selection}
+			if _, err := h.service.StartGeneration(request); err != nil {
+				t.Fatal(err)
+			}
+			h.jobs.wait(t)
+			if len(client.calls) != 1 || client.calls[0].document != tc.document {
+				t.Fatalf("calls = %+v, want the document %q", client.calls, tc.document)
+			}
+		})
+	}
+}
+
 func TestGenerationFailureIsAnErrorEventWithAPlainMessage(t *testing.T) {
 	client := &fakeCompleter{replies: map[string]string{"mc": "no json here " + noteBody, "typed": "{}"}}
 	h := newServiceHarness(t, client)

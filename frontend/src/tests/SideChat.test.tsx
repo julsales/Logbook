@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
   setSelectedChatModel: vi.fn(),
   startChat: vi.fn(),
   startChatAction: vi.fn(),
-  startChatQuiz: vi.fn(),
   steerChat: vi.fn(),
   summarizeSelection: vi.fn(),
   updateNoteSummary: vi.fn(),
@@ -54,7 +53,6 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SetSelectedChatModel: mocks.setSelectedChatModel,
   StartChat: mocks.startChat,
   StartChatAction: mocks.startChatAction,
-  StartChatQuiz: mocks.startChatQuiz,
   SteerChat: mocks.steerChat,
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
@@ -88,7 +86,6 @@ afterEach(() => {
   mocks.startChat.mockResolvedValue('job-1');
   mocks.steerChat.mockResolvedValue('job-2');
   mocks.startChatAction.mockResolvedValue('action-1');
-  mocks.startChatQuiz.mockResolvedValue({attempt: {id: 3}, questions: []});
   mocks.proposeChatAction.mockResolvedValue({id: 9, kind: 'draft_flashcards', markdown: 'Q: Term\nA: Def'});
   mocks.confirmChatFlashcards.mockResolvedValue(undefined);
   mocks.confirmChatStudyFlashcards.mockResolvedValue(undefined);
@@ -234,18 +231,21 @@ describe('SideChat send', () => {
     expect(input).toHaveValue('');
   });
 
-  it('routes a Portuguese quiz command through the typed study action', async () => {
+  it('asks for the quiz type on a Portuguese quiz command', async () => {
+    const onGenerateQuiz = vi.fn();
     const user = userEvent.setup();
-    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="Body text" />);
+    render(
+      <SideChat noteId={41} open ollamaReady selection="" noteBody="Body text" onGenerateQuiz={onGenerateQuiz} />,
+    );
 
     const input = await screen.findByPlaceholderText('Ask about this note…');
     await user.type(input, 'Gere um quiz');
     await user.click(screen.getByRole('button', {name: 'Send'}));
 
-    await waitFor(() => {
-      expect(mocks.startChatAction).toHaveBeenCalledWith(41, 'gemma3:4b', 'start_quiz', '');
-    });
+    expect(onGenerateQuiz).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue('');
     expect(mocks.startChat).not.toHaveBeenCalled();
+    expect(mocks.startChatAction).not.toHaveBeenCalled();
   });
 
   it('keeps conversational requests about flashcards on ordinary chat', async () => {
@@ -666,28 +666,16 @@ describe('SideChat flashcard confirm', () => {
   });
 });
 
-describe('SideChat start quiz', () => {
-  it('proposes start_quiz then hands off to onQuizStarted', async () => {
-    const onQuizStarted = vi.fn();
+describe('SideChat generate quiz', () => {
+  it('asks for the quiz type and drafts no questions of its own', async () => {
+    const onGenerateQuiz = vi.fn();
     const user = userEvent.setup();
-    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" onQuizStarted={onQuizStarted} />);
+    render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" onGenerateQuiz={onGenerateQuiz} />);
 
-    const startButtons = await screen.findAllByRole('button', {name: 'Generate quiz'});
-    await user.click(startButtons[startButtons.length - 1]);
+    await user.click(await screen.findByRole('button', {name: 'Generate quiz'}));
 
-    await waitFor(() => {
-      expect(mocks.startChatAction).toHaveBeenCalledWith(41, 'gemma3:4b', 'start_quiz', '');
-    });
-    emitWailsEvent('chat:action:done', {
-      noteId: 41,
-      jobId: 'action-1',
-      proposal: {id: 11, candidate: {kind: 'quiz', items: [{prompt: 'Q1', answer: 'A1'}]}},
-    });
-    const proposalStartButton = await screen.findByRole('button', {name: 'Start generated quiz'});
-    await waitFor(() => expect(proposalStartButton).not.toBeDisabled());
-    await user.click(proposalStartButton);
-    await waitFor(() => expect(mocks.startChatQuiz).toHaveBeenCalledWith(41, 11));
-    expect(onQuizStarted).toHaveBeenCalledWith({attempt: {id: 3}, questions: []});
+    expect(onGenerateQuiz).toHaveBeenCalledTimes(1);
+    expect(mocks.startChatAction).not.toHaveBeenCalled();
   });
 });
 
@@ -797,60 +785,12 @@ describe('SideChat typed study action races', () => {
     expect(screen.getByRole('button', {name: 'Generate flashcards'})).not.toBeDisabled();
   });
 
-  it('keeps a fresh quiz completion after returning to the same note', async () => {
-    let resolveOld: ((value: string) => void) | undefined;
-    let resolveFresh: ((value: string) => void) | undefined;
-    mocks.startChatAction
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveOld = resolve;
-          }),
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveFresh = resolve;
-          }),
-      );
-    const user = userEvent.setup();
-    const {rerender} = render(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body" />);
-
-    const initialQuizButtons = await screen.findAllByRole('button', {name: 'Generate quiz'});
-    await user.click(initialQuizButtons[initialQuizButtons.length - 1]);
-    rerender(<SideChat noteId={42} open ollamaReady selection="DNA" noteBody="Other body" />);
-    rerender(<SideChat noteId={41} open ollamaReady selection="ATP" noteBody="Body" />);
-    const freshQuizButtons = await screen.findAllByRole('button', {name: 'Generate quiz'});
-    await user.click(freshQuizButtons[freshQuizButtons.length - 1]);
-
-    await act(async () => {
-      resolveOld?.('stale-job');
-    });
-    emitWailsEvent('chat:action:done', {
-      noteId: 41,
-      jobId: 'fresh-job',
-      proposal: {id: 14, candidate: {kind: 'quiz', items: [{prompt: 'fresh quiz', answer: 'answer'}]}},
-    });
-    await act(async () => {
-      resolveFresh?.('fresh-job');
-    });
-
-    expect(await screen.findByText('fresh quiz')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Generate quiz'})).not.toBeDisabled();
-  });
-
   it.each([
     {
       name: 'flashcards',
       button: 'Generate flashcards',
       preview: 'fresh card',
       proposal: {id: 15, candidate: {kind: 'flashcards', items: [{front: 'fresh card', back: 'answer'}]}},
-    },
-    {
-      name: 'quiz',
-      button: 'Generate quiz',
-      preview: 'fresh quiz',
-      proposal: {id: 16, candidate: {kind: 'quiz', items: [{prompt: 'fresh quiz', answer: 'answer'}]}},
     },
   ])('ignores a stale $name start rejection after returning to the same note', async ({button, preview, proposal}) => {
     let rejectOld: ((reason: Error) => void) | undefined;

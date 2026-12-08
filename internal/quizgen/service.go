@@ -43,6 +43,9 @@ type Request struct {
 	Kind           quizzes.Kind `json:"kind"`
 	MultipleChoice int          `json:"multipleChoice"`
 	Typed          int          `json:"typed"`
+	// Selection is text selected in the note; when set, a general quiz asks
+	// about it instead of the whole note.
+	Selection string `json:"selection,omitempty"`
 }
 
 // Status tells the UI which quiz kinds can be generated now.
@@ -144,7 +147,11 @@ func (s *Service) StartGeneration(req Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	document := truncateBytes(strings.TrimSpace(note.BodyMarkdown), maxDocumentBytes)
+	source := strings.TrimSpace(req.Selection)
+	if source == "" {
+		source = strings.TrimSpace(note.BodyMarkdown)
+	}
+	document := truncateBytes(source, maxDocumentBytes)
 	if document == "" {
 		return "", ErrEmptyNote
 	}

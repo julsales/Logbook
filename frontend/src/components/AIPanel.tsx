@@ -206,13 +206,20 @@ export function AIPanel({
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
   const writingQuiz = useQuizGeneration(noteId).job !== '';
-  const [choosingQuiz, setChoosingQuiz] = useState(false);
+  /** Set while the quiz type is being chosen: the selected text to quiz on, or '' for the whole note. */
+  const [quizSource, setQuizSource] = useState<string | null>(null);
 
   /** The quiz is written in the background; its preview shows up below. */
-  function generateQuiz(kind: 'general' | 'enem', type?: QuizItemType) {
+  function generateQuiz(kind: 'general' | 'enem', type?: QuizItemType, source?: string) {
     if (!ollamaReady) return;
     setHint('');
-    void startQuizGeneration(noteId, kind, type);
+    void startQuizGeneration(noteId, kind, type, source);
+  }
+
+  /** A quiz asked from the chat is written like any other and previewed on the Study tab. */
+  function askForChatQuiz() {
+    if (writingQuiz) setActiveTab('study');
+    else setQuizSource(selection.trim());
   }
 
   /** Runs one model action; a reply from a run that was replaced is dropped. */
@@ -354,7 +361,7 @@ export function AIPanel({
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         // An open menu or dialog inside the panel takes the first Esc.
-        if (choosingQuiz || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+        if (quizSource !== null || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
         onClose();
       }}
     >
@@ -507,7 +514,7 @@ export function AIPanel({
                 <Icon name="study" small />
                 {t('chat.generateFlashcards')}
               </button>
-              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => setChoosingQuiz(true)}>
+              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => setQuizSource('')}>
                 <Icon name="quiz" small />
                 {t('chat.generateQuiz')}
               </button>
@@ -515,15 +522,6 @@ export function AIPanel({
           </section>
 
           <QuizSuggestion noteId={noteId} onStarted={onQuizStarted} onSaved={onQuizSaved} />
-          {choosingQuiz ? (
-            <GenerateQuizDialog
-              onCreate={(type) => {
-                setChoosingQuiz(false);
-                generateQuiz('general', type);
-              }}
-              onClose={() => setChoosingQuiz(false)}
-            />
-          ) : null}
 
           {selectionResult ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
@@ -593,6 +591,17 @@ export function AIPanel({
         </div>
       ) : null}
 
+      {quizSource !== null ? (
+        <GenerateQuizDialog
+          onCreate={(type) => {
+            setQuizSource(null);
+            setActiveTab('study');
+            generateQuiz('general', type, quizSource);
+          }}
+          onClose={() => setQuizSource(null)}
+        />
+      ) : null}
+
       <SideChat
         noteId={noteId}
         open={open}
@@ -601,7 +610,7 @@ export function AIPanel({
         noteBody={noteBody}
         composerOnly={activeTab === 'study'}
         onSent={() => setActiveTab('chat')}
-        onQuizStarted={onQuizStarted}
+        onGenerateQuiz={askForChatQuiz}
       />
     </aside>
   );

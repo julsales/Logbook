@@ -8,7 +8,6 @@ import {
   ProposeChatAction,
   SelectedChatModel,
   StartChatAction,
-  StartChatQuiz,
   StartChat,
   SteerChat,
 } from '../../wailsjs/go/main/App';
@@ -127,7 +126,8 @@ type SideChatProps = {
   composerOnly?: boolean;
   /** A message or a study command left the message box. */
   onSent?: () => void;
-  onQuizStarted?: (quiz?: unknown) => void;
+  /** A quiz was asked for, by the button or by a command. */
+  onGenerateQuiz?: () => void;
 };
 
 export function SideChat({
@@ -138,7 +138,7 @@ export function SideChat({
   noteBody = '',
   composerOnly = false,
   onSent,
-  onQuizStarted,
+  onGenerateQuiz,
 }: SideChatProps) {
   const t = useT();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -341,9 +341,12 @@ export function SideChat({
     if (studyCommand) {
       if (actionDisabled) return;
       setInput('');
+      if (studyCommand === 'quiz') {
+        onGenerateQuiz?.();
+        return;
+      }
       onSent?.();
-      if (studyCommand === 'flashcards') void handleDraftFlashcards();
-      else void handleStartQuiz();
+      void handleDraftFlashcards();
       return;
     }
     const pendingUserId = -++pendingSeqRef.current;
@@ -466,38 +469,6 @@ export function SideChat({
     }
   }
 
-  async function handleStartQuiz() {
-    if (actionDisabled) return;
-    setSelectionMessage('');
-    setErrorText('');
-    setActionBusy(true);
-    setActionStatus(translate('chat.generatingQuiz'));
-    const request = actionRequestRef.current;
-    try {
-      const jobID = String((await StartChatAction(noteId, modelID, 'start_quiz', trimmedSelection)) ?? '');
-      if (actionRequestRef.current !== request) return;
-      if (!jobID) throw new Error(translate('chat.startQuizFailed'));
-      actionJobRef.current = jobID;
-      const outcome = actionOutcomeRef.current.get(jobID);
-      if (outcome) {
-        actionOutcomeRef.current.delete(jobID);
-        actionJobRef.current = '';
-        setActionBusy(false);
-        setActionStatus('');
-        if (outcome.error)
-          setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || translate('chat.chatActionFailed'));
-        else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
-      }
-    } catch (err) {
-      if (actionRequestRef.current === request) {
-        actionJobRef.current = '';
-        setActionBusy(false);
-        setActionStatus('');
-        setErrorText(err instanceof Error ? err.message : translate('chat.startQuizFailed'));
-      }
-    }
-  }
-
   async function handleConfirmFlashcards() {
     if (!proposal) return;
     setActionBusy(true);
@@ -538,27 +509,6 @@ export function SideChat({
       setErrorText(err instanceof Error ? err.message : translate('chat.dismissFailed'));
     } finally {
       if (actionRequestRef.current === request) setActionBusy(false);
-    }
-  }
-
-  async function handleStartTypedQuiz() {
-    if (!proposal || proposal.kind !== 'start_quiz' || !proposal.candidate) return;
-    setActionBusy(true);
-    setActionStatus(translate('chat.startingQuiz'));
-    setErrorText('');
-    try {
-      const quiz = await StartChatQuiz(noteId, proposal.id);
-      setProposal(null);
-      onQuizStarted?.(quiz);
-    } catch (err) {
-      if (isSettledProposalError(err)) {
-        setProposal(null);
-        return;
-      }
-      setErrorText(err instanceof Error ? err.message : translate('chat.startQuizFailed'));
-    } finally {
-      setActionBusy(false);
-      setActionStatus('');
     }
   }
 
@@ -642,9 +592,7 @@ export function SideChat({
                 className="lb-btn"
                 type="button"
                 disabled={actionDisabled}
-                onClick={() => {
-                  void handleStartQuiz();
-                }}
+                onClick={() => onGenerateQuiz?.()}
               >
                 {t('chat.generateQuiz')}
               </button>
@@ -699,18 +647,6 @@ export function SideChat({
                       }}
                     >
                       {t('chat.confirm')}
-                    </button>
-                  ) : null}
-                  {proposal.kind === 'start_quiz' && proposal.candidate ? (
-                    <button
-                      className="lb-btn"
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => {
-                        void handleStartTypedQuiz();
-                      }}
-                    >
-                      {t('chat.startGeneratedQuiz')}
                     </button>
                   ) : null}
                 </div>
@@ -814,9 +750,7 @@ function normalizeProposal(raw: {
   const candidate = raw.Candidate ?? raw.candidate;
   return {
     id: raw.ID ?? raw.id ?? 0,
-    kind: String(
-      raw.Kind ?? raw.kind ?? (candidate?.kind === 'quiz' ? 'start_quiz' : candidate ? 'draft_flashcards' : ''),
-    ),
+    kind: String(raw.Kind ?? raw.kind ?? (candidate ? 'draft_flashcards' : '')),
     markdown: raw.Markdown ?? raw.markdown ?? '',
     candidate,
   };
@@ -828,12 +762,12 @@ function TypedProposalPreview({candidate}: {candidate: StudyCandidate}) {
   return (
     <div className="flex flex-col gap-2">
       <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-        {candidate.kind === 'quiz' ? t('chat.quizQuestions') : t('chat.flashcards')}
+        {t('chat.flashcards')}
       </p>
       {items.map((item, index) => (
         <div key={index} className="rounded-[4px] border border-[var(--border)] p-2 text-[0.8125rem]">
-          <p className="m-0 font-medium text-[var(--text)]">{item.front ?? item.prompt ?? ''}</p>
-          <p className="m-0 mt-1 text-[var(--text-secondary)]">{item.back ?? item.answer ?? ''}</p>
+          <p className="m-0 font-medium text-[var(--text)]">{item.front ?? ''}</p>
+          <p className="m-0 mt-1 text-[var(--text-secondary)]">{item.back ?? ''}</p>
         </div>
       ))}
     </div>
