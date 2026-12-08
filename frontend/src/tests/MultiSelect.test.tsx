@@ -252,6 +252,71 @@ describe('note rows of the drawer', () => {
   });
 });
 
+describe('a notebook page under the open drawer', () => {
+  function PageWithDrawer() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <NotebookPage
+          notebook={shelf[0]}
+          notes={notes}
+          paused={open}
+          onBack={vi.fn()}
+          onOpenNote={vi.fn()}
+          onNewNote={vi.fn()}
+          onToggleFavorite={vi.fn()}
+          onRename={vi.fn()}
+          onDelete={vi.fn()}
+          onExport={vi.fn()}
+          onMoveNotes={vi.fn()}
+          onDeleteNotes={vi.fn()}
+          onAddSection={vi.fn(async (): Promise<string | void> => undefined)}
+        />
+        <button type="button" onClick={() => setOpen(true)}>
+          Open drawer
+        </button>
+        <NotesDrawer
+          open={open}
+          notes={notes}
+          notebooks={shelf}
+          searchText=""
+          sourceFilter="all"
+          onClose={() => setOpen(false)}
+          onCreateNote={vi.fn()}
+          onOpenNote={vi.fn()}
+          onSearchChange={vi.fn()}
+          onSourceFilterChange={vi.fn()}
+          onAllNotebooks={vi.fn()}
+          onNewNotebook={vi.fn()}
+          onMoveNotes={vi.fn()}
+          onDeleteNotes={vi.fn()}
+        />
+      </>
+    );
+  }
+
+  it('leaves Ctrl+A and Esc to the drawer list once both have a selection', async () => {
+    const user = userEvent.setup();
+    render(<PageWithDrawer />);
+    const page = within(screen.getByRole('tabpanel'));
+
+    await user.click(page.getByRole('checkbox', {name: 'Select Mitochondria'}));
+    await user.click(screen.getByRole('button', {name: 'Open drawer'}));
+    const drawer = within(screen.getByRole('complementary', {name: 'Note list'}));
+    await user.click(drawer.getByRole('checkbox', {name: 'Select Reading plan'}));
+    expect(drawer.getByRole('toolbar', {name: 'Selection'})).toHaveTextContent('1 selected');
+
+    await user.keyboard('{Control>}a{/Control}');
+    expect(drawer.getByRole('toolbar', {name: 'Selection'})).not.toHaveTextContent('1 selected');
+    expect(page.getAllByRole('checkbox').filter((box) => (box as HTMLInputElement).checked)).toHaveLength(1);
+
+    await user.keyboard('{Escape}');
+    expect(drawer.queryByRole('toolbar', {name: 'Selection'})).not.toBeInTheDocument();
+    // The page's own selection waited underneath.
+    expect(page.getByRole('checkbox', {name: 'Select Mitochondria'})).toBeChecked();
+  });
+});
+
 describe('recent notes on Today', () => {
   it('have the three-dot menu with Move to… and Delete', async () => {
     const user = userEvent.setup();

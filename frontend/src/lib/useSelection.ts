@@ -28,9 +28,10 @@ function somethingOnTop(): boolean {
  * The selection of a list of rows, given in the order they are shown.
  * Shift-click selects a range, Esc clears, and Ctrl+A (Cmd+A) selects every
  * row once a selection has started. A row that leaves the list leaves the
- * selection.
+ * selection. While `paused` (another list is open on top) the keys are left to
+ * that list and this selection waits.
  */
-export function useSelection(orderedIds: number[]): Selection {
+export function useSelection(orderedIds: number[], paused = false): Selection {
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const anchor = useRef<number | null>(null);
   const order = useRef(orderedIds);
@@ -38,6 +39,7 @@ export function useSelection(orderedIds: number[]): Selection {
 
   const ids = useMemo(() => orderedIds.filter((id) => selected.has(id)), [orderedIds, selected]);
   const active = ids.length > 0;
+  const listening = active && !paused;
 
   function clear() {
     anchor.current = null;
@@ -66,7 +68,7 @@ export function useSelection(orderedIds: number[]): Selection {
   }
 
   useEffect(() => {
-    if (!active) return;
+    if (!listening) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || somethingOnTop()) return;
       if (event.key === 'Escape') {
@@ -83,7 +85,7 @@ export function useSelection(orderedIds: number[]): Selection {
     // Heard first, so the screen below does not also act on the key.
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active]);
+  }, [listening]);
 
   return {
     ids,

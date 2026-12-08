@@ -1013,6 +1013,7 @@ function App() {
                 />
               ) : view === 'trash' ? (
                 <TrashPage
+                  paused={noteListOpen}
                   notebooks={shelf.notebooks}
                   onChanged={() => void refreshNotes()}
                   onNotify={notify}
@@ -1030,6 +1031,7 @@ function App() {
                 <NotebookPage
                   notebook={currentNotebook}
                   notes={notes}
+                  paused={noteListOpen}
                   dueCount={dueNoteIds ? countDue(currentNotebook, dueNoteIds) : undefined}
                   onBack={showShelf}
                   onOpenNote={(id) => void openNote(id, {collapseList: true})}

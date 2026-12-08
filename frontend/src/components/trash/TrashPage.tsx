@@ -21,6 +21,8 @@ type TrashPageProps = {
   onNotify: (text: string) => void;
   onError: (message: string) => void;
   now?: Date;
+  /** The notes drawer is open on top: Esc and Ctrl+A belong to its list. */
+  paused?: boolean;
 };
 
 /** What Delete forever is about to delete: some rows, or the whole trash. */
@@ -30,11 +32,14 @@ type Pending = {ids: number[]; title: string; detail: string} | 'empty' | null;
  * The trash: deleted notebooks and notes, for 30 days. A row is restored or
  * deleted forever; a deleted notebook is one row and comes back whole.
  */
-export function TrashPage({notebooks, onChanged, onNotify, onError, now}: TrashPageProps) {
+export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}: TrashPageProps) {
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   const load = useRef(0);
-  const selection = useSelection((items ?? []).map((item) => item.id));
+  const selection = useSelection(
+    (items ?? []).map((item) => item.id),
+    paused,
+  );
   const colors = new Map(notebooks.filter((entry) => !entry.loose).map((entry) => [entry.name, entry.color]));
 
   async function refresh() {

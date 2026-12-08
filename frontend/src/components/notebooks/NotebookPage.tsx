@@ -13,6 +13,8 @@ import {NotebookIcon} from './NotebookIcon';
 type NotebookPageProps = {
   notebook: Notebook;
   notes: NoteSummary[];
+  /** The notes drawer is open on top: Esc and Ctrl+A belong to its list. */
+  paused?: boolean;
   /** Cards due in this notebook; undefined while it is not known. */
   dueCount?: number;
   onBack: () => void;
@@ -38,6 +40,7 @@ const ALL = '\u0000all';
 export function NotebookPage({
   notebook,
   notes,
+  paused,
   dueCount,
   onBack,
   onOpenNote,
@@ -58,7 +61,10 @@ export function NotebookPage({
   const title = notebookTitle(notebook);
   const section = notebook.sections.some((entry) => entry.name === tab) ? tab : ALL;
   const rows = notebookNotes(notebook, notes, section === ALL ? undefined : section);
-  const selection = useSelection(rows.map((row) => row.note.id));
+  const selection = useSelection(
+    rows.map((row) => row.note.id),
+    paused,
+  );
 
   useEffect(() => {
     setTab(ALL);
