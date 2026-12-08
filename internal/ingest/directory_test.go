@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -288,5 +289,31 @@ func TestImportFileIntoPutsTheNoteInTheNotebook(t *testing.T) {
 	list, _ := f.shelf.List()
 	if list[len(list)-1].NoteCount != 0 {
 		t.Fatalf("a rejected import left a loose note behind: %+v", list[len(list)-1])
+	}
+}
+
+func TestImportDirectoryRefusesAPickedFolderThatIsASymlinkInsteadOfImportingNothing(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs extra privileges on Windows")
+	}
+	f := newDirectoryFixture(t)
+	real := writeVault(t, "Real university", map[string]string{
+		"Plan.md":          "plan",
+		"Biology/Cells.md": "cells",
+	})
+	picked := filepath.Join(t.TempDir(), "University")
+	if err := os.Symlink(real, picked); err != nil {
+		t.Fatalf("Symlink() error = %v", err)
+	}
+
+	if plan, err := f.service.ScanDirectory(picked); err == nil {
+		t.Fatalf("ScanDirectory() = %+v, want the symlinked folder refused with an error", plan)
+	}
+	result, err := f.service.ImportDirectoryAs(context.Background(), picked, OneNotebook, nil)
+	if err == nil {
+		t.Fatalf("ImportDirectoryAs() = %+v, want the symlinked folder refused with an error", result)
+	}
+	if result.Imported != 0 || len(shelfNames(t, f.shelf)) != 0 {
+		t.Fatalf("result = %+v, shelf = %v, want nothing created", result, shelfNames(t, f.shelf))
 	}
 }
