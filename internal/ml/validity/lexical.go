@@ -63,6 +63,22 @@ func wordSetOf(words ...string) map[string]bool {
 	return set
 }
 
+// TrainingStyle gives alternatives the style of the training items: no letter
+// label, a capital first letter and one final period, numbers untouched.
+func TrainingStyle(alternatives []string) []string {
+	styled := make([]string, len(alternatives))
+	for i, a := range alternatives {
+		styled[i] = strings.TrimSpace(optionLabel.ReplaceAllString(styleOption(optionLabel.ReplaceAllString(a, "")), ""))
+	}
+	return styled
+}
+
+// CopiesBase reports whether an alternative repeats a long run of the base
+// text, as Logbook-ML checks it for the judge's label.
+func CopiesBase(stem string, alternatives []string) bool {
+	return copiedFrom(foldedWords(stem), alternatives)
+}
+
 // LexicalFeatures computes the lexical features of one derived question
 // against its base question. The pair needs its five alternatives and its key;
 // a pair without them cannot be scored this way and returns an error.
@@ -80,10 +96,7 @@ func LexicalFeatures(base enem.Question, pair derived.Pair) ([]float64, error) {
 		return nil, errors.New("lexical features need the key of the derived question (A-E)")
 	}
 	command := strings.TrimSpace(pair.Question)
-	alternatives := make([]string, len(pair.Alternatives))
-	for i, a := range pair.Alternatives {
-		alternatives[i] = strings.TrimSpace(optionLabel.ReplaceAllString(styleOption(optionLabel.ReplaceAllString(a, "")), ""))
-	}
+	alternatives := TrainingStyle(pair.Alternatives)
 	words := make([][]string, len(alternatives))
 	lengths := make([]float64, len(alternatives))
 	for i, a := range alternatives {

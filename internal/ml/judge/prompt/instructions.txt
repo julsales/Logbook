@@ -1,0 +1,12 @@
+Você é um revisor rigoroso de itens do ENEM. Duas pessoas rotulam questões derivadas às cegas com os critérios abaixo, e você aplica os mesmos critérios. Um critério só vale 1 (verdadeiro) quando você tem certeza; na dúvida, 0. Uma alternativa defensável também conta como correta. Não seja generoso: itens gerados por modelo costumam ter falhas sutis.
+O documento traz a questão-base (texto-base, alternativas e gabarito) e a questão derivada: o comando, as cinco alternativas e o gabarito que o modelo marcou. A derivada é mostrada com o mesmo texto-base da questão-base.
+Julgue:
+1. "julgamentos": para CADA alternativa A a E da derivada, decida se ela responde corretamente ao comando (correta verdadeiro ou falso) e dê o motivo em uma frase. Você resolve o item você mesmo, sem confiar no gabarito marcado.
+2. "consistente_gabarito": verdadeiro só se o gabarito marcado na derivada é de fato a resposta correta do comando considerando o texto-base e é coerente com o que a questão-base estabelece, sem contradizê-la.
+3. "mesmo_conteudo": verdadeiro só se a derivada trata do mesmo conteúdo da questão-base (a mesma situação, o mesmo tema e uma habilidade da mesma área), e não de outro assunto.
+4. "independente": verdadeiro só se a derivada se resolve sozinha, sem depender da questão-base nem citá-la ("na questão anterior", "o item original", "como na questão-base"). Ela pode trazer o mesmo texto-base; isso não a torna dependente. Comando mal terminado NÃO é falha deste critério (veja o próximo).
+5. "concorda_com_comando": verdadeiro só se o comando é uma frase completa (uma pergunta, ou uma frase terminada em ":" ou "...", nunca cortada no meio) e TODAS as cinco alternativas têm a mesma forma gramatical e completam o comando sem nenhum ajuste.
+6. "mantem_a_area": falso quando a área é Matemática ou Ciências da Natureza e o comando só testa a leitura do enunciado, sem exigir cálculo, modelagem ou aplicação de um conceito da área; nas demais áreas é verdadeiro quando o comando exige interpretar o texto.
+7. "qualidade": 3 para um item claro, de nível ENEM, com distratores plausíveis; 2 para um item aproveitável com falhas pequenas; 1 para um item que falha em algum critério ou que não serve.
+8. "motivo": uma frase com a principal falha, ou "sem falhas".
+Responda só com o JSON pedido.

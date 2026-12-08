@@ -12,9 +12,9 @@ import (
 //
 // FeatureNames is the model's own list of inputs, in the order it was trained
 // on. The app knows the embedding features (FeatureNames, package variable) and
-// the lexical features (LexicalNames) by name and builds the vector the model
-// asks for, so a model that uses only the embeddings and one that adds the
-// lexical features both load. A name this build does not know is refused,
+// the lexical features (LexicalNames) and the judge features (JudgeNames) by
+// name and builds the vector the model asks for, so a model that uses only the
+// embeddings and one that adds the other features both load. A name this build does not know is refused,
 // because that model was trained for a newer app.
 type Classifier struct {
 	Family       string    `json:"family"`
@@ -27,6 +27,12 @@ type Classifier struct {
 	Forest       *Forest   `json:"forest,omitempty"`
 	Boosting     *Boosting `json:"boosting,omitempty"`
 }
+
+// JudgeNames are the juiz_* features this build can compute from the verdicts
+// of local judge models (internal/ml/judge). Logbook-ML names them; the list
+// stays empty until it publishes the names, so a model that reads judge
+// features is refused as trained for a newer app.
+var JudgeNames []string
 
 // featureColumns maps every feature this build computes to its column in the
 // full vector: the embedding features, then the lexical ones.
@@ -62,7 +68,7 @@ func (c Classifier) checkFeatures() error {
 	}
 	seen := map[string]bool{}
 	for _, name := range c.FeatureNames {
-		if _, known := featureColumns[name]; !known {
+		if _, known := featureColumns[name]; !known && !slices.Contains(JudgeNames, name) {
 			return fmt.Errorf("classifier uses feature %q, which this build does not compute; the model was trained for a newer app", name)
 		}
 		if seen[name] {
@@ -84,12 +90,32 @@ func (c Classifier) NeedsLexical() bool {
 	return false
 }
 
+// NeedsJudge reports whether the model reads any judge feature, which means
+// scoring a pair needs the verdict of a local judge model.
+func (c Classifier) NeedsJudge() bool {
+	return slices.ContainsFunc(c.FeatureNames, func(name string) bool { return slices.Contains(JudgeNames, name) })
+}
+
+// judgedAll reports whether judged holds every judge feature the model reads.
+func (c Classifier) judgedAll(judged map[string]float64) bool {
+	for _, name := range c.FeatureNames {
+		if _, ok := judged[name]; !ok && slices.Contains(JudgeNames, name) {
+			return false
+		}
+	}
+	return true
+}
+
 // vector picks the model's features, by name and in its order, out of the
-// full vector (embedding features, then lexical ones).
-func (c Classifier) vector(full []float64) []float64 {
+// full vector (embedding features, then lexical ones) and the judge features.
+func (c Classifier) vector(full []float64, judged map[string]float64) []float64 {
 	x := make([]float64, len(c.FeatureNames))
 	for i, name := range c.FeatureNames {
-		x[i] = full[featureColumns[name]]
+		if column, ok := featureColumns[name]; ok {
+			x[i] = full[column]
+		} else {
+			x[i] = judged[name]
+		}
 	}
 	return x
 }

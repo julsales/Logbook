@@ -36,10 +36,17 @@ func NewFilter(classifier *Classifier, embedder Embedder) *Filter {
 	return &Filter{classifier: classifier, embedder: embedder}
 }
 
+// NeedsJudge reports whether scoring needs the verdicts of a local judge.
+func (f *Filter) NeedsJudge() bool {
+	return f.classifier != nil && f.classifier.NeedsJudge()
+}
+
 // Check returns one verdict per pair, in the order of pairs. A missing
 // classifier or a failed embedding leaves every pair Unfiltered so the quiz
-// is never blocked; only context cancellation returns an error.
-func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.Pair) ([]Verdict, error) {
+// is never blocked; only context cancellation returns an error. judged holds
+// the judge features of each pair, in the same order; a model that reads them
+// leaves a pair without them Unfiltered.
+func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.Pair, judged ...map[string]float64) ([]Verdict, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -59,6 +66,13 @@ func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.
 	}
 	model := f.classifier.ID()
 	for i, x := range features {
+		var opinion map[string]float64
+		if i < len(judged) {
+			opinion = judged[i]
+		}
+		if !f.classifier.judgedAll(opinion) {
+			continue
+		}
 		if f.classifier.NeedsLexical() {
 			// A pair the lexical features cannot read (no alternatives or key) stays
 			// unfiltered: the quiz is never blocked by a question the model cannot score.
@@ -68,7 +82,7 @@ func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.
 			}
 			x = slices.Concat(x, lexical)
 		}
-		invalid, p := f.classifier.Invalid(f.classifier.vector(x))
+		invalid, p := f.classifier.Invalid(f.classifier.vector(x, opinion))
 		verdicts[i] = Verdict{Decision: DecisionApproved, PInvalid: p, Model: model}
 		if invalid {
 			verdicts[i].Decision = DecisionRejected
