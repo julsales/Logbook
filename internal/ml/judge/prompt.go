@@ -13,7 +13,6 @@ import (
 
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
-	"logbook/internal/ml/validity"
 )
 
 // The judge has its own system prompt: the app's chat prompt and its output
@@ -58,7 +57,7 @@ func UserMessage(document string) string {
 }
 
 // Document shows the judge the base question with its key and the derived one
-// with the key the generator marked, its alternatives in the training style.
+// with the key the generator marked, byte for byte as Logbook-ML writes it.
 func Document(base enem.Question, pair derived.Pair) string {
 	label, ok := areaLabels[base.Area]
 	if !ok {
@@ -66,7 +65,7 @@ func Document(base enem.Question, pair derived.Pair) string {
 	}
 	return fmt.Sprintf("Área: %s\n\nQuestão-base:\n%s\n%sGabarito da questão-base: %s\n\nQuestão derivada:\nComando: %s\n%sGabarito marcado pelo modelo: %s\n",
 		label, base.Stem, lettered(base.Alternatives), base.AnswerKey,
-		strings.TrimSpace(pair.Question), lettered(validity.TrainingStyle(pair.Alternatives)), pair.Key)
+		pair.Question, lettered(pair.Alternatives), pair.Key)
 }
 
 func lettered(alternatives []string) string {

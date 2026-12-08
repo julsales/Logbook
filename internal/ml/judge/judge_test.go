@@ -58,14 +58,6 @@ func TestRequestIsTheOneLogbookMLSends(t *testing.T) {
 	}
 }
 
-func TestDocumentGivesAlternativesTheTrainingStyle(t *testing.T) {
-	g := loadGolden(t)
-	pair := derived.Pair{Question: g.Item.Question, Key: g.Item.DerivedKey, Alternatives: []string{"oxigênio", "nitrogênio;", "B) hidrogênio", "metano", "gás carbônico"}}
-	if got := UserMessage(Document(g.Base, pair)); got != g.User {
-		t.Fatalf("user message differs:\n got %q\nwant %q", got, g.User)
-	}
-}
-
 func TestParseDecidesLikeLogbookML(t *testing.T) {
 	for _, c := range loadGolden(t).Verdicts {
 		got, err := Parse(c.Reply, c.Key, c.Copied)

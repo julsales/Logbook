@@ -108,7 +108,11 @@ func (r *Runner) ask(ctx context.Context, judge string, item Item) (*Verdict, er
 		ctx, cancel = context.WithTimeout(ctx, r.Timeout)
 		defer cancel()
 	}
-	reply, err := r.Client.CompleteJudge(ctx, judge, SystemPrompt(), UserMessage(Document(item.Base, item.Pair)), Schema())
+	// Every item the training judged had this style, written by the Logbook-ML
+	// generator; the app's generator does not apply it.
+	shown := item.Pair
+	shown.Alternatives = validity.TrainingStyle(item.Pair.Alternatives)
+	reply, err := r.Client.CompleteJudge(ctx, judge, SystemPrompt(), UserMessage(Document(item.Base, shown)), Schema())
 	if err != nil {
 		r.log("judge request failed", "judge", judge, "error", err)
 		return nil, fmt.Errorf("%w: %w", ErrNoAnswer, err)

@@ -114,3 +114,19 @@ func TestRunnerUnloadsTheJudgeWhenCanceled(t *testing.T) {
 		t.Fatalf("calls = %v, want %v", client.calls, want)
 	}
 }
+
+func TestRunnerShowsTheJudgeAlternativesInTheTrainingStyle(t *testing.T) {
+	var sent string
+	client := &fakeClient{reply: func(_, user string) (string, error) {
+		sent = user
+		return goodReply, nil
+	}}
+	one := items(1)
+	one[0].Pair.Alternatives = []string{"oxigênio", "nitrogênio;", "B) hidrogênio", "metano", "12"}
+	if _, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", one, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sent, "A) Oxigênio.\nB) Nitrogênio.\nC) Hidrogênio.\nD) Metano.\nE) 12\nGabarito marcado pelo modelo: A\n") {
+		t.Fatalf("user message = %q", sent)
+	}
+}
