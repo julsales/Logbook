@@ -16,6 +16,10 @@ const minJudgeGB = 4.9
 // never reports this much.
 const minRAMGB = 13
 
+// minModelGB is what any computer above that minimum holds, whatever the
+// estimate of a model's memory says at the edge: enough for an 8B judge.
+const minModelGB = 7
+
 // Pick is the judge of one generator on one computer.
 type Pick struct {
 	// Model is empty when no judge with a classifier can run.
@@ -54,9 +58,11 @@ func For(generator string, available []string, hw ai.Hardware) Pick {
 }
 
 // fits accepts a model that fits the video memory or the share of RAM the app
-// lets a model use without one; Ollama splits it between the two.
+// lets a model use without one (Ollama splits it between the two), on a
+// computer that already meets the minimum.
 func fits(modelID string, hw ai.Hardware) bool {
-	return ai.FitsMemory(modelID, hw) || ai.FitsMemory(modelID, ai.Hardware{RAMGB: hw.RAMGB})
+	share := ai.Hardware{RAMGB: max(hw.RAMGB, 2*minModelGB)}
+	return ai.FitsMemory(modelID, hw) || ai.FitsMemory(modelID, share)
 }
 
 // tooWeak reports a catalog model smaller than 8B.
