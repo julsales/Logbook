@@ -304,8 +304,10 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     setAllOpen(true);
   }
 
-  function handleConversationChanged({kind, conversation}: ConversationAction) {
-    setPending(null);
+  function handleConversationChanged(done: ConversationAction) {
+    const {kind, conversation} = done;
+    // Its dialog may be gone and another one open by the time it finishes.
+    setPending((current) => (current === done ? null : current));
     setHistoryVersion((version) => version + 1);
     if (historyOpen) void loadConversations();
     // Deleting the open conversation leaves an empty one in its place.

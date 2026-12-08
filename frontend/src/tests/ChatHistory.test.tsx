@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {GeneralChat} from '../components/GeneralChat';
@@ -159,6 +159,24 @@ describe('chat history menu', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('general chat send already in progress');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('keeps a newer dialog open when an earlier rename finishes late', async () => {
+    let finish = () => {};
+    mocks.renameGeneralChat.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    const user = await openMenu();
+    await user.click(within(row('French Revolution')).getByRole('button', {name: 'Rename conversation'}));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), ' notes{Enter}');
+    await user.keyboard('{Escape}');
+    await user.click(within(row('Glycolysis')).getByRole('button', {name: 'Rename conversation'}));
+    const field = within(screen.getByRole('dialog')).getByLabelText('Name');
+    await user.type(field, ' half typed');
+
+    await act(async () => finish());
+
+    expect(field).toBeInTheDocument();
+    expect(field).toHaveValue('Glycolysis half typed');
+    expect(mocks.listGeneralChats).toHaveBeenCalledTimes(2);
   });
 
   it('offers no rename or delete for the conversation that is still empty', async () => {
