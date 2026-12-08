@@ -4,6 +4,7 @@ import {defineMessages} from '../define';
 export default defineMessages({
   en: {
     loadDueFailed: 'Could not load due cards.',
+    loadChoiceFailed: 'Could not read what is out of review.',
     thisNote: 'this note',
     writeNoteFirst: 'Write a note first: cards belong to a note.',
     eyebrow: 'Practice and continuity',
@@ -73,6 +74,7 @@ export default defineMessages({
   },
   'pt-BR': {
     loadDueFailed: 'Não foi possível carregar os cartões para revisar.',
+    loadChoiceFailed: 'Não foi possível ler o que está fora da revisão.',
     thisNote: 'esta nota',
     writeNoteFirst: 'Escreva uma nota primeiro: os cartões pertencem a uma nota.',
     eyebrow: 'Prática e continuidade',

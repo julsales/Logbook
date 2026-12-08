@@ -10,8 +10,8 @@ import {Icon} from '../ui/Icon';
 type ReviewChoiceProps = {
   notebooks: Notebook[];
   notes: NoteSummary[];
-  /** The notes left out one by one. */
-  leftOutNotes: Set<number>;
+  /** The notes left out one by one; undefined when unknown, and then no note can be ticked. */
+  leftOutNotes?: Set<number>;
   /** Both are saved as they are ticked: there is nothing to confirm. */
   onNotebook: (notebook: Notebook, inReview: boolean) => void;
   onNotes: (noteIds: number[], inReview: boolean) => void;
@@ -39,10 +39,11 @@ export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNote
           const title = notebookTitle(notebook);
           const ids = notebookNoteIds(notebook).filter((id) => titles.has(id));
           const out = Boolean(notebook.outOfReview);
-          const unticked = ids.filter((id) => leftOutNotes.has(id));
+          const unticked = ids.filter((id) => leftOutNotes?.has(id));
           const included = ids.length - unticked.length;
           const partly = !out && unticked.length > 0;
-          const expanded = open === key && ids.length > 0;
+          const listable = leftOutNotes !== undefined && ids.length > 0;
+          const expanded = open === key && listable;
           return (
             <li key={key}>
               <div className="lb-strvr">
@@ -52,7 +53,7 @@ export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNote
                   aria-expanded={expanded}
                   aria-label={t('study.showNotes', {title})}
                   title={t('study.showNotes', {title})}
-                  disabled={ids.length === 0}
+                  disabled={!listable}
                   onClick={() => setOpen(expanded ? null : key)}
                 >
                   <Icon name={expanded ? 'chevronDown' : 'chevronRight'} small />
@@ -87,7 +88,7 @@ export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNote
                       <label>
                         <input
                           type="checkbox"
-                          checked={!out && !leftOutNotes.has(id)}
+                          checked={!out && !leftOutNotes?.has(id)}
                           disabled={out}
                           onChange={(event) => onNotes([id], event.target.checked)}
                         />

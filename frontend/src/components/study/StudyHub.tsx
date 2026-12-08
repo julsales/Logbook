@@ -33,13 +33,8 @@ type StudyHubProps = {
 /** The rows of To review; the rest are counted under the list. */
 const LISTED_CARDS = 12;
 
-/** The notes left out one by one; none when they cannot be read. */
 async function readLeftOutNotes(): Promise<number[]> {
-  try {
-    return (await ListNotesOutOfReview()) ?? [];
-  } catch {
-    return [];
-  }
+  return (await ListNotesOutOfReview()) ?? [];
 }
 
 /**
@@ -66,7 +61,8 @@ export function StudyHub({
   const [counts, setCounts] = useState<Record<number, number> | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<'new' | 'manage' | null>(null);
-  const [leftOutNotes, setLeftOutNotes] = useState<Set<number>>(new Set());
+  /** The notes left out one by one. Undefined until read, and when the read fails. */
+  const [leftOutNotes, setLeftOutNotes] = useState<Set<number> | undefined>(undefined);
   /** Bumped when the choice of what to review changes, to read the cards again. */
   const [choice, setChoice] = useState(0);
   const onErrorRef = useRef(onError);
@@ -74,17 +70,28 @@ export function StudyHub({
 
   useEffect(() => {
     let active = true;
-    void readLeftOutNotes().then((ids) => {
-      if (active) setLeftOutNotes(new Set(ids));
-    });
+    readLeftOutNotes()
+      .then((ids) => {
+        if (active) setLeftOutNotes(new Set(ids));
+      })
+      .catch((err) => {
+        if (!active) return;
+        // Unknown is not "none": no note is shown as ticked.
+        setLeftOutNotes(undefined);
+        onErrorRef.current?.(err instanceof Error && err.message ? err.message : translate('study.loadChoiceFailed'));
+      });
     Promise.all([listDueCards(), countDueByNote()])
       .then(([list, byNote]) => {
         if (!active) return;
         setCards(list);
         setCounts(byNote);
+        setFailed(false);
       })
       .catch((err) => {
         if (active) {
+          // Cards read before a change of choice may be out of review now.
+          setCards(undefined);
+          setCounts(undefined);
           setFailed(true);
           onErrorRef.current?.(err instanceof Error && err.message ? err.message : translate('study.loadDueFailed'));
         }
@@ -119,7 +126,7 @@ export function StudyHub({
   const notesOut = notebooks
     .filter((notebook) => !notebook.outOfReview)
     .flatMap(notebookNoteIds)
-    .filter((id) => leftOutNotes.has(id)).length;
+    .filter((id) => leftOutNotes?.has(id)).length;
   const outParts = [
     notebooksOut > 0 ? t('study.notebookCount', {count: notebooksOut}) : '',
     notesOut > 0 ? t('common.note', {count: notesOut}) : '',

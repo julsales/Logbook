@@ -276,6 +276,42 @@ describe('StudyHub', () => {
     expect(handlers.onSetInReview).not.toHaveBeenCalled();
   });
 
+  it('drops the old queue when the cards cannot be read after a choice', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+    await screen.findByRole('list', {name: 'Notebooks available'});
+
+    mocks.listDueCards.mockRejectedValue(new Error('database is locked'));
+    await user.click(screen.getByRole('checkbox', {name: 'History'}));
+
+    await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('database is locked'));
+    expect(screen.getByRole('button', {name: 'Start review'})).toBeDisabled();
+    expect(screen.queryByRole('list', {name: 'Notebooks available'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /When did the Estates General meet\?/})).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Cards due')).toHaveTextContent('–');
+  });
+
+  it('shows no tick per note, and says so, when the notes left out cannot be read', async () => {
+    mocks.listNotesOutOfReview.mockRejectedValue(new Error('database is locked'));
+    const handlers = renderHub();
+
+    await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('database is locked'));
+    expect(screen.getByRole('button', {name: 'Show the notes of Biology'})).toBeDisabled();
+  });
+
+  it('closes the notes of a notebook when a later read of the notes left out fails', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+    await screen.findByRole('list', {name: 'Notebooks available'});
+    await user.click(screen.getByRole('button', {name: 'Show the notes of Biology'}));
+
+    mocks.listNotesOutOfReview.mockRejectedValue(new Error('database is locked'));
+    await user.click(screen.getByRole('checkbox', {name: 'Mitochondria'}));
+
+    await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('database is locked'));
+    expect(screen.queryByRole('checkbox', {name: 'Mitochondria'})).not.toBeInTheDocument();
+  });
+
   it('says what is out of review next to the cards due, and holds the notes of a notebook that is out', async () => {
     const user = userEvent.setup();
     // Note 7 is in Math, which is out: it is not counted a second time.
