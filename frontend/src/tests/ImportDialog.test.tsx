@@ -336,6 +336,24 @@ describe('import dialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('still shows the result when the import ends before the job id comes back', async () => {
+    const user = userEvent.setup();
+    mocks.pickObsidianImportFolder.mockResolvedValue(vault);
+    mocks.scanImportFolder.mockResolvedValue(plan);
+    mocks.folderImportResult.mockResolvedValue(outcome);
+    mocks.startFolderImport.mockImplementation(async () => {
+      emitWailsEvent('operation:done', {JobID: 'job-1', Status: 'success', Terminal: true});
+      return 'job-1';
+    });
+    await openDialog(user);
+    await user.click(screen.getByRole('button', {name: /Obsidian vault or folder/}));
+    await user.click(await screen.findByRole('button', {name: 'Import 12 notes'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Imported 10 notes'});
+    expect(mocks.folderImportResult).toHaveBeenCalledWith('job-1');
+    expect(dialog).toHaveTextContent('New notebooks: Biology 2, History 2 and Math.');
+  });
+
   it('keeps what was imported when the import is stopped (Import-Stopped)', async () => {
     const user = userEvent.setup();
     const dialog = await startFolderImport(user);
