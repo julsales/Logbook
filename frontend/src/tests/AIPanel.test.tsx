@@ -280,6 +280,19 @@ describe('AIPanel panel', () => {
     );
   });
 
+  it('drops the quiz type dialog and its selection when the note changes', async () => {
+    const user = userEvent.setup();
+    const {rerender} = render(<AIPanel noteId={41} open ollamaReady selection="ATP" onClose={() => {}} />);
+    await user.click(screen.getByRole('tab', {name: 'Chat'}));
+    await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    expect(screen.getByRole('dialog', {name: 'Create quiz'})).toBeInTheDocument();
+
+    rerender(<AIPanel noteId={42} open ollamaReady selection="" onClose={() => {}} />);
+
+    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    expect(mocks.startQuizGeneration).not.toHaveBeenCalled();
+  });
+
   it('closes only the quiz type dialog on Esc', async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();

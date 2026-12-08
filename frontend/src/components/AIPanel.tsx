@@ -119,6 +119,8 @@ export function AIPanel({
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(null);
   const [suggestions, setSuggestions] = useState<CardSuggestion[]>([]);
   const [unreadCards, setUnreadCards] = useState('');
+  /** Set while the quiz type is being chosen: the selected text to quiz on, or '' for the whole note. */
+  const [quizSource, setQuizSource] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const suggestionSeq = useRef(0);
   // Counts the model runs: a reply from any run but the latest is dropped.
@@ -143,6 +145,7 @@ export function AIPanel({
     setErrorText('');
     setProgressText('');
     setBusy(false);
+    setQuizSource(null);
   }, [noteId]);
 
   useEffect(() => {
@@ -206,8 +209,6 @@ export function AIPanel({
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
   const writingQuiz = useQuizGeneration(noteId).job !== '';
-  /** Set while the quiz type is being chosen: the selected text to quiz on, or '' for the whole note. */
-  const [quizSource, setQuizSource] = useState<string | null>(null);
 
   /** The quiz is written in the background; its preview shows up below. */
   function generateQuiz(kind: 'general' | 'enem', type?: QuizItemType, source?: string) {
