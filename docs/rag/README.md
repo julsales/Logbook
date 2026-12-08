@@ -48,7 +48,7 @@ python3 src/rag/relatorio.py --run data/rag-run-01/run.json
 
 Grava `data/rag-report.json` com as métricas de recuperação e o julgamento humano pendente.
 
-**Sem a pasta de notas ainda.** `rag-queries -enem-only` e `rag-eval -enem-only -retrieval-only` medem só o recuperador do ENEM; o chat fica pendente no relatório. Quando as notas existirem, gere os dois conjuntos de novo e rode sem `-enem-only`.
+**Sem a pasta de notas ainda.** `rag-queries -enem-only` e `rag-eval -enem-only -retrieval-only` medem só o recuperador do ENEM; o chat fica pendente no relatório. Quando as notas existirem, `rag-queries -chat-only` gera só o conjunto do chat (o do ENEM já medido continua o mesmo) e o `rag-eval` roda com os dois, sem `-enem-only`.
 
 **Respostas para o julgamento humano.** Sem `-retrieval-only` (com `-model` para escolher o modelo do chat), a mesma rodada gera também as 20 respostas: `run.json` guarda os contextos efetivamente usados, e `rater-a.csv` e `rater-b.csv` são planilhas independentes. Tudo permanece local e ignorado pelo Git. Não publique notas privadas ou respostas brutas. Após integrar mudanças de idioma/guard/geração, gere uma nova execução da versão final antes de avaliar o produto.
 

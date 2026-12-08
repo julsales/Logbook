@@ -48,8 +48,12 @@ func runRAGQueries(args []string, stdout io.Writer) error {
 	model := fs.String("model", "qwen3:1.7b", "installed model that writes the queries; never downloaded")
 	seed := fs.Int("seed", 1, "sampling seed: the same corpus and seed pick the same sources")
 	enemOnly := fs.Bool("enem-only", false, "write only the ENEM set, with no chat corpus")
+	chatOnly := fs.Bool("chat-only", false, "write only the chat set, keeping an ENEM set already written")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *enemOnly && *chatOnly {
+		return errors.New("-enem-only and -chat-only exclude each other")
 	}
 	if err := ai.ValidateModelID(*model); err != nil {
 		return err
@@ -70,7 +74,10 @@ func runRAGQueries(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	sets := enemQuerySets(questions, corpora["enem"], *seed)
+	var sets []querySet
+	if !*chatOnly {
+		sets = enemQuerySets(questions, corpora["enem"], *seed)
+	}
 	if !*enemOnly {
 		sets = append(sets, chatQuerySet(chunks, corpora["chat"], *seed))
 	}
@@ -105,8 +112,10 @@ func runRAGQueries(args []string, stdout io.Writer) error {
 	if err := newEvalDirectory(*out); err != nil {
 		return err
 	}
-	if err := writeEvalJSONL(filepath.Join(*out, "enem-queries.jsonl"), enemCases); err != nil {
-		return err
+	if !*chatOnly {
+		if err := writeEvalJSONL(filepath.Join(*out, "enem-queries.jsonl"), enemCases); err != nil {
+			return err
+		}
 	}
 	if !*enemOnly {
 		if err := writeEvalJSONL(filepath.Join(*out, "chat-queries.jsonl"), chatCases); err != nil {

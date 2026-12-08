@@ -145,11 +145,27 @@ func TestDerivedQueriesFeedARetrievalOnlyRun(t *testing.T) {
 		}
 	}
 
+	// Adding the notes later must not rewrite the ENEM set already measured.
+	later := filepath.Join(dir, "chat-later")
+	if err := run([]string{"rag-queries", "-workspace", wsPath, "-chat-only", "-out", later}, &stdout); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "chat-queries.jsonl" || generations != 80 {
+		t.Fatalf("chat-only wrote %v after %d generations", entries, generations)
+	}
+	if err := run([]string{"rag-queries", "-workspace", wsPath, "-chat-only", "-enem-only", "-out", filepath.Join(dir, "neither")}, &stdout); err == nil {
+		t.Fatal("asked for neither set")
+	}
+
 	result := filepath.Join(dir, "run")
 	if err := run([]string{"rag-eval", "-workspace", wsPath, "-enem-queries", enemPath, "-chat-queries", chatPath, "-revision", "synthetic-fixture", "-corpus-kind", "synthetic", "-retrieval-only", "-out", result}, &stdout); err != nil {
 		t.Fatal(err)
 	}
-	if generations != 60 {
+	if generations != 80 {
 		t.Fatal("a retrieval-only run generated answers")
 	}
 	var evidence ragEvalRun
@@ -160,7 +176,7 @@ func TestDerivedQueriesFeedARetrievalOnlyRun(t *testing.T) {
 		evidence.ENEM.Derived != 40 || evidence.Chat.Derived != 20 || evidence.ID != evidence.fingerprint() {
 		t.Fatalf("unexpected retrieval-only run: %+v", evidence)
 	}
-	entries, err := os.ReadDir(result)
+	entries, err = os.ReadDir(result)
 	if err != nil {
 		t.Fatal(err)
 	}

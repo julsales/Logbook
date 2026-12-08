@@ -26,7 +26,7 @@ Issue #122 / LOG-19 evaluates the ENEM question retriever and General Chat separ
 ## Evidence and execution
 
 - `rag-eval -retrieval-only` records the two retrieval reports with an empty `answers` list, no chat model or citation protocol, and writes no judgment sheets. The answer metrics below then stay pending.
-- `-enem-only` (on `rag-queries` and, with `-retrieval-only`, on `rag-eval`) measures the ENEM retriever while there is no chat corpus. The run then has no chat corpus fingerprint and zero chat queries, and general chat is pending.
+- `-enem-only` (on `rag-queries` and, with `-retrieval-only`, on `rag-eval`) measures the ENEM retriever while there is no chat corpus. The run then has no chat corpus fingerprint and zero chat queries, and general chat is pending. `rag-queries -chat-only` writes the chat set later without rewriting the ENEM set already measured.
 - A run records revision, model ids, corpus sizes/fingerprints, query and pre-prompt fingerprints, rankings and provenance. Generated answers are synthetic even when the sources are real.
 - The local evidence bundle contains the exact contexts captured from production General Chat and generated answers, plus two CSV judgment sheets. Keep these files in the ignored `data/rag-eval/` of the Logbook-ML clone (the command's default output); never put their content in logs or aggregate reports.
 - Fingerprints detect changed/replayed evidence; they do not authenticate human reviewers or certify truthful labels. Two distinct people must independently fill the sheets.
