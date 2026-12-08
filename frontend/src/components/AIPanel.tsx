@@ -104,16 +104,18 @@ export function AIPanel({
   const [unreadCards, setUnreadCards] = useState('');
   const panelRef = useRef<HTMLElement>(null);
   const suggestionSeq = useRef(0);
-  const noteIdRef = useRef(noteId);
+  // Counts the model runs: a reply from any run but the latest is dropped.
+  const runSeq = useRef(0);
   // The saved model is read from the backend: actions wait for that read.
   const modelIDRef = useRef('gemma3:4b');
   const modelLoading = useRef<Promise<void>>(Promise.resolve());
   const handledRequest = useRef(0);
   const tabsId = useId();
-  noteIdRef.current = noteId;
 
   // What the model wrote belongs to one note: none of it follows to the next.
+  // Closing the panel keeps it, and a run still going finishes into it.
   useEffect(() => {
+    runSeq.current += 1;
     setDraft(null);
     setEditingDraft(false);
     setSavedNotice('');
@@ -124,7 +126,7 @@ export function AIPanel({
     setErrorText('');
     setProgressText('');
     setBusy(false);
-  }, [noteId, open]);
+  }, [noteId]);
 
   useEffect(() => {
     if (!open) return;
@@ -185,7 +187,7 @@ export function AIPanel({
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
 
-  /** Runs one model action; a result that arrives for another note is dropped. */
+  /** Runs one model action; a reply from a run that was replaced is dropped. */
   async function run<T>(
     label: string,
     failure: string,
@@ -193,7 +195,7 @@ export function AIPanel({
     done: (value: T) => void,
   ) {
     if (generationDisabled) return;
-    const startedFor = noteId;
+    const startedRun = ++runSeq.current;
     setBusy(true);
     setHint('');
     setErrorText('');
@@ -202,11 +204,11 @@ export function AIPanel({
     try {
       await modelLoading.current;
       const value = await action(modelIDRef.current);
-      if (noteIdRef.current === startedFor) done(value);
+      if (runSeq.current === startedRun) done(value);
     } catch (err) {
-      if (noteIdRef.current === startedFor) setErrorText(message(err, failure));
+      if (runSeq.current === startedRun) setErrorText(message(err, failure));
     } finally {
-      if (noteIdRef.current === startedFor) {
+      if (runSeq.current === startedRun) {
         setBusy(false);
         setProgressText('');
       }
