@@ -1,4 +1,4 @@
-# 0057. Typed quiz answers are graded by their meaning
+# 0059. Typed quiz answers are graded by their meaning
 
 - Status: Accepted
 - Date: 2026-12-08

@@ -1,4 +1,4 @@
-# 0058. Generating a quiz asks which question type to write
+# 0060. Generating a quiz asks which question type to write
 
 - Status: Accepted
 - Date: 2026-12-08
