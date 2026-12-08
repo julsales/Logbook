@@ -71,7 +71,9 @@ func trashItemPath(filesDir string, itemID int64) (string, error) {
 }
 
 // newTrashItemDir creates the empty folder of a new trash item. A folder left
-// by an interrupted run is never reused, so nothing in it is overwritten.
+// by an interrupted run (files moved, database rolled back, so SQLite hands
+// out the same id again) is never reused and never deleted: it is set aside
+// under a unique name first, so it cannot block the trash or be overwritten.
 func newTrashItemDir(filesDir string, itemID int64) (string, error) {
 	full, err := trashItemPath(filesDir, itemID)
 	if err != nil {
@@ -80,10 +82,30 @@ func newTrashItemDir(filesDir string, itemID int64) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 		return "", fmt.Errorf("create trash folder: %w", err)
 	}
-	if err := os.Mkdir(full, 0o700); err != nil {
+	err = os.Mkdir(full, 0o700)
+	if errors.Is(err, os.ErrExist) {
+		if err := setAsideInterruptedTrashDir(full); err != nil {
+			return "", err
+		}
+		err = os.Mkdir(full, 0o700)
+	}
+	if err != nil {
 		return "", fmt.Errorf("create trash item folder: %w", err)
 	}
 	return full, nil
+}
+
+// setAsideInterruptedTrashDir renames whatever sits at a new trash item's
+// path to <id>-interrupted-<unixnano>. A symlink is renamed as a link.
+func setAsideInterruptedTrashDir(full string) error {
+	aside := fmt.Sprintf("%s-interrupted-%d", full, time.Now().UnixNano())
+	if _, err := os.Lstat(aside); err == nil {
+		return fmt.Errorf("set aside interrupted trash folder: %q already exists", filepath.Base(aside))
+	}
+	if err := os.Rename(full, aside); err != nil {
+		return fmt.Errorf("set aside interrupted trash folder: %w", err)
+	}
+	return nil
 }
 
 // removeTrashItemDir deletes a trash item's folder for good. A symlink is

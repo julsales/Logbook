@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -287,4 +288,81 @@ func TestATrashedNoteCannotBeMoved(t *testing.T) {
 	if _, err := service.MoveToFolder(note.ID, "Biology"); !errors.Is(err, ErrInTrash) {
 		t.Fatalf("MoveToFolder(trashed) error = %v, want ErrInTrash", err)
 	}
+}
+
+// leaveInterruptedTrashFolder fakes a trash run that crashed after it moved a
+// file into .trash/<id> but before the database committed, so the id is free
+// again while its folder still exists.
+func leaveInterruptedTrashFolder(t *testing.T, filesDir string, itemID int64) string {
+	t.Helper()
+	leftover := filepath.Join(filesDir, TrashFolder, strconv.FormatInt(itemID, 10))
+	if err := os.MkdirAll(leftover, 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(leftover, "Moved before the crash.md"), []byte("Kept."), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	return leftover
+}
+
+// assertInterruptedFileKept checks the file of the interrupted run is still
+// in the trash folder, in some subfolder other than the new item's.
+func assertInterruptedFileKept(t *testing.T, filesDir string, itemID int64) {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(filesDir, TrashFolder, "*", "Moved before the crash.md"))
+	if err != nil {
+		t.Fatalf("Glob() error = %v", err)
+	}
+	if len(matches) != 1 {
+		t.Fatalf("interrupted file copies = %v, want exactly one kept", matches)
+	}
+	if filepath.Base(filepath.Dir(matches[0])) == strconv.FormatInt(itemID, 10) {
+		t.Fatalf("interrupted file %s was left inside the new item's folder", matches[0])
+	}
+	body, err := os.ReadFile(matches[0])
+	if err != nil || string(body) != "Kept." {
+		t.Fatalf("interrupted file = %q, %v", body, err)
+	}
+}
+
+func TestTrashNoteSetsAsideAFolderLeftByAnInterruptedRun(t *testing.T) {
+	service, filesDir := newFolderService(t)
+	note, err := service.CreateIn("Krebs cycle", "Citrate.", "Biology")
+	if err != nil {
+		t.Fatalf("CreateIn() error = %v", err)
+	}
+	leaveInterruptedTrashFolder(t, filesDir, 1)
+
+	item, err := service.TrashNote(note.ID, trashTime)
+	if err != nil {
+		t.Fatalf("TrashNote() error = %v, want a leftover folder never to block the trash", err)
+	}
+	if item.ID != 1 {
+		t.Fatalf("item.ID = %d, want the reused id 1 for this test", item.ID)
+	}
+	trashed, err := service.Get(note.ID)
+	if err != nil || trashed.FileStatus != FileOK || trashed.BodyMarkdown != "Citrate." {
+		t.Fatalf("trashed note = %+v, %v", trashed, err)
+	}
+	assertInterruptedFileKept(t, filesDir, item.ID)
+}
+
+func TestTrashFolderSetsAsideAFolderLeftByAnInterruptedRun(t *testing.T) {
+	service, filesDir := newFolderService(t)
+	if _, err := service.CreateIn("Krebs cycle", "Citrate.", "Biology"); err != nil {
+		t.Fatalf("CreateIn() error = %v", err)
+	}
+	leaveInterruptedTrashFolder(t, filesDir, 1)
+
+	item, err := service.TrashFolder("Biology", "Biology", "", trashTime)
+	if err != nil {
+		t.Fatalf("TrashFolder() error = %v, want a leftover folder never to block the trash", err)
+	}
+	if item.ID != 1 || item.NoteCount != 1 {
+		t.Fatalf("item = %+v", item)
+	}
+	if _, err := os.Stat(filepath.Join(filesDir, TrashFolder, "1", "Biology")); err != nil {
+		t.Fatalf("trashed folder missing: %v", err)
+	}
+	assertInterruptedFileKept(t, filesDir, item.ID)
 }
