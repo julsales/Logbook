@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useT} from '../../i18n';
 import {Icon} from './Icon';
 
@@ -48,16 +48,22 @@ export function Toast({toast, onDismiss, duration = TOAST_DURATION_MS}: ToastPro
   onDismissRef.current = onDismiss;
   const actionRef = useRef(toast?.action);
   actionRef.current = toast?.action;
+  // The time bar follows the count: it stands full while held and starts
+  // over, as a new element, each time the count does.
+  const [count, setCount] = useState({run: 0, held: false});
 
   function start() {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => onDismissRef.current(), duration);
+    setCount((current) => ({run: current.run + 1, held: false}));
   }
 
   function hold(on: boolean) {
     held.current = on;
-    if (on) window.clearTimeout(timer.current);
-    else start();
+    if (on) {
+      window.clearTimeout(timer.current);
+      setCount((current) => ({...current, held: true}));
+    } else start();
   }
 
   useEffect(() => {
@@ -103,6 +109,13 @@ export function Toast({toast, onDismiss, duration = TOAST_DURATION_MS}: ToastPro
           }}
         >
           <span>{say(toast.text)}</span>
+          <span
+            className="lb-toastb"
+            key={count.run}
+            aria-hidden="true"
+            data-held={count.held ? '' : undefined}
+            style={{animationDuration: `${duration}ms`}}
+          />
           {toast.action ? (
             <button className="lb-toasta" type="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={toast.action.run}>
               {say(toast.action.label)}

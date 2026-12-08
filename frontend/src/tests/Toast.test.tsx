@@ -117,4 +117,34 @@ describe('Toast', () => {
     const before = css.slice(0, css.indexOf('@media (prefers-reduced-motion: no-preference)'));
     expect(before).not.toMatch(/animation|transition/);
   });
+  it('shows the time left as a bar that starts over whenever the count does', () => {
+    const {rerender} = render(
+      <Toast toast={{id: 1, text: 'Note moved to trash', action: {label: 'Undo', run: vi.fn()}}} onDismiss={vi.fn()} />,
+    );
+    const bar = () => region().querySelector<HTMLElement>('.lb-toastb');
+
+    const first = bar();
+    expect(first).not.toBeNull();
+    expect(first).toHaveAttribute('aria-hidden', 'true');
+    expect(first?.style.animationDuration).toBe(`${TOAST_DURATION_MS}ms`);
+    expect(first).not.toHaveAttribute('data-held');
+
+    const undo = screen.getByRole('button', {name: 'Undo'});
+    act(() => undo.focus());
+    expect(bar()).toHaveAttribute('data-held');
+
+    act(() => undo.blur());
+    expect(bar()).not.toHaveAttribute('data-held');
+    expect(bar()).not.toBe(first);
+
+    const beforeNew = bar();
+    rerender(<Toast toast={{id: 2, text: 'Moved to Loose notes'}} onDismiss={vi.fn()} />);
+    expect(bar()).not.toBe(beforeNew);
+  });
+
+  it('runs the time bar only when motion is allowed, and hides it otherwise', () => {
+    const allowedAt = css.indexOf('@media (prefers-reduced-motion: no-preference)');
+    expect(css.slice(0, allowedAt)).toMatch(/\.lb-toastb\s*\{[^}]*display: none/);
+    expect(css.slice(allowedAt)).toMatch(/\.lb-toastb\s*\{[^}]*animation: lb-toast-time/);
+  });
 });

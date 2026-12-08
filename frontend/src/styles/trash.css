@@ -38,6 +38,8 @@
     color: var(--bg);
     font: 400 16px/1.4 var(--ui);
     pointer-events: auto;
+    position: relative;
+    overflow: hidden;
   }
   .lb-toast > span {
     min-width: 0;
@@ -59,6 +61,17 @@
   }
   .lb-toast .lb-ib {
     color: inherit;
+  }
+  /* Time left before the toast leaves; shown only where motion is allowed. */
+  .lb-toastb {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: color-mix(in srgb, var(--bg) 55%, transparent);
+    transform-origin: left center;
   }
   .lb-toasta:hover,
   .lb-toast .lb-ib:hover {
@@ -353,10 +366,23 @@
     .lb-toast {
       animation: lb-toast-in var(--t-view) var(--ease-out);
     }
+    .lb-toastb {
+      display: block;
+      animation: lb-toast-time linear forwards;
+    }
+    .lb-toastb[data-held] {
+      animation: none;
+    }
     .lb-ck,
     .lb-tr > .lb-menu {
       transition: opacity var(--t-fast) var(--ease-out);
     }
+  }
+}
+
+@keyframes lb-toast-time {
+  to {
+    transform: scaleX(0);
   }
 }
 
