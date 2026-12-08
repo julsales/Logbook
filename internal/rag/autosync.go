@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"logbook/internal/ai"
 )
 
 // SyncEvent is the Wails event that reports background indexing state.
@@ -154,20 +156,38 @@ func (a *AutoSync) Flush(ctx context.Context) {
 	}
 }
 
+// Resync marks the index stale and runs a pass now, without the debounce, and
+// without waiting for the retry backoff of an earlier failed pass. It is for
+// events that remove the reason a pass failed, such as the embedding model
+// finishing its download or the local AI engine becoming ready. Before Start
+// or after Stop it does nothing.
+func (a *AutoSync) Resync() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cancel == nil {
+		return
+	}
+	a.dirty = true
+	select {
+	case a.flush <- struct{}{}:
+	default:
+	}
+}
+
+// OnModelInstalled resyncs when the embedding model has just been downloaded:
+// notes already chunked were waiting for it. Other models change nothing.
+func (a *AutoSync) OnModelInstalled(model string) {
+	if model == ai.EmbedModel {
+		a.Resync()
+	}
+}
+
 // Rebuild drops the note index and re-creates it in the background.
 func (a *AutoSync) Rebuild() error {
 	if err := a.svc.ResetNoteIndex(); err != nil {
 		return err
 	}
-	a.Notify()
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.cancel != nil {
-		select {
-		case a.flush <- struct{}{}:
-		default:
-		}
-	}
+	a.Resync()
 	return nil
 }
 
