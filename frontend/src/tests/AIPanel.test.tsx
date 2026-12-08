@@ -254,6 +254,18 @@ describe('AIPanel panel', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('closes only the quiz type dialog on Esc', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={onClose} />);
+
+    await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('moves between the tabs with the arrow keys', async () => {
     const user = userEvent.setup();
     render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);

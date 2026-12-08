@@ -10,9 +10,9 @@
 ## Decision
 
 - A typed answer counts when it means the same as the expected one.
-- The text comparison runs first, offline: case, accents, sentence punctuation, spacing and articles do not matter, and a word of seven letters or more may have one typo (two letters swapped, one missing or extra before the end, s/z or g/j), as may a plural `s`. Numbers and symbols must be equal.
+- The text comparison runs first, offline: case, accents, sentence punctuation, spacing and articles do not matter, and a word of seven letters or more may have one typo (two letters swapped, one missing or extra before the end, s/z or g/j), as may a plural `s`. Numbers and symbols must be equal, including the brackets, primes and factorials of notation.
 - Only when it says no, the local chat model chosen by the user judges the answer through a JSON schema.
-- Different numbers, and the expected answer with a negation added or removed, are wrong without asking the model.
+- Numbers of different values, and the expected answer with a negation added or removed, are wrong without asking the model.
 - Without a reachable model, or when it fails or takes over 30 seconds, the text comparison decides; grading never fails because of the model.
 - Embedding similarity is not used: it scores opposite terms close together.
 

@@ -2,6 +2,7 @@ package quizzes
 
 import (
 	"context"
+	"math/big"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,6 +28,10 @@ const (
 	minTypoRunes = 7
 	// minPluralRunes is the shortest plural accepted for its singular.
 	minPluralRunes = 5
+	// sentencePunctuation never changes an answer. proseMarks are punctuation
+	// in prose and part of the answer in notation ("(2 + 3) * 4", "f'(x)").
+	sentencePunctuation = ".,;:?\"`…“”‘«»"
+	proseMarks          = "!'’()[]{}"
 )
 
 var (
@@ -40,7 +45,15 @@ var (
 		"nao": true, "nem": true, "nunca": true, "jamais": true, "sem": true, "nenhum": true, "nenhuma": true,
 		"not": true, "never": true, "without": true, "none": true, "nor": true,
 	}
-	numberPattern = regexp.MustCompile(`^-\d+(\.\d+)?|\d+(\.\d+)?`)
+	// afterLetterName are words before which "a" or "o" names something, as in
+	// a blood type ("O negativo") or a list ("vitaminas A e C").
+	afterLetterName = map[string]bool{
+		"positivo": true, "negativo": true, "positive": true, "negative": true,
+		"e": true, "ou": true, "and": true, "or": true,
+	}
+	// notationPattern finds an operator, a call such as f(x) or a leading bracket.
+	notationPattern = regexp.MustCompile(`[+*/^=<>×÷√]|[\p{L}\p{N}]['’]*\(|^\s*[(\[{]`)
+	numberPattern   = regexp.MustCompile(`(^-)?\d+(\.\d+)?(e[+-]?\d{1,2})?`)
 )
 
 // grade checks a typed answer: the text comparison first and, only when it
@@ -84,17 +97,19 @@ func contradicts(expected, actual string) bool {
 }
 
 // answerWords lowercases value, drops accents and sentence punctuation and
-// splits it into words. Symbols stay, as do a minus sign and the decimal
-// separator of a number.
+// splits it into words. Symbols stay, as do a minus sign, the decimal
+// separator of a number, a factorial and the brackets of notation.
 func answerWords(value string) []string {
 	runes := []rune(foldAccents(strings.ToLower(value)))
+	notation := notationPattern.MatchString(value)
 	var cleaned strings.Builder
 	for i, r := range runes {
 		before, after := runeAt(runes, i-1), runeAt(runes, i+1)
 		switch {
 		case (r == '.' || r == ',') && unicode.IsDigit(before) && unicode.IsDigit(after):
 			cleaned.WriteByte('.')
-		case strings.ContainsRune(".,;:!?\"'`()[]{}…“”‘’«»", r):
+		case strings.ContainsRune(sentencePunctuation, r),
+			!notation && strings.ContainsRune(proseMarks, r) && !isFactorial(runes, i):
 			cleaned.WriteByte(' ')
 		case isDash(r) && unicode.IsLetter(before) && unicode.IsLetter(after):
 			cleaned.WriteByte(' ')
@@ -120,6 +135,13 @@ func foldAccents(value string) string {
 		folded.WriteRune(r)
 	}
 	return norm.NFC.String(folded.String())
+}
+
+// isFactorial reports a "!" after a number, a bracket or a one-letter name.
+func isFactorial(runes []rune, i int) bool {
+	before := runeAt(runes, i-1)
+	oneLetter := unicode.IsLetter(before) && !unicode.IsLetter(runeAt(runes, i-2))
+	return runes[i] == '!' && (unicode.IsDigit(before) || before == ')' || oneLetter)
 }
 
 func isDash(r rune) bool { return r == '-' || r == '–' || r == '—' || r == '−' }
@@ -157,7 +179,10 @@ func wordsMatch(want, got []string) bool {
 // isFiller reports a filler that may be skipped. The last word never is: in
 // "vitamina A" the letter is the answer.
 func isFiller(words []string, i int) bool {
-	return i < len(words)-1 && fillers[words[i]]
+	if i >= len(words)-1 || !fillers[words[i]] {
+		return false
+	}
+	return len(words[i]) > 1 || !afterLetterName[words[i+1]]
 }
 
 // joinedMatch accepts words written together or apart ("guardaroupa"). Answers
@@ -231,11 +256,17 @@ func oneLetterApart(short, long []rune) bool {
 
 func isNegation(word string) bool { return negations[word] }
 
-// numbers lists the numbers of an answer, sorted, so their order does not matter.
+// numbers lists the values of the numbers of an answer ("5.0" is "5"), sorted,
+// so their order does not matter.
 func numbers(words []string) []string {
 	var found []string
 	for _, word := range words {
-		found = append(found, numberPattern.FindAllString(word, -1)...)
+		for _, number := range numberPattern.FindAllString(word, -1) {
+			if value, ok := new(big.Rat).SetString(number); ok {
+				number = value.RatString()
+			}
+			found = append(found, number)
+		}
 	}
 	slices.Sort(found)
 	return found

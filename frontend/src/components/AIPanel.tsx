@@ -353,8 +353,8 @@ export function AIPanel({
       aria-label={t('chat.studyWithAi')}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
-        // An open menu inside the panel takes the first Esc.
-        if (panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+        // An open menu or dialog inside the panel takes the first Esc.
+        if (choosingQuiz || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
         onClose();
       }}
     >

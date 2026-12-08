@@ -29,6 +29,9 @@ func TestAnswersMatch_acceptsTheSameAnswerWrittenAnotherWay(t *testing.T) {
 		{"plural", "célula", "células"},
 		{"decimal comma", "3,14", "3.14"},
 		{"symbols kept", "Na+", "na+"},
+		{"exclamation after a word", "Independência ou morte!", "independencia ou morte"},
+		{"aside in parentheses", "mitocôndria (organela)", "mitocôndria organela"},
+		{"same expression", "(2 + 3) * 4", "(2 + 3) * 4."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -68,6 +71,13 @@ func TestAnswersMatch_keepsWrongAnswersWrong(t *testing.T) {
 		{"half the answer", "respiração celular", "respiração"},
 		{"extra word", "respiração", "respiração anaeróbica"},
 		{"roman numeral", "século XVIII", "século XVII"},
+		{"blood group left out", "O negativo", "negativo"},
+		{"letter of a list left out", "vitaminas A e C", "vitaminas e C"},
+		{"factorial dropped", "5!", "5"},
+		{"factorial of a letter", "n!", "n"},
+		{"grouping dropped", "(2 + 3) * 4", "2 + 3 * 4"},
+		{"prime dropped", "f'(x)", "f(x)"},
+		{"another bracket", "[0, 1]", "(0, 1)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,6 +116,10 @@ func TestSubmitAnswer_asksTheJudgeOnlyWhenTheTextDoesNotSettleIt(t *testing.T) {
 		{name: "different number", expected: "1789", answer: "1798", judge: fakeJudge{verdict: true}},
 		{name: "negated answer", expected: "é solúvel", answer: "não é solúvel", judge: fakeJudge{verdict: true}},
 		{name: "number written in words", expected: "2", answer: "dois", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "same value with a decimal", expected: "5", answer: "5.0", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "same value as a power of ten", expected: "1000", answer: "1e3", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "same value with leading zeros", expected: "7 dias", answer: "007 dias da semana", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "long numbers one apart", expected: "10000000000000000001", answer: "10000000000000000002", judge: fakeJudge{verdict: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
