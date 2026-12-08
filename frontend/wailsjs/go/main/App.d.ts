@@ -43,7 +43,7 @@ export function ConfirmChatStudyFlashcards(arg1:number,arg2:number):Promise<void
 
 export function ConfirmENEMFlashcards(arg1:number,arg2:Array<number>):Promise<Array<flashcards.Flashcard>>;
 
-export function CountDueCardsByNote():Promise<Record<number, number>>;
+export function CountDueCardsByNote():Promise<{[key: number]: number}>;
 
 export function CreateDefaultWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 
