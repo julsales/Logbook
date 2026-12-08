@@ -57,7 +57,7 @@ export function ChatHistoryMenu({
   }, [shown, paused, onClose]);
 
   return (
-    <div className="lb-hist" ref={rootRef}>
+    <div className="lb-chist" ref={rootRef}>
       <button
         ref={buttonRef}
         className="lb-ib"
@@ -71,8 +71,8 @@ export function ChatHistoryMenu({
         <Icon name="clock" small />
       </button>
       {shown ? (
-        <div className="lb-histp">
-          <div className="lb-histl chat-scrollbar">
+        <div className="lb-chistp">
+          <div className="lb-chistl chat-scrollbar">
             {conversations === null ? (
               <Loading label={t('chat.loadingConversations')}>
                 <SkeletonRows rows={3} />
@@ -88,7 +88,7 @@ export function ChatHistoryMenu({
               />
             )}
           </div>
-          <button className="lb-histall" type="button" onClick={onShowAll}>
+          <button className="lb-chistall" type="button" onClick={onShowAll}>
             <Icon name="search" small />
             {t('chat.allConversations')}
           </button>

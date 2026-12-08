@@ -13,7 +13,7 @@ The History list ([0041](0041-past-general-chats-can-be-reopened.md)) was a stop
 - The All conversations page lists the same conversations in the same groups, with the same actions and a search over titles and message text that ignores case and accents.
 - A conversation is titled by the name the person gave it, else by its first user message (cut to 60 characters), else "Untitled". Saving an empty name goes back to the first message.
 - Deleting asks for confirmation and is permanent: the messages and their citations go with the conversation. Conversations do not go to the trash ([0056](0056-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md)). Deleting the open conversation leaves a new empty one open.
-- Kept from 0041: opening a conversation makes it current, with its own history and rolling summary ([0038](0038-long-general-chats-are-compacted-into-a-rolling-summary.md)); the current one is listed even while empty, without actions; history is disabled while a reply is generating, and switching or deleting is refused then.
+- Kept from 0041: opening a conversation makes it current, with its own history and rolling summary ([0038](0038-long-general-chats-are-compacted-into-a-rolling-summary.md)); the menu lists the current one even while empty, without actions (the page leaves it out); history is disabled while a reply is generating, and switching or deleting is refused then.
 
 ## Consequences
 

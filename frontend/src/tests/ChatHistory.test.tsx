@@ -190,6 +190,13 @@ describe('all conversations page', () => {
     expect(screen.queryByRole('button', {name: /Glycolysis/})).not.toBeInTheDocument();
   });
 
+  it('leaves out the new conversation that has no message yet', async () => {
+    mocks.searchGeneralChats.mockResolvedValue([conversation(3, '', 0, {current: true, messageCount: 0}), older]);
+    await openPage();
+
+    expect(screen.queryByRole('button', {name: /Untitled/})).not.toBeInTheDocument();
+  });
+
   it('says when nothing matches', async () => {
     const user = await openPage();
     mocks.searchGeneralChats.mockResolvedValue([]);

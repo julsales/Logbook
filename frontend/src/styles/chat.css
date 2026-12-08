@@ -1,14 +1,14 @@
 /* General chat history: the menu under the clock button and the page. */
 @layer components {
-  .lb-hist {
+  .lb-chist {
     display: flex;
   }
-  .lb-histp {
+  .lb-chistp {
     position: absolute;
     z-index: 4;
     top: calc(100% + 4px);
     right: 0;
-    width: 360px;
+    width: 420px;
     max-width: calc(100vw - 112px);
     display: flex;
     flex-direction: column;
@@ -17,12 +17,12 @@
     background: var(--bg);
     box-shadow: var(--s2);
   }
-  .lb-histl {
+  .lb-chistl {
     max-height: min(420px, 60vh);
     overflow: hidden auto;
     padding: 4px;
   }
-  .lb-histall {
+  .lb-chistall {
     min-height: 44px;
     display: flex;
     align-items: center;
@@ -35,7 +35,7 @@
     font: 400 15px var(--ui);
     cursor: pointer;
   }
-  .lb-histall:hover {
+  .lb-chistall:hover {
     background: var(--elevated);
   }
   .lb-convs,
@@ -93,6 +93,10 @@
     font-size: 13px;
     overflow-wrap: anywhere;
   }
+  /* A row without actions keeps their room, so the dates stay in a column. */
+  .lb-convo:last-child {
+    padding-right: 100px;
+  }
   /* The row's actions show on the row being pointed at or tabbed into. */
   .lb-conva {
     flex: none;
@@ -124,6 +128,7 @@
   }
   .lb-allcb {
     align-self: flex-start;
+    margin-left: -12px;
   }
   .lb-allch {
     display: flex;

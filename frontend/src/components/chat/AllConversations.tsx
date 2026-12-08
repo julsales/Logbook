@@ -35,7 +35,8 @@ export function AllConversations({version, error, onBack, onNewChat, onOpen, onA
     const mine = ++run.current;
     async function search() {
       try {
-        const found = normalizeConversations(await SearchGeneralChats(query.trim()));
+        // The page is for finding what was said: a new chat has nothing yet.
+        const found = normalizeConversations(await SearchGeneralChats(query.trim())).filter((entry) => !entry.empty);
         if (run.current !== mine) return;
         setConversations(found);
         setReadError('');
