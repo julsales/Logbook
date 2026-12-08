@@ -37,6 +37,11 @@ const IDLE: QuizGeneration = {job: '', kind: 'general', draft: null, rejected: 0
 const byNote = new Map<number, QuizGeneration>();
 const subscribers = new Set<() => void>();
 let stopListening: (() => void) | null = null;
+// Each start is a request of its own: Stop clears the one still starting, and
+// the job it gets later is canceled and ignored, not taken for a newer one.
+let lastRequest = 0;
+const starting = new Map<number, number>();
+const abandoned = new Set<string>();
 
 function read(noteId: number): QuizGeneration {
   return byNote.get(noteId) ?? IDLE;
@@ -49,6 +54,7 @@ function write(noteId: number, next: QuizGeneration) {
 
 /** The event of the job in flight; one still starting has no id to compare yet. */
 function matches(current: QuizGeneration, jobId?: string): boolean {
+  if (jobId && abandoned.has(jobId)) return false;
   return current.job !== '' && (current.job === STARTING || current.job === jobId);
 }
 
@@ -86,23 +92,41 @@ export async function startQuizGeneration(noteId: number, kind: QuizKind) {
   listen();
   // A draft that was never answered is replaced, so it is deleted first.
   if (current.draft) void Promise.resolve(DismissQuizDraft(current.draft.quizId)).catch(() => {});
+  const request = ++lastRequest;
+  const stopped = () => starting.get(noteId) !== request;
+  starting.set(noteId, request);
   write(noteId, {...IDLE, kind, job: STARTING});
   try {
     const modelId = await SelectedChatModel();
+    if (stopped()) return;
     const job = await StartQuizGeneration(
       quizgen.Request.createFrom({noteId, modelId, kind, multipleChoice: 0, typed: 0}),
     );
+    if (stopped()) {
+      if (job) abandon(job);
+      return;
+    }
     if (!job) throw new Error('Could not start writing the quiz.');
-    if (read(noteId).job === STARTING) write(noteId, {...IDLE, kind, job});
+    starting.delete(noteId);
+    write(noteId, {...IDLE, kind, job});
   } catch (err) {
+    if (stopped()) return;
+    starting.delete(noteId);
     write(noteId, {...IDLE, kind, error: errorMessage(err, 'Could not start writing the quiz.')});
   }
+}
+
+/** A job nobody waits for any more: stop it and ignore what it reports. */
+function abandon(job: string) {
+  abandoned.add(job);
+  void Promise.resolve(CancelOperation(job)).catch(() => {});
 }
 
 export function cancelQuizGeneration(noteId: number) {
   const current = read(noteId);
   if (!current.job) return;
-  if (current.job !== STARTING) void Promise.resolve(CancelOperation(current.job)).catch(() => {});
+  if (current.job === STARTING) starting.delete(noteId);
+  else void Promise.resolve(CancelOperation(current.job)).catch(() => {});
   write(noteId, {...current, job: ''});
 }
 
@@ -140,6 +164,8 @@ export function resetQuizGeneration() {
   stopListening?.();
   stopListening = null;
   byNote.clear();
+  starting.clear();
+  abandoned.clear();
 }
 
 export function useQuizGeneration(noteId: number): QuizGeneration {
