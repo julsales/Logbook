@@ -332,6 +332,42 @@ func (s *Service) OpenConversation(threadID int64) error {
 	return newRepository(current.DB()).openConversation(threadID)
 }
 
+// SearchConversations returns the listed conversations whose title or
+// messages contain the query, ignoring case and accents.
+func (s *Service) SearchConversations(query string) ([]Conversation, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	return newRepository(current.DB()).searchConversations(query)
+}
+
+// RenameConversation sets the title of a conversation; an empty one restores
+// the title taken from its first message.
+func (s *Service) RenameConversation(threadID int64, title string) error {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	return newRepository(current.DB()).renameConversation(threadID, title)
+}
+
+// DeleteConversation removes a conversation for good. Refused while a reply
+// generates, since the reply is stored in one of them.
+func (s *Service) DeleteConversation(threadID int64) error {
+	// Hold the send flag so a send cannot start while the current
+	// conversation changes.
+	if !s.running.CompareAndSwap(false, true) {
+		return ErrSendInProgress
+	}
+	defer s.running.Store(false)
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	return newRepository(current.DB()).deleteConversation(context.Background(), threadID)
+}
+
 func (s *Service) ListMessages() ([]Message, error) {
 	current, err := s.currentWorkspace()
 	if err != nil {

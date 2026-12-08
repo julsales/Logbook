@@ -388,6 +388,7 @@ export namespace generalchat {
 	    updatedAt: string;
 	    messageCount: number;
 	    current: boolean;
+	    snippet: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Conversation(source);
@@ -401,6 +402,7 @@ export namespace generalchat {
 	        this.updatedAt = source["updatedAt"];
 	        this.messageCount = source["messageCount"];
 	        this.current = source["current"];
+	        this.snippet = source["snippet"];
 	    }
 	}
 	export class Message {
