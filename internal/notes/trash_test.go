@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -365,4 +366,92 @@ func TestTrashFolderSetsAsideAFolderLeftByAnInterruptedRun(t *testing.T) {
 		t.Fatalf("trashed folder missing: %v", err)
 	}
 	assertInterruptedFileKept(t, filesDir, item.ID)
+}
+
+func TestATrashedNoteWithAMissingFileLetsGoOfItsLivePath(t *testing.T) {
+	service, filesDir := newFolderService(t)
+	note, err := service.CreateIn("Krebs cycle", "Citrate.", "Biology")
+	if err != nil {
+		t.Fatalf("CreateIn() error = %v", err)
+	}
+	livePath := filepath.Join(filesDir, filepath.FromSlash(note.SourcePath))
+	if err := os.Remove(livePath); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+	item, err := service.TrashNote(note.ID, trashTime)
+	if err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+
+	// Another file now takes the note's old place in the notebook.
+	if err := os.WriteFile(livePath, []byte("A different note."), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	if _, err := service.ReconcileAll(); err != nil {
+		t.Fatalf("ReconcileAll() error = %v", err)
+	}
+	trashed, err := service.Get(note.ID)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if trashed.BodyMarkdown != "Citrate." {
+		t.Fatalf("trashed note body = %q, want its cached text kept", trashed.BodyMarkdown)
+	}
+	if !strings.HasPrefix(trashed.SourcePath, TrashFolder+"/") {
+		t.Fatalf("trashed note path = %q, want it detached under %s", trashed.SourcePath, TrashFolder)
+	}
+
+	restored, err := service.RestoreNote(item.ID)
+	if err != nil {
+		t.Fatalf("RestoreNote() error = %v", err)
+	}
+	if restored.SourcePath == note.SourcePath || strings.HasPrefix(restored.SourcePath, TrashFolder+"/") {
+		t.Fatalf("restored path = %q, want a free path outside the trash, not the occupied %q", restored.SourcePath, note.SourcePath)
+	}
+	if path.Dir(restored.SourcePath) != "Biology" {
+		t.Fatalf("restored path = %q, want it back in Biology", restored.SourcePath)
+	}
+	if body, err := os.ReadFile(livePath); err != nil || string(body) != "A different note." {
+		t.Fatalf("the other file changed: %q, %v", body, err)
+	}
+}
+
+func TestDeleteTrashItemThatCannotRemoveItsFilesStaysInTheTrash(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permissions and a non-root user")
+	}
+	service, filesDir := newFolderService(t)
+	note, err := service.CreateIn("Krebs cycle", "Citrate.", "Biology")
+	if err != nil {
+		t.Fatalf("CreateIn() error = %v", err)
+	}
+	item, err := service.TrashNote(note.ID, trashTime)
+	if err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+	itemDir := filepath.Join(filesDir, TrashFolder, strconv.FormatInt(item.ID, 10))
+	if err := os.Chmod(itemDir, 0o500); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(itemDir, 0o700) })
+
+	if err := service.DeleteTrashItem(item.ID); err == nil {
+		t.Fatal("DeleteTrashItem() error = nil, want the file removal failure")
+	}
+	if _, err := service.TrashItem(item.ID); err != nil {
+		t.Fatalf("TrashItem() error = %v, want the item kept so the deletion can be retried", err)
+	}
+
+	if err := os.Chmod(itemDir, 0o700); err != nil {
+		t.Fatalf("Chmod() error = %v", err)
+	}
+	if err := service.DeleteTrashItem(item.ID); err != nil {
+		t.Fatalf("DeleteTrashItem(retry) error = %v", err)
+	}
+	if _, err := service.TrashItem(item.ID); !errors.Is(err, ErrTrashItemNotFound) {
+		t.Fatalf("TrashItem() error = %v, want ErrTrashItemNotFound", err)
+	}
+	if _, err := os.Lstat(itemDir); !os.IsNotExist(err) {
+		t.Fatalf("trash item folder still there: %v", err)
+	}
 }

@@ -180,8 +180,10 @@ func (s *Service) TrashNote(id int64, at time.Time) (TrashItem, error) {
 		return TrashItem{}, recoverMutation(err, undo())
 	} else if moved != "" {
 		newPath = moved
-		undo = func() error {
-			return errors.Join(os.Rename(movedFull, sourceFull), os.Remove(itemDir))
+		if movedFull != "" {
+			undo = func() error {
+				return errors.Join(os.Rename(movedFull, sourceFull), os.Remove(itemDir))
+			}
 		}
 	}
 	if err := txRepo.trashNote(id, itemID, newPath); err != nil {
@@ -199,8 +201,9 @@ func (s *Service) TrashNote(id int64, at time.Time) (TrashItem, error) {
 }
 
 // moveNoteFileInto moves a note's file into a trash item's folder. A note
-// whose file is already missing moves nothing and keeps its path, so the
-// cached body still travels with the row.
+// whose file is already missing moves nothing, but its path still moves under
+// the trash item (movedFull is then empty): it lets go of its live path, so a
+// new file there is never read as the trashed note's text.
 func moveNoteFileInto(filesDir string, sourceRelative string, itemID int64) (moved string, movedFull string, sourceFull string, err error) {
 	if sourceRelative == "" {
 		return "", "", "", nil
@@ -209,9 +212,10 @@ func moveNoteFileInto(filesDir string, sourceRelative string, itemID int64) (mov
 	if err != nil {
 		return "", "", "", fmt.Errorf("safe vault path: %w", err)
 	}
+	moved = path.Join(trashItemFolder(itemID), path.Base(sourceRelative))
 	info, err := os.Lstat(sourceFull)
 	if os.IsNotExist(err) {
-		return "", "", "", nil
+		return moved, "", "", nil
 	}
 	if err != nil {
 		return "", "", "", fmt.Errorf("inspect note file: %w", err)
@@ -219,7 +223,6 @@ func moveNoteFileInto(filesDir string, sourceRelative string, itemID int64) (mov
 	if !info.Mode().IsRegular() {
 		return "", "", "", fmt.Errorf("note file cannot be moved: not a regular file")
 	}
-	moved = path.Join(trashItemFolder(itemID), path.Base(sourceRelative))
 	movedFull, err = prepareMarkdownPath(filesDir, filepath.FromSlash(moved))
 	if err != nil {
 		return "", "", "", err
@@ -357,11 +360,16 @@ func (s *Service) RestoreNote(itemID int64) (Note, error) {
 		if err != nil {
 			return Note{}, fmt.Errorf("safe vault path: %w", err)
 		}
-		if _, err := os.Lstat(sourceFull); err == nil {
-			destRelative, err := freePath(repo, filesDir, path.Join(restoreFolder(filesDir, item.OriginalFolder), path.Base(sourceRelative)))
-			if err != nil {
-				return Note{}, err
-			}
+		destRelative, err := freePath(repo, filesDir, path.Join(restoreFolder(filesDir, item.OriginalFolder), path.Base(sourceRelative)))
+		if err != nil {
+			return Note{}, err
+		}
+		if _, err := os.Lstat(sourceFull); os.IsNotExist(err) {
+			// The file was already missing when the note was trashed: it
+			// comes back at a free path, still missing, never at a path
+			// another file has taken since.
+			newPath = destRelative
+		} else if err == nil {
 			destFull, err := prepareMarkdownPath(filesDir, filepath.FromSlash(destRelative))
 			if err != nil {
 				return Note{}, err
@@ -371,6 +379,8 @@ func (s *Service) RestoreNote(itemID int64) (Note, error) {
 			}
 			newPath = destRelative
 			undo = func() error { return os.Rename(destFull, sourceFull) }
+		} else {
+			return Note{}, fmt.Errorf("inspect trashed note file: %w", err)
 		}
 	}
 
@@ -499,7 +509,9 @@ func (s *Service) RestoreFolder(itemID int64, folder string) error {
 }
 
 // DeleteTrashItem deletes a trash item forever: its notes, with their
-// flashcards, summaries and quizzes, and every file in its trash folder.
+// flashcards, summaries and quizzes, and every file in its trash folder. The
+// files go first: when they cannot be removed (a locked file, a read-only
+// folder) the item stays in the trash, so the deletion can be retried.
 func (s *Service) DeleteTrashItem(itemID int64) error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
@@ -511,6 +523,9 @@ func (s *Service) DeleteTrashItem(itemID int64) error {
 		return err
 	}
 	if _, err := newRepository(current.DB()).trashItem(itemID); err != nil {
+		return err
+	}
+	if err := removeTrashItemDir(metadata.FilesPath, itemID); err != nil {
 		return err
 	}
 	tx, err := current.DB().Begin()
@@ -525,5 +540,5 @@ func (s *Service) DeleteTrashItem(itemID int64) error {
 		return fmt.Errorf("commit delete forever: %w", err)
 	}
 	s.changed()
-	return removeTrashItemDir(metadata.FilesPath, itemID)
+	return nil
 }
