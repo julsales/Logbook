@@ -22,7 +22,7 @@ const (
 		"When the latest message is about the conversation itself, such as asking if you are sure, what the user asked, or a short yes/no follow-up, answer from the conversation, not from the notes. " +
 		// Small models announced an accepted topic ("let's start with X") and
 		// stopped, and took "go on" for a greeting.
-		"A short message right after you offered something or asked a question, such as yes, go on, start or tell me, answers you and is not a greeting: it accepts what you offered, so give that content in this reply instead of announcing it. " +
+		"A short message right after you offered something, such as yes, go on, start or tell me, accepts what you offered and is not a greeting: give that content in this reply instead of announcing it. A short message right after you asked a question is the user's answer to it. " +
 		"If the latest message is a greeting, thanks, or small talk, reply briefly and naturally without summarizing the notes."
 )
 

@@ -23,8 +23,9 @@ const (
 	noWordsDocument     = "No notes were searched: the latest message has no words."
 	requestTimeout      = 2 * time.Minute
 	// shortFollowUpRunes: a latest message shorter than this ("explica melhor
-	// isso") is searched together with the previous user message, so the
-	// follow-up retrieves the notes of the question it refers to.
+	// isso", "sim") is searched together with the earlier user messages and
+	// the latest assistant reply, so the follow-up retrieves the notes of the
+	// question or offer it refers to.
 	shortFollowUpRunes = 40
 	// notesBudgetRunes caps the retrieved notes sent with one message: the
 	// default eight chunks of up to rag.MaxChunkRunes plus their titles. Notes
