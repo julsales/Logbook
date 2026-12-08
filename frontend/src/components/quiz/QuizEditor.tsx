@@ -8,7 +8,7 @@ import {
   UpdateQuizItem,
 } from '../../../wailsjs/go/main/App';
 import {quizzes} from '../../../wailsjs/go/models';
-import {countLabel} from '../../lib/notebooks';
+import {t as translate, useT} from '../../i18n';
 import {errorMessage, itemInput, itemTypeLabel, normalizeQuiz} from '../../lib/quiz';
 import type {Quiz, QuizItem, QuizItemDraft} from '../../lib/quiz';
 import {Icon} from '../ui/Icon';
@@ -27,7 +27,9 @@ type QuizEditorProps = {
 function itemSummary(item: QuizItem): string {
   const type = itemTypeLabel(item.type, item.prompt);
   const detail =
-    item.type === 'multiple_choice' ? countLabel(item.alternatives.length, 'alternative') : `Answer: ${item.answer}`;
+    item.type === 'multiple_choice'
+      ? translate('common.alternative', {count: item.alternatives.length})
+      : translate('quiz.answerSummary', {answer: item.answer});
   return `${type} · ${detail}`;
 }
 
@@ -36,6 +38,7 @@ function itemSummary(item: QuizItem): string {
  * dialog to write each one.
  */
 export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEditorProps) {
+  const t = useT();
   const [quiz, setQuizState] = useState<Quiz | null>(null);
   /** The latest quiz, so a reply that lands late changes it and does not replace it. */
   const quizRef = useRef<Quiz | null>(null);
@@ -65,7 +68,7 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
       setQuiz(loaded);
       setTitle(loaded.title);
     } catch (err) {
-      onErrorRef.current?.(errorMessage(err, 'Could not open the quiz.'));
+      onErrorRef.current?.(errorMessage(err, translate('quiz.openFailed')));
     }
   }, [quizId, setQuiz]);
 
@@ -78,7 +81,7 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
     if (!current) return;
     const next = title.trim().replace(/\s+/g, ' ');
     if (!next) {
-      setTitleError('Give the quiz a title.');
+      setTitleError(translate('quiz.giveTitle'));
       return;
     }
     setTitleError('');
@@ -88,7 +91,7 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
       patch((latest) => ({...latest, title: next}));
       setTitle(next);
     } catch (err) {
-      setTitleError(errorMessage(err, 'Could not rename the quiz.'));
+      setTitleError(errorMessage(err, translate('quiz.renameFailed')));
     }
   }
 
@@ -100,7 +103,7 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
       setEditing(null);
       await refresh();
     } catch (err) {
-      return errorMessage(err, 'Could not save the question.');
+      return errorMessage(err, translate('quiz.saveQuestionFailed'));
     }
   }
 
@@ -110,7 +113,7 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
       if (editing === id) setEditing(null);
       await refresh();
     } catch (err) {
-      onErrorRef.current?.(errorMessage(err, 'Could not delete the question.'));
+      onErrorRef.current?.(errorMessage(err, translate('quiz.deleteQuestionFailed')));
     }
   }
 
@@ -135,7 +138,7 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
       );
       patch((latest) => ({...latest, items}));
     } catch (err) {
-      onErrorRef.current?.(errorMessage(err, 'Could not reorder the questions.'));
+      onErrorRef.current?.(errorMessage(err, translate('quiz.reorderFailed')));
     }
   }
 
@@ -147,11 +150,11 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
     <>
       <button className="lb-ln" type="button" onClick={onBack}>
         <Icon name="arrowLeft" small />
-        All quizzes
+        {t('quiz.allQuizzes')}
       </button>
       <header className="lb-qeh">
         <div className="lb-field">
-          <label htmlFor={titleId}>Quiz title</label>
+          <label htmlFor={titleId}>{t('quiz.quizTitle')}</label>
           <LineField
             className="lb-in"
             id={titleId}
@@ -174,13 +177,13 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
         </div>
         <button className="lb-btn p" type="button" disabled={items.length === 0} onClick={() => onStart(quizId)}>
           <Icon name="quiz" small />
-          Start quiz
+          {t('quiz.startQuiz')}
         </button>
         <button
           className="lb-ib"
           type="button"
-          aria-label="Delete quiz"
-          title="Delete quiz"
+          aria-label={t('quiz.deleteQuiz')}
+          title={t('quiz.deleteQuiz')}
           disabled={!quiz}
           onClick={() => quiz && onDelete(quiz)}
         >
@@ -188,13 +191,13 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
         </button>
       </header>
 
-      <section className="lb-qsec" aria-label="Questions">
+      <section className="lb-qsec" aria-label={t('quiz.questions')}>
         <p className="lb-lbl" role="status">
           {!quiz
-            ? 'Opening the quiz…'
+            ? t('quiz.opening')
             : items.length === 0
-              ? 'No questions yet. Add the first one.'
-              : countLabel(items.length, 'question')}
+              ? t('quiz.noQuestions')
+              : t('common.question', {count: items.length})}
         </p>
         {items.length > 0 ? (
           <ol className="lb-qzl lb-qel">
@@ -208,8 +211,8 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
                   <button
                     className="lb-ib"
                     type="button"
-                    aria-label={`Move question ${index + 1} up`}
-                    title="Move up"
+                    aria-label={t('quiz.moveQuestionUp', {index: index + 1})}
+                    title={t('quiz.moveUp')}
                     disabled={index === 0}
                     onClick={() => void move(item.id, -1)}
                   >
@@ -218,8 +221,8 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
                   <button
                     className="lb-ib"
                     type="button"
-                    aria-label={`Move question ${index + 1} down`}
-                    title="Move down"
+                    aria-label={t('quiz.moveQuestionDown', {index: index + 1})}
+                    title={t('quiz.moveDown')}
                     disabled={index === items.length - 1}
                     onClick={() => void move(item.id, 1)}
                   >
@@ -228,8 +231,8 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
                   <button
                     className="lb-ib"
                     type="button"
-                    aria-label={`Edit question ${index + 1}: ${item.prompt}`}
-                    title="Edit question"
+                    aria-label={t('quiz.editQuestion', {index: index + 1, prompt: item.prompt})}
+                    title={t('quiz.editQuestionTitle')}
                     onClick={() => setEditing(item.id)}
                   >
                     <Icon name="pencil" small />
@@ -237,8 +240,8 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
                   <button
                     className="lb-ib del"
                     type="button"
-                    aria-label={`Delete question ${index + 1}: ${item.prompt}`}
-                    title="Delete question"
+                    aria-label={t('quiz.deleteQuestion', {index: index + 1, prompt: item.prompt})}
+                    title={t('quiz.deleteQuestionTitle')}
                     onClick={() => void remove(item.id)}
                   >
                     <Icon name="trash" small />
@@ -251,7 +254,7 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
         {quiz ? (
           <button className="lb-qadd" type="button" onClick={() => setEditing('new')}>
             <Icon name="plus" small />
-            Add question
+            {t('quiz.addQuestion')}
           </button>
         ) : null}
       </section>

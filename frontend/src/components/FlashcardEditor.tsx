@@ -8,7 +8,8 @@ import {
   ReorderFlashcards,
   UpdateFlashcard,
 } from '../../wailsjs/go/main/App';
-import {countLabel} from '../lib/notebooks';
+import {t as translate, useT} from '../i18n';
+import type {MessageKey} from '../i18n';
 import {areaLabel} from '../ml/enemQuestions';
 import {ENEMFlashcardsAction} from '../ml/ENEMFlashcardsAction';
 import {FlashcardDialog} from './note/FlashcardDialog';
@@ -59,6 +60,17 @@ function normalizeHistory(raw: Record<string, unknown>): ReviewHistoryEntry {
   };
 }
 
+/** The rating of a past review, in words; a rating this app does not know is shown as it was saved. */
+function resultLabel(result: string): string {
+  const known: Record<string, MessageKey> = {
+    again: 'note.resultAgain',
+    hard: 'note.resultHard',
+    good: 'note.resultGood',
+    easy: 'note.resultEasy',
+  };
+  return known[result] ? translate(known[result]) : result;
+}
+
 function message(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
@@ -86,6 +98,7 @@ export function FlashcardEditor({
   onNewCardOpened,
   onGenerate,
 }: FlashcardEditorProps) {
+  const t = useT();
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [history, setHistory] = useState<ReviewHistoryEntry[]>([]);
   const [dueCount, setDueCount] = useState<number | undefined>(undefined);
@@ -109,7 +122,7 @@ export function FlashcardEditor({
       setDueCount(due);
     } catch (err) {
       if (noteIdRef.current !== requested) return;
-      onError?.(message(err, 'Could not load flashcards.'));
+      onError?.(message(err, translate('note.loadFlashcardsFailed')));
     } finally {
       if (noteIdRef.current === requested) setLoading(false);
     }
@@ -141,7 +154,7 @@ export function FlashcardEditor({
       setEditing(null);
       await refresh();
     } catch (err) {
-      return message(err, 'Could not save the flashcard.');
+      return message(err, translate('note.saveFlashcardFailed'));
     }
   }
 
@@ -151,7 +164,7 @@ export function FlashcardEditor({
       if (editing === id) setEditing(null);
       await refresh();
     } catch (err) {
-      onError?.(message(err, 'Could not delete the flashcard.'));
+      onError?.(message(err, translate('note.deleteFlashcardFailed')));
     }
   }
 
@@ -169,7 +182,7 @@ export function FlashcardEditor({
       );
       setCards(reordered);
     } catch (err) {
-      onError?.(message(err, 'Could not reorder the flashcards.'));
+      onError?.(message(err, translate('note.reorderFailed')));
     }
   }
 
@@ -178,20 +191,22 @@ export function FlashcardEditor({
   const summary = loading ? (
     <Skeleton lines={1} className="lb-skin" />
   ) : cards.length === 0 ? (
-    'No flashcards yet. Add one, or generate some from this note.'
+    t('note.noFlashcards')
   ) : (
-    [countLabel(cards.length, 'card'), dueCount === undefined ? '' : `${dueCount} due`].filter(Boolean).join(', ')
+    [t('common.card', {count: cards.length}), dueCount === undefined ? '' : t('note.dueCount', {count: dueCount})]
+      .filter(Boolean)
+      .join(', ')
   );
 
   return (
     <>
       <header className="lb-ph">
         <div className="lb-pht">
-          <h1 className="lb-h1">Flashcards</h1>
+          <h1 className="lb-h1">{t('note.flashcardsTitle')}</h1>
           {placementLabel ? (
             <p className="lb-fctag">
               <Icon name="book" small />
-              <span className="lb-vh">Attached to </span>
+              <span className="lb-vh">{t('note.attachedTo')}</span>
               <span>{placementLabel}</span>
             </p>
           ) : null}
@@ -201,19 +216,19 @@ export function FlashcardEditor({
         {onGenerate ? (
           <button className={`lb-btn${!loading && cards.length === 0 ? ' p' : ''}`} type="button" onClick={onGenerate}>
             <Icon name="sparkle" small />
-            Generate
+            {t('note.generate')}
           </button>
         ) : null}
         {onStartReview && cards.length > 0 ? (
           <button className="lb-btn p" type="button" onClick={onStartReview}>
             <Icon name="study" small />
-            Review due
+            {t('note.reviewDue')}
           </button>
         ) : null}
       </header>
 
       {loading ? (
-        <Loading label="Loading flashcards…" className="lb-deck">
+        <Loading label={t('note.loadingFlashcards')} className="lb-deck">
           {Array.from({length: 3}, (_, index) => (
             <div className="lb-idx lb-skidx" key={index}>
               <Skeleton lines={3} />
@@ -221,24 +236,24 @@ export function FlashcardEditor({
           ))}
         </Loading>
       ) : (
-        <ul className="lb-deck" aria-label="Flashcard deck">
+        <ul className="lb-deck" aria-label={t('note.deck')}>
           {cards.map((card) => (
             <li className="lb-fc" key={card.id}>
               <button
                 className="lb-idx"
                 type="button"
-                aria-label={`Edit card: ${card.front}`}
+                aria-label={t('note.editCard', {front: card.front})}
                 onClick={() => setEditing(card.id)}
               >
-                <span className="lb-hand">Front</span>
+                <span className="lb-hand">{t('note.front')}</span>
                 <span className="lb-fcq">{card.front}</span>
                 {placementLabel ? <span className="lb-fcs">{placementLabel}</span> : null}
               </button>
               <button
                 className="lb-ib lb-fcx"
                 type="button"
-                aria-label={`Delete card: ${card.front}`}
-                title="Delete card"
+                aria-label={t('note.deleteCardNamed', {front: card.front})}
+                title={t('note.deleteCard')}
                 onClick={() => void removeCard(card.id)}
               >
                 <Icon name="trash" small />
@@ -249,8 +264,8 @@ export function FlashcardEditor({
             <button
               className="lb-fcadd"
               type="button"
-              aria-label="Add flashcard"
-              title="Add flashcard"
+              aria-label={t('note.addFlashcard')}
+              title={t('note.addFlashcard')}
               onClick={() => setEditing('new')}
             >
               <Icon name="plus" />
@@ -260,17 +275,19 @@ export function FlashcardEditor({
       )}
 
       {history.length > 0 ? (
-        <details className="lb-hist" aria-label="Review history">
+        <details className="lb-hist" aria-label={t('note.reviewHistory')}>
           <summary>
             <Icon name="chevronDown" small />
-            Review history ({history.length})
+            {t('note.reviewHistoryCount', {count: history.length})}
           </summary>
           <ul className="lb-histl">
             {history.map((entry) => (
               <li key={entry.id}>
                 <span>{entry.front}</span>
-                {entry.area ? <span className="lb-fctag">ENEM {areaLabel(entry.area)}</span> : null}
-                <span className="lb-lbl">{entry.result}</span>
+                {entry.area ? (
+                  <span className="lb-fctag">{t('ml.enemArea', {area: areaLabel(entry.area)})}</span>
+                ) : null}
+                <span className="lb-lbl">{resultLabel(entry.result)}</span>
               </li>
             ))}
           </ul>

@@ -1,4 +1,6 @@
 import type {NoteSummary} from '../components/types';
+import {dateLocale, t} from '../i18n';
+import type {MessageKey} from '../i18n';
 
 export type NotebookColor = 'neutral' | 'petrol' | 'coral' | 'plum' | 'moss' | 'kraft' | 'slate';
 
@@ -28,16 +30,19 @@ export type NotePlacement = {
   loose: boolean;
 };
 
-export const LOOSE_NOTES = 'Loose notes';
+/** The name of the notebook that holds the notes with no notebook, in the language of the app. */
+export function looseNotes(): string {
+  return t('common.looseNotes');
+}
 
 /** The colours a notebook can take, in complementary pairs. */
-export const NOTEBOOK_COLORS: {value: NotebookColor; label: string}[] = [
-  {value: 'petrol', label: 'Petrol'},
-  {value: 'coral', label: 'Coral'},
-  {value: 'plum', label: 'Plum'},
-  {value: 'moss', label: 'Moss'},
-  {value: 'kraft', label: 'Kraft'},
-  {value: 'slate', label: 'Slate'},
+export const NOTEBOOK_COLORS: {value: NotebookColor; label: MessageKey}[] = [
+  {value: 'petrol', label: 'common.colorPetrol'},
+  {value: 'coral', label: 'common.colorCoral'},
+  {value: 'plum', label: 'common.colorPlum'},
+  {value: 'moss', label: 'common.colorMoss'},
+  {value: 'kraft', label: 'common.colorKraft'},
+  {value: 'slate', label: 'common.colorSlate'},
 ];
 
 const COLOR_CLASS: Record<NotebookColor, string> = {
@@ -56,7 +61,7 @@ export function colorClass(color: NotebookColor): string {
 }
 
 export function notebookTitle(notebook: Pick<Notebook, 'name' | 'loose'>): string {
-  return notebook.loose ? LOOSE_NOTES : notebook.name;
+  return notebook.loose ? looseNotes() : notebook.name;
 }
 
 type RawSection = {name?: string; noteIds?: number[] | null};
@@ -131,29 +136,30 @@ export function notebookNotes(
     .sort((a, b) => b.note.updatedAt.localeCompare(a.note.updatedAt));
 }
 
-export function countLabel(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
 /** "Biology", "Biology and Math", "Biology, History and Math". */
 export function joinNames(names: string[]): string {
   if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return t('common.joinAnd', {list: names.slice(0, -1).join(', '), last: names[names.length - 1]});
 }
 
-const SHORT_DATE = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short'});
-const SHORT_DATE_YEAR = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric'});
-const WEEKDAY = new Intl.DateTimeFormat('en-GB', {weekday: 'long'});
-const DAY_MONTH = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'long'});
+// The formats follow the language of the app, so they are made when used.
+const SHORT_DATE: Intl.DateTimeFormatOptions = {day: 'numeric', month: 'short'};
+const SHORT_DATE_YEAR: Intl.DateTimeFormatOptions = {day: 'numeric', month: 'short', year: 'numeric'};
+const WEEKDAY: Intl.DateTimeFormatOptions = {weekday: 'long'};
+const DAY_MONTH: Intl.DateTimeFormatOptions = {day: 'numeric', month: 'long'};
+
+function format(date: Date, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(dateLocale(), options).format(date);
+}
 
 /** "3 Nov", with the year when it is not the current one. Empty when unknown. */
 export function shortDate(iso: string, now = new Date()): string {
   const date = new Date(iso);
   if (!iso || Number.isNaN(date.getTime())) return '';
-  return date.getFullYear() === now.getFullYear() ? SHORT_DATE.format(date) : SHORT_DATE_YEAR.format(date);
+  return format(date, date.getFullYear() === now.getFullYear() ? SHORT_DATE : SHORT_DATE_YEAR);
 }
 
 /** "Tuesday, 3 November". */
 export function longDate(date: Date): string {
-  return `${WEEKDAY.format(date)}, ${DAY_MONTH.format(date)}`;
+  return `${format(date, WEEKDAY)}, ${format(date, DAY_MONTH)}`;
 }

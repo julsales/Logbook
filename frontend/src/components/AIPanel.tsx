@@ -9,6 +9,8 @@ import {
   SelectedChatModel,
   SummarizeSelection,
 } from '../../wailsjs/go/main/App';
+import {t as translate, useT} from '../i18n';
+import type {MessageKey} from '../i18n';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {parseFlashcardDrafts} from '../lib/flashcardDrafts';
 import type {FlashcardDraft} from '../lib/flashcardDrafts';
@@ -65,12 +67,16 @@ type SelectionResult = {
 
 type CardSuggestion = FlashcardDraft & {key: number};
 
-const phaseLabels: Record<string, string> = {
-  generate_summary: 'Writing a summary…',
-  summarize_selection: 'Summarizing the selection…',
-  explain_selection: 'Explaining the selection…',
-  draft_flashcards: 'Suggesting flashcards…',
-};
+/** What the panel says while the model works, by phase; read when needed so it follows the language. */
+function phaseLabel(phase: string): string | undefined {
+  const labels: Record<string, MessageKey> = {
+    generate_summary: 'chat.panelWriting',
+    summarize_selection: 'chat.panelSummarizing',
+    explain_selection: 'chat.panelExplaining',
+    draft_flashcards: 'chat.panelSuggesting',
+  };
+  return labels[phase] ? translate(labels[phase]) : undefined;
+}
 
 function message(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -96,6 +102,7 @@ export function AIPanel({
   onSummarySaved,
   onFlashcardKept,
 }: AIPanelProps) {
+  const t = useT();
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
   const [busy, setBusy] = useState(false);
   const [progressText, setProgressText] = useState('');
@@ -172,7 +179,9 @@ export function AIPanel({
     if (!open) return;
     return onWailsEvent<ProgressPayload>('ai:progress', (payload) => {
       if (!payload?.phase || !payload?.status) return;
-      setProgressText(payload.status === 'started' ? (phaseLabels[payload.phase] ?? 'Working…') : '');
+      setProgressText(
+        payload.status === 'started' ? (phaseLabel(payload.phase) ?? translate('chat.panelWorking')) : '',
+      );
     });
   }, [open]);
 
@@ -231,8 +240,8 @@ export function AIPanel({
 
   function summarizeNote() {
     void run(
-      phaseLabels.generate_summary,
-      'Could not write the summary.',
+      phaseLabel('generate_summary') ?? '',
+      translate('chat.summaryFailed'),
       (model) => DraftNoteSummary(noteId, model),
       (raw) => {
         const summary = normalizeNoteSummary(raw);
@@ -245,20 +254,20 @@ export function AIPanel({
   function selectionAction(kind: 'summarize' | 'explain') {
     if (!ollamaReady) return;
     if (!trimmedSelection) {
-      setHint('Select text in the note to use selection actions.');
+      setHint(translate('chat.selectForActions'));
       return;
     }
     const summarize = kind === 'summarize';
     void run(
-      summarize ? phaseLabels.summarize_selection : phaseLabels.explain_selection,
-      'Could not complete the study action.',
+      (summarize ? phaseLabel('summarize_selection') : phaseLabel('explain_selection')) ?? '',
+      translate('chat.studyActionFailed'),
       (model) =>
         summarize
           ? SummarizeSelection(noteId, model, trimmedSelection)
           : ExplainSelection(noteId, model, trimmedSelection),
       (raw) =>
         setSelectionResult({
-          title: summarize ? 'Selection summary' : 'Explanation',
+          title: summarize ? translate('chat.selectionSummary') : translate('chat.explanation'),
           markdown: raw?.Markdown ?? '',
         }),
     );
@@ -268,12 +277,12 @@ export function AIPanel({
     if (!ollamaReady) return;
     const source = trimmedSelection || noteBody.trim();
     if (!source) {
-      setHint('Select text in the note, or write something in it, to get flashcards.');
+      setHint(translate('chat.selectForSuggestions'));
       return;
     }
     void run(
-      phaseLabels.draft_flashcards,
-      'Could not suggest flashcards.',
+      phaseLabel('draft_flashcards') ?? '',
+      translate('chat.suggestFailed'),
       (model) => DraftFlashcards(noteId, model, source),
       (raw) => {
         const markdown = raw?.Markdown ?? '';
@@ -305,10 +314,10 @@ export function AIPanel({
       setDraft(null);
       setEditingDraft(false);
       setHasSavedSummary(true);
-      setSavedNotice('Saved. It is in the Summaries tab.');
+      setSavedNotice(translate('chat.savedInSummaries'));
       onSummarySaved?.();
     } catch (err) {
-      setErrorText(message(err, 'Could not save the summary.'));
+      setErrorText(message(err, translate('chat.saveSummaryFailed')));
     } finally {
       setBusy(false);
     }
@@ -323,7 +332,7 @@ export function AIPanel({
       setSuggestions((current) => current.filter((entry) => entry.key !== card.key));
       onFlashcardKept?.();
     } catch (err) {
-      setErrorText(message(err, 'Could not keep the flashcard.'));
+      setErrorText(message(err, translate('chat.keepCardFailed')));
     } finally {
       setBusy(false);
     }
@@ -336,7 +345,7 @@ export function AIPanel({
       className="lb-panel"
       ref={panelRef}
       role="complementary"
-      aria-label="Study with AI"
+      aria-label={t('chat.studyWithAi')}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         // An open menu inside the panel takes the first Esc.
@@ -348,7 +357,7 @@ export function AIPanel({
         <div
           className="lb-vt"
           role="tablist"
-          aria-label="AI panel"
+          aria-label={t('chat.panel')}
           onKeyDown={(event) => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
             event.preventDefault();
@@ -366,7 +375,7 @@ export function AIPanel({
             onClick={() => setActiveTab('study')}
           >
             <Icon name="sparkle" small />
-            Study
+            {t('chat.tabStudy')}
           </button>
           <button
             id={`${tabsId}-chat`}
@@ -377,25 +386,29 @@ export function AIPanel({
             onClick={() => setActiveTab('chat')}
           >
             <Icon name="chat" small />
-            Chat
+            {t('chat.tabChat')}
           </button>
         </div>
-        <button className="lb-ib" type="button" aria-label="Close AI panel" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('chat.closePanel')}
+          title={t('chat.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
 
       {activeTab === 'study' ? (
         <div className="lb-pb lb-arrive">
-          {!ollamaReady ? (
-            <p className="lb-lbl">Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.</p>
-          ) : null}
+          {!ollamaReady ? <p className="lb-lbl">{t('chat.localNotReady')}</p> : null}
 
           {progressText || busy ? (
             <div className="lb-pgen" data-testid="ai-panel-working">
               <p className="lb-pwork" role="status">
                 <TypingDots />
-                {progressText || 'Working…'}
+                {progressText || t('chat.panelWorking')}
               </p>
               {/* Only the model writes text; saving has nothing to draw. */}
               {progressText ? <Skeleton lines={4} /> : null}
@@ -417,13 +430,13 @@ export function AIPanel({
           {draft ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sum`}>
               <div className="lb-psh">
-                <h2 id={`${tabsId}-sum`}>Summary</h2>
-                <span className="lb-lbl">Not saved yet</span>
+                <h2 id={`${tabsId}-sum`}>{t('chat.summary')}</h2>
+                <span className="lb-lbl">{t('chat.notSavedYet')}</span>
               </div>
               {editingDraft ? (
                 <textarea
                   className="lb-in"
-                  aria-label="Summary draft"
+                  aria-label={t('chat.summaryDraft')}
                   rows={8}
                   value={draft.markdown}
                   onChange={(event) => setDraft({...draft, markdown: event.target.value})}
@@ -433,15 +446,13 @@ export function AIPanel({
                   <MarkdownView markdown={draft.markdown} />
                 </div>
               )}
-              {hasSavedSummary ? (
-                <p className="lb-lbl">A note keeps one summary: saving replaces the one in the Summaries tab.</p>
-              ) : null}
+              {hasSavedSummary ? <p className="lb-lbl">{t('chat.oneSummary')}</p> : null}
               <div className="lb-sca">
                 <button
                   className="lb-ib"
                   type="button"
-                  aria-label="Edit summary"
-                  title="Edit summary"
+                  aria-label={t('chat.editSummary')}
+                  title={t('chat.editSummary')}
                   aria-pressed={editingDraft}
                   onClick={() => setEditingDraft((editing) => !editing)}
                 >
@@ -456,7 +467,7 @@ export function AIPanel({
                   }}
                 >
                   <Icon name="close" small />
-                  Dismiss
+                  {t('chat.dismiss')}
                 </button>
                 <button
                   className="lb-btn"
@@ -465,35 +476,35 @@ export function AIPanel({
                   onClick={() => void saveDraft()}
                 >
                   <Icon name="check" small />
-                  Save
+                  {t('chat.save')}
                 </button>
               </div>
             </section>
           ) : null}
 
           <section className="lb-ps" aria-labelledby={`${tabsId}-act`}>
-            <h2 id={`${tabsId}-act`}>Study actions</h2>
+            <h2 id={`${tabsId}-act`}>{t('chat.studyActionsTitle')}</h2>
             {hint ? <p className="lb-lbl">{hint}</p> : null}
             <div className="lb-pa">
               <button type="button" disabled={generationDisabled} onClick={summarizeNote}>
                 <Icon name="lines" small />
-                Summarize note
+                {t('chat.summarizeNote')}
               </button>
               <button type="button" disabled={generationDisabled} onClick={() => selectionAction('summarize')}>
                 <Icon name="lines" small />
-                Summarize selection
+                {t('chat.summarizeSelection')}
               </button>
               <button type="button" disabled={generationDisabled} onClick={() => selectionAction('explain')}>
                 <Icon name="bookOpen" small />
-                Explain selection
+                {t('chat.explainSelection')}
               </button>
               <button type="button" disabled={generationDisabled} onClick={suggestFlashcards}>
                 <Icon name="study" small />
-                Generate flashcards
+                {t('chat.generateFlashcards')}
               </button>
               <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => generateQuiz('general')}>
                 <Icon name="quiz" small />
-                Generate quiz
+                {t('chat.generateQuiz')}
               </button>
             </div>
           </section>
@@ -504,7 +515,7 @@ export function AIPanel({
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
               <div className="lb-psh">
                 <h2 id={`${tabsId}-sel`}>{selectionResult.title}</h2>
-                <span className="lb-lbl">Not saved</span>
+                <span className="lb-lbl">{t('chat.notSaved')}</span>
               </div>
               <div className="lb-pmd">
                 <MarkdownView markdown={selectionResult.markdown} />
@@ -512,7 +523,7 @@ export function AIPanel({
               <div className="lb-sca">
                 <button className="lb-btn g" type="button" onClick={() => setSelectionResult(null)}>
                   <Icon name="close" small />
-                  Dismiss
+                  {t('chat.dismiss')}
                 </button>
               </div>
             </section>
@@ -521,25 +532,30 @@ export function AIPanel({
           {suggestions.length > 0 || unreadCards ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sug`}>
               <div className="lb-psh">
-                <h2 id={`${tabsId}-sug`}>Suggested flashcards</h2>
-                <span className="lb-lbl">Not saved yet</span>
+                <h2 id={`${tabsId}-sug`}>{t('chat.suggestedFlashcards')}</h2>
+                <span className="lb-lbl">{t('chat.notSavedYet')}</span>
               </div>
               {unreadCards ? (
                 <div className="lb-sc">
-                  <p className="lb-lbl">The model did not write these as cards. Copy what is useful into a new card.</p>
+                  <p className="lb-lbl">{t('chat.unreadCards')}</p>
                   <div className="lb-pmd">
                     <MarkdownView markdown={unreadCards} />
                   </div>
                   <div className="lb-sca">
                     <button className="lb-btn g" type="button" onClick={() => setUnreadCards('')}>
                       <Icon name="close" small />
-                      Dismiss
+                      {t('chat.dismiss')}
                     </button>
                   </div>
                 </div>
               ) : null}
               {suggestions.map((card) => (
-                <div className="lb-sc" key={card.key} role="group" aria-label={`Suggested card: ${card.front}`}>
+                <div
+                  className="lb-sc"
+                  key={card.key}
+                  role="group"
+                  aria-label={t('chat.suggestedCard', {front: card.front})}
+                >
                   <p className="lb-scq">{card.front}</p>
                   <p className="lb-lbl">{card.back}</p>
                   <div className="lb-sca">
@@ -549,11 +565,11 @@ export function AIPanel({
                       onClick={() => setSuggestions((current) => current.filter((entry) => entry.key !== card.key))}
                     >
                       <Icon name="close" small />
-                      Dismiss
+                      {t('chat.dismiss')}
                     </button>
                     <button className="lb-btn" type="button" disabled={busy} onClick={() => void keepCard(card)}>
                       <Icon name="check" small />
-                      Keep
+                      {t('chat.keep')}
                     </button>
                   </div>
                 </div>

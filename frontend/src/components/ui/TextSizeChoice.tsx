@@ -1,3 +1,4 @@
+import {useT} from '../../i18n';
 import {TEXT_SIZES} from '../../lib/preferences';
 import type {TextSize} from '../../lib/preferences';
 
@@ -10,12 +11,13 @@ type TextSizeChoiceProps = {
 
 /** The size of note text, as a segmented choice: Small, Medium or Large. */
 export function TextSizeChoice({name, value, onChange}: TextSizeChoiceProps) {
+  const t = useT();
   return (
-    <div className="lb-seg" role="radiogroup" aria-label="Text size">
+    <div className="lb-seg" role="radiogroup" aria-label={t('shell.textSize')}>
       {TEXT_SIZES.map((size) => (
         <label key={size.id}>
           <input type="radio" name={name} checked={value === size.id} onChange={() => onChange(size.id)} />
-          {size.label}
+          {t(size.label)}
         </label>
       ))}
     </div>

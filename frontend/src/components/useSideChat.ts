@@ -6,6 +6,7 @@ import {
   RecommendedChatModel,
   StartChat,
 } from '../../wailsjs/go/main/App';
+import {t} from '../i18n';
 import {onWailsEvent} from '../lib/wailsEvents';
 import type {QuizStart} from './types';
 import {
@@ -84,7 +85,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
         return;
       }
       if (noteIdRef.current === forNote) {
-        setErrorText('Quiz started, but no questions were returned.');
+        setErrorText(t('chat.quizNoQuestions'));
       }
       return;
     }
@@ -98,7 +99,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
   const consumeHeldAction = useCallback((held: HeldChatAction | undefined, forNote: number) => {
     if (!held) return;
     if (held.type === 'error') {
-      setErrorText(eventErrorMessage(held.payload) === 'Chat failed.' ? 'Chat action failed.' : eventErrorMessage(held.payload));
+      setErrorText(eventErrorMessage(held.payload) === t('chat.chatFailed') ? t('chat.chatActionFailed') : eventErrorMessage(held.payload));
       setActionBusy(false);
       return;
     }
@@ -264,7 +265,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
       forgetActionJob(eventNote);
       if (eventNote === noteIdRef.current) {
         setActionBusy(false);
-        setErrorText(eventErrorMessage(payload) === 'Chat failed.' ? 'Chat action failed.' : eventErrorMessage(payload));
+        setErrorText(eventErrorMessage(payload) === t('chat.chatFailed') ? t('chat.chatActionFailed') : eventErrorMessage(payload));
         return;
       }
       holdActionResult(eventNote, 'error', payload);
@@ -299,7 +300,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
     } catch (err) {
       forgetSendJob(sentFor, '');
       if (noteIdRef.current !== sentFor) return;
-      setErrorText(err instanceof Error ? err.message : 'Could not send message.');
+      setErrorText(err instanceof Error ? err.message : t('chat.sendFailed'));
     }
   }
 
@@ -323,7 +324,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
       forgetActionJob(startedFor);
       if (noteIdRef.current !== startedFor) return;
       setActionBusy(false);
-      setErrorText(err instanceof Error ? err.message : 'Could not run chat action.');
+      setErrorText(err instanceof Error ? err.message : t('chat.runActionFailed'));
     }
   }
 
@@ -338,7 +339,7 @@ export function useSideChat({noteId, ollamaReady, selection, noteBody, onQuizSta
       setProposal(null);
     } catch (err) {
       if (noteIdRef.current !== startedFor) return;
-      setErrorText(err instanceof Error ? err.message : 'Could not confirm flashcards.');
+      setErrorText(err instanceof Error ? err.message : t('chat.confirmFailed'));
     } finally {
       if (noteIdRef.current === startedFor) setActionBusy(false);
     }

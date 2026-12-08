@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ConfirmENEMFlashcards} from '../../wailsjs/go/main/App';
+import {t as translate, useT} from '../i18n';
 import {Dialog} from '../components/Dialog';
 import {primaryButton, scrollArea, secondaryButton} from '../components/classes';
 import {areaLabel, loadDerivedQuestions, type ENEMDerivedQuestion} from './enemQuestions';
@@ -20,6 +21,7 @@ type ENEMFlashcardsActionProps = {
  * this note that are not cards yet.
  */
 export function ENEMFlashcardsAction({noteId, refreshKey, onCreated, onError}: ENEMFlashcardsActionProps) {
+  const t = useT();
   const {installed} = useENEMModel();
   const [pending, setPending] = useState<ENEMDerivedQuestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -70,21 +72,21 @@ export function ENEMFlashcardsAction({noteId, refreshKey, onCreated, onError}: E
       await onCreated();
       await refresh();
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not create flashcards.');
+      onError?.(err instanceof Error ? err.message : translate('ml.createFlashcardsFailed'));
     } finally {
       setSaving(false);
     }
   }
 
   if (!installed || pending.length === 0) return null;
-  const label = `From ENEM questions (${pending.length})`;
+  const label = t('ml.fromEnem', {count: pending.length});
   return (
     <>
       <button className={`${secondaryButton} gap-1.5`} type="button" aria-label={label} onClick={openDialog}>
         {label} <MLBadge />
       </button>
-      <Dialog title="Create flashcards from ENEM questions" open={open} onClose={() => setOpen(false)}>
-        <p className="m-0 mb-3 text-[0.8125rem] text-[var(--text-secondary)]">These questions were derived from ENEM by a local model. Cards are only saved after you confirm, and each keeps its ENEM area for review history.</p>
+      <Dialog title={t('ml.createFromEnemTitle')} open={open} onClose={() => setOpen(false)}>
+        <p className="m-0 mb-3 text-[0.8125rem] text-[var(--text-secondary)]">{t('ml.createFromEnemHint')}</p>
         <ul className={`${scrollArea} m-0 mb-4 max-h-72 list-none overflow-y-auto p-0`}>
           {pending.map((question) => (
             <li className="border-b border-[var(--border)] py-2 last:border-b-0" key={question.id}>
@@ -93,16 +95,16 @@ export function ENEMFlashcardsAction({noteId, refreshKey, onCreated, onError}: E
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[var(--text)]">{question.question}</span>
                   <span className="text-[var(--text-secondary)]">{question.answer}</span>
-                  <span className="text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">ENEM {areaLabel(question.area)}</span>
+                  <span className="text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">{t('ml.enemArea', {area: areaLabel(question.area)})}</span>
                 </span>
               </label>
             </li>
           ))}
         </ul>
         <div className="flex justify-end gap-2">
-          <button className={secondaryButton} type="button" onClick={() => setOpen(false)}>Cancel</button>
+          <button className={secondaryButton} type="button" onClick={() => setOpen(false)}>{t('ml.cancel')}</button>
           <button className={primaryButton} type="button" disabled={saving || chosen.size === 0} onClick={() => { void confirm(); }}>
-            {saving ? 'Creating…' : `Create ${chosen.size} flashcard${chosen.size === 1 ? '' : 's'}`}
+            {saving ? t('ml.creating') : t('ml.createFlashcards', {count: chosen.size})}
           </button>
         </div>
       </Dialog>

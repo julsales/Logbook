@@ -2,7 +2,8 @@ import {useCallback, useEffect, useId, useRef, useState} from 'react';
 import {PreviewCardRatings, RateCard} from '../../wailsjs/go/main/App';
 import {formatIntervalLabel, listDueCards, startWith} from '../lib/review';
 import type {ReviewScope} from '../lib/review';
-import {countLabel} from '../lib/notebooks';
+import {t as translate, useT} from '../i18n';
+import type {MessageKey} from '../i18n';
 import {Icon} from './ui/Icon';
 import type {IconName} from './ui/Icon';
 import {Loading, Skeleton} from './ui/Skeleton';
@@ -30,15 +31,15 @@ type ReviewSessionProps = {
   onExit?: (progress: ReviewProgress) => void;
 };
 
-type RatingOption = {value: ReviewRating; label: string; tone: string; key: string; icon: IconName};
+type RatingOption = {value: ReviewRating; label: MessageKey; tone: string; key: string; icon: IconName};
 
-const AGAIN: RatingOption = {value: 'again', label: 'Again', tone: 'a', key: '1', icon: 'undo'};
+const AGAIN: RatingOption = {value: 'again', label: 'study.again', tone: 'a', key: '1', icon: 'undo'};
 
 /** The ratings that only mark the card; Next saves the one that is marked. */
 const MARKS: RatingOption[] = [
-  {value: 'hard', label: 'Hard', tone: 'h', key: '2', icon: 'alert'},
-  {value: 'good', label: 'Good', tone: 'g', key: '3', icon: 'check'},
-  {value: 'easy', label: 'Easy', tone: 'e', key: '4', icon: 'bolt'},
+  {value: 'hard', label: 'study.hard', tone: 'h', key: '2', icon: 'alert'},
+  {value: 'good', label: 'study.good', tone: 'g', key: '3', icon: 'check'},
+  {value: 'easy', label: 'study.easy', tone: 'e', key: '4', icon: 'bolt'},
 ];
 
 /** Text this long gets the smaller hand of the deck cards, so it fits the card. */
@@ -66,6 +67,7 @@ export function ReviewSession({
   onError,
   onExit,
 }: ReviewSessionProps) {
+  const t = useT();
   const resumedRef = useRef(initialQueue);
   const [queue, setQueue] = useState<DueCard[]>(initialQueue ?? []);
   const [flipped, setFlipped] = useState(false);
@@ -98,7 +100,7 @@ export function ReviewSession({
         if (active) setQueue(startWith(cards, firstReviewItemId));
       })
       .catch((err) => {
-        if (active) onErrorRef.current?.(err instanceof Error ? err.message : 'Could not load due cards.');
+        if (active) onErrorRef.current?.(err instanceof Error ? err.message : translate('study.loadDueFailed'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -150,7 +152,7 @@ export function ReviewSession({
         setFlipped(false);
         setRating('good');
       } catch (err) {
-        onErrorRef.current?.(err instanceof Error ? err.message : 'Could not save review.');
+        onErrorRef.current?.(err instanceof Error ? err.message : translate('study.saveReviewFailed'));
       } finally {
         savingRef.current = false;
         setSaving(false);
@@ -204,7 +206,7 @@ export function ReviewSession({
   if (loading) {
     return (
       <div className="lb-focus fdone">
-        <Loading label="Loading due cards…" className="lb-skc card">
+        <Loading label={t('study.loadingDue')} className="lb-skc card">
           <Skeleton title lines={3} />
         </Loading>
       </div>
@@ -215,17 +217,17 @@ export function ReviewSession({
     const finished = reviewed > 0;
     return (
       <div className="lb-focus fdone">
-        <h1 className="lb-h1">{finished ? 'Session complete' : 'No cards due right now'}</h1>
+        <h1 className="lb-h1">{finished ? t('study.sessionComplete') : t('study.noCardsNow')}</h1>
         <p className="lb-lbl">
           {finished
-            ? `Reviewed ${countLabel(reviewed, 'card')}`
+            ? t('study.reviewedCards', {cards: t('common.card', {count: reviewed})})
             : scope
-              ? `Nothing in ${scope.label} needs review yet.`
-              : 'Cards come back here when their time comes.'}
+              ? t('study.nothingIn', {scope: scope.label})
+              : t('study.cardsComeBack')}
         </p>
         {onExit ? (
           <button className="lb-btn p" type="button" onClick={exit}>
-            {finished ? 'Done' : 'Back to Study'}
+            {finished ? t('study.done') : t('study.backToStudy')}
           </button>
         ) : null}
       </div>
@@ -237,18 +239,18 @@ export function ReviewSession({
 
   return (
     <div className="lb-focus">
-      <h1 className="lb-vh">Review{scope ? `: ${scope.label}` : ''}</h1>
+      <h1 className="lb-vh">{t('study.reviewHeading', {scope: scope ? `: ${scope.label}` : ''})}</h1>
       <div className="lb-fh">
         {onExit ? (
           <button className="lb-btn g" type="button" onClick={exit}>
             <Icon name="close" small />
-            Exit
+            {t('study.exit')}
           </button>
         ) : (
           <span />
         )}
         <p className="lb-lbl" aria-live="polite">
-          {reviewed} done, {queue.length} left
+          {t('study.progress', {reviewed, left: queue.length})}
         </p>
       </div>
 
@@ -260,12 +262,12 @@ export function ReviewSession({
         onClick={flipped ? undefined : flip}
       >
         <div className="lb-flipi">
-          <section className="lb-rcard ff" aria-label="Front of the card" aria-hidden={flipped ? true : undefined}>
-            <p className="lb-hand">Front</p>
+          <section className="lb-rcard ff" aria-label={t('study.frontOfCard')} aria-hidden={flipped ? true : undefined}>
+            <p className="lb-hand">{t('study.front')}</p>
             <p className="lb-rq">{current.front}</p>
           </section>
-          <section className="lb-rcard fb" aria-label="Back of the card" aria-hidden={flipped ? undefined : true}>
-            <p className="lb-hand">Back</p>
+          <section className="lb-rcard fb" aria-label={t('study.backOfCard')} aria-hidden={flipped ? undefined : true}>
+            <p className="lb-hand">{t('study.back')}</p>
             <p className="lb-rq">{current.back}</p>
           </section>
         </div>
@@ -274,7 +276,7 @@ export function ReviewSession({
       <div className="lb-ract">
         {flipped ? (
           <div className="lb-rback">
-            <div className="lb-rates" role="group" aria-label="Rate this card">
+            <div className="lb-rates" role="group" aria-label={t('study.rateCard')}>
               <button
                 className={`lb-rate ${AGAIN.tone}`}
                 type="button"
@@ -282,7 +284,7 @@ export function ReviewSession({
                 onClick={() => void rate('again')}
               >
                 <Icon name={AGAIN.icon} small />
-                {AGAIN.label} <kbd className="lb-kbd">{AGAIN.key}</kbd>
+                {t(AGAIN.label)} <kbd className="lb-kbd">{AGAIN.key}</kbd>
                 <RatingInterval label={intervals.again} />
               </button>
               {MARKS.map((option) => (
@@ -296,7 +298,7 @@ export function ReviewSession({
                     onChange={() => setRating(option.value)}
                   />
                   <Icon name={option.icon} small />
-                  {option.label} <kbd className="lb-kbd">{option.key}</kbd>
+                  {t(option.label)} <kbd className="lb-kbd">{option.key}</kbd>
                   <RatingInterval label={intervals[option.value]} />
                 </label>
               ))}
@@ -308,13 +310,13 @@ export function ReviewSession({
               disabled={saving}
               onClick={() => void rate(rating)}
             >
-              {last ? 'Finish' : 'Next card'}
+              {last ? t('study.finish') : t('study.nextCard')}
               <Icon name={last ? 'check' : 'arrowRight'} small />
             </button>
           </div>
         ) : (
           <button ref={showRef} className="lb-btn p lb-rshow" type="button" onClick={flip}>
-            Show answer <kbd className="lb-kbd">Space</kbd>
+            {t('study.showAnswer')} <kbd className="lb-kbd">{t('study.space')}</kbd>
           </button>
         )}
       </div>
@@ -324,9 +326,10 @@ export function ReviewSession({
 
 /** When the card comes back with this rating; empty until the schedule answers. */
 function RatingInterval({label}: {label?: string}) {
+  const t = useT();
   return (
     <span className="lb-lbl">
-      {label ? <span className="lb-vh">, back in </span> : null}
+      {label ? <span className="lb-vh">{t('study.backIn')}</span> : null}
       {label ?? ''}
     </span>
   );

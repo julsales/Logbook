@@ -1,4 +1,5 @@
-import {countLabel, shortDate} from './notebooks';
+import {t} from '../i18n';
+import {shortDate} from './notebooks';
 
 /** The shapes of a quiz as the screens read them, and the rules they share. */
 
@@ -287,23 +288,29 @@ export function promptText(prompt: string, fill?: string): string {
 }
 
 export function itemTypeLabel(type: QuizItemType, prompt = ''): string {
-  if (type === 'multiple_choice') return 'Multiple choice';
-  return hasBlank(prompt) ? 'Fill the blank' : 'Typed answer';
+  if (type === 'multiple_choice') return t('quiz.typeMultipleChoice');
+  return hasBlank(prompt) ? t('quiz.typeFillBlank') : t('quiz.typeTyped');
 }
 
 /** "5 questions: 3 multiple choice, 2 typed", or "3 typed questions" when all are alike. */
 export function quizCountsLabel(quiz: QuizSummary): string {
-  if (quiz.itemCount === 0) return 'No questions yet';
+  if (quiz.itemCount === 0) return t('quiz.noQuestionsYet');
   if (quiz.multipleChoiceCount > 0 && quiz.typedCount > 0) {
-    return `${countLabel(quiz.itemCount, 'question')}: ${quiz.multipleChoiceCount} multiple choice, ${quiz.typedCount} typed`;
+    return t('quiz.countsMixed', {
+      questions: t('common.question', {count: quiz.itemCount}),
+      multipleChoice: quiz.multipleChoiceCount,
+      typed: quiz.typedCount,
+    });
   }
-  return countLabel(quiz.itemCount, quiz.multipleChoiceCount > 0 ? 'multiple-choice question' : 'typed question');
+  return t(quiz.multipleChoiceCount > 0 ? 'common.multipleChoiceQuestion' : 'common.typedQuestion', {
+    count: quiz.itemCount,
+  });
 }
 
 /** "Last 3 / 5 on 3 Nov", or that it was never finished. */
 export function lastScoreLabel(quiz: QuizSummary): string {
-  if (!quiz.lastCompletedAt || quiz.lastTotal === 0) return 'Not taken yet';
-  return `Last ${quiz.lastScore} / ${quiz.lastTotal} on ${shortDate(quiz.lastCompletedAt)}`;
+  if (!quiz.lastCompletedAt || quiz.lastTotal === 0) return t('quiz.notTakenYet');
+  return t('quiz.lastScore', {score: quiz.lastScore, total: quiz.lastTotal, date: shortDate(quiz.lastCompletedAt)});
 }
 
 export function emptyItemDraft(type: QuizItemType = 'multiple_choice'): QuizItemDraft {
@@ -344,32 +351,32 @@ function comparable(value: string): string {
 export function validateItemDraft(draft: QuizItemDraft): QuizItemErrors {
   const errors: QuizItemErrors = {};
   const prompt = draft.prompt.trim();
-  if (!prompt) errors.prompt = 'Write the question.';
-  else if (prompt.length > MAX_PROMPT) errors.prompt = `Keep the question under ${MAX_PROMPT} characters.`;
+  if (!prompt) errors.prompt = t('quiz.errWriteQuestion');
+  else if (prompt.length > MAX_PROMPT) errors.prompt = t('quiz.errQuestionLength', {max: MAX_PROMPT});
   if (draft.explanation.trim().length > MAX_EXPLANATION) {
-    errors.explanation = `Keep the explanation under ${MAX_EXPLANATION} characters.`;
+    errors.explanation = t('quiz.errExplanationLength', {max: MAX_EXPLANATION});
   }
 
   if (draft.type === 'typed') {
     const answer = draft.answer.trim();
-    if (!answer) errors.answer = 'Write the answer.';
-    else if (answer.length > MAX_SHORT) errors.answer = `Keep the answer under ${MAX_SHORT} characters.`;
+    if (!answer) errors.answer = t('quiz.errWriteAnswer');
+    else if (answer.length > MAX_SHORT) errors.answer = t('quiz.errAnswerLength', {max: MAX_SHORT});
     return errors;
   }
 
   const texts = draft.alternatives.map((entry) => comparable(entry.text));
   const count = draft.alternatives.length;
   if (count < MIN_ALTERNATIVES || count > MAX_ALTERNATIVES) {
-    errors.alternatives = `Use ${MIN_ALTERNATIVES} to ${MAX_ALTERNATIVES} alternatives.`;
+    errors.alternatives = t('quiz.errAlternativeCount', {min: MIN_ALTERNATIVES, max: MAX_ALTERNATIVES});
   } else if (texts.some((text) => !text)) {
-    errors.alternatives = 'Fill in every alternative, or remove the empty ones.';
+    errors.alternatives = t('quiz.errFillAlternatives');
   } else if (draft.alternatives.some((entry) => entry.text.trim().length > MAX_SHORT)) {
-    errors.alternatives = `Keep each alternative under ${MAX_SHORT} characters.`;
+    errors.alternatives = t('quiz.errAlternativeLength', {max: MAX_SHORT});
   } else if (new Set(texts).size !== texts.length) {
-    errors.alternatives = 'Two alternatives say the same thing.';
+    errors.alternatives = t('quiz.errDuplicateAlternatives');
   }
   if (draft.alternatives.filter((entry) => entry.correct).length !== 1) {
-    errors.correct = 'Mark exactly one alternative as correct.';
+    errors.correct = t('quiz.errOneCorrect');
   }
   return errors;
 }

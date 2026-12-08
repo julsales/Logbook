@@ -18,7 +18,8 @@ import {ModelPicker} from './ModelPicker';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {useChatGeneration} from './useChatGeneration';
 import {ChatModeMenu} from './ChatModeMenu';
-import {CHAT_MODE_OPTIONS} from './chatModes';
+import {t as translate, useT, useLanguage} from '../i18n';
+import {chatModeOptions} from './chatModes';
 import type {ChatMode} from './chatModes';
 import {Icon} from './ui/Icon';
 import {Loading, Skeleton, SkeletonRows} from './ui/Skeleton';
@@ -73,10 +74,9 @@ type GeneralChatProps = {
   onOpenNote?: (noteId: number) => void;
 };
 
-const emptyState =
-  'Ask anything about your study material. Citations show which notes and references informed each answer.';
-
 export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
+  const t = useT();
+  const language = useLanguage();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
@@ -115,7 +115,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       if (loadEpochRef.current !== epoch) return;
       setTranscriptLoaded(true);
       setTranscriptFailed(true);
-      setErrorText('Could not load chat history.');
+      setErrorText(translate('chat.loadHistoryFailed'));
     }
   }, []);
 
@@ -192,7 +192,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
       finish(jobId, {
         kind: 'error',
-        message: String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.',
+        message: String(payload?.message ?? payload?.Message ?? '').trim() || translate('chat.chatFailed'),
       });
     });
 
@@ -214,13 +214,13 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         removePendingUserMessage(pendingUserId);
         if (outcome.current) {
           setInput((current) => current || text);
-          setNotice('Reply stopped. Your question is back in the message box.');
+          setNotice(translate('chat.replyStopped'));
         }
         return;
       }
       if (outcome.kind === 'error') {
         removePendingUserMessage(pendingUserId);
-        if (outcome.current) setErrorText(outcome.message ?? 'Chat failed.');
+        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
       }
       // Token events are unordered, so show the persisted transcript once a reply ends.
       if (outcome.kind === 'done' && outcome.current) {
@@ -246,7 +246,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     } catch (err) {
       if (!failed(run)) return;
       removePendingUserMessage(pendingUserId);
-      setErrorText(err instanceof Error ? err.message : 'Could not send message.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.sendFailed'));
     }
   }
 
@@ -254,7 +254,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     try {
       await NewGeneralChat();
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not start a new chat.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.newChatFailed'));
       return;
     }
     loadEpochRef.current += 1;
@@ -294,7 +294,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     try {
       await OpenGeneralChat(id);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not open the conversation.');
+      setErrorText(err instanceof Error ? err.message : translate('chat.openConversationFailed'));
       return;
     }
     setHistoryOpen(false);
@@ -309,8 +309,8 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   }
 
   return (
-    <section className="lb-chat" aria-label="General chat" data-testid="general-chat-page">
-      <h1 className="lb-vh">Chat</h1>
+    <section className="lb-chat" aria-label={t('chat.generalChat')} data-testid="general-chat-page">
+      <h1 className="lb-vh">{t('chat.chat')}</h1>
       <div className="lb-chath">
         <KnowledgeIndexStatus />
         <div className="lb-chatt" ref={historyRef}>
@@ -322,19 +322,19 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
             disabled={status !== 'idle'}
             onClick={toggleHistory}
           >
-            History
+            {t('chat.history')}
           </button>
           {historyOpen && status === 'idle' ? (
             <div className={modelPickerMenu}>
-              <ul className={modelPickerList} aria-label="Conversation history">
+              <ul className={modelPickerList} aria-label={t('chat.conversationHistory')}>
                 {conversations === null ? (
                   <li>
-                    <Loading label="Loading conversations…">
+                    <Loading label={t('chat.loadingConversations')}>
                       <SkeletonRows rows={3} />
                     </Loading>
                   </li>
                 ) : conversations.length === 0 ? (
-                  <li className="lb-lbl px-2 py-1.5">No earlier conversations.</li>
+                  <li className="lb-lbl px-2 py-1.5">{t('chat.noEarlier')}</li>
                 ) : null}
                 {(conversations ?? []).map((conversation) => (
                   <li key={conversation.id}>
@@ -346,9 +346,9 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
                         void handleOpenConversation(conversation.id);
                       }}
                     >
-                      <span>{conversation.title || 'Untitled'}</span>
+                      <span>{conversation.title || t('chat.untitled')}</span>
                       <span className="text-[0.8125rem] text-[var(--text-secondary)]">
-                        {formatDate(conversation.updatedAt)}
+                        {formatDate(conversation.updatedAt, language)}
                       </span>
                     </button>
                   </li>
@@ -365,14 +365,12 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
             }}
           >
             <Icon name="plus" small />
-            New chat
+            {t('chat.newChat')}
           </button>
         </div>
       </div>
 
-      {!ollamaReady ? (
-        <p className="lb-lbl">Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.</p>
-      ) : null}
+      {!ollamaReady ? <p className="lb-lbl">{t('chat.localNotReady')}</p> : null}
 
       {errorText || stopError ? (
         <p className="lb-lbl text-[var(--bad-text)]" role="alert">
@@ -387,7 +385,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
                   void retryLoadMessages();
                 }}
               >
-                Try again
+                {t('chat.tryAgain')}
               </button>
             </>
           ) : null}
@@ -403,12 +401,12 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       <div
         ref={messagesContainerRef}
         className="lb-msgs chat-scrollbar"
-        aria-label="General chat messages"
+        aria-label={t('chat.generalMessages')}
         aria-busy={status !== 'idle'}
         onScroll={onMessagesScroll}
       >
         {!transcriptLoaded && messages.length === 0 ? (
-          <Loading label="Loading conversation…" className="lb-skchat">
+          <Loading label={t('chat.loadingConversation')} className="lb-skchat">
             <div className="lb-m u">
               <Skeleton lines={1} />
             </div>
@@ -417,13 +415,13 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
             </div>
           </Loading>
         ) : messages.length === 0 && !errorText ? (
-          <p className="lb-lbl">{emptyState}</p>
+          <p className="lb-lbl">{t('chat.emptyGeneral')}</p>
         ) : (
           messages.map((message) => (
             <div key={message.id} className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`} data-role={message.role}>
               {message.role === 'assistant' ? <MarkdownView markdown={message.body} /> : message.body}
               {message.role === 'assistant' && message.citations && message.citations.length > 0 ? (
-                <ul className="lb-cites" aria-label="Citations">
+                <ul className="lb-cites" aria-label={t('chat.citations')}>
                   {message.citations.map((citation, index) => (
                     <li key={`${citation.sourceKind}-${citation.sourceId}-${index}`}>
                       <CitationChip citation={citation} onOpenNote={onOpenNote} />
@@ -453,8 +451,8 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         <div className="lb-cbox">
           <textarea
             rows={2}
-            placeholder="Search across your library…"
-            aria-label="General chat message"
+            placeholder={t('chat.searchPlaceholder')}
+            aria-label={t('chat.generalMessage')}
             value={input}
             disabled={!ollamaReady}
             onChange={(event) => setInput(event.target.value)}
@@ -466,12 +464,18 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
               }
             }}
           />
-          <button className="lb-ib" type="submit" aria-label="Send" title="Send" disabled={sendDisabled}>
+          <button
+            className="lb-ib"
+            type="submit"
+            aria-label={t('chat.send')}
+            title={t('chat.send')}
+            disabled={sendDisabled}
+          >
             <Icon name="arrowUp" small />
           </button>
         </div>
         <div className="lb-cbar">
-          <ChatModeMenu options={CHAT_MODE_OPTIONS} value={mode} disabled={!ollamaReady} onChange={setMode} />
+          <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
           <ModelPicker />
         </div>
       </form>
@@ -481,6 +485,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
 
 /** One source of an answer. A note opens; any other source is only named. */
 function CitationChip({citation, onOpenNote}: {citation: Citation; onOpenNote?: (noteId: number) => void}) {
+  const t = useT();
   const content = (
     <>
       <Icon name="note" small />
@@ -494,7 +499,7 @@ function CitationChip({citation, onOpenNote}: {citation: Citation; onOpenNote?: 
     <button
       className="lb-cite"
       type="button"
-      title={`Open ${citation.title}`}
+      title={t('chat.openCitation', {title: citation.title})}
       onClick={() => onOpenNote(citation.sourceId)}
     >
       {content}
@@ -549,7 +554,7 @@ function normalizeConversations(raw: unknown): Conversation[] {
   });
 }
 
-function formatDate(value: string): string {
+function formatDate(value: string, language: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? value.slice(0, 10) : date.toLocaleDateString(language);
 }

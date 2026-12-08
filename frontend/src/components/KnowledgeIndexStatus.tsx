@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {GetRAGStatus, ReindexKnowledge} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {t, useT} from '../i18n';
 
 type SyncPayload = {
   Status?: string;
@@ -30,10 +31,10 @@ function viewOfSync(payload: SyncPayload): Pick<IndexView, 'syncing' | 'waiting'
 
 function describe(view: IndexView): string {
   if (view.syncing) {
-    return view.total > 0 ? `Indexing notes… ${view.done}/${view.total}` : 'Indexing notes…';
+    return view.total > 0 ? t('chat.indexingProgress', {done: view.done, total: view.total}) : t('chat.indexing');
   }
-  if (view.waiting) return 'Indexing is waiting for the embedding model.';
-  return `${view.indexedNotes} ${view.indexedNotes === 1 ? 'note' : 'notes'} indexed for search`;
+  if (view.waiting) return t('chat.indexWaiting');
+  return t('chat.indexed', {count: view.indexedNotes});
 }
 
 /**
@@ -42,6 +43,7 @@ function describe(view: IndexView): string {
  * search results look wrong.
  */
 export function KnowledgeIndexStatus() {
+  useT();
   const [view, setView] = useState<IndexView>(initialView);
   const [error, setError] = useState('');
   // Counts rag:sync events, so a status reply older than the last event does
@@ -80,7 +82,7 @@ export function KnowledgeIndexStatus() {
     try {
       await ReindexKnowledge();
     } catch {
-      setError('Could not start rebuilding the index.');
+      setError(t('chat.reindexFailed'));
     }
   }
 
@@ -88,16 +90,16 @@ export function KnowledgeIndexStatus() {
     <div className="lb-idxs">
       <span role="status">{describe(view)}</span>
       {view.syncing && view.total > 0 ? (
-        <progress aria-label="Indexing notes" className="h-1 w-24" value={view.done} max={view.total} />
+        <progress aria-label={t('chat.indexingBar')} className="h-1 w-24" value={view.done} max={view.total} />
       ) : null}
       <button
         className="lb-btn"
         type="button"
-        title="The index updates itself. Rebuild it only if search results look wrong."
+        title={t('chat.reindexHint')}
         disabled={view.syncing}
         onClick={() => void handleReindex()}
       >
-        Rebuild index
+        {t('chat.reindex')}
       </button>
       {error ? (
         <span role="alert" className="text-[var(--bad-text)]">

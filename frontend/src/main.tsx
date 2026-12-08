@@ -7,9 +7,12 @@ import '@fontsource-variable/jetbrains-mono/wght.css'
 import '@fontsource/satisfy/400.css'
 import './style.css'
 import App from './App'
+import {setLanguage} from './i18n'
 import {installExternalLinkGuard} from './lib/externalLinks'
+import {cachedLanguage} from './lib/preferences'
 
 installExternalLinkGuard(document)
+setLanguage(cachedLanguage())
 
 const container = document.getElementById('root')
 

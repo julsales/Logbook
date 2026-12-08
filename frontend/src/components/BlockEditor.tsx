@@ -1,4 +1,6 @@
 import CodeMirror from '@uiw/react-codemirror';
+import {useMemo} from 'react';
+import {useLanguage, useT} from '../i18n';
 import {markdown, markdownLanguage} from '@codemirror/lang-markdown';
 import {languages} from '@codemirror/language-data';
 import {Prec, type Range} from '@codemirror/state';
@@ -151,25 +153,32 @@ const listIndentKeymap = Prec.highest(
   ]),
 );
 
-const editorExtensions = [
-  markdown({base: markdownLanguage, codeLanguages: languages}),
-  syntaxHighlighting(markdownHighlight),
-  livePreviewTheme,
-  EditorView.lineWrapping,
-  EditorView.contentAttributes.of({'aria-label': 'Markdown note editor'}),
-  // Highest precedence so list Tab runs before other maps and claims the key
-  // while the caret is on a list line (browser/WebView otherwise moves focus).
-  listIndentKeymap,
-  livePreview,
-  leaveOnOutsidePress,
-];
+function editorExtensions(label: string) {
+  return [
+    markdown({base: markdownLanguage, codeLanguages: languages}),
+    syntaxHighlighting(markdownHighlight),
+    livePreviewTheme,
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({'aria-label': label}),
+    // Highest precedence so list Tab runs before other maps and claims the key
+    // while the caret is on a list line (browser/WebView otherwise moves focus).
+    listIndentKeymap,
+    livePreview,
+    leaveOnOutsidePress,
+  ];
+}
 
 export function BlockEditor({markdown, onChange, onSelectionChange}: BlockEditorProps) {
+  const t = useT();
+  const language = useLanguage();
+  // The extensions only change with the language, so the editor is not rebuilt while typing.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const extensions = useMemo(() => editorExtensions(t('note.markdownEditor')), [language]);
   return (
     <div className="live-markdown-editor" data-testid="live-markdown-editor">
       <CodeMirror
         basicSetup={false}
-        extensions={editorExtensions}
+        extensions={extensions}
         height="auto"
         indentWithTab={false}
         theme="none"

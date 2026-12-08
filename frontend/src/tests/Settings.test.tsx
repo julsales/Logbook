@@ -527,24 +527,23 @@ describe('Settings wireframe', () => {
     expect(screen.getByText(/Now dark desk\./)).toBeInTheDocument();
   });
 
-  it('stores the language preference and leaves the interface in English', async () => {
+  it('offers Auto, English and Portuguese for the language of the app, with Auto as the default', async () => {
     const onLanguageChange = vi.fn();
     const user = userEvent.setup();
-    render(<Settings language="en" onLanguageChange={onLanguageChange} />);
+    render(<Settings onLanguageChange={onLanguageChange} />);
     const select = screen.getByRole('combobox', {name: 'Language'});
 
-    expect(select).toHaveValue('en');
+    expect(select).toHaveValue('auto');
     expect(
       within(select)
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['English', 'Português (Brasil)']);
+    ).toEqual(['Auto (system language)', 'English', 'Português (Brasil)']);
 
     await user.selectOptions(select, 'pt-BR');
-
-    expect(onLanguageChange).toHaveBeenCalledWith('pt-BR');
-    expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
-    expect(screen.getByText(/Logbook is in English for now/)).toBeInTheDocument();
+    expect(onLanguageChange).toHaveBeenLastCalledWith('pt-BR');
+    await user.selectOptions(select, 'en');
+    expect(onLanguageChange).toHaveBeenLastCalledWith('en');
   });
 
   it('reports the titlebar chat model instead of a second picker', async () => {

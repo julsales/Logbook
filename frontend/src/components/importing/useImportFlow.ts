@@ -12,6 +12,7 @@ import {
   StartFolderImport,
 } from '../../../wailsjs/go/main/App';
 import {onWailsEvent} from '../../lib/wailsEvents';
+import {t} from '../../i18n';
 
 export type ImportKind = 'folder' | 'file' | 'pdf';
 export type FolderMode = 'per-folder' | 'single';
@@ -316,10 +317,10 @@ export function useImportFlow(onImported: () => void): ImportFlow {
   const badge: ImportBadge = open ? 'none' : running ? 'running' : unseenResult ? 'finished' : 'none';
   const badgeLabel =
     badge === 'running' && state.step === 'progress'
-      ? `Import running, ${state.current} of ${state.total} notes`
+      ? t('importing.badgeRunning', {current: state.current, total: state.total})
       : badge === 'finished'
-        ? 'Import finished, see the result'
-        : 'Import';
+        ? t('importing.badgeFinished')
+        : t('importing.title');
 
   return {open, state, badge, badgeLabel, openDialog, closeDialog, pick, back, setMode, setNotebook, confirm, stop};
 }

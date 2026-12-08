@@ -610,6 +610,10 @@ export function SyncBodyTags(arg1, arg2) {
   return window['go']['main']['App']['SyncBodyTags'](arg1, arg2);
 }
 
+export function SystemInterfaceLanguage() {
+  return window['go']['main']['App']['SystemInterfaceLanguage']();
+}
+
 export function UpdateFlashcard(arg1, arg2, arg3) {
   return window['go']['main']['App']['UpdateFlashcard'](arg1, arg2, arg3);
 }

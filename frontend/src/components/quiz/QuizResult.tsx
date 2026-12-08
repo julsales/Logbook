@@ -1,4 +1,5 @@
 import {useEffect, useId, useRef} from 'react';
+import {useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {promptText} from '../../lib/quiz';
 import type {QuizAttempt, QuizQuestionResult} from '../../lib/quiz';
@@ -21,6 +22,7 @@ function given(question: QuizQuestionResult): string {
 
 /** The score in the hand, then each question with its result. */
 export function QuizResult({attempt, past = false, busy = false, onRetake, onDone}: QuizResultProps) {
+  const t = useT();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const date = shortDate(attempt.completedAt);
@@ -32,14 +34,14 @@ export function QuizResult({attempt, past = false, busy = false, onRetake, onDon
   return (
     <section className="lb-qcard" aria-labelledby={headingId}>
       <h1 className="lb-qrh" id={headingId} ref={headingRef} tabIndex={-1}>
-        {past ? 'Quiz result' : 'Quiz complete'}
+        {past ? t('quiz.resultTitlePast') : t('quiz.resultTitle')}
       </h1>
-      <p className="lb-qsc" aria-label={`${attempt.score} out of ${attempt.total} correct`}>
+      <p className="lb-qsc" aria-label={t('quiz.scoreLabel', {score: attempt.score, total: attempt.total})}>
         {attempt.score} / {attempt.total}
       </p>
-      {past && date ? <p className="lb-lbl">Taken on {date}</p> : null}
+      {past && date ? <p className="lb-lbl">{t('quiz.takenOn', {date})}</p> : null}
       {attempt.questions.length > 0 ? (
-        <ul className="lb-qres" aria-label="Questions">
+        <ul className="lb-qres" aria-label={t('quiz.questions')}>
           {attempt.questions.map((question) => {
             const answered = given(question);
             return (
@@ -47,13 +49,15 @@ export function QuizResult({attempt, past = false, busy = false, onRetake, onDon
                 <Icon name={question.correct ? 'check' : 'close'} small />
                 <div>
                   <span>
-                    <span className="lb-vh">{question.correct ? 'Correct: ' : 'Incorrect: '}</span>
+                    <span className="lb-vh">
+                      {question.correct ? t('quiz.correctPrefix') : t('quiz.incorrectPrefix')}
+                    </span>
                     {question.correct ? promptText(question.prompt, question.answer) : promptText(question.prompt)}
                   </span>
                   {question.correct ? null : (
                     <span className="lb-lbl">
-                      {answered ? `You answered ${answered}. ` : 'No answer. '}
-                      The answer is {question.answer}.
+                      {answered ? t('quiz.youAnswered', {answer: answered}) : t('quiz.noAnswer')}
+                      {t('quiz.theAnswerIsFull', {answer: question.answer})}
                     </span>
                   )}
                 </div>
@@ -65,11 +69,11 @@ export function QuizResult({attempt, past = false, busy = false, onRetake, onDon
       <div className="lb-sca">
         <button className="lb-btn" type="button" disabled={busy} onClick={onRetake}>
           <Icon name="undo" small />
-          Retake
+          {t('quiz.retake')}
         </button>
         {onDone ? (
           <button className="lb-btn p" type="button" onClick={onDone}>
-            Done
+            {t('quiz.done')}
           </button>
         ) : null}
       </div>

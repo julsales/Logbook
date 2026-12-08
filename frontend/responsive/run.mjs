@@ -12,10 +12,12 @@ import {launchBrowser} from './browser.mjs';
 import {locate, openScreen} from './drive.mjs';
 import {heightProblems, ruledTextProblems} from './heights.mjs';
 import {SCREENS, SCROLLS_INSIDE, SIZES, TEXT_SIZES, THEMES, WIDTHS} from './screens.mjs';
+import {SCREENS_PT} from './screens.pt.mjs';
 import {startServer} from './server.mjs';
 
 const only = new RegExp(process.env.RESPONSIVE_ONLY || '.');
 const screens = SCREENS.filter((screen) => only.test(screen.name));
+const portuguese = SCREENS_PT.filter((screen) => only.test(screen.name));
 
 let server;
 let browser;
@@ -80,40 +82,47 @@ function layoutProblems() {
   return problems;
 }
 
-for (const theme of THEMES) {
-  describe(`${theme} theme`, () => {
-    for (const screen of screens) {
-      test(screen.name, async () => {
-        for (const width of WIDTHS) {
-          const page = await openScreen(browser, server.url, screen, width, theme);
-          try {
-            const at = `${screen.name}, ${theme}, ${width}px`;
-            for (const control of screen.visible) {
-              await locate(page, control)
-                .waitFor({state: 'visible', timeout: 5000})
-                .catch(() => assert.fail(`${at}: ${control[0]} ${control[1]} is not visible`));
+/** The layout checks of a list of screens, at every width and in both themes. */
+function layoutSuites(suffix, list) {
+  for (const theme of THEMES) {
+    describe(`${theme} theme${suffix}`, () => {
+      for (const screen of list) {
+        test(screen.name, async () => {
+          for (const width of WIDTHS) {
+            const page = await openScreen(browser, server.url, screen, width, theme);
+            try {
+              const at = `${screen.name}, ${theme}, ${width}px`;
+              for (const control of screen.visible) {
+                await locate(page, control)
+                  .waitFor({state: 'visible', timeout: 5000})
+                  .catch(() => assert.fail(`${at}: ${control[0]} ${control[1]} is not visible`));
+              }
+              // Measured before anything is scrolled, so a control cut off by
+              // a box that cannot scroll is still where a person would find it.
+              assert.deepEqual(await page.evaluate(layoutProblems), [], at);
+              for (const control of screen.visible) {
+                const target = locate(page, control);
+                await target.scrollIntoViewIfNeeded();
+                const box = await target.boundingBox();
+                assert.ok(box, `${at}: ${control[0]} ${control[1]} has no box`);
+                assert.ok(
+                  box.x >= -1 && box.x + box.width <= width + 1,
+                  `${at}: ${control[0]} ${control[1]} runs off the window (${Math.round(box.x)} to ${Math.round(box.x + box.width)})`,
+                );
+              }
+            } finally {
+              await page.context().close();
             }
-            // Measured before anything is scrolled, so a control cut off by
-            // a box that cannot scroll is still where a person would find it.
-            assert.deepEqual(await page.evaluate(layoutProblems), [], at);
-            for (const control of screen.visible) {
-              const target = locate(page, control);
-              await target.scrollIntoViewIfNeeded();
-              const box = await target.boundingBox();
-              assert.ok(box, `${at}: ${control[0]} ${control[1]} has no box`);
-              assert.ok(
-                box.x >= -1 && box.x + box.width <= width + 1,
-                `${at}: ${control[0]} ${control[1]} runs off the window (${Math.round(box.x)} to ${Math.round(box.x + box.width)})`,
-              );
-            }
-          } finally {
-            await page.context().close();
           }
-        }
-      });
-    }
-  });
+        });
+      }
+    });
+  }
 }
+
+layoutSuites('', screens);
+// Portuguese runs longer than English, so its tightest screens are measured too.
+layoutSuites(', in Portuguese', portuguese);
 
 const firstRun = screens.filter((screen) => screen.scenario?.firstRun);
 

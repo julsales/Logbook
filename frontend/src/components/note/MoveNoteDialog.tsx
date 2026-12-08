@@ -1,4 +1,5 @@
 import {useId, useState} from 'react';
+import {useT} from '../../i18n';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {notebookTitle} from '../../lib/notebooks';
 import {Icon} from '../ui/Icon';
@@ -15,6 +16,7 @@ type MoveNoteDialogProps = {
 
 /** Picks the notebook and the section a note moves to. */
 export function MoveNoteDialog({notebooks, placement, onMove, onClose}: MoveNoteDialogProps) {
+  const t = useT();
   const titleId = useId();
   const notebookId = useId();
   const sectionId = useId();
@@ -38,15 +40,21 @@ export function MoveNoteDialog({notebooks, placement, onMove, onClose}: MoveNote
     <Modal labelledBy={titleId} onClose={onClose} onSubmit={() => void submit()}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={titleId}>
-          Move note
+          {t('library.moveNote')}
         </h2>
-        <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
       <div className="lb-pick2">
         <div className="lb-field">
-          <label htmlFor={notebookId}>Notebook</label>
+          <label htmlFor={notebookId}>{t('library.notebook')}</label>
           <select
             className="lb-in"
             id={notebookId}
@@ -66,7 +74,7 @@ export function MoveNoteDialog({notebooks, placement, onMove, onClose}: MoveNote
           </select>
         </div>
         <div className="lb-field">
-          <label htmlFor={sectionId}>Section</label>
+          <label htmlFor={sectionId}>{t('library.section')}</label>
           <select
             className="lb-in"
             id={sectionId}
@@ -77,7 +85,7 @@ export function MoveNoteDialog({notebooks, placement, onMove, onClose}: MoveNote
               setError('');
             }}
           >
-            <option value="">No section</option>
+            <option value="">{t('library.noSection')}</option>
             {sections.map((entry) => (
               <option key={entry.name} value={entry.name}>
                 {entry.name}
@@ -87,18 +95,14 @@ export function MoveNoteDialog({notebooks, placement, onMove, onClose}: MoveNote
         </div>
       </div>
       <p className="lb-lbl" aria-live="polite">
-        {error
-          ? error
-          : notebook === ''
-            ? 'Loose notes holds notes without a notebook. The note file moves with the note.'
-            : 'The note file moves into the folder of this notebook.'}
+        {error ? error : notebook === '' ? t('library.moveLooseHint') : t('library.moveFolderHint')}
       </p>
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit" disabled={busy || unchanged}>
-          Move
+          {t('library.move')}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </Modal>

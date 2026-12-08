@@ -1,3 +1,5 @@
+import {t} from '../../i18n';
+import type {MessageKey} from '../../i18n';
 import type {IconName} from '../ui/Icon';
 
 /** The screens of the first-run setup, in the order the wireframe shows them. */
@@ -24,7 +26,10 @@ export type SetupState = {
   aiChoice: AIChoice;
 };
 
-export const DEFAULT_WORKSPACE_NAME = 'My study notes';
+/** The name a workspace gets when the person types none, in the language of the app. */
+export function defaultWorkspaceName(): string {
+  return t('firstRun.defaultWorkspaceName');
+}
 
 export const INITIAL_SETUP: SetupState = {
   screen: 'start',
@@ -41,27 +46,17 @@ export const INITIAL_SETUP: SetupState = {
 
 export type SetupStep = {id: 'workspace' | 'notes' | 'ai' | 'appearance'; label: string; icon: IconName; hint: string};
 
-export const SETUP_STEPS: SetupStep[] = [
-  {
-    id: 'workspace',
-    label: 'Workspace',
-    icon: 'folder',
-    hint: 'Name the place where your notes and study material will live.',
-  },
-  {
-    id: 'notes',
-    label: 'Notes',
-    icon: 'note',
-    hint: 'Start empty, or bring in an Obsidian vault, a text file or a PDF.',
-  },
-  {
-    id: 'ai',
-    label: 'Local AI',
-    icon: 'ai',
-    hint: 'Check this computer and download a model that runs well on it.',
-  },
-  {id: 'appearance', label: 'Appearance', icon: 'palette', hint: 'Pick a theme for reading and writing.'},
-];
+const STEP_COUNT = 4;
+
+/** The four steps, in the language of the app. */
+export function setupSteps(): SetupStep[] {
+  return [
+    {id: 'workspace', label: t('firstRun.stepWorkspace'), icon: 'folder', hint: t('firstRun.stepWorkspaceHint')},
+    {id: 'notes', label: t('firstRun.stepNotes'), icon: 'note', hint: t('firstRun.stepNotesHint')},
+    {id: 'ai', label: t('firstRun.stepAi'), icon: 'ai', hint: t('firstRun.stepAiHint')},
+    {id: 'appearance', label: t('firstRun.stepAppearance'), icon: 'palette', hint: t('firstRun.stepAppearanceHint')},
+  ];
+}
 
 const STEP_OF_SCREEN: Record<SetupScreen, number> = {
   start: -1,
@@ -89,12 +84,12 @@ export function stepStatus(state: SetupState, index: number): StepStatus {
 /** "Step 2 of 4", or nothing on the welcome and summary screens. */
 export function stepLabel(screen: SetupScreen): string {
   const index = stepIndex(screen);
-  if (index < 0 || index >= SETUP_STEPS.length) return '';
-  return `Step ${index + 1} of ${SETUP_STEPS.length}`;
+  if (index < 0 || index >= STEP_COUNT) return '';
+  return t('firstRun.stepOf', {current: index + 1, total: STEP_COUNT});
 }
 
 export function workspaceNameOrDefault(state: SetupState): string {
-  return state.workspaceName.trim() || DEFAULT_WORKSPACE_NAME;
+  return state.workspaceName.trim() || defaultWorkspaceName();
 }
 
 /** With a source marked, Continue waits for the folder or file. */
@@ -132,64 +127,58 @@ export function baseName(path: string): string {
   return parts[parts.length - 1] ?? path;
 }
 
-export const SOURCE_COPY: Record<
-  Exclude<ImportSource, 'empty'>,
-  {option: string; hint: string; empty: string; choose: string; title: string; detail: string; icon: IconName}
-> = {
-  folder: {
-    option: 'Obsidian vault or folder',
-    hint: 'Every Markdown note in the folder is copied.',
-    empty: 'No folder selected.',
-    choose: 'Choose folder',
-    title: 'Import folder',
-    detail: 'Folder. Its Markdown notes are copied into the workspace.',
-    icon: 'folder',
-  },
-  file: {
-    option: 'TXT or Markdown',
-    hint: 'One file becomes one note.',
-    empty: 'No file selected.',
-    choose: 'Choose file',
-    title: 'Import file',
-    detail: 'Text file. It becomes one note.',
-    icon: 'note',
-  },
-  pdf: {
-    option: 'PDF',
-    hint: "One file becomes one note. Scanned pages can't be read.",
-    empty: 'No PDF selected.',
-    choose: 'Choose PDF',
-    title: 'Import PDF',
-    detail: "PDF. Its text becomes one note. Scanned pages can't be read.",
-    icon: 'pdf',
-  },
+type SourceId = Exclude<ImportSource, 'empty'>;
+type SourceCopy = {
+  option: string;
+  hint: string;
+  empty: string;
+  choose: string;
+  title: string;
+  detail: string;
+  icon: IconName;
 };
 
+const SOURCE_ICON: Record<SourceId, IconName> = {folder: 'folder', file: 'note', pdf: 'pdf'};
+
+/** What the setup says about each kind of import, in the language of the app. */
+export function sourceCopy(source: SourceId): SourceCopy {
+  const key = (suffix: string) => `firstRun.source${source[0].toUpperCase()}${source.slice(1)}${suffix}` as MessageKey;
+  return {
+    option: t(key('') as MessageKey),
+    hint: t(key('Hint')),
+    empty: t(key('Empty')),
+    choose: t(key('Choose')),
+    title: t(key('Title')),
+    detail: t(key('Detail')),
+    icon: SOURCE_ICON[source],
+  };
+}
+
 export function notesSummary(state: SetupState): string {
-  if (state.source === 'empty' || !state.sourcePath) return 'Start empty';
+  if (state.source === 'empty' || !state.sourcePath) return t('firstRun.notesStartEmpty');
   const name = baseName(state.sourcePath);
   if (state.sourcePath !== state.importedPath) return name;
   // A folder keeps importing in the background; a single file is already in.
-  return state.source === 'folder' ? `${name}, importing` : `${name}, imported`;
+  return state.source === 'folder' ? t('firstRun.notesImporting', {name}) : t('firstRun.notesImported', {name});
 }
 
 export function aiSummary(state: SetupState): string {
-  if (state.aiChoice === 'download') return 'downloading';
-  if (state.aiChoice === 'installed') return 'installed';
-  return 'Not set up. You can download a model later in Settings.';
+  if (state.aiChoice === 'download') return t('firstRun.aiDownloading');
+  if (state.aiChoice === 'installed') return t('firstRun.aiInstalled');
+  return t('firstRun.aiNotSetUp');
 }
 
 export function themeName(theme: 'light' | 'dark'): string {
-  return theme === 'dark' ? 'Dark desk' : 'Light paper';
+  return theme === 'dark' ? t('firstRun.darkDesk') : t('firstRun.lightPaper');
 }
 
 /** "16 GB", or a plain sentence when the probe found nothing. */
 export function memoryLabel(ramGB: number): string {
-  return ramGB > 0 ? `${formatGB(ramGB)} GB` : 'Not detected';
+  return ramGB > 0 ? t('firstRun.memorySize', {size: formatGB(ramGB)}) : t('firstRun.notDetected');
 }
 
 export function graphicsLabel(vramGB: number): string {
-  return vramGB > 0 ? `${formatGB(vramGB)} GB of video memory` : 'No dedicated graphics memory detected';
+  return vramGB > 0 ? t('firstRun.videoMemory', {size: formatGB(vramGB)}) : t('firstRun.noGraphics');
 }
 
 function formatGB(value: number): string {

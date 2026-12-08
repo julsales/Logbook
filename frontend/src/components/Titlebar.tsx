@@ -1,4 +1,5 @@
 import {useLayoutEffect, useRef, useState} from 'react';
+import {useT} from '../i18n';
 import type {Theme} from './types';
 import {Icon} from './ui/Icon';
 import {Logo} from './ui/Logo';
@@ -19,6 +20,7 @@ type TitlebarProps = {
 };
 
 export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab, onToggleTheme}: TitlebarProps) {
+  const t = useT();
   const tablistRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
 
@@ -52,14 +54,19 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab
 
       <div className="lb-tabs">
         {overflowing ? (
-          <button className="lb-ib" type="button" aria-label="Scroll tabs left" onClick={() => scrollTabs(-180)}>
+          <button
+            className="lb-ib"
+            type="button"
+            aria-label={t('shell.scrollTabsLeft')}
+            onClick={() => scrollTabs(-180)}
+          >
             <Icon name="chevronLeft" small />
           </button>
         ) : null}
-        <div ref={tablistRef} className="lb-tabstrip" role="tablist" aria-label="Workspace tabs">
+        <div ref={tablistRef} className="lb-tabstrip" role="tablist" aria-label={t('shell.workspaceTabs')}>
           {openTabs.map((tab) => {
             const active = tab.id === activeNoteID;
-            const title = tab.title || 'Untitled';
+            const title = tab.title || t('common.untitled');
             return (
               <div className={`lb-tab${active ? ' on' : ''}`} data-tab-id={tab.id} key={tab.id}>
                 <button
@@ -72,7 +79,12 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab
                 >
                   <span>{title}</span>
                 </button>
-                <button className="lb-x" type="button" aria-label={`Close ${title}`} onClick={() => onCloseTab(tab.id)}>
+                <button
+                  className="lb-x"
+                  type="button"
+                  aria-label={t('shell.closeTab', {title})}
+                  onClick={() => onCloseTab(tab.id)}
+                >
                   <Icon name="close" small />
                 </button>
               </div>
@@ -80,7 +92,12 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab
           })}
         </div>
         {overflowing ? (
-          <button className="lb-ib" type="button" aria-label="Scroll tabs right" onClick={() => scrollTabs(180)}>
+          <button
+            className="lb-ib"
+            type="button"
+            aria-label={t('shell.scrollTabsRight')}
+            onClick={() => scrollTabs(180)}
+          >
             <Icon name="chevronRight" small />
           </button>
         ) : null}

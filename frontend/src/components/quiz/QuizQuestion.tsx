@@ -1,5 +1,6 @@
 import {useId} from 'react';
 import type {RefObject} from 'react';
+import {useT} from '../../i18n';
 import {alternativeLetter, hasBlank, splitBlank} from '../../lib/quiz';
 import type {QuizQuestionResult, QuizQuestionView} from '../../lib/quiz';
 import {Icon} from '../ui/Icon';
@@ -37,6 +38,7 @@ export function QuizQuestion({
   onAnswer,
   onSubmit,
 }: QuizQuestionProps) {
+  const t = useT();
   const groupName = useId();
   const answerId = useId();
   const promptClass = `lb-qq${question.prompt.length > LONG_PROMPT ? ' long' : ''}`;
@@ -54,7 +56,7 @@ export function QuizQuestion({
       <>
         <p className={promptClass}>{question.prompt}</p>
         {result ? (
-          <ul className="lb-qos" aria-label="Answers">
+          <ul className="lb-qos" aria-label={t('quiz.answers')}>
             {question.alternatives.map((text, index) => {
               const correct = Boolean(result.alternatives[index]?.correct);
               const chosen = result.chosenIndex === index;
@@ -66,12 +68,12 @@ export function QuizQuestion({
                   {correct ? (
                     <span className="lb-qom">
                       <Icon name="check" small />
-                      {chosen ? 'Your answer, correct' : 'Correct'}
+                      {chosen ? t('quiz.yourAnswerCorrect') : t('quiz.correct')}
                     </span>
                   ) : chosen ? (
                     <span className="lb-qom">
                       <Icon name="close" small />
-                      Your answer
+                      {t('quiz.yourAnswer')}
                     </span>
                   ) : null}
                 </li>
@@ -79,7 +81,7 @@ export function QuizQuestion({
             })}
           </ul>
         ) : (
-          <div className="lb-qos" role="radiogroup" aria-label="Answers">
+          <div className="lb-qos" role="radiogroup" aria-label={t('quiz.answers')}>
             {question.alternatives.map((text, index) => (
               <label className="lb-qo" key={index}>
                 <input
@@ -111,7 +113,7 @@ export function QuizQuestion({
           ref={inputRef}
           className={`lb-qbl${verdict}`}
           type="text"
-          aria-label="Missing word"
+          aria-label={t('quiz.missingWord')}
           autoComplete="off"
           spellCheck={false}
           value={answer}
@@ -128,7 +130,7 @@ export function QuizQuestion({
     <>
       <p className={promptClass}>{question.prompt}</p>
       <div className="lb-field lb-qans">
-        <label htmlFor={answerId}>Your answer</label>
+        <label htmlFor={answerId}>{t('quiz.yourAnswer')}</label>
         <input
           ref={inputRef}
           className="lb-in"

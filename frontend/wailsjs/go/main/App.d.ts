@@ -326,6 +326,8 @@ export function SummarizeSelection(arg1:number,arg2:string,arg3:string):Promise<
 
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
+export function SystemInterfaceLanguage():Promise<string>;
+
 export function UpdateFlashcard(arg1:number,arg2:string,arg3:string):Promise<flashcards.Flashcard>;
 
 export function UpdateNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;

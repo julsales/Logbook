@@ -10,6 +10,7 @@ import {quizgen} from '../../../wailsjs/go/models';
 import {errorMessage, normalizeQuizDraft, normalizeQuizSummary} from '../../lib/quiz';
 import type {QuizDraft, QuizKind, QuizSummary} from '../../lib/quiz';
 import {onWailsEvent} from '../../lib/wailsEvents';
+import {t} from '../../i18n';
 
 export const QUIZ_GENERATION_DONE_EVENT = 'quiz:generation:done';
 export const QUIZ_GENERATION_ERROR_EVENT = 'quiz:generation:error';
@@ -77,7 +78,7 @@ function listen() {
     const current = read(noteId);
     if (!matches(current, payload?.jobId)) return;
     const canceled = payload?.message === 'canceled';
-    write(noteId, {...current, job: '', error: canceled ? '' : payload?.message || 'Could not write the quiz.'});
+    write(noteId, {...current, job: '', error: canceled ? '' : payload?.message || t('quiz.writeQuizFailed')});
   });
   stopListening = () => {
     offDone();
@@ -106,13 +107,13 @@ export async function startQuizGeneration(noteId: number, kind: QuizKind) {
       if (job) abandon(job);
       return;
     }
-    if (!job) throw new Error('Could not start writing the quiz.');
+    if (!job) throw new Error(t('quiz.startWritingFailed'));
     starting.delete(noteId);
     write(noteId, {...IDLE, kind, job});
   } catch (err) {
     if (stopped()) return;
     starting.delete(noteId);
-    write(noteId, {...IDLE, kind, error: errorMessage(err, 'Could not start writing the quiz.')});
+    write(noteId, {...IDLE, kind, error: errorMessage(err, t('quiz.startWritingFailed'))});
   }
 }
 
@@ -133,7 +134,7 @@ export function cancelQuizGeneration(noteId: number) {
 /** Saves the suggested quiz; resolves to it, or throws with the reason. */
 export async function confirmQuizDraft(noteId: number): Promise<QuizSummary> {
   const draft = read(noteId).draft;
-  if (!draft) throw new Error('There is no suggested quiz to start.');
+  if (!draft) throw new Error(t('quiz.noSuggestedQuiz'));
   const saved = normalizeQuizSummary(await ConfirmQuizDraft(draft.quizId));
   write(noteId, IDLE);
   return saved;
@@ -150,7 +151,7 @@ export async function dismissQuizDraft(noteId: number) {
     await DismissQuizDraft(current.draft.quizId);
     write(noteId, IDLE);
   } catch (err) {
-    write(noteId, {...current, error: errorMessage(err, 'Could not dismiss the quiz.')});
+    write(noteId, {...current, error: errorMessage(err, t('quiz.dismissFailed'))});
   }
 }
 

@@ -1,6 +1,6 @@
 import {useId, useState} from 'react';
 import {StartQuizAttempt} from '../../../wailsjs/go/main/App';
-import {countLabel} from '../../lib/notebooks';
+import {t as translate, useT} from '../../i18n';
 import {errorMessage, itemTypeLabel, promptText} from '../../lib/quiz';
 import {areaLabel} from '../../ml/enemQuestions';
 import {Icon} from '../ui/Icon';
@@ -20,6 +20,7 @@ type QuizSuggestionProps = {
  * starts an attempt; Dismiss deletes it.
  */
 export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps) {
+  const t = useT();
   const headingId = useId();
   const {job, kind, draft, rejected, error} = useQuizGeneration(noteId);
   const [busy, setBusy] = useState(false);
@@ -35,10 +36,10 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
       try {
         onStarted?.(await StartQuizAttempt(saved.id));
       } catch (err) {
-        setStartError(`The quiz is saved in the Quiz tab, but it did not start. ${errorMessage(err, '')}`.trim());
+        setStartError(translate('quiz.savedNotStarted', {detail: errorMessage(err, '')}).trim());
       }
     } catch (err) {
-      setStartError(errorMessage(err, 'Could not save the quiz.'));
+      setStartError(errorMessage(err, translate('quiz.saveQuizFailed')));
     } finally {
       setBusy(false);
     }
@@ -58,16 +59,16 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
   return (
     <section className="lb-ps" aria-labelledby={headingId}>
       <div className="lb-psh">
-        <h2 id={headingId}>Suggested quiz</h2>
-        {draft ? <span className="lb-lbl">Not started yet</span> : null}
+        <h2 id={headingId}>{t('quiz.suggestedQuiz')}</h2>
+        {draft ? <span className="lb-lbl">{t('quiz.notStarted')}</span> : null}
       </div>
 
       {job ? (
         <p className="lb-pwork" aria-live="polite">
           <span className="lb-spin" aria-hidden="true" />
-          {kind === 'enem' ? 'Writing an ENEM quiz…' : 'Writing a quiz…'}
+          {kind === 'enem' ? t('quiz.writingEnem') : t('quiz.writingQuiz')}
           <button className="lb-btn" type="button" onClick={() => cancelQuizGeneration(noteId)}>
-            Stop
+            {t('quiz.stop')}
           </button>
         </p>
       ) : null}
@@ -81,22 +82,20 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
       {draft ? (
         <>
           <p className="lb-lbl">
-            {countLabel(draft.items.length, 'question')} from this note. Answers stay hidden until you check them.
+            {t('quiz.fromThisNote', {questions: t('common.question', {count: draft.items.length})})}
           </p>
           {rejected > 0 ? (
             <p className="lb-lbl" role="status">
-              {rejected === 1
-                ? '1 question the model wrote was left out: it did not pass the check.'
-                : `${rejected} questions the model wrote were left out: they did not pass the check.`}
+              {rejected === 1 ? t('quiz.leftOutOne') : t('quiz.leftOutMany', {count: rejected})}
             </p>
           ) : null}
-          <ol className="lb-qpv" aria-label="Questions of the suggested quiz">
+          <ol className="lb-qpv" aria-label={t('quiz.suggestedQuestions')}>
             {draft.items.map((item, index) => (
               <li key={index}>
                 <span>{promptText(item.prompt)}</span>
                 <span className="lb-lbl">
                   {itemTypeLabel(item.type, item.prompt)}
-                  {item.area ? ` · ENEM ${areaLabel(item.area)}` : ''}
+                  {item.area ? ` · ${t('ml.enemArea', {area: areaLabel(item.area)})}` : ''}
                 </span>
               </li>
             ))}
@@ -104,11 +103,11 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
           <div className="lb-sca">
             <button className="lb-btn g" type="button" disabled={busy} onClick={() => void dismiss()}>
               <Icon name="close" small />
-              Dismiss
+              {t('quiz.dismiss')}
             </button>
             <button className="lb-btn p" type="button" disabled={busy} onClick={() => void start()}>
               <Icon name="quiz" small />
-              Start quiz
+              {t('quiz.startQuiz')}
             </button>
           </div>
         </>
