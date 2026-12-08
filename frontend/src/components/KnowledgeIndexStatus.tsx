@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {GetRAGStatus, ReindexKnowledge} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {secondaryButton} from './classes';
@@ -45,10 +45,16 @@ function describe(view: IndexView): string {
 export function KnowledgeIndexStatus() {
   const [view, setView] = useState<IndexView>(initialView);
   const [error, setError] = useState('');
+  // Counts rag:sync events, so a status reply older than the last event does
+  // not bring back a state that event already ended.
+  const syncEvents = useRef(0);
 
   const refresh = useCallback(async () => {
+    const eventsBefore = syncEvents.current;
     try {
       const status = await GetRAGStatus();
+      // A sync event arrived meanwhile and is newer than this reply.
+      if (eventsBefore !== syncEvents.current) return;
       const sync = status?.Sync;
       setView((current) => ({
         ...current,
@@ -64,6 +70,7 @@ export function KnowledgeIndexStatus() {
   useEffect(() => {
     void refresh();
     return onWailsEvent<SyncPayload>('rag:sync', (payload) => {
+      syncEvents.current += 1;
       setView((current) => ({...current, ...viewOfSync(payload)}));
       if (payload?.Status !== 'running') void refresh();
     });

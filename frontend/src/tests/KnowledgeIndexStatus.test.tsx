@@ -119,4 +119,27 @@ describe('KnowledgeIndexStatus', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not start rebuilding the index.');
   });
+  it('ignores a slow status reply that is older than the last sync event', async () => {
+    let answerMount: (value: unknown) => void = () => {};
+    mocks.getRAGStatus.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerMount = resolve;
+        }),
+    );
+    mocks.getRAGStatus.mockResolvedValue({IndexedNotes: 6, PendingSources: 0, Sync: {Status: 'idle'}});
+    render(<KnowledgeIndexStatus />);
+
+    act(() => emitWailsEvent('rag:sync', {Status: 'running', Done: 1, Total: 2}));
+    act(() => emitWailsEvent('rag:sync', {Status: 'idle'}));
+    expect(await screen.findByText('6 notes indexed for search')).toBeInTheDocument();
+
+    // The mount request was answered while the pass was still running.
+    await act(async () =>
+      answerMount({IndexedNotes: 5, PendingSources: 1, Sync: {Status: 'running', Done: 1, Total: 2}}),
+    );
+
+    expect(screen.getByText('6 notes indexed for search')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Rebuild index'})).toBeEnabled();
+  });
 });
