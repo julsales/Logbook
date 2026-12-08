@@ -49,6 +49,7 @@ const mocks = vi.hoisted(() => ({
   createNotebook: vi.fn(),
   createNoteInNotebook: vi.fn(),
   deleteNotebook: vi.fn(),
+  exportNotebook: vi.fn(),
   setNotebookFavorite: vi.fn(async () => undefined),
   listTagsForNote: vi.fn(),
   logFilePath: vi.fn(),
@@ -183,6 +184,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CreateNotebook: mocks.createNotebook,
   CreateNoteInNotebook: mocks.createNoteInNotebook,
   DeleteNotebook: mocks.deleteNotebook,
+  ExportNotebook: mocks.exportNotebook,
   SetNotebookFavorite: mocks.setNotebookFavorite,
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: mocks.listReviewHistory,
@@ -2261,6 +2263,28 @@ describe('Logbook app shell', () => {
         await screen.findByText(/Biology still has files that are not notes, so its folder stays/),
       ).toBeInTheDocument();
       expect(screen.getByRole('heading', {level: 1, name: 'Notebooks'})).toBeInTheDocument();
+    });
+
+    it('translates a notice already on screen when the language changes', async () => {
+      withShelf();
+      mocks.exportNotebook.mockResolvedValue({folder: '/home/ana/Exports/Biology', notes: 2});
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', {name: 'Biology'}));
+      await user.click(await screen.findByRole('button', {name: 'More actions'}));
+      await user.click(screen.getByRole('menuitem', {name: 'Export notebook'}));
+      expect(
+        await screen.findByText('Exported 2 notes from Biology to /home/ana/Exports/Biology.'),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', {name: 'Settings'}));
+      await user.selectOptions(await screen.findByRole('combobox', {name: 'Language'}), 'pt-BR');
+
+      expect(
+        await screen.findByText('2 notas exportadas de Biology para /home/ana/Exports/Biology.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Exported 2 notes/)).not.toBeInTheDocument();
     });
 
     it('marks a favourite from Today and reads the shelf again', async () => {

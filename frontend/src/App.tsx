@@ -54,7 +54,7 @@ import {WorkspaceGate} from './components/WorkspaceGate';
 import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {fileStatusLabel, t as translate, useT} from './i18n';
-import type {LanguagePreference} from './i18n';
+import type {LanguagePreference, MessageKey, Params} from './i18n';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
 import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
@@ -119,7 +119,8 @@ function App() {
   const [sourceFilter, setSourceFilter] = useState('all');
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // A notice keeps its message key, not the sentence, so it follows a language change.
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
   /** False until the note list was read once: until then a screen is loading, not empty. */
   const [notesLoaded, setNotesLoaded] = useState(false);
@@ -622,7 +623,7 @@ function App() {
       setNotebookToDelete(null);
       setOpenNotebook(null);
       setAppView('notebooks');
-      setNotice(result.folderKept ? t('app.folderKept', {notebook: notebook.name}) : null);
+      setNotice(result.folderKept ? {key: 'app.folderKept', params: {notebook: notebook.name}} : null);
       await refreshNotes();
     } catch (err) {
       await refreshNotes();
@@ -634,7 +635,10 @@ function App() {
     try {
       const exported = await ExportNotebook(notebook.name);
       if (!exported?.folder) return;
-      setNotice(t('app.exported', {count: exported.notes, notebook: notebookTitle(notebook), folder: exported.folder}));
+      setNotice({
+        key: 'app.exported',
+        params: {count: exported.notes, notebook: notebookTitle(notebook), folder: exported.folder},
+      });
     } catch (err) {
       setBannerError(errorMessage(err, t('app.exportNotebookFailed')));
     }
@@ -922,7 +926,7 @@ function App() {
           />
           <main className="lb-main">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
-            <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />
+            <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />
             <ImportProgress progress={importProgress} />
             {/* The screen under the open drawer is out of reach, as under a dialog. */}
             <div className="lb-view" ref={viewRef} aria-hidden={noteListOpen ? true : undefined}>
@@ -1151,13 +1155,15 @@ function ErrorBanner({message, onDismiss}: {message: string | null; onDismiss: (
   );
 }
 
-function NoticeBanner({message, onDismiss}: {message: string | null; onDismiss: () => void}) {
+type Notice = {key: MessageKey; params?: Params};
+
+function NoticeBanner({notice, onDismiss}: {notice: Notice | null; onDismiss: () => void}) {
   const t = useT();
-  if (!message) return null;
+  if (!notice) return null;
 
   return (
     <div className="lb-banner" role="status">
-      <span>{message}</span>
+      <span>{t(notice.key, notice.params)}</span>
       <button className="lb-btn g" type="button" aria-label={t('app.dismissMessage')} onClick={onDismiss}>
         {t('common.dismiss')}
       </button>
