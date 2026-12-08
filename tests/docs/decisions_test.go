@@ -7,35 +7,33 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"logbook/internal/adr"
 )
 
-const (
-	decisionsDir = "../docs/decisions"
-	// contextMaxBytes keeps CONTEXT.md an index: history belongs in ADRs.
-	contextMaxBytes = 8000
-)
+const decisionsDir = "../docs/decisions"
 
 var (
-	adrFileName   = regexp.MustCompile(`^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$`)
-	adrStatus     = regexp.MustCompile(`(?m)^- Status: (Proposed|Accepted|Deprecated|Superseded by \[(\d{4})\]\(([^)]+)\))$`)
-	adrDate       = regexp.MustCompile(`(?m)^- Date: \d{4}-\d{2}-\d{2}$`)
+	adrFileName   = adr.FileName
+	adrStatus     = adr.StatusLine
+	adrDate       = adr.DateLine
 	adrMarkdownLn = regexp.MustCompile(`\]\(([^)#]+\.md)\)`)
 )
 
-type adr struct {
+type record struct {
 	number int
 	file   string
 	body   string
 	status string
 }
 
-func readADRs(t *testing.T) []adr {
+func readADRs(t *testing.T) []record {
 	t.Helper()
 	entries, err := os.ReadDir(decisionsDir)
 	if err != nil {
 		t.Fatalf("read %s: %v", decisionsDir, err)
 	}
-	var adrs []adr
+	var adrs []record
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || name == "README.md" || name == "template.md" {
@@ -49,7 +47,7 @@ func readADRs(t *testing.T) []adr {
 		var n int
 		fmt.Sscanf(m[1], "%d", &n)
 		body := readSpec(t, filepath.Join(decisionsDir, name))
-		adrs = append(adrs, adr{number: n, file: name, body: body})
+		adrs = append(adrs, record{number: n, file: name, body: body})
 	}
 	return adrs
 }
@@ -73,19 +71,15 @@ func TestDecisionRecordsHaveRequiredFields(t *testing.T) {
 	}
 }
 
-func TestDecisionRecordsAreNumberedWithoutGaps(t *testing.T) {
-	adrs := readADRs(t)
+// Gaps are allowed: parallel PRs take numbers in any order (ADR 0055). Only a
+// number used twice is a problem; fix it with `go run ./cmd/adr renumber FILE`.
+func TestDecisionRecordNumbersAreUnique(t *testing.T) {
 	seen := map[int]string{}
-	for _, a := range adrs {
+	for _, a := range readADRs(t) {
 		if prev, ok := seen[a.number]; ok {
-			t.Errorf("ADR number %04d is used by %s and %s", a.number, prev, a.file)
+			t.Errorf("ADR number %04d is used by %s and %s: renumber one of them with `go run ./cmd/adr renumber FILE`", a.number, prev, a.file)
 		}
 		seen[a.number] = a.file
-	}
-	for n := 1; n <= len(adrs); n++ {
-		if _, ok := seen[n]; !ok {
-			t.Errorf("ADR %04d is missing: numbers must run from 0001 without gaps", n)
-		}
 	}
 }
 
@@ -108,30 +102,16 @@ func TestDecisionRecordLinksResolve(t *testing.T) {
 	}
 }
 
-func TestEveryDecisionIsIndexed(t *testing.T) {
-	index := readSpec(t, filepath.Join(decisionsDir, "README.md"))
+// The ADR files are the only index, so nothing is listed by hand (ADR 0055).
+func TestDecisionIndexIsNotHandMaintained(t *testing.T) {
+	adrLink := regexp.MustCompile(`\]\((?:docs/decisions/)?\d{4}-[a-z0-9-]+\.md\)`)
 	context := readSpec(t, "../CONTEXT.md")
-	for _, a := range readADRs(t) {
-		if !strings.Contains(index, "("+a.file+")") {
-			t.Errorf("docs/decisions/README.md does not list %s", a.file)
-		}
-		accepted := strings.Contains(a.body, "\n- Status: Accepted\n")
-		listed := strings.Contains(context, "docs/decisions/"+a.file)
-		if accepted && !listed {
-			t.Errorf("CONTEXT.md does not list %s, which is in force", a.file)
-		}
-		if !accepted && listed {
-			t.Errorf("CONTEXT.md lists %s, which is not in force", a.file)
-		}
+	if len(adrLink.FindAllString(context, -1)) > 5 {
+		t.Error("CONTEXT.md lists decisions by hand: remove them, `go run ./cmd/adr list` prints the index")
 	}
-}
-
-func TestContextStaysAnIndex(t *testing.T) {
-	info, err := os.Stat("../CONTEXT.md")
-	if err != nil {
-		t.Fatal(err)
+	index := readSpec(t, filepath.Join(decisionsDir, "README.md"))
+	if strings.Contains(index, "| ADR |") {
+		t.Error("docs/decisions/README.md has a hand-written table: remove it, `go run ./cmd/adr list` prints the index")
 	}
-	if info.Size() > contextMaxBytes {
-		t.Fatalf("CONTEXT.md is %d bytes, over the %d-byte limit: put the decision in a new ADR under docs/decisions/ and keep only a one-line entry in CONTEXT.md", info.Size(), contextMaxBytes)
-	}
+	requireContains(t, "../CONTEXT.md", "cmd/adr")
 }

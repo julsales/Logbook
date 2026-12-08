@@ -125,6 +125,8 @@ export function useImportFlow(onImported: () => void): ImportFlow {
   // Each pick or scan gets a number; a reply for an older one is dropped.
   const attempt = useRef(0);
   const onImportedRef = useRef(onImported);
+  // Jobs that ended before confirm() had their id; confirm() reads them.
+  const endedEarly = useRef(new Set<string>());
   openRef.current = open;
   stateRef.current = state;
   onImportedRef.current = onImported;
@@ -145,7 +147,10 @@ export function useImportFlow(onImported: () => void): ImportFlow {
     const offDone = onWailsEvent<OperationPayload>('operation:done', (payload) => {
       const jobId = payload?.JobID ?? payload?.jobId;
       const current = stateRef.current;
-      if (current.step !== 'progress' || current.jobId !== jobId) return;
+      if (current.step !== 'progress' || current.jobId !== jobId) {
+        if (jobId && current.step === 'folder') endedEarly.current.add(jobId);
+        return;
+      }
       void finishFolderImport(current.jobId, current.name);
     });
     return () => {
@@ -274,8 +279,13 @@ export function useImportFlow(onImported: () => void): ImportFlow {
     }
     if (current.step !== 'folder') return;
     const total = current.plan.notes;
+    endedEarly.current.clear();
     try {
       const jobId = await StartFolderImport(current.path, current.mode);
+      if (endedEarly.current.delete(jobId)) {
+        await finishFolderImport(jobId, current.plan.name);
+        return;
+      }
       setState({step: 'progress', jobId, name: current.plan.name, current: 0, total, stopping: false});
     } catch (err) {
       setState({step: 'failed', kind: 'folder', name: current.plan.name, message: message(err)});

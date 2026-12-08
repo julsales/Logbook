@@ -1,4 +1,4 @@
-import {ListDueCards, ListDueCardsForNotes} from '../../wailsjs/go/main/App';
+import {CountDueCardsByNote, ListDueCards, ListDueCardsForNotes} from '../../wailsjs/go/main/App';
 import type {DueCard} from '../components/types';
 import type {Notebook} from './notebooks';
 import {notebookTitle} from './notebooks';
@@ -15,6 +15,8 @@ export type PausedReview = {
   scope: ReviewScope | null;
   reviewed: number;
   remaining: number;
+  /** The cards left, in order, so Continue resumes them instead of loading the due cards again. */
+  queue: DueCard[];
 };
 
 /** Enough for a session and for counting a backlog; beyond it a count would not help. */
@@ -38,6 +40,16 @@ export async function listDueCards(scope: ReviewScope | null = null, limit = DUE
   return ((due ?? []) as unknown as Record<string, unknown>[]).map(normalizeDueCard);
 }
 
+/** How many cards are due in each note, however many there are. Notes with none are absent. */
+export async function countDueByNote(): Promise<Record<number, number>> {
+  return (await CountDueCardsByNote()) ?? {};
+}
+
+/** The sum of the counts of every note. */
+export function totalDue(counts: Record<number, number>): number {
+  return Object.values(counts).reduce((sum, count) => sum + count, 0);
+}
+
 /** Every note of a notebook, in or out of a section. */
 export function notebookNoteIds(notebook: Pick<Notebook, 'noteIds' | 'sections'>): number[] {
   return [...notebook.noteIds, ...notebook.sections.flatMap((section) => section.noteIds)];
@@ -47,20 +59,23 @@ export function notebookScope(notebook: Notebook): ReviewScope {
   return {label: notebookTitle(notebook), noteIds: notebookNoteIds(notebook)};
 }
 
+/** How many due cards the notes of a notebook hold. */
+export function dueInNotebook(
+  notebook: Pick<Notebook, 'noteIds' | 'sections'>,
+  counts: Record<number, number>,
+): number {
+  return notebookNoteIds(notebook).reduce((sum, noteId) => sum + (counts[noteId] ?? 0), 0);
+}
+
 export type NotebookDue = {
   notebook: Notebook;
   count: number;
 };
 
 /** The notebooks that hold due cards, in shelf order, with how many each holds. */
-export function dueByNotebook(notebooks: Notebook[], cards: Pick<DueCard, 'noteId'>[]): NotebookDue[] {
-  const dueOfNote = new Map<number, number>();
-  for (const card of cards) dueOfNote.set(card.noteId, (dueOfNote.get(card.noteId) ?? 0) + 1);
+export function dueByNotebook(notebooks: Notebook[], counts: Record<number, number>): NotebookDue[] {
   return notebooks
-    .map((notebook) => ({
-      notebook,
-      count: notebookNoteIds(notebook).reduce((sum, noteId) => sum + (dueOfNote.get(noteId) ?? 0), 0),
-    }))
+    .map((notebook) => ({notebook, count: dueInNotebook(notebook, counts)}))
     .filter((entry) => entry.count > 0);
 }
 

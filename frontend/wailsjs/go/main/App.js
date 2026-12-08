@@ -54,6 +54,10 @@ export function ConfirmQuizDraft(arg1) {
   return window['go']['main']['App']['ConfirmQuizDraft'](arg1);
 }
 
+export function CountDueCardsByNote() {
+  return window['go']['main']['App']['CountDueCardsByNote']();
+}
+
 export function CreateDefaultWorkspace(arg1) {
   return window['go']['main']['App']['CreateDefaultWorkspace'](arg1);
 }

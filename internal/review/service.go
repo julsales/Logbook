@@ -58,6 +58,17 @@ func (s *Service) ListDueForNotes(noteIDs []int64, limit int) ([]DueCard, error)
 	return newRepository(current.DB()).listDueForNotes(noteIDs, limit, now)
 }
 
+// CountDueByNote counts the due cards of each note. Unlike ListDue it is not
+// capped, so a total built from it stays right however large the backlog.
+func (s *Service) CountDueByNote() (map[int64]int, error) {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	return newRepository(current.DB()).countDueByNote(now)
+}
+
 func (s *Service) Rate(reviewItemID int64, rating string) (DueCard, error) {
 	current, err := s.currentWorkspace()
 	if err != nil {

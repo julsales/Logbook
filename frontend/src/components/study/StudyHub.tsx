@@ -2,7 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {StudyIndicators} from '../../ml/StudyIndicators';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {countLabel, notebookTitle} from '../../lib/notebooks';
-import {dueByNotebook, listDueCards, notebookScope} from '../../lib/review';
+import {countDueByNote, dueByNotebook, listDueCards, notebookScope, totalDue} from '../../lib/review';
 import type {PausedReview, ReviewScope} from '../../lib/review';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
 import type {DueCard, NoteSummary} from '../types';
@@ -46,6 +46,8 @@ export function StudyHub({
 }: StudyHubProps) {
   /** Undefined until the due cards are read, and when the read fails. */
   const [cards, setCards] = useState<DueCard[] | undefined>(undefined);
+  /** How many cards are due in each note: the list above stops at its limit, this does not. */
+  const [counts, setCounts] = useState<Record<number, number> | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<'new' | 'manage' | null>(null);
   const onErrorRef = useRef(onError);
@@ -53,9 +55,11 @@ export function StudyHub({
 
   useEffect(() => {
     let active = true;
-    listDueCards()
-      .then((due) => {
-        if (active) setCards(due);
+    Promise.all([listDueCards(), countDueByNote()])
+      .then(([list, byNote]) => {
+        if (!active) return;
+        setCards(list);
+        setCounts(byNote);
       })
       .catch((err) => {
         if (active) {
@@ -69,8 +73,8 @@ export function StudyHub({
   }, []);
 
   const loading = cards === undefined && !failed;
-  const due = cards?.length;
-  const withDue = cards ? dueByNotebook(notebooks, cards) : [];
+  const due = counts ? totalDue(counts) : undefined;
+  const withDue = counts ? dueByNotebook(notebooks, counts) : [];
   const titles = new Map(notes.map((note) => [note.id, note.title]));
   const noNotes = notes.length === 0;
   const needsNote = noNotes ? 'Write a note first: cards belong to a note.' : undefined;
@@ -205,9 +209,9 @@ export function StudyHub({
                 : 'No card is due. Cards come back here when their time comes.'}
             </p>
           )}
-          {cards && cards.length > LISTED_CARDS ? (
+          {cards && due !== undefined && due > LISTED_CARDS ? (
             <p className="lb-lbl lb-stmore">
-              And {countLabel(cards.length - LISTED_CARDS, 'more card')}. Start review goes through all of them.
+              And {countLabel(due - LISTED_CARDS, 'more card')}. Start review goes through all of them.
             </p>
           ) : null}
         </section>

@@ -2,6 +2,7 @@ package notes
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"testing"
 
@@ -214,5 +215,42 @@ func TestFreePathSkipsFilesOnDiskAndIndexedPaths(t *testing.T) {
 	}
 	if free != "Reading list 2.md" {
 		t.Fatalf("FreePath() = %q, want %q", free, "Reading list 2.md")
+	}
+}
+
+func TestMoveToFolderNeverOverwritesAFileThatAppearsAtTheDestination(t *testing.T) {
+	service, filesDir := newFolderService(t)
+	note, err := service.CreateIn("Krebs cycle", "Citrate.", "Biology")
+	if err != nil {
+		t.Fatalf("CreateIn() error = %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(filesDir, "Chemistry"), 0o700); err != nil {
+		t.Fatalf("MkdirAll() error = %v", err)
+	}
+	raced := filepath.Join(filesDir, "Chemistry", path.Base(note.SourcePath))
+	real := renameNoReplace
+	renameNoReplace = func(from string, to string) error {
+		// A sync program writes the destination after the free-name check.
+		if to == raced {
+			if err := os.WriteFile(raced, []byte("Synced elsewhere."), 0o600); err != nil {
+				t.Fatalf("WriteFile() error = %v", err)
+			}
+		}
+		return real(from, to)
+	}
+	t.Cleanup(func() { renameNoReplace = real })
+
+	moved, err := service.MoveToFolder(note.ID, "Chemistry")
+	if err != nil {
+		t.Fatalf("MoveToFolder() error = %v", err)
+	}
+	if body, err := os.ReadFile(raced); err != nil || string(body) != "Synced elsewhere." {
+		t.Fatalf("the other file was replaced: %q, %v", body, err)
+	}
+	if moved.SourcePath == "Chemistry/"+path.Base(note.SourcePath) || path.Dir(moved.SourcePath) != "Chemistry" {
+		t.Fatalf("moved path = %q, want a numbered name in Chemistry", moved.SourcePath)
+	}
+	if body, err := os.ReadFile(filepath.Join(filesDir, filepath.FromSlash(moved.SourcePath))); err != nil || string(body) != "Citrate." {
+		t.Fatalf("moved note file = %q, %v", body, err)
 	}
 }

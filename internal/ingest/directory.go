@@ -95,10 +95,11 @@ func (s *Service) ImportDirectoryContext(ctx context.Context, sourceDir string, 
 // ScanDirectory counts what a folder import would bring in, and names the
 // notebooks it would create. It changes nothing.
 func (s *Service) ScanDirectory(sourceDir string) (DirectoryPlan, error) {
-	if _, err := s.checkDirectorySource(sourceDir); err != nil {
+	checkedDir, err := s.checkDirectorySource(sourceDir)
+	if err != nil {
 		return DirectoryPlan{}, err
 	}
-	listing, err := listDirectory(sourceDir)
+	listing, err := listDirectory(checkedDir)
 	if err != nil {
 		return DirectoryPlan{}, err
 	}
@@ -153,10 +154,11 @@ func (s *Service) ImportDirectoryAs(ctx context.Context, sourceDir string, mode 
 	if mode != OneNotebook && mode != NotebookPerFolder {
 		return result, fmt.Errorf("unknown folder import mode %q", mode)
 	}
-	if _, err := s.checkDirectorySource(sourceDir); err != nil {
+	checkedDir, err := s.checkDirectorySource(sourceDir)
+	if err != nil {
 		return result, err
 	}
-	listing, err := listDirectory(sourceDir)
+	listing, err := listDirectory(checkedDir)
 	if err != nil {
 		return result, err
 	}
@@ -173,7 +175,7 @@ func (s *Service) ImportDirectoryAs(ctx context.Context, sourceDir string, mode 
 		if emit != nil {
 			emit(Progress{Current: index + 1, CurrentFile: relative, Kind: "obsidian", Total: len(listing.markdown)})
 		}
-		sourcePath := filepath.Join(sourceDir, filepath.FromSlash(relative))
+		sourcePath := filepath.Join(checkedDir, filepath.FromSlash(relative))
 		body, readErr := readImportFile(sourcePath)
 		if readErr != nil {
 			result.skip(relative, SkippedUnreadable)
@@ -194,8 +196,9 @@ func (s *Service) ImportDirectoryAs(ctx context.Context, sourceDir string, mode 
 	return result, nil
 }
 
-// checkDirectorySource validates the folder and refuses one that overlaps
-// the workspace's own files folder.
+// checkDirectorySource validates the folder, refuses a symlinked one or one
+// that overlaps the workspace's own files folder, and returns the absolute
+// path the import must walk and read from.
 func (s *Service) checkDirectorySource(sourceDir string) (string, error) {
 	resolvedSourceDir, err := validateImportPath(sourceDir)
 	if err != nil {

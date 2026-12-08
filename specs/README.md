@@ -2,7 +2,7 @@
 
 Use this file to select the **smallest current context set** for a task. Do not preload every spec.
 
-Always read root `CONTEXT.md` first: it lists the decisions in force, each one an ADR in `docs/decisions/`.
+Always read root `CONTEXT.md` first: it says how decisions are recorded, and `go run ./cmd/adr list` lists the decisions in force, each one an ADR in `docs/decisions/`.
 
 | Task area | Load these current specs |
 | --- | --- |
