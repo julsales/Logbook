@@ -145,7 +145,9 @@ describe('StudyHub', () => {
 
   it('offers to continue a paused review', async () => {
     const user = userEvent.setup();
-    const handlers = renderHub({paused: {scope: {label: 'Biology', noteIds: [1]}, reviewed: 1, remaining: 1}});
+    const handlers = renderHub({
+      paused: {scope: {label: 'Biology', noteIds: [1]}, reviewed: 1, remaining: 1, queue: []},
+    });
 
     expect(await screen.findByText(/Last session \(Biology\): 1 of 2 done\./)).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Continue'}));

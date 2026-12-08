@@ -15,6 +15,8 @@ export type PausedReview = {
   scope: ReviewScope | null;
   reviewed: number;
   remaining: number;
+  /** The cards left, in order, so Continue resumes them instead of loading the due cards again. */
+  queue: DueCard[];
 };
 
 /** Enough for a session and for counting a backlog; beyond it a count would not help. */

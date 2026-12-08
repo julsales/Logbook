@@ -2393,6 +2393,34 @@ describe('Logbook app shell', () => {
         expect(screen.getByRole('region', {name: 'Front of the card'})).toHaveTextContent('Where is the Krebs cycle?');
       });
 
+      it('continues a paused review from its own queue, with the card rated Again still in it', async () => {
+        const user = userEvent.setup();
+        await openStudy(user);
+        await screen.findByRole('button', {name: /What makes ATP\?/});
+        await user.click(screen.getByRole('button', {name: 'Start review'}));
+        await user.click(await screen.findByRole('button', {name: /Show answer/}));
+        await user.click(screen.getByRole('button', {name: /Next card/}));
+        await screen.findByText('1 done, 2 left');
+        await user.click(screen.getByRole('button', {name: /Show answer/}));
+        await user.click(screen.getByRole('button', {name: /Again/}));
+        await screen.findByText('1 done, 2 left');
+        // While paused, the Again card is not due and another card becomes due.
+        const newlyDue = {reviewItemId: 4, flashcardId: 4, noteId: 42, front: 'A card due during the pause', back: 'B'};
+        mocks.listDueCards.mockResolvedValue([due[2], newlyDue] as never);
+
+        await user.click(screen.getByRole('button', {name: 'Exit'}));
+        expect(await screen.findByText(/Last session: 1 of 3 done\./)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', {name: 'Continue'}));
+
+        expect(await screen.findByText('1 done, 2 left')).toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'Front of the card'})).toHaveTextContent('Which book is first?');
+        await user.click(screen.getByRole('button', {name: /Show answer/}));
+        await user.click(screen.getByRole('button', {name: /Next card/}));
+        expect(await screen.findByText('2 done, 1 left')).toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'Front of the card'})).toHaveTextContent('Where is the Krebs cycle?');
+        expect(screen.queryByText('A card due during the pause')).not.toBeInTheDocument();
+      });
+
       it('reviews one notebook when its tag is picked', async () => {
         const user = userEvent.setup();
         await openStudy(user);

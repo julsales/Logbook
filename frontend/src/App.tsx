@@ -50,7 +50,7 @@ import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
 import {WorkspaceGate} from './components/WorkspaceGate';
-import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
+import type {AppView, DueCard, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
@@ -127,7 +127,13 @@ function App() {
   const modelDownload = useModelDownload();
   // The review on screen. `run` changes with every start, so a new review never
   // inherits the cards of the one before.
-  const [review, setReview] = useState<{scope: ReviewScope | null; first?: number; reviewed: number; run: number}>({
+  const [review, setReview] = useState<{
+    scope: ReviewScope | null;
+    first?: number;
+    reviewed: number;
+    queue?: DueCard[];
+    run: number;
+  }>({
     scope: null,
     reviewed: 0,
     run: 0,
@@ -534,8 +540,8 @@ function App() {
     }
   }
 
-  function startReview(scope: ReviewScope | null, first?: number, reviewed = 0) {
-    setReview((current) => ({scope, first, reviewed, run: current.run + 1}));
+  function startReview(scope: ReviewScope | null, first?: number, reviewed = 0, queue?: DueCard[]) {
+    setReview((current) => ({scope, first, reviewed, queue, run: current.run + 1}));
     setPausedReview(null);
     setAppView('review');
     setNoteListOpen(false);
@@ -929,7 +935,8 @@ function App() {
                   paused={pausedReview}
                   onStartReview={startReview}
                   onContinue={() => {
-                    if (pausedReview) startReview(pausedReview.scope, undefined, pausedReview.reviewed);
+                    if (pausedReview)
+                      startReview(pausedReview.scope, undefined, pausedReview.reviewed, pausedReview.queue);
                   }}
                   onNewFlashcards={(noteId) => void openFlashcards(noteId, true)}
                   onManageFlashcards={(noteId) => void openFlashcards(noteId, false)}
@@ -941,6 +948,7 @@ function App() {
                   scope={review.scope}
                   firstReviewItemId={review.first}
                   initialReviewed={review.reviewed}
+                  initialQueue={review.queue}
                   onError={setBannerError}
                   onExit={leaveReview}
                 />
