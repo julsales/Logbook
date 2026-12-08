@@ -257,6 +257,25 @@ describe('StudyHub', () => {
     await waitFor(() => expect(mocks.countDueCardsByNote).toHaveBeenCalledTimes(2));
   });
 
+  it('ticks every note of a partly ticked notebook in one click', async () => {
+    const user = userEvent.setup();
+    mocks.listNotesOutOfReview.mockResolvedValue([1, 3]);
+    const handlers = renderHub();
+    const box = await screen.findByRole('checkbox', {name: 'Biology'});
+    await waitFor(() => expect(box).toBePartiallyChecked());
+
+    mocks.listNotesOutOfReview.mockResolvedValue([]);
+    await user.click(box);
+
+    await waitFor(() => expect(box).not.toBePartiallyChecked());
+    expect(box).toBeChecked();
+    expect(mocks.setNoteInReview.mock.calls).toEqual([
+      [1, true],
+      [3, true],
+    ]);
+    expect(handlers.onSetInReview).not.toHaveBeenCalled();
+  });
+
   it('says what is out of review next to the cards due, and holds the notes of a notebook that is out', async () => {
     const user = userEvent.setup();
     // Note 7 is in Math, which is out: it is not counted a second time.

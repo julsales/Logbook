@@ -23,3 +23,4 @@ The review covered every due card of the workspace. A review could start on one 
 - The queue can be narrowed without deleting cards or touching their schedule.
 - A backlog builds up unseen in what is out, and arrives at once when it is ticked again.
 - Study indicators and review history still cover every card.
+- A review already paused keeps the cards it started with ([0049](0049-review-advances-with-next-and-study-comes-first.md)).

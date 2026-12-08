@@ -14,14 +14,15 @@ type ReviewChoiceProps = {
   leftOutNotes: Set<number>;
   /** Both are saved as they are ticked: there is nothing to confirm. */
   onNotebook: (notebook: Notebook, inReview: boolean) => void;
-  onNote: (noteId: number, inReview: boolean) => void;
+  onNotes: (noteIds: number[], inReview: boolean) => void;
 };
 
 /**
  * What to review: a box per notebook and, inside it, one per note. A notebook
- * with some of its notes unticked shows as partly ticked.
+ * with some of its notes unticked shows as partly ticked, and a click on it
+ * ticks them all.
  */
-export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNote}: ReviewChoiceProps) {
+export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNotes}: ReviewChoiceProps) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   const titles = new Map(notes.map((note) => [note.id, note.title]));
@@ -38,8 +39,9 @@ export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNote
           const title = notebookTitle(notebook);
           const ids = notebookNoteIds(notebook).filter((id) => titles.has(id));
           const out = Boolean(notebook.outOfReview);
-          const included = ids.filter((id) => !leftOutNotes.has(id)).length;
-          const partly = !out && included < ids.length;
+          const unticked = ids.filter((id) => leftOutNotes.has(id));
+          const included = ids.length - unticked.length;
+          const partly = !out && unticked.length > 0;
           const expanded = open === key && ids.length > 0;
           return (
             <li key={key}>
@@ -62,7 +64,10 @@ export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNote
                     ref={(input) => {
                       if (input) input.indeterminate = partly;
                     }}
-                    onChange={(event) => onNotebook(notebook, event.target.checked)}
+                    onChange={(event) => {
+                      if (partly) onNotes(unticked, true);
+                      else onNotebook(notebook, event.target.checked);
+                    }}
                   />
                   <NotebookIcon notebook={notebook} />
                   <span className="lb-stt">{title}</span>
@@ -84,7 +89,7 @@ export function ReviewChoice({notebooks, notes, leftOutNotes, onNotebook, onNote
                           type="checkbox"
                           checked={!out && !leftOutNotes.has(id)}
                           disabled={out}
-                          onChange={(event) => onNote(id, event.target.checked)}
+                          onChange={(event) => onNotes([id], event.target.checked)}
                         />
                         <span className="lb-stt">{titles.get(id)}</span>
                       </label>

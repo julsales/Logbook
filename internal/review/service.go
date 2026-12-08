@@ -32,7 +32,8 @@ func (s *Service) LeaveOut(source exclusions) {
 	s.leftOut = source
 }
 
-func (s *Service) notesLeftOut() ([]int64, error) {
+// notesOfLeftOutNotebooks are the notes out because their notebook is.
+func (s *Service) notesOfLeftOutNotebooks() ([]int64, error) {
 	if s.leftOut == nil {
 		return nil, nil
 	}
@@ -66,7 +67,7 @@ func (s *Service) ListDue(limit int) ([]DueCard, error) {
 	if err != nil {
 		return nil, err
 	}
-	leftOut, err := s.notesLeftOut()
+	leftOut, err := s.notesOfLeftOutNotebooks()
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +93,7 @@ func (s *Service) CountDueByNote() (map[int64]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	leftOut, err := s.notesLeftOut()
+	leftOut, err := s.notesOfLeftOutNotebooks()
 	if err != nil {
 		return nil, err
 	}

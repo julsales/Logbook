@@ -99,9 +99,9 @@ export function StudyHub({
     setChoice((current) => current + 1);
   }
 
-  async function setNoteInReview(noteId: number, inReview: boolean) {
+  async function setNotesInReview(noteIds: number[], inReview: boolean) {
     try {
-      await SetNoteInReview(noteId, inReview);
+      for (const noteId of noteIds) await SetNoteInReview(noteId, inReview);
     } catch (err) {
       onErrorRef.current?.(err instanceof Error && err.message ? err.message : translate('note.reviewChoiceFailed'));
     }
@@ -224,7 +224,7 @@ export function StudyHub({
           notes={notes}
           leftOutNotes={leftOutNotes}
           onNotebook={(notebook, inReview) => void setNotebookInReview(notebook, inReview)}
-          onNote={(noteId, inReview) => void setNoteInReview(noteId, inReview)}
+          onNotes={(noteIds, inReview) => void setNotesInReview(noteIds, inReview)}
         />
 
         <section className="lb-stl" aria-labelledby="study-list">

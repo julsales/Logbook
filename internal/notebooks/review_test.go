@@ -1,6 +1,8 @@
 package notebooks
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -133,5 +135,31 @@ func TestRenameAndRestoreKeepANotebookOutOfReview(t *testing.T) {
 	}
 	if !find(t, shelf, "Life").OutOfReview {
 		t.Fatal("restore put the notebook back in review")
+	}
+}
+
+func TestANewNotebookStartsInReviewEvenWhenItsNameWasLeftOutBefore(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.service.Create("Biology", ""); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if err := f.service.SetInReview("Biology", false); err != nil {
+		t.Fatalf("SetInReview() error = %v", err)
+	}
+	// Removed in a file manager: the app never forgot its stored choice.
+	if err := os.Remove(filepath.Join(f.filesDir, "Biology")); err != nil {
+		t.Fatalf("Remove() error = %v", err)
+	}
+
+	if _, err := f.service.Create("Biology", ""); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	shelf, err := f.service.List()
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if find(t, shelf, "Biology").OutOfReview {
+		t.Fatal("a new notebook starts out of review")
 	}
 }

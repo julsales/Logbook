@@ -38,7 +38,7 @@ func (s *Service) NoteChoice(noteID int64) (NoteChoice, error) {
 	if err != nil {
 		return NoteChoice{}, err
 	}
-	leftOut, err := s.notesLeftOut()
+	leftOut, err := s.notesOfLeftOutNotebooks()
 	if err != nil {
 		return NoteChoice{}, err
 	}
