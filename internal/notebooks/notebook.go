@@ -1,8 +1,8 @@
 // Package notebooks presents the folders of a workspace's Markdown folder as
 // notebooks: a top-level folder is a notebook, a folder inside it is a
 // section, and the notes outside any folder are Loose notes. The folders are
-// the source of truth; SQLite only keeps a notebook's colour and favourite
-// flag.
+// the source of truth; SQLite only keeps a notebook's colour, favourite flag
+// and whether the review leaves it out.
 package notebooks
 
 import (
@@ -47,6 +47,7 @@ type Notebook struct {
 	Favorite    bool      `json:"favorite"`
 	FavoritedAt string    `json:"favoritedAt"`
 	Loose       bool      `json:"loose"`
+	OutOfReview bool      `json:"outOfReview"`
 	NoteCount   int       `json:"noteCount"`
 	NoteIDs     []int64   `json:"noteIds"`
 	Sections    []Section `json:"sections"`
@@ -57,6 +58,7 @@ type Metadata struct {
 	Color       string `json:"color"`
 	Favorite    bool   `json:"favorite"`
 	FavoritedAt string `json:"favoritedAt"`
+	OutOfReview bool   `json:"outOfReview,omitempty"`
 }
 
 // Placement returns the notebook and section a note file belongs to. Both are

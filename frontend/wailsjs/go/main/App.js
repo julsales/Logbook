@@ -306,6 +306,10 @@ export function ListNotes() {
   return window['go']['main']['App']['ListNotes']();
 }
 
+export function ListNotesOutOfReview() {
+  return window['go']['main']['App']['ListNotesOutOfReview']();
+}
+
 export function ListOrphanMarkdown() {
   return window['go']['main']['App']['ListOrphanMarkdown']();
 }
@@ -356,6 +360,10 @@ export function MoveNotesToNotebook(arg1, arg2, arg3) {
 
 export function NewGeneralChat() {
   return window['go']['main']['App']['NewGeneralChat']();
+}
+
+export function NoteReviewChoice(arg1) {
+  return window['go']['main']['App']['NoteReviewChoice'](arg1);
 }
 
 export function OllamaReady() {
@@ -502,12 +510,20 @@ export function SetInterfaceLanguage(arg1) {
   return window['go']['main']['App']['SetInterfaceLanguage'](arg1);
 }
 
+export function SetNoteInReview(arg1, arg2) {
+  return window['go']['main']['App']['SetNoteInReview'](arg1, arg2);
+}
+
 export function SetNotebookColor(arg1, arg2) {
   return window['go']['main']['App']['SetNotebookColor'](arg1, arg2);
 }
 
 export function SetNotebookFavorite(arg1, arg2) {
   return window['go']['main']['App']['SetNotebookFavorite'](arg1, arg2);
+}
+
+export function SetNotebookInReview(arg1, arg2) {
+  return window['go']['main']['App']['SetNotebookInReview'](arg1, arg2);
 }
 
 export function SetSelectedChatModel(arg1) {

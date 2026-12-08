@@ -105,6 +105,7 @@ func (s *Service) List() ([]Notebook, error) {
 		}
 		notebook.Favorite = entry.favorite
 		notebook.FavoritedAt = entry.favoritedAt
+		notebook.OutOfReview = entry.outOfReview
 	}
 
 	slices.SortStableFunc(shelf, compareShelf)
@@ -347,14 +348,19 @@ func (s *Service) SetFavorite(name string, favorite bool) error {
 	return source.repo.setFavorite(name, notebook.Color, favorite)
 }
 
-// Metadata returns what SQLite keeps about a notebook: its colour and
-// whether it is a favourite. The trash stores it so a restore brings it back.
+// Metadata returns what SQLite keeps about a notebook: its colour, whether it
+// is a favourite and whether the review leaves it out. The trash stores it so a restore brings it back.
 func (s *Service) Metadata(name string) (Metadata, error) {
 	notebook, err := s.existing(name)
 	if err != nil {
 		return Metadata{}, err
 	}
-	return Metadata{Color: notebook.Color, Favorite: notebook.Favorite, FavoritedAt: notebook.FavoritedAt}, nil
+	return Metadata{
+		Color:       notebook.Color,
+		Favorite:    notebook.Favorite,
+		FavoritedAt: notebook.FavoritedAt,
+		OutOfReview: notebook.OutOfReview,
+	}, nil
 }
 
 // RestoreMetadata gives a notebook back the metadata it had before it was

@@ -11,13 +11,36 @@ type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
 }
 
+// exclusions names the notes the user left out of review.
+type exclusions interface {
+	NotesOutOfReview() ([]int64, error)
+}
+
 type Service struct {
 	workspaces workspaceProvider
 	scheduler  *Scheduler
+	leftOut    exclusions
 }
 
 func NewService(workspaces workspaceProvider) *Service {
 	return &Service{workspaces: workspaces, scheduler: NewScheduler()}
+}
+
+// LeaveOut keeps the cards of those notes out of the general queue and its
+// counts. A review that names its notes still covers them.
+func (s *Service) LeaveOut(source exclusions) {
+	s.leftOut = source
+}
+
+func (s *Service) notesLeftOut() ([]int64, error) {
+	if s.leftOut == nil {
+		return nil, nil
+	}
+	ids, err := s.leftOut.NotesOutOfReview()
+	if err != nil {
+		return nil, fmt.Errorf("notes left out of review: %w", err)
+	}
+	return ids, nil
 }
 
 func (s *Service) CreateForFlashcard(noteID, flashcardID int64, db reviewDatabase) (int64, error) {
@@ -43,8 +66,12 @@ func (s *Service) ListDue(limit int) ([]DueCard, error) {
 	if err != nil {
 		return nil, err
 	}
+	leftOut, err := s.notesLeftOut()
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	return newRepository(current.DB()).listDue(limit, now)
+	return newRepository(current.DB()).listDue(limit, now, leftOut)
 }
 
 // ListDueForNotes lists the due cards of the given notes, for a review of one
@@ -58,15 +85,19 @@ func (s *Service) ListDueForNotes(noteIDs []int64, limit int) ([]DueCard, error)
 	return newRepository(current.DB()).listDueForNotes(noteIDs, limit, now)
 }
 
-// CountDueByNote counts the due cards of each note. Unlike ListDue it is not
-// capped, so a total built from it stays right however large the backlog.
+// CountDueByNote counts the due cards of each note in review. Unlike ListDue it
+// is not capped, so a total built from it stays right however large the backlog.
 func (s *Service) CountDueByNote() (map[int64]int, error) {
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return nil, err
 	}
+	leftOut, err := s.notesLeftOut()
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	return newRepository(current.DB()).countDueByNote(now)
+	return newRepository(current.DB()).countDueByNote(now, leftOut)
 }
 
 func (s *Service) Rate(reviewItemID int64, rating string) (DueCard, error) {

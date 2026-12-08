@@ -425,6 +425,8 @@ export function installStubs(scenario) {
       FileStatus: 'ok',
     }),
     ListTagsForNote: async () => [{id: 1, name: 'biology'}],
+    ListNotesOutOfReview: async () => [],
+    NoteReviewChoice: async () => ({inReview: true, notebookInReview: true}),
     ListDueCards: async () => due,
     ListDueCardsForNotes: async (ids) => due.filter((item) => ids.includes(item.noteId)),
     RateCard: async (id, rating) => {
