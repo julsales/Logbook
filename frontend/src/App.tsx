@@ -1,22 +1,73 @@
 import {useEffect, useRef, useState} from 'react';
-import {AttachTag, CreateNote, CreateTag, DeleteNote, DetachTag, GetNote, ListNotes, ListTagsForNote, OllamaReady, OpenDefaultWorkspace, StartImport, UpdateNoteWithHash} from '../wailsjs/go/main/App';
+import {
+  AttachTag,
+  AvailableNotebookName,
+  CreateNote,
+  CreateNoteInNotebook,
+  CreateNotebook,
+  CreateNotebookSection,
+  CreateTag,
+  DeleteNote,
+  DeleteNotebook,
+  DetachTag,
+  ExportNotebook,
+  GetNote,
+  ListNotes,
+  ListTagsForNote,
+  MoveNoteToNotebook,
+  OllamaReady,
+  OpenDefaultWorkspace,
+  RenameNotebook,
+  SetNotebookColor,
+  UpdateNoteWithHash,
+} from '../wailsjs/go/main/App';
 import {AIPanel} from './components/AIPanel';
+import type {AIPanelRequest} from './components/AIPanel';
 import {GeneralChat} from './components/GeneralChat';
 import {NoteEditor} from './components/NoteEditor';
-import {NoteList} from './components/NoteList';
-import {Onboarding} from './components/Onboarding';
+import type {NoteTab} from './components/NoteEditor';
+import type {SelectionAction} from './components/note/NoteSheet';
+import {NotesDrawer} from './components/NotesDrawer';
+import {FirstRun} from './components/firstrun/FirstRun';
+import {ImportDialog} from './components/importing/ImportDialog';
+import {useImportFlow} from './components/importing/useImportFlow';
+import {DeleteNotebookDialog} from './components/notebooks/DeleteNotebookDialog';
+import {NotebookDialog} from './components/notebooks/NotebookDialog';
+import {NotebookPage} from './components/notebooks/NotebookPage';
+import {NotebookShelf} from './components/notebooks/NotebookShelf';
+import {useNotebooks} from './components/notebooks/useNotebooks';
+import {Loading, Skeleton} from './components/ui/Skeleton';
+import {Today} from './components/today/Today';
+import {useDueCards} from './components/today/useDueCards';
+import {useModelDownload} from './components/today/useModelDownload';
 import {OllamaUpdateDialog} from './components/OllamaUpdateDialog';
 import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
+import type {ReviewProgress} from './components/ReviewSession';
+import {StudyHub} from './components/study/StudyHub';
+import {dueInNotebook, totalDue, type PausedReview, type ReviewScope} from './lib/review';
 import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
-import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
+import {WorkspaceGate} from './components/WorkspaceGate';
+import type {AppView, DueCard, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
 import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
 import {emitWorkspaceOpened} from './lib/workspaceEvents';
+import {
+  applyTextSize,
+  cachedTheme,
+  initialTheme,
+  loadPreferences,
+  saveLanguage,
+  saveTextSize,
+  saveTheme,
+} from './lib/preferences';
+import type {TextSize} from './lib/preferences';
+import type {Notebook, NotebookColor} from './lib/notebooks';
+import {countLabel, notebookTitle, placementsByNote} from './lib/notebooks';
 
 type ImportProgressState = {
   current: number;
@@ -43,27 +94,64 @@ type PendingSave = {
 };
 
 function App() {
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useState<Theme>(cachedTheme);
+  const [language, setLanguage] = useState('en');
+  const [textSize, setTextSize] = useState<TextSize>('medium');
+  // The setup belongs to the first launch ever. Once it starts it stays up
+  // until it ends, even though a workspace appears halfway through it.
+  const [firstRun, setFirstRun] = useState(false);
+  const [booted, setBooted] = useState(false);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
   const [selectedTags, setSelectedTags] = useState<Tag[]>([]);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
   const [workspaceState, setWorkspaceState] = useState<'checking' | 'none' | 'open' | 'error'>('checking');
   const [workspaceName, setWorkspaceName] = useState('');
-  const [noteListOpen, setNoteListOpen] = useState(true);
+  const [noteListOpen, setNoteListOpen] = useState(false);
   const [openTabs, setOpenTabs] = useState<OpenNoteTab[]>([]);
   const [searchText, setSearchText] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
-  const [appView, setAppView] = useState<AppView>('notes');
+  /** False until the note list was read once: until then a screen is loading, not empty. */
+  const [notesLoaded, setNotesLoaded] = useState(false);
+  const [appView, setAppView] = useState<AppView>('today');
+  // The notebook on screen: its folder name, empty for Loose notes.
+  const [openNotebook, setOpenNotebook] = useState<{name: string; loose: boolean} | null>(null);
+  const [notebookDialog, setNotebookDialog] = useState<'create' | Notebook | null>(null);
+  const [notebookToDelete, setNotebookToDelete] = useState<Notebook | null>(null);
+  const shelf = useNotebooks(setBannerError);
+  const importFlow = useImportFlow(() => void refreshNotes());
+  const modelDownload = useModelDownload();
+  // The review on screen. `run` changes with every start, so a new review never
+  // inherits the cards of the one before.
+  const [review, setReview] = useState<{
+    scope: ReviewScope | null;
+    first?: number;
+    reviewed: number;
+    queue?: DueCard[];
+    run: number;
+  }>({
+    scope: null,
+    reviewed: 0,
+    run: 0,
+  });
+  const [pausedReview, setPausedReview] = useState<PausedReview | null>(null);
+  // The note whose Flashcards tab opens with a new card, asked for on Study.
+  const [newCardNoteId, setNewCardNoteId] = useState<number | null>(null);
   const [quizNoteId, setQuizNoteId] = useState<number | null>(null);
   const [quizStart, setQuizStart] = useState<unknown>(null);
   const [ollamaReady, setOllamaReady] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
-  const [aiPanelTab, setAiPanelTab] = useState<'study' | 'chat'>('study');
+  const [aiRequest, setAiRequest] = useState<AIPanelRequest | null>(null);
+  const aiRequestSeq = useRef(0);
+  const [noteTab, setNoteTab] = useState<NoteTab>('note');
+  // Counts what the AI panel saved, so the open tab reads it again.
+  const [studyRevision, setStudyRevision] = useState(0);
   const [editorSelection, setEditorSelection] = useState('');
+  const viewRef = useRef<HTMLDivElement>(null);
   const lastPersistedNote = useRef('');
   const saveInFlight = useRef(false);
   const pendingSaves = useRef(new Map<number, PendingSave>());
@@ -85,8 +173,50 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
-    void bootstrapWorkspace();
+    // React 18 has no `inert` prop, so the attribute is set by hand.
+    viewRef.current?.toggleAttribute('inert', noteListOpen);
+  }, [noteListOpen]);
+
+  useEffect(() => {
+    let active = true;
+    async function boot() {
+      const preferences = await loadPreferences();
+      if (!active) return;
+      setTheme(initialTheme(preferences));
+      setLanguage(preferences.language);
+      setTextSize(preferences.textSize);
+      const state = await bootstrapWorkspace();
+      if (!active) return;
+      if (!preferences.setupCompleted && state === 'none') {
+        setFirstRun(true);
+        if (!preferences.theme) saveTheme(initialTheme(preferences));
+      }
+      setBooted(true);
+    }
+    void boot();
+    return () => {
+      active = false;
+    };
   }, []);
+
+  function changeTheme(next: Theme) {
+    setTheme(next);
+    saveTheme(next);
+  }
+
+  function changeTextSize(size: TextSize) {
+    setTextSize(size);
+    saveTextSize(size);
+  }
+
+  useEffect(() => {
+    applyTextSize(textSize);
+  }, [textSize]);
+
+  function changeLanguage(code: string) {
+    setLanguage(code);
+    saveLanguage(code);
+  }
 
   useEffect(() => {
     // The chip cannot download; it asks the page that can.
@@ -110,8 +240,12 @@ function App() {
     }
 
     void refreshOllamaStatus();
-    const interval = window.setInterval(() => { void refreshOllamaStatus(); }, 5000);
-    const onFocus = () => { void refreshOllamaStatus(); };
+    const interval = window.setInterval(() => {
+      void refreshOllamaStatus();
+    }, 5000);
+    const onFocus = () => {
+      void refreshOllamaStatus();
+    };
     window.addEventListener('focus', onFocus);
 
     return () => {
@@ -129,14 +263,17 @@ function App() {
   }, [selectedNote?.id]);
 
   useEffect(() => {
-    const unsubscribeProgress = onWailsEvent<{current: number; currentFile: string; total: number}>('import:progress', (payload) => {
-      setImportProgress({
-        current: payload.current,
-        currentFile: payload.currentFile,
-        total: payload.total,
-        visible: true,
-      });
-    });
+    const unsubscribeProgress = onWailsEvent<{current: number; currentFile: string; total: number}>(
+      'import:progress',
+      (payload) => {
+        setImportProgress({
+          current: payload.current,
+          currentFile: payload.currentFile,
+          total: payload.total,
+          visible: true,
+        });
+      },
+    );
     const unsubscribeDone = onWailsEvent<{imported: number}>('import:done', (payload) => {
       setBannerError(null);
       setImportProgress({
@@ -166,7 +303,7 @@ function App() {
     };
   }, []);
 
-  async function bootstrapWorkspace() {
+  async function bootstrapWorkspace(): Promise<'open' | 'none' | 'error'> {
     transitionWorkspace('checking');
     try {
       const ws = await OpenDefaultWorkspace();
@@ -174,16 +311,18 @@ function App() {
       transitionWorkspace('open');
       setBannerError(null);
       await refreshNotes(false);
+      return 'open';
     } catch (err) {
       const message = errorMessage(err, 'Could not open workspace.');
       if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         setWorkspaceName('');
         setBannerError(null);
-        return;
+        return 'none';
       }
       transitionWorkspace('error');
       setBannerError(message);
+      return 'error';
     }
   }
 
@@ -191,16 +330,21 @@ function App() {
     try {
       setNotes(((await ListNotes()) ?? []).map(normalizeSummary));
       if (workspaceStateRef.current !== 'open') transitionWorkspace('open');
+      void shelf.refresh();
     } catch (err) {
       if (clearOnError) {
         setNotes([]);
       }
+      // The shelf settles too, so no screen waits for it forever.
+      void shelf.refresh();
       const message = errorMessage(err, 'Could not load notes.');
       if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         return;
       }
       setBannerError(message);
+    } finally {
+      setNotesLoaded(true);
     }
   }
 
@@ -210,7 +354,9 @@ function App() {
       title.focus();
       return;
     }
-    const selectedTab = document.querySelector<HTMLElement>('[aria-label="Note views"] [role="tab"][aria-selected="true"]');
+    const selectedTab = document.querySelector<HTMLElement>(
+      '[aria-label="Note views"] [role="tab"][aria-selected="true"]',
+    );
     if (selectedTab) {
       selectedTab.focus();
       return;
@@ -240,7 +386,9 @@ function App() {
     if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current) {
       if (!isWritableFileStatus(selectedNote.fileStatus)) {
         setSaveState('error');
-        setBannerError(`Could not switch notes: the current note file is ${selectedNote.fileStatus.replaceAll('_', ' ')}.`);
+        setBannerError(
+          `Could not switch notes: the current note file is ${selectedNote.fileStatus.replaceAll('_', ' ')}.`,
+        );
         return;
       }
       try {
@@ -261,6 +409,7 @@ function App() {
       setOpenTabs((current) => upsertOpenTab(current, note));
       setSaveState(isWritableFileStatus(note.fileStatus) ? 'saved' : 'error');
       setLoadingNote(false);
+      setAppView('notes');
       if (options?.collapseList) {
         moveFocusOutOfNoteList();
         setNoteListOpen(false);
@@ -293,7 +442,6 @@ function App() {
     setSelectedNote(null);
     setSelectedTags([]);
     setSaveState('saved');
-    setNoteListOpen(true);
   }
 
   async function deleteSelectedNote() {
@@ -305,7 +453,6 @@ function App() {
       setSelectedNote(null);
       setSelectedTags([]);
       setSaveState('saved');
-      setNoteListOpen(true);
       setBannerError(null);
       await refreshNotes();
     } catch (err) {
@@ -321,7 +468,6 @@ function App() {
     setSelectedNote(null);
     setSelectedTags([]);
     setSaveState('saved');
-    setNoteListOpen(true);
     setBannerError(null);
   }
 
@@ -334,10 +480,15 @@ function App() {
     setBannerError(null);
   }
 
-  async function createNote() {
+  async function createNote(target?: {notebook: string; section: string}) {
     try {
-      const created = normalizeNote(await CreateNote('Untitled', ''));
+      const created = normalizeNote(
+        target?.notebook
+          ? await CreateNoteInNotebook(target.notebook, target.section, 'Untitled', '')
+          : await CreateNote('Untitled', ''),
+      );
       setSelectedNote(created);
+      setAppView('notes');
       setOpenTabs((current) => upsertOpenTab(current, created));
       setSelectedTags([]);
       setSaveState('saved');
@@ -347,6 +498,134 @@ function App() {
       await refreshNotes();
     } catch (err) {
       setBannerError(errorMessage(err, 'Could not create note. Open or create a workspace first.'));
+    }
+  }
+
+  /** Opens the AI panel: on Study, on Chat, or on what the selection toolbar asked for. */
+  function openAIPanel(action?: SelectionAction) {
+    const requested: AIPanelRequest['action'] =
+      action === 'ask'
+        ? 'chat'
+        : action === 'summarize'
+          ? 'summarize-selection'
+          : action === 'flashcards'
+            ? 'flashcards'
+            : 'study';
+    aiRequestSeq.current += 1;
+    setAiRequest({action: requested, nonce: aiRequestSeq.current});
+    setAiPanelOpen(true);
+  }
+
+  async function moveSelectedNote(notebook: string, section: string): Promise<string | void> {
+    if (!selectedNote) return;
+    try {
+      // The file moves as it was last saved, so pending edits are saved first.
+      const current =
+        noteSignature(selectedNote) !== lastPersistedNote.current ? await persistNoteNow(selectedNote) : selectedNote;
+      const moved = normalizeNote(await MoveNoteToNotebook(current.id, notebook, section));
+      setSelectedNote((open) =>
+        open && open.id === moved.id
+          ? {
+              ...open,
+              sourcePath: moved.sourcePath,
+              contentHash: moved.contentHash,
+              fileStatus: moved.fileStatus,
+              updatedAt: moved.updatedAt,
+            }
+          : open,
+      );
+      await refreshNotes();
+    } catch (err) {
+      return errorMessage(err, 'Could not move the note.');
+    }
+  }
+
+  function startReview(scope: ReviewScope | null, first?: number, reviewed = 0, queue?: DueCard[]) {
+    setReview((current) => ({scope, first, reviewed, queue, run: current.run + 1}));
+    setPausedReview(null);
+    setAppView('review');
+    setNoteListOpen(false);
+  }
+
+  /** Leaving a review goes back to Study, which offers to continue one left midway. */
+  function leaveReview(progress: ReviewProgress) {
+    const midway = progress.reviewed > 0 && progress.remaining > 0;
+    setPausedReview(midway ? {scope: review.scope, ...progress} : null);
+    setAppView('study');
+  }
+
+  async function openFlashcards(noteId: number, withNewCard: boolean) {
+    setNewCardNoteId(withNewCard ? noteId : null);
+    setNoteTab('flashcards');
+    await openNote(noteId, {collapseList: true});
+  }
+
+  function showNotebook(notebook: Pick<Notebook, 'name' | 'loose'>) {
+    setOpenNotebook({name: notebook.name, loose: notebook.loose});
+    setAppView('notebook');
+    setNoteListOpen(false);
+  }
+
+  function showShelf() {
+    setAppView('notebooks');
+    setNoteListOpen(false);
+  }
+
+  async function saveNotebook(name: string, color: NotebookColor): Promise<string | void> {
+    const editing = notebookDialog !== 'create' ? notebookDialog : null;
+    try {
+      if (editing) {
+        if (color !== editing.color) await SetNotebookColor(editing.name, color);
+        const renamed = name === editing.name ? editing : await RenameNotebook(editing.name, name);
+        setOpenNotebook({name: renamed.name, loose: false});
+      } else {
+        const created = await CreateNotebook(name, color);
+        setOpenNotebook({name: created.name, loose: false});
+        setAppView('notebook');
+      }
+      setNotebookDialog(null);
+      await refreshNotes();
+    } catch (err) {
+      return errorMessage(err, 'Could not save the notebook.');
+    }
+  }
+
+  async function deleteNotebook(notebook: Notebook): Promise<string | void> {
+    try {
+      const result = await DeleteNotebook(notebook.name);
+      setNotebookToDelete(null);
+      setOpenNotebook(null);
+      setAppView('notebooks');
+      setNotice(
+        result.folderKept
+          ? `${notebook.name} still has files that are not notes, so its folder stays in your workspace. Its notes are in Loose notes.`
+          : null,
+      );
+      await refreshNotes();
+    } catch (err) {
+      await refreshNotes();
+      return errorMessage(err, 'Could not delete the notebook.');
+    }
+  }
+
+  async function exportNotebook(notebook: Notebook) {
+    try {
+      const exported = await ExportNotebook(notebook.name);
+      if (!exported?.folder) return;
+      setNotice(
+        `Exported ${countLabel(exported.notes, 'note')} from ${notebookTitle(notebook)} to ${exported.folder}.`,
+      );
+    } catch (err) {
+      setBannerError(errorMessage(err, 'Could not export the notebook.'));
+    }
+  }
+
+  async function addSection(notebook: Notebook, name: string): Promise<string | void> {
+    try {
+      await CreateNotebookSection(notebook.name, name);
+      await shelf.refresh();
+    } catch (err) {
+      return errorMessage(err, 'Could not add the section.');
     }
   }
 
@@ -437,14 +716,15 @@ function App() {
       if (nonWritableOutcome || !isWritableFileStatus(updated.fileStatus)) {
         const fileStatus = !isWritableFileStatus(updated.fileStatus)
           ? updated.fileStatus
-          : outcome === 'unsafe_path' ? 'unsafe' : outcome;
-        const message = fileStatus === 'missing'
-          ? 'Could not save: the note file is missing from the workspace.'
-          : `Could not save: the note file is ${fileStatus.replaceAll('_', ' ')}.`;
+          : outcome === 'unsafe_path'
+            ? 'unsafe'
+            : outcome;
+        const message =
+          fileStatus === 'missing'
+            ? 'Could not save: the note file is missing from the workspace.'
+            : `Could not save: the note file is ${fileStatus.replaceAll('_', ' ')}.`;
         if (isCurrentNote) {
-          setSelectedNote((current) => current?.id === updated.id
-            ? {...current, fileStatus}
-            : current);
+          setSelectedNote((current) => (current?.id === updated.id ? {...current, fileStatus} : current));
           setSaveState('error');
           setBannerError(message);
         }
@@ -466,7 +746,9 @@ function App() {
       if (isCurrentNote) {
         setSaveState('saved');
         if (outcome === 'conflict_resolved') {
-          setBannerError(`An external edit was preserved as recovery snapshot ${recoverySnapshot || 'snapshot'}; your latest draft was saved.`);
+          setBannerError(
+            `An external edit was preserved as recovery snapshot ${recoverySnapshot || 'snapshot'}; your latest draft was saved.`,
+          );
         } else {
           setBannerError(null);
         }
@@ -532,35 +814,75 @@ function App() {
     return () => window.clearTimeout(timeout);
   }, [selectedNote?.id, selectedNote?.title, selectedNote?.bodyMarkdown, selectedNote?.fileStatus]);
 
-  const filteredNotes = notes.filter((note) => {
-    if (sourceFilter !== 'all' && note.source !== sourceFilter) return false;
-    if (searchText.trim() === '') return true;
-    const query = searchText.toLowerCase();
-    return note.title.toLowerCase().includes(query) || note.preview.toLowerCase().includes(query);
-  });
+  // With no note open there is nothing to show under Notes, so it is Today.
+  const view: AppView = appView === 'notes' && !selectedNote && !loadingNote ? 'today' : appView;
+  const placements = placementsByNote(shelf.notebooks);
+  const currentNotebook =
+    view === 'notebook' && openNotebook
+      ? shelf.notebooks.find((entry) => entry.loose === openNotebook.loose && entry.name === openNotebook.name)
+      : undefined;
+  // The AI panel belongs to the open note: leaving the note closes it, so it
+  // never comes back later with an old request.
+  useEffect(() => {
+    if (view === 'notes') return;
+    setAiPanelOpen(false);
+    setAiRequest(null);
+  }, [view]);
+
+  const libraryLoading = workspaceState === 'checking' || (workspaceState === 'open' && !notesLoaded);
+  const shelfLoading = libraryLoading || (workspaceState === 'open' && !shelf.loaded);
+  const dueCounts = useDueCards(workspaceState === 'open' && (view === 'today' || view === 'notebook'), view);
+
+  if (firstRun) {
+    return (
+      <FirstRun
+        theme={theme}
+        language={language}
+        textSize={textSize}
+        onThemeChange={changeTheme}
+        onLanguageChange={changeLanguage}
+        onTextSizeChange={changeTextSize}
+        onComplete={() => {
+          setFirstRun(false);
+          void bootstrapWorkspace();
+        }}
+      />
+    );
+  }
 
   return (
     <>
-      <BackgroundTexture />
-
-      <div className="fixed inset-0 z-10 flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      <div className="lb-app">
         <Titlebar
           activeNoteID={selectedNote?.id}
           openTabs={openTabs}
-          onCloseTab={(id) => { void closeNoteTab(id); }}
+          onCloseTab={(id) => {
+            void closeNoteTab(id);
+          }}
           theme={theme}
-          ollamaReady={ollamaReady}
-          workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
-          onSelectTab={(id) => { void openNote(id, {collapseList: true}); }}
-          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onSelectTab={(id) => {
+            void openNote(id, {collapseList: true});
+          }}
+          onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')}
         />
 
-        <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+        <div className="lb-bd">
           <Sidebar
-            activeView={appView}
+            activeView={view}
             notesOpen={noteListOpen}
+            importBadge={importFlow.badge}
+            importLabel={importFlow.badgeLabel}
+            onToday={() => {
+              setAppView('today');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
             onToggleNotes={() => {
-              setAppView('notes');
+              // The drawer opens over notes, notebooks and Today. From any
+              // other screen it first goes back to the open note, or Today.
+              if (view === 'chat' || view === 'study' || view === 'review' || view === 'quiz' || view === 'settings') {
+                setAppView('notes');
+              }
               setNoteListOpen((open) => !open);
             }}
             onChat={() => {
@@ -569,98 +891,184 @@ function App() {
               setAiPanelOpen(false);
             }}
             onStudy={() => {
-              setAppView('review');
+              setAppView('study');
               setNoteListOpen(false);
+              setAiPanelOpen(false);
             }}
-            onImports={() => { void StartImport('obsidian').catch((err) => setBannerError(errorMessage(err, 'Import failed.'))); }}
+            onImports={importFlow.openDialog}
             onSettings={() => {
               setAppView('settings');
               setNoteListOpen(false);
               setAiPanelOpen(false);
             }}
           />
-          <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]">
+          <main className="lb-main">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
+            <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />
             <ImportProgress progress={importProgress} />
-            {appView === 'settings' ? (
-              <Settings
-                ollamaReady={ollamaReady}
-                theme={theme}
-                workspaceLabel={workspaceState === 'open' ? workspaceName || 'Workspace' : workspaceState === 'checking' ? 'Opening workspace…' : 'No workspace open'}
-                onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              />
-            ) : appView === 'chat' ? (
-              <GeneralChat ollamaReady={ollamaReady} />
-            ) : appView === 'review' ? (
-              <ReviewSession
-                onError={(message) => setBannerError(message)}
-                onExit={() => setAppView('notes')}
-              />
-            ) : appView === 'quiz' && quizNoteId ? (
-              <QuizPanel
-                noteId={quizNoteId}
-                initialQuiz={quizStart}
-                onError={(message) => setBannerError(message)}
-                onExit={() => {
-                  setAppView('notes');
-                  setQuizNoteId(null);
-                  setQuizStart(null);
-                }}
-              />
-            ) : loadingNote ? (
-              <NoteLoading />
-            ) : selectedNote ? (
-              <NoteEditor
-                note={selectedNote}
-                tags={selectedTags}
-                saveState={saveState}
-                onChange={setSelectedNote}
-                onCreateTag={createTagForSelected}
-                onDelete={() => { void deleteSelectedNote(); }}
-                onRemove={removeSelectedNoteFromUI}
-                onDetachTag={detachTagFromSelected}
-                onRecovered={recoverSelectedNote}
-                onError={(message) => setBannerError(message)}
-                onStartReview={() => setAppView('review')}
-                onStartQuiz={() => {
-                  setQuizNoteId(selectedNote.id);
-                  setAppView('quiz');
-                }}
-                onOpenAI={() => {
-                  setAiPanelTab('study');
-                  setAiPanelOpen(true);
-                }}
-                onOpenChat={() => {
-                  setAiPanelTab('chat');
-                  setAiPanelOpen(true);
-                }}
-                onSelectionChange={setEditorSelection}
-              />
-            ) : (
-              <EmptyReader />
-            )}
-            {appView === 'notes' ? (
-            <NoteList
+            {/* The screen under the open drawer is out of reach, as under a dialog. */}
+            <div className="lb-view" ref={viewRef} aria-hidden={noteListOpen ? true : undefined}>
+              {view === 'settings' ? (
+                <Settings
+                  ollamaReady={ollamaReady}
+                  theme={theme}
+                  workspaceLabel={
+                    workspaceState === 'open'
+                      ? workspaceName || 'Workspace'
+                      : workspaceState === 'checking'
+                        ? 'Opening workspace…'
+                        : 'No workspace open'
+                  }
+                  language={language}
+                  textSize={textSize}
+                  onToggleTheme={() => changeTheme(theme === 'dark' ? 'light' : 'dark')}
+                  onLanguageChange={changeLanguage}
+                  onTextSizeChange={changeTextSize}
+                />
+              ) : view === 'chat' ? (
+                <GeneralChat ollamaReady={ollamaReady} onOpenNote={(id) => void openNote(id, {collapseList: true})} />
+              ) : view === 'study' ? (
+                <StudyHub
+                  notes={notes}
+                  notebooks={shelf.notebooks}
+                  placements={placements}
+                  paused={pausedReview}
+                  onStartReview={startReview}
+                  onContinue={() => {
+                    if (pausedReview)
+                      startReview(pausedReview.scope, undefined, pausedReview.reviewed, pausedReview.queue);
+                  }}
+                  onNewFlashcards={(noteId) => void openFlashcards(noteId, true)}
+                  onManageFlashcards={(noteId) => void openFlashcards(noteId, false)}
+                  onError={setBannerError}
+                />
+              ) : view === 'review' ? (
+                <ReviewSession
+                  key={review.run}
+                  scope={review.scope}
+                  firstReviewItemId={review.first}
+                  initialReviewed={review.reviewed}
+                  initialQueue={review.queue}
+                  onError={setBannerError}
+                  onExit={leaveReview}
+                />
+              ) : view === 'today' ? (
+                <Today
+                  loading={shelfLoading}
+                  notes={notes}
+                  notebooks={shelf.notebooks}
+                  placements={placements}
+                  dueCount={dueCounts ? totalDue(dueCounts) : undefined}
+                  modelDownload={modelDownload}
+                  onNewNote={() => void createNote()}
+                  onImport={importFlow.openDialog}
+                  onOpenNote={(id) => void openNote(id, {collapseList: true})}
+                  onReview={() => startReview(null)}
+                  onOpenNotebook={showNotebook}
+                  onAllNotebooks={showShelf}
+                  onToggleFavorite={(notebook) => void shelf.toggleFavorite(notebook)}
+                />
+              ) : view === 'notebooks' || (view === 'notebook' && !currentNotebook) ? (
+                <NotebookShelf
+                  loading={shelfLoading}
+                  notebooks={shelf.notebooks}
+                  onOpen={showNotebook}
+                  onNew={() => setNotebookDialog('create')}
+                  onToggleFavorite={(notebook) => void shelf.toggleFavorite(notebook)}
+                />
+              ) : view === 'notebook' && currentNotebook ? (
+                <NotebookPage
+                  notebook={currentNotebook}
+                  notes={notes}
+                  dueCount={dueCounts ? dueInNotebook(currentNotebook, dueCounts) : undefined}
+                  onBack={showShelf}
+                  onOpenNote={(id) => void openNote(id, {collapseList: true})}
+                  onNewNote={(section) => void createNote({notebook: currentNotebook.name, section})}
+                  onToggleFavorite={() => void shelf.toggleFavorite(currentNotebook)}
+                  onRename={() => setNotebookDialog(currentNotebook)}
+                  onDelete={() => setNotebookToDelete(currentNotebook)}
+                  onExport={() => void exportNotebook(currentNotebook)}
+                  onAddSection={(name) => addSection(currentNotebook, name)}
+                />
+              ) : view === 'quiz' && quizNoteId ? (
+                <QuizPanel
+                  noteId={quizNoteId}
+                  initialQuiz={quizStart}
+                  onError={(message) => setBannerError(message)}
+                  onExit={() => {
+                    setAppView('notes');
+                    setQuizNoteId(null);
+                    setQuizStart(null);
+                  }}
+                />
+              ) : loadingNote ? (
+                <NoteLoading />
+              ) : selectedNote ? (
+                <NoteEditor
+                  note={selectedNote}
+                  tags={selectedTags}
+                  saveState={saveState}
+                  onChange={setSelectedNote}
+                  onCreateTag={createTagForSelected}
+                  onDelete={() => {
+                    void deleteSelectedNote();
+                  }}
+                  onRemove={removeSelectedNoteFromUI}
+                  onDetachTag={detachTagFromSelected}
+                  onRecovered={recoverSelectedNote}
+                  onError={(message) => setBannerError(message)}
+                  tab={noteTab}
+                  onTabChange={setNoteTab}
+                  placement={placements.get(selectedNote.id)}
+                  notebooks={shelf.notebooks}
+                  studyRevision={studyRevision}
+                  onStartReview={() =>
+                    startReview({label: selectedNote.title || 'this note', noteIds: [selectedNote.id]})
+                  }
+                  newCardRequested={newCardNoteId === selectedNote.id}
+                  onNewCardOpened={() => setNewCardNoteId(null)}
+                  onOpenAI={openAIPanel}
+                  onSelectionChange={setEditorSelection}
+                  onMove={moveSelectedNote}
+                  onOpenNotebook={showNotebook}
+                />
+              ) : null}
+            </div>
+            <NotesDrawer
               open={noteListOpen}
-              notes={filteredNotes}
+              loading={shelfLoading}
+              notes={notes}
+              notebooks={shelf.notebooks}
+              activeNoteID={view === 'notes' ? selectedNote?.id : undefined}
               searchText={searchText}
               sourceFilter={sourceFilter}
               onClose={closeNoteList}
-              onCreateNote={createNote}
-              onOpenNote={(id) => { void openNote(id, {collapseList: true}); }}
+              onCreateNote={() => void createNote()}
+              onOpenNote={(id) => {
+                void openNote(id, {collapseList: true});
+              }}
               onSearchChange={setSearchText}
               onSourceFilterChange={setSourceFilter}
+              onAllNotebooks={showShelf}
+              onNewNotebook={() => {
+                setNoteListOpen(false);
+                setNotebookDialog('create');
+              }}
             />
-            ) : null}
-            {selectedNote && appView === 'notes' ? (
+            {selectedNote && view === 'notes' ? (
               <AIPanel
                 noteId={selectedNote.id}
                 open={aiPanelOpen}
                 ollamaReady={ollamaReady}
                 selection={editorSelection}
                 noteBody={selectedNote.bodyMarkdown}
-                initialTab={aiPanelTab}
+                request={aiRequest}
                 onClose={() => setAiPanelOpen(false)}
+                onSummarySaved={() => {
+                  setStudyRevision((revision) => revision + 1);
+                  setNoteTab('summaries');
+                }}
+                onFlashcardKept={() => setStudyRevision((revision) => revision + 1)}
                 onQuizStarted={(quiz) => {
                   setAiPanelOpen(false);
                   setQuizStart(quiz ?? null);
@@ -673,36 +1081,49 @@ function App() {
         </div>
       </div>
 
-      {workspaceState === 'none' ? <Onboarding onComplete={() => { void bootstrapWorkspace(); }} /> : null}
+      {importFlow.open ? (
+        <ImportDialog
+          flow={importFlow}
+          notebooks={shelf.notebooks}
+          onOpenNotebooks={showShelf}
+          onOpenNote={(id) => void openNote(id, {collapseList: true})}
+        />
+      ) : null}
+      {notebookDialog ? (
+        <NotebookDialog
+          notebook={notebookDialog === 'create' ? undefined : notebookDialog}
+          availableName={AvailableNotebookName}
+          onSubmit={saveNotebook}
+          onClose={() => setNotebookDialog(null)}
+        />
+      ) : null}
+      {notebookToDelete ? (
+        <DeleteNotebookDialog
+          notebook={notebookToDelete}
+          onConfirm={() => deleteNotebook(notebookToDelete)}
+          onClose={() => setNotebookToDelete(null)}
+        />
+      ) : null}
+      {workspaceState === 'none' && booted ? <WorkspaceGate onReady={() => void bootstrapWorkspace()} /> : null}
       <OllamaUpdateDialog />
       {workspaceState === 'error' ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
-          <div className="max-w-md rounded-[8px] border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text)] shadow-lg" role="alertdialog" aria-label="Workspace error">
-            <p className="m-0 mb-4 text-[0.9rem]">{bannerError || 'Could not open workspace.'}</p>
+        <div className="lb-scrim">
+          <div className="lb-dlg" role="alertdialog" aria-label="Workspace error">
+            <p className="m-0">{bannerError || 'Could not open workspace.'}</p>
             {workspaceErrorCode(bannerError ?? '') === WORKSPACE_ERROR.FILES_DIR_UNAVAILABLE ? (
-              <p className="m-0 mb-4 text-[0.8125rem] text-[var(--text-secondary)]">Your workspace database exists, but its Markdown folder is missing or inaccessible. Choose a folder or restore access, then retry.</p>
+              <p className="lb-lbl">
+                Your workspace database exists, but its Markdown folder is missing or inaccessible. Choose a folder or
+                restore access, then retry.
+              </p>
             ) : null}
-            <button className="rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-1.5 text-[0.8125rem]" type="button" onClick={() => { void bootstrapWorkspace(); }}>
-              Retry
-            </button>
+            <div className="lb-dlga">
+              <button className="lb-btn p" type="button" onClick={() => void bootstrapWorkspace()}>
+                Retry
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
-    </>
-  );
-}
-
-function BackgroundTexture() {
-  return (
-    <>
-      <div
-        className="pointer-events-none fixed inset-0 z-0 opacity-[0.03]"
-        style={{
-          backgroundImage:
-            "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-        }}
-      />
-      <div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(circle_at_50%_40%,rgba(44,36,22,0.05),transparent_60%)]" />
     </>
   );
 }
@@ -711,17 +1132,22 @@ function ErrorBanner({message, onDismiss}: {message: string | null; onDismiss: (
   if (!message) return null;
 
   return (
-    <div
-      className="flex items-start gap-3 border-b border-[var(--danger)]/40 bg-[var(--surface)] px-8 py-2.5 text-[0.8125rem] text-[var(--danger)]"
-      role="alert"
-    >
-      <span className="min-w-0 flex-1 leading-snug">{message}</span>
-      <button
-        className="shrink-0 rounded-[4px] border-0 bg-transparent px-2 py-0.5 text-[var(--text-muted)] transition hover:bg-[var(--elevated)] hover:text-[var(--text)]"
-        type="button"
-        aria-label="Dismiss error"
-        onClick={onDismiss}
-      >
+    <div className="lb-banner bad" role="alert">
+      <span>{message}</span>
+      <button className="lb-btn g" type="button" aria-label="Dismiss error" onClick={onDismiss}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+function NoticeBanner({message, onDismiss}: {message: string | null; onDismiss: () => void}) {
+  if (!message) return null;
+
+  return (
+    <div className="lb-banner" role="status">
+      <span>{message}</span>
+      <button className="lb-btn g" type="button" aria-label="Dismiss message" onClick={onDismiss}>
         Dismiss
       </button>
     </div>
@@ -734,14 +1160,12 @@ function ImportProgress({progress}: {progress: ImportProgressState | null}) {
   const ratio = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
 
   return (
-    <div className={`${progress?.visible ? 'flex' : 'hidden'} items-center gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-8 py-2.5`} aria-live="polite">
-      <span className="whitespace-nowrap text-[0.8125rem] italic text-[var(--text-secondary)]">
-        {progress?.message ?? `Importing ${current} / ${total}`}
-      </span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--border)]">
-        <div className="h-full rounded-full bg-[var(--success)]" style={{width: `${ratio}%`}} />
+    <div className={`lb-banner py-3 ${progress?.visible ? '' : 'hidden'}`} aria-live="polite">
+      <span className="!flex-none whitespace-nowrap">{progress?.message ?? `Importing ${current} / ${total}`}</span>
+      <div className="lb-progt">
+        <span className="lb-progv" style={{width: `${ratio}%`}} />
       </div>
-      <span className="max-w-[220px] truncate text-[0.8125rem] text-[var(--text-muted)]">{progress?.currentFile ?? ''}</span>
+      <span className="lb-lbl max-w-[220px] truncate">{progress?.currentFile ?? ''}</span>
     </div>
   );
 }
@@ -752,27 +1176,37 @@ function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-function EmptyReader() {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-end gap-4 px-8 pb-8 text-center text-[var(--text-muted)] sm:justify-center sm:pb-0">
-      <div className="text-5xl leading-none opacity-25">◇</div>
-      <p className="m-0 text-[0.9375rem] italic">Pick a subject, then click a note to read.</p>
-    </div>
-  );
-}
-
+/** The sheet of a note that is being read from disk: a title and lines on the rules. */
 function NoteLoading() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[var(--text-muted)]">
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--warning)]" />
-      <p className="m-0 text-[0.8125rem] italic">Opening note...</p>
+    <div className="lb-nb">
+      <Loading label="Opening note…" className="lb-sheet holes">
+        <Skeleton title lines={7} ruled />
+      </Loading>
     </div>
   );
 }
 
 export default App;
 
-function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: string; UpdatedAt?: string; Source?: string; SourcePath?: string; ContentHash?: string; FileStatus?: string; id?: number; title?: string; preview?: string; updatedAt?: string; source?: string; sourcePath?: string; contentHash?: string; fileStatus?: string}): NoteSummary {
+function normalizeSummary(summary: {
+  ID?: number;
+  Title?: string;
+  Preview?: string;
+  UpdatedAt?: string;
+  Source?: string;
+  SourcePath?: string;
+  ContentHash?: string;
+  FileStatus?: string;
+  id?: number;
+  title?: string;
+  preview?: string;
+  updatedAt?: string;
+  source?: string;
+  sourcePath?: string;
+  contentHash?: string;
+  fileStatus?: string;
+}): NoteSummary {
   return {
     id: summary.ID ?? summary.id ?? 0,
     title: summary.Title ?? summary.title ?? 'Untitled',
@@ -785,7 +1219,26 @@ function normalizeSummary(summary: {ID?: number; Title?: string; Preview?: strin
   };
 }
 
-function normalizeNote(note: {ID?: number; Title?: string; BodyMarkdown?: string; Source?: string; SourcePath?: string; ContentHash?: string; FileStatus?: string; CreatedAt?: string; UpdatedAt?: string; id?: number; title?: string; bodyMarkdown?: string; source?: string; sourcePath?: string; contentHash?: string; fileStatus?: string; createdAt?: string; updatedAt?: string}): Note {
+function normalizeNote(note: {
+  ID?: number;
+  Title?: string;
+  BodyMarkdown?: string;
+  Source?: string;
+  SourcePath?: string;
+  ContentHash?: string;
+  FileStatus?: string;
+  CreatedAt?: string;
+  UpdatedAt?: string;
+  id?: number;
+  title?: string;
+  bodyMarkdown?: string;
+  source?: string;
+  sourcePath?: string;
+  contentHash?: string;
+  fileStatus?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}): Note {
   return {
     id: note.ID ?? note.id ?? 0,
     title: note.Title ?? note.title ?? 'Untitled',
@@ -799,7 +1252,14 @@ function normalizeNote(note: {ID?: number; Title?: string; BodyMarkdown?: string
   };
 }
 
-function normalizeTag(tag: {ID?: number; Name?: string; CreatedAt?: string; id?: number; name?: string; createdAt?: string}): Tag {
+function normalizeTag(tag: {
+  ID?: number;
+  Name?: string;
+  CreatedAt?: string;
+  id?: number;
+  name?: string;
+  createdAt?: string;
+}): Tag {
   return {
     id: tag.ID ?? tag.id ?? 0,
     name: tag.Name ?? tag.name ?? '',

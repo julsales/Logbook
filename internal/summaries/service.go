@@ -2,13 +2,18 @@ package summaries
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"logbook/internal/ai"
 	"logbook/internal/notes"
 	"logbook/internal/workspace"
 )
+
+// ErrEmptySummary rejects saving a summary with no text.
+var ErrEmptySummary = errors.New("the summary is empty")
 
 type workspaceProvider interface {
 	Current() (*workspace.Workspace, error)
@@ -57,7 +62,23 @@ func (s *Service) Get(noteID int64) (Summary, error) {
 	return cached, nil
 }
 
+// Generate writes a summary of the note and saves it over the saved one.
 func (s *Service) Generate(ctx context.Context, noteID int64, modelID string) (Summary, error) {
+	draft, err := s.Draft(ctx, noteID, modelID)
+	if err != nil {
+		return Summary{}, err
+	}
+
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Summary{}, err
+	}
+	return newRepository(current.DB()).upsert(noteID, draft.Markdown, draft.SourceHash)
+}
+
+// Draft writes a summary of the note and returns it without saving it: the
+// saved summary changes only when the person saves the draft.
+func (s *Service) Draft(ctx context.Context, noteID int64, modelID string) (Summary, error) {
 	if err := ai.ValidateModelID(modelID); err != nil {
 		if s.logger != nil {
 			s.logger.Warn("summary generation rejected", "reason", "unknown model")
@@ -83,21 +104,49 @@ func (s *Service) Generate(ctx context.Context, noteID int64, modelID string) (S
 		return Summary{}, fmt.Errorf("generate summary: %w", err)
 	}
 
+	if s.logger != nil {
+		s.logger.Info("summary generation finished", "model", modelID, "note_id", noteID)
+	}
+
+	return Summary{NoteID: noteID, Markdown: markdown, SourceHash: note.ContentHash}, nil
+}
+
+// Save stores markdown as the note's summary, replacing the saved one.
+// sourceHash is the note content the summary was written from; empty means
+// the note as it is now.
+func (s *Service) Save(noteID int64, markdown, sourceHash string) (Summary, error) {
+	if strings.TrimSpace(markdown) == "" {
+		return Summary{}, ErrEmptySummary
+	}
+
+	note, err := s.notes.Get(noteID)
+	if err != nil {
+		return Summary{}, err
+	}
+	if sourceHash == "" {
+		sourceHash = note.ContentHash
+	}
+
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return Summary{}, err
 	}
 
-	summary, err := newRepository(current.DB()).upsert(noteID, markdown, note.ContentHash)
+	summary, err := newRepository(current.DB()).upsert(noteID, markdown, sourceHash)
 	if err != nil {
 		return Summary{}, err
 	}
-
-	if s.logger != nil {
-		s.logger.Info("summary generation finished", "model", modelID, "note_id", noteID)
-	}
-
+	summary.Stale = summary.SourceHash != note.ContentHash
 	return summary, nil
+}
+
+// Delete removes the note's saved summary. A note without one is not an error.
+func (s *Service) Delete(noteID int64) error {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	return newRepository(current.DB()).delete(noteID)
 }
 
 func (s *Service) Update(noteID int64, markdown string) (Summary, error) {

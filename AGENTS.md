@@ -103,6 +103,8 @@ CGO_ENABLED=0 go vet ./...
 cd frontend && npm run typecheck && npm run test
 ```
 
+Layout changes must also pass `cd frontend && npm run test:responsive` (a real browser at four widths and both themes; a new screen is added to `frontend/responsive/screens.mjs`).
+
 Packaging/model changes must also run the relevant scripts under `scripts/`. After changing exported Wails methods, regenerate bindings with `go tool wails generate module`.
 
 ## Matt Pocock engineering skills

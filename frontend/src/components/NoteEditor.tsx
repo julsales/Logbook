@@ -1,26 +1,79 @@
-import {useState} from 'react';
+import {useRef, useState} from 'react';
+import type {KeyboardEvent, ReactNode} from 'react';
 import {RemoveNoteFromWorkspace, RestoreCachedCopy, StartExport} from '../../wailsjs/go/main/App';
-import {BlockEditor} from './BlockEditor';
+import type {Notebook, NotePlacement} from '../lib/notebooks';
 import {FlashcardEditor} from './FlashcardEditor';
 import {QuizPanel} from './QuizPanel';
-import {TrashIcon} from './TrashIcon';
-import {noteEditorHeader, noteEditorToolbar, primaryButton, scrollArea, secondaryButton} from './classes';
+import {ExportNoteDialog} from './note/ExportNoteDialog';
+import type {ExportKind} from './note/ExportNoteDialog';
+import {MoveNoteDialog} from './note/MoveNoteDialog';
+import {NoteSheet} from './note/NoteSheet';
+import type {SelectionAction} from './note/NoteSheet';
+import {SummariesTab} from './note/SummariesTab';
 import {isWritableFileStatus, type Note, type Tag} from './types';
+import {ConfirmDialog} from './ui/ConfirmDialog';
+import {Icon} from './ui/Icon';
+import type {IconName} from './ui/Icon';
+import {Menu} from './ui/Menu';
 
-const field = 'w-full rounded-[6px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)] focus:shadow-[0_0_0_3px_rgba(212,165,116,0.15)]';
+export type NoteTab = 'note' | 'summaries' | 'flashcards' | 'quiz';
 
-const tabBase = 'relative border-0 bg-transparent px-1 pb-2 text-[0.8125rem] text-[var(--text-secondary)] transition hover:text-[var(--text)]';
-const tabActive = 'font-semibold text-[var(--text)] after:absolute after:left-0 after:right-0 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-[var(--warning)]';
+const TABS: {id: NoteTab; label: string; icon: IconName}[] = [
+  {id: 'note', label: 'Note', icon: 'note'},
+  {id: 'summaries', label: 'Summaries', icon: 'lines'},
+  {id: 'flashcards', label: 'Flashcards', icon: 'study'},
+  {id: 'quiz', label: 'Quiz', icon: 'quiz'},
+];
 
-const cardBtn = 'rounded-[4px] border border-[var(--border)] bg-transparent px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-muted)] transition hover:border-[var(--warning)] hover:text-[var(--warning)]';
-const TAG_NAME_MAX_LENGTH = 24;
+/** How often each view of one note was opened; a view that was never opened is not built. */
+type Visits = {noteId: number; counts: Partial<Record<NoteTab, number>>; switched: boolean};
 
-type NoteTab = 'note' | 'flashcards' | 'quiz';
+/**
+ * One view of the note. A view that was opened stays built while another one
+ * shows, so coming back to it does not load it again: its text, its scroll
+ * position and its open forms are where they were left. The stylesheet stacks
+ * the views and fades the open one in over the last one.
+ */
+function NoteView({
+  id,
+  active,
+  arriving,
+  children,
+}: {
+  id: NoteTab;
+  active: boolean;
+  arriving: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="lb-nview"
+      role="tabpanel"
+      id={`note-view-${id}`}
+      aria-labelledby={`note-tab-${id}`}
+      data-view={id}
+      data-active={active ? (arriving ? 'in' : 'true') : undefined}
+      aria-hidden={active ? undefined : true}
+      // A view that is not showing takes no click, key or focus.
+      {...(active ? {} : {inert: ''})}
+    >
+      {children}
+    </div>
+  );
+}
 
 type NoteEditorProps = {
   note: Note;
   tags: Tag[];
   saveState: 'saved' | 'saving' | 'error';
+  /** The open view; leave out to let the screen keep it. */
+  tab?: NoteTab;
+  onTabChange?: (tab: NoteTab) => void;
+  /** Where the note lives, for the path above the sheet. */
+  placement?: NotePlacement;
+  notebooks?: Notebook[];
+  /** Changes when the AI panel saved a summary or kept a card. */
+  studyRevision?: number;
   onChange: (note: Note) => void;
   onCreateTag: (name: string) => Promise<void>;
   onDelete: () => void;
@@ -29,29 +82,92 @@ type NoteEditorProps = {
   onRecovered?: (note: Note) => void;
   onError?: (message: string) => void;
   onStartReview?: () => void;
-  onStartQuiz?: () => void;
-  onOpenAI?: () => void;
-  onOpenChat?: () => void;
+  /** True when the Flashcards tab should open with a new card to write. */
+  newCardRequested?: boolean;
+  onNewCardOpened?: () => void;
+  /** Opens the AI panel, optionally on what the selection toolbar asked for. */
+  onOpenAI?: (action?: SelectionAction) => void;
   onSelectionChange?: (selection: string) => void;
+  /** Resolves to an error message, or to nothing when the note moved. */
+  onMove?: (notebook: string, section: string) => Promise<string | void>;
+  onOpenNotebook?: (notebook: Pick<Notebook, 'name' | 'loose'>) => void;
 };
 
-export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDelete, onRemove, onDetachTag, onRecovered, onError, onStartReview, onStartQuiz, onOpenAI, onOpenChat, onSelectionChange}: NoteEditorProps) {
-  const [activeTab, setActiveTab] = useState<NoteTab>('note');
-  const [addingTag, setAddingTag] = useState(false);
-  const [tagDraft, setTagDraft] = useState('');
-  const [exportOpen, setExportOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+type OpenDialog = 'move' | 'export' | 'delete' | null;
 
-  async function createTag() {
-    const normalized = tagDraft.trim().slice(0, TAG_NAME_MAX_LENGTH);
-    if (!normalized) return;
-    await onCreateTag(normalized);
-    setTagDraft('');
-    setAddingTag(false);
+/** One note: its view tabs, its actions and the open view. */
+export function NoteEditor({
+  note,
+  tags,
+  saveState,
+  tab,
+  onTabChange,
+  placement,
+  notebooks = [],
+  studyRevision = 0,
+  onChange,
+  onCreateTag,
+  onDelete,
+  onRemove,
+  onDetachTag,
+  onRecovered,
+  onError,
+  onStartReview,
+  newCardRequested = false,
+  onNewCardOpened,
+  onOpenAI,
+  onSelectionChange,
+  onMove,
+  onOpenNotebook,
+}: NoteEditorProps) {
+  const [ownTab, setOwnTab] = useState<NoteTab>('note');
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const activeTab = tab ?? ownTab;
+  const [visits, setVisits] = useState<Visits>({noteId: note.id, counts: {[activeTab]: 1}, switched: false});
+  const [shownTab, setShownTab] = useState(activeTab);
+  // Another note starts over; another tab counts one more visit. Set while
+  // rendering, so the view is never drawn one frame late.
+  let seen = visits;
+  if (visits.noteId !== note.id) {
+    seen = {noteId: note.id, counts: {[activeTab]: 1}, switched: false};
+    setVisits(seen);
+    setShownTab(activeTab);
+  } else if (shownTab !== activeTab) {
+    seen = {...visits, counts: {...visits.counts, [activeTab]: (visits.counts[activeTab] ?? 0) + 1}, switched: true};
+    setVisits(seen);
+    setShownTab(activeTab);
+  }
+  const visited = (id: NoteTab) => (seen.counts[id] ?? 0) > 0;
+  const view = (id: NoteTab, children: ReactNode) =>
+    visited(id) ? (
+      <NoteView id={id} active={activeTab === id} arriving={seen.switched} key={id}>
+        {children}
+      </NoteView>
+    ) : null;
+  // A view that stays built reads its data again each time it is opened,
+  // without going back to its loading state.
+  const revisionOf = (id: NoteTab) => studyRevision + (seen.counts[id] ?? 1) - 1;
+  const writable = isWritableFileStatus(note.fileStatus);
+
+  function selectTab(next: NoteTab) {
+    setOwnTab(next);
+    onTabChange?.(next);
   }
 
-  async function handleExport(kind: 'markdown' | 'txt' | 'json' | 'anki-tsv' | 'anki-apkg' | 'pdf') {
-    setExportOpen(false);
+  function onTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    const edge = event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : -1;
+    if (step === 0 && edge < 0) return;
+    event.preventDefault();
+    const current = TABS.findIndex((entry) => entry.id === activeTab);
+    const index = edge >= 0 ? edge : (current + step + TABS.length) % TABS.length;
+    selectTab(TABS[index].id);
+    tabsRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[index]?.focus();
+  }
+
+  async function exportAs(kind: ExportKind) {
+    setDialog(null);
     try {
       await StartExport(note.id, kind);
     } catch (err) {
@@ -77,146 +193,193 @@ export function NoteEditor({note, tags, saveState, onChange, onCreateTag, onDele
     }
   }
 
-  return (
-    <section className="relative flex flex-1 flex-col overflow-hidden" aria-label="Note editor">
-      <header className={noteEditorHeader}>
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex gap-4" role="tablist" aria-label="Note views">
-            <button className={`${tabBase} ${activeTab === 'note' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'note'} type="button" onClick={() => setActiveTab('note')}>Note</button>
-            <button className={`${tabBase} ${activeTab === 'flashcards' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'flashcards'} type="button" onClick={() => setActiveTab('flashcards')}>Flashcards</button>
-            <button className={`${tabBase} ${activeTab === 'quiz' ? tabActive : ''}`} role="tab" aria-selected={activeTab === 'quiz'} type="button" onClick={() => setActiveTab('quiz')}>Quiz</button>
-          </div>
-        </div>
+  const saveLabel = saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save failed' : 'Saved';
+  const placementLabel = placement ? [placement.title, placement.section].filter(Boolean).join(' · ') : undefined;
 
-        <div className={noteEditorToolbar}>
-          {onOpenChat ? (
-            <button className={secondaryButton} type="button" onClick={onOpenChat}>
-              Ask AI
-            </button>
-          ) : null}
-          {onOpenAI ? (
-            <button className={secondaryButton} type="button" onClick={onOpenAI}>
-              Study with AI
-            </button>
-          ) : null}
-          <span className="text-[0.75rem] italic text-[var(--text-secondary)]">
-            {saveState === 'saving' ? 'Saving...' : saveState === 'error' ? 'Save failed' : 'Saved'}
-            {!isWritableFileStatus(note.fileStatus) ? ` · ${note.fileStatus.replaceAll('_', ' ')}` : ''}
-          </span>
-          <div className="relative">
+  return (
+    <section className="lb-note" aria-label="Note editor">
+      <header className="lb-nh">
+        <div className="lb-vt" role="tablist" aria-label="Note views" ref={tabsRef} onKeyDown={onTabKeyDown}>
+          {TABS.map((entry) => (
             <button
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] text-[var(--text)] transition hover:bg-[var(--border)] hover:text-[var(--warning)]"
+              key={entry.id}
+              role="tab"
               type="button"
-              aria-label="Share / Export"
-              aria-haspopup="menu"
-              aria-expanded={exportOpen}
-              onClick={() => setExportOpen((open) => !open)}
+              id={`note-tab-${entry.id}`}
+              aria-controls={visited(entry.id) ? `note-view-${entry.id}` : undefined}
+              aria-selected={activeTab === entry.id}
+              tabIndex={activeTab === entry.id ? 0 : -1}
+              onClick={() => selectTab(entry.id)}
             >
-              <svg aria-hidden="true" className="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+              <Icon name={entry.icon} small />
+              {entry.label}
             </button>
-            {exportOpen ? (
-              <div className="absolute top-[calc(100%+4px)] right-0 z-50 flex min-w-[180px] flex-col gap-0.5 rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]" role="menu">
-                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('markdown'); }}>Markdown (.md)</button>
-                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('txt'); }}>Plain text (.txt)</button>
-                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('json'); }}>JSON (.json)</button>
-                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-tsv'); }}>Anki TSV (.tsv)</button>
-                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('anki-apkg'); }}>Anki package (.apkg)</button>
-                <button className="text-left rounded-[4px] border-0 bg-transparent px-4 py-1.5 text-[0.8125rem] text-[var(--text)] transition hover:bg-[var(--elevated)]" role="menuitem" type="button" onClick={() => { void handleExport('pdf'); }}>PDF (.pdf)</button>
-              </div>
-            ) : null}
-          </div>
-          <button
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] text-[var(--danger)] transition hover:bg-[var(--border)] hover:text-[var(--danger)]"
-            type="button"
-            aria-label="Delete note"
-            title="Delete note"
-            onClick={() => setConfirmDelete(true)}
-          >
-            <TrashIcon className="h-4 w-4" />
-          </button>
+          ))}
         </div>
+        {activeTab === 'note' || saveState !== 'saved' || !writable ? (
+          <span className={`lb-saved${saveState === 'error' ? ' bad' : ''}`} role="status">
+            <Icon name={saveState === 'error' ? 'info' : saveState === 'saving' ? 'sync' : 'check'} small />
+            <span>
+              {saveLabel}
+              {!writable ? ` · ${note.fileStatus.replaceAll('_', ' ')}` : ''}
+            </span>
+          </span>
+        ) : null}
+        {onOpenAI ? (
+          <button
+            className="lb-btn"
+            type="button"
+            aria-label="Study with AI"
+            title="Study with AI"
+            onClick={() => onOpenAI()}
+          >
+            <Icon name="sparkle" small />
+            <span>Study with AI</span>
+          </button>
+        ) : null}
+        <Menu label="More actions">
+          {(close) => (
+            <>
+              {onMove ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    close();
+                    setDialog('move');
+                  }}
+                >
+                  <Icon name="folder" small />
+                  Move to notebook
+                </button>
+              ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  setDialog('export');
+                }}
+              >
+                <Icon name="share" small />
+                Share or export
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  setDialog('delete');
+                }}
+              >
+                <Icon name="trash" small />
+                Delete note
+              </button>
+            </>
+          )}
+        </Menu>
       </header>
 
-      {!isWritableFileStatus(note.fileStatus) ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2 sm:px-8" role="region" aria-label="Note recovery">
-          <span className="text-[0.8125rem] text-[var(--text-secondary)]">This note is {note.fileStatus.replaceAll('_', ' ')}.</span>
-          <button className={secondaryButton} type="button" onClick={() => { void restoreCached(); }}>Restore cached copy</button>
-          <button className={secondaryButton} type="button" onClick={() => { void removeMissing(); }}>Remove from workspace</button>
+      {!writable ? (
+        <div className="lb-nrec" role="region" aria-label="Note recovery">
+          <span>This note is {note.fileStatus.replaceAll('_', ' ')}.</span>
+          <button className="lb-btn" type="button" onClick={() => void restoreCached()}>
+            Restore cached copy
+          </button>
+          <button className="lb-btn g" type="button" onClick={() => void removeMissing()}>
+            Remove from workspace
+          </button>
         </div>
       ) : null}
 
-      {confirmDelete ? (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/30" role="dialog" aria-label="Delete this note?">
-          <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg)] p-6 shadow-[var(--shadow-3)]">
-            <p className="m-0 mb-4 text-[0.9375rem] text-[var(--text)]">Delete this note?</p>
-            <div className="flex justify-end gap-2">
-              <button className={secondaryButton} type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
-              <button className={`${primaryButton} !bg-[var(--danger)]`} type="button" onClick={() => { setConfirmDelete(false); onDelete(); }}>Delete</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <div className={`${scrollArea} flex-1 overflow-y-auto px-6 py-8 sm:px-12`}>
-        {activeTab === 'flashcards' ? (
-          <FlashcardEditor key={note.id} noteId={note.id} onError={onError} onStartReview={onStartReview} onStartQuiz={onStartQuiz} />
-        ) : activeTab === 'quiz' ? (
-          <QuizPanel key={note.id} noteId={note.id} onError={onError} />
-        ) : (
-        <article className="mx-auto max-w-[720px]" aria-label="Note content">
-          <input
-            className="w-full border-0 bg-transparent p-0 font-serif text-[2rem] font-semibold leading-[1.25] tracking-[-0.02em] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
-            aria-label="Note title"
-            value={note.title}
-            placeholder="Untitled"
-            onChange={(event) => onChange({...note, title: event.target.value})}
-          />
-          {note.createdAt ? (
-            <p className="m-0 mt-1 mb-1 text-[0.8125rem] italic text-[var(--text-secondary)]">
-              <time dateTime={note.createdAt}>{formatCreatedAt(note.createdAt)}</time>
-            </p>
-          ) : (
-            <p className="m-0 mt-1 mb-1 text-[0.8125rem] italic text-[var(--text-secondary)]">New note</p>
-          )}
-
-          <div className="mb-6 mt-3 flex flex-wrap gap-1.5">
-            {tags.map((tag) => (
-              <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]" key={tag.id}>
-                <span className="max-w-[10rem] truncate" title={tag.name}>{tag.name}</span>
-                <button className="cursor-pointer border-0 bg-transparent p-0 text-[0.7rem] text-[var(--text-muted)] transition hover:text-[var(--danger)]" type="button" aria-label={`Remove tag ${tag.name}`} onClick={() => void onDetachTag(tag.id)}>x</button>
-              </span>
-            ))}
-            <button className={cardBtn} type="button" aria-label="Add tag" onClick={() => setAddingTag(true)}>+ tag</button>
-            {addingTag ? (
-              <div className="flex w-full items-center gap-2 pt-1">
-                <input
-                  className={`${field} max-w-[240px]`}
-                  placeholder="Type a tag"
-                  maxLength={TAG_NAME_MAX_LENGTH}
-                  value={tagDraft}
-                  onChange={(event) => setTagDraft(event.target.value.slice(0, TAG_NAME_MAX_LENGTH))}
-                  onKeyDown={(event) => { if (event.key === 'Enter') void createTag(); }}
-                />
-                <button className={primaryButton} type="button" onClick={() => void createTag()}>Create tag</button>
-                <button className={secondaryButton} type="button" onClick={() => { setAddingTag(false); setTagDraft(''); }}>Cancel</button>
-              </div>
-            ) : null}
-          </div>
-
-          <BlockEditor
-            markdown={note.bodyMarkdown}
-            onChange={(newMarkdown) => onChange({...note, bodyMarkdown: newMarkdown})}
+      <div className="lb-nviews">
+        {view(
+          'note',
+          <NoteSheet
+            note={note}
+            tags={tags}
+            placement={placement}
+            onChange={onChange}
+            onCreateTag={onCreateTag}
+            onDetachTag={onDetachTag}
             onSelectionChange={onSelectionChange}
-          />
-        </article>
+            onSelectionAction={onOpenAI}
+            onOpenNotebook={onOpenNotebook}
+          />,
+        )}
+        {view(
+          'summaries',
+          <SummariesTab
+            key={note.id}
+            noteId={note.id}
+            revision={revisionOf('summaries')}
+            onGenerate={onOpenAI ? () => onOpenAI() : undefined}
+            onError={onError}
+          />,
+        )}
+        {view(
+          'flashcards',
+          <div className="lb-scroll">
+            <div className="lb-page">
+              <FlashcardEditor
+                key={note.id}
+                noteId={note.id}
+                placementLabel={placementLabel}
+                refreshKey={revisionOf('flashcards')}
+                onError={onError}
+                onStartReview={onStartReview}
+                newCardRequested={newCardRequested}
+                onNewCardOpened={onNewCardOpened}
+                onGenerate={onOpenAI ? () => onOpenAI() : undefined}
+              />
+            </div>
+          </div>,
+        )}
+        {view(
+          'quiz',
+          <div className="lb-scroll">
+            <div className="lb-page">
+              <header className="lb-ph">
+                <div className="lb-pht">
+                  <h1 className="lb-h1">Quiz</h1>
+                  <p className="lb-lbl">Practice from this note. Your cards are not used.</p>
+                </div>
+              </header>
+              <QuizPanel key={note.id} noteId={note.id} onError={onError} />
+            </div>
+          </div>,
         )}
       </div>
+
+      {dialog === 'move' && onMove ? (
+        <MoveNoteDialog
+          notebooks={notebooks}
+          placement={placement}
+          onMove={async (notebook, section) => {
+            const failure = await onMove(notebook, section);
+            if (!failure) setDialog(null);
+            return failure;
+          }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === 'export' ? (
+        <ExportNoteDialog onExport={(kind) => void exportAs(kind)} onClose={() => setDialog(null)} />
+      ) : null}
+      {dialog === 'delete' ? (
+        <ConfirmDialog
+          title="Delete this note?"
+          confirmLabel="Delete note"
+          icon="trash"
+          onConfirm={() => {
+            setDialog(null);
+            onDelete();
+          }}
+          onClose={() => setDialog(null)}
+        >
+          {note.title || 'Untitled'} and its Markdown file are deleted, with its summary, flashcards and quiz history.
+        </ConfirmDialog>
+      ) : null}
     </section>
   );
-}
-
-function formatCreatedAt(value: string): string {
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value);
-  if (!match) return value;
-  return `Created ${match[1]} ${match[2]} UTC`;
 }

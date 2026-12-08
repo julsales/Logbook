@@ -9,6 +9,9 @@ export namespace ai {
 	    installed: boolean;
 	    summary: string;
 	    weightGB: number;
+	    needsGB: number;
+	    budgetGB: number;
+	    budgetSource: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ChatModelChoice(source);
@@ -24,6 +27,9 @@ export namespace ai {
 	        this.installed = source["installed"];
 	        this.summary = source["summary"];
 	        this.weightGB = source["weightGB"];
+	        this.needsGB = source["needsGB"];
+	        this.budgetGB = source["budgetGB"];
+	        this.budgetSource = source["budgetSource"];
 	    }
 	}
 	export class ContextSettings {
@@ -54,6 +60,9 @@ export namespace ai {
 	    embed: boolean;
 	    weightGB: number;
 	    summary: string;
+	    needsGB: number;
+	    budgetGB: number;
+	    budgetSource: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DownloadableModel(source);
@@ -70,16 +79,19 @@ export namespace ai {
 	        this.embed = source["embed"];
 	        this.weightGB = source["weightGB"];
 	        this.summary = source["summary"];
+	        this.needsGB = source["needsGB"];
+	        this.budgetGB = source["budgetGB"];
+	        this.budgetSource = source["budgetSource"];
 	    }
 	}
 	export class LanguageOption {
 	    code: string;
 	    name: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LanguageOption(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.code = source["code"];
@@ -90,18 +102,85 @@ export namespace ai {
 	    selected: string;
 	    resolved: string;
 	    options: LanguageOption[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new LanguageSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.selected = source["selected"];
 	        this.resolved = source["resolved"];
 	        this.options = this.convertValues(source["options"], LanguageOption);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OllamaVersionStatus {
+	    checked: boolean;
+	    version: string;
+	    minimum: string;
+	    outdated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OllamaVersionStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.checked = source["checked"];
+	        this.version = source["version"];
+	        this.minimum = source["minimum"];
+	        this.outdated = source["outdated"];
+	    }
+	}
 
+}
+
+export namespace app {
+	
+	export class FolderImportOutcome {
+	    status: string;
+	    name: string;
+	    imported: number;
+	    total: number;
+	    notebooks: string[];
+	    looseNotes: number;
+	    skipped: ingest.SkippedFile[];
+	    skippedCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new FolderImportOutcome(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.name = source["name"];
+	        this.imported = source["imported"];
+	        this.total = source["total"];
+	        this.notebooks = source["notebooks"];
+	        this.looseNotes = source["looseNotes"];
+	        this.skipped = this.convertValues(source["skipped"], ingest.SkippedFile);
+	        this.skippedCount = source["skippedCount"];
+	    }
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -121,24 +200,6 @@ export namespace ai {
 		}
 	}
 
-	export class OllamaVersionStatus {
-	    checked: boolean;
-	    version: string;
-	    minimum: string;
-	    outdated: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new OllamaVersionStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.checked = source["checked"];
-	        this.version = source["version"];
-	        this.minimum = source["minimum"];
-	        this.outdated = source["outdated"];
-	    }
-	}
 }
 
 export namespace chat {
@@ -387,8 +448,124 @@ export namespace generalchat {
 
 }
 
+export namespace ingest {
+	
+	export class PlannedNotebook {
+	    folder: string;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlannedNotebook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folder = source["folder"];
+	        this.name = source["name"];
+	    }
+	}
+	export class DirectoryPlan {
+	    name: string;
+	    notes: number;
+	    folders: number;
+	    looseNotes: number;
+	    single: PlannedNotebook;
+	    perFolder: PlannedNotebook[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DirectoryPlan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.notes = source["notes"];
+	        this.folders = source["folders"];
+	        this.looseNotes = source["looseNotes"];
+	        this.single = this.convertValues(source["single"], PlannedNotebook);
+	        this.perFolder = this.convertValues(source["perFolder"], PlannedNotebook);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PDFInfo {
+	    pages: number;
+	    pagesWithText: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PDFInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pages = source["pages"];
+	        this.pagesWithText = source["pagesWithText"];
+	    }
+	}
+	
+	export class SkippedFile {
+	    path: string;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkippedFile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.reason = source["reason"];
+	    }
+	}
+
+}
+
 export namespace main {
 	
+	export class MachineSummary {
+	    ramGB: number;
+	    vramGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MachineSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ramGB = source["ramGB"];
+	        this.vramGB = source["vramGB"];
+	    }
+	}
+	export class NotebookExport {
+	    folder: string;
+	    notes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new NotebookExport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.folder = source["folder"];
+	        this.notes = source["notes"];
+	    }
+	}
 	export class RAGStatus {
 	    IndexedNotes: number;
 	    PendingSources: number;
@@ -403,6 +580,83 @@ export namespace main {
 	        this.IndexedNotes = source["IndexedNotes"];
 	        this.PendingSources = source["PendingSources"];
 	        this.Sync = this.convertValues(source["Sync"], rag.SyncState);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
+export namespace notebooks {
+	
+	export class DeleteResult {
+	    movedNotes: number;
+	    folderKept: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeleteResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.movedNotes = source["movedNotes"];
+	        this.folderKept = source["folderKept"];
+	    }
+	}
+	export class Section {
+	    name: string;
+	    noteIds: number[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Section(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.noteIds = source["noteIds"];
+	    }
+	}
+	export class Notebook {
+	    name: string;
+	    color: string;
+	    favorite: boolean;
+	    favoritedAt: string;
+	    loose: boolean;
+	    noteCount: number;
+	    noteIds: number[];
+	    sections: Section[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Notebook(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.color = source["color"];
+	        this.favorite = source["favorite"];
+	        this.favoritedAt = source["favoritedAt"];
+	        this.loose = source["loose"];
+	        this.noteCount = source["noteCount"];
+	        this.noteIds = source["noteIds"];
+	        this.sections = this.convertValues(source["sections"], Section);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -580,6 +834,29 @@ export namespace notes {
 	        this.SourcePath = source["SourcePath"];
 	        this.ContentHash = source["ContentHash"];
 	        this.FileStatus = source["FileStatus"];
+	    }
+	}
+
+}
+
+export namespace preferences {
+	
+	export class Preferences {
+	    setupCompleted: boolean;
+	    theme: string;
+	    language: string;
+	    textSize: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Preferences(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.setupCompleted = source["setupCompleted"];
+	        this.theme = source["theme"];
+	        this.language = source["language"];
+	        this.textSize = source["textSize"];
 	    }
 	}
 
@@ -779,6 +1056,29 @@ export namespace review {
 
 }
 
+export namespace socratic {
+	
+	export class Status {
+	    id: string;
+	    published: boolean;
+	    installed: boolean;
+	    weightGB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.published = source["published"];
+	        this.installed = source["installed"];
+	        this.weightGB = source["weightGB"];
+	    }
+	}
+
+}
+
 export namespace sourcedocs {
 	
 	export class Document {
@@ -799,29 +1099,6 @@ export namespace sourcedocs {
 	        this.relPath = source["relPath"];
 	        this.contentHash = source["contentHash"];
 	        this.createdAt = source["createdAt"];
-	    }
-	}
-
-}
-
-export namespace socratic {
-	
-	export class Status {
-	    id: string;
-	    published: boolean;
-	    installed: boolean;
-	    weightGB: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new Status(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.published = source["published"];
-	        this.installed = source["installed"];
-	        this.weightGB = source["weightGB"];
 	    }
 	}
 

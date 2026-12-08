@@ -35,6 +35,33 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   function error(jobId: string, message = 'Late failure') {
     act(() => emitWailsEvent(kind === 'side' ? 'chat:error' : 'generalchat:error', {noteId: 41, jobId, message}));
   }
+  it('shows typing dots and a text placeholder until the first words arrive', async () => {
+    const {input, user} = setup();
+    await user.type(input, 'Explain ATP{Enter}');
+
+    const status = await screen.findByText('Generating response…');
+    const bubble = status.closest('.lb-m') as HTMLElement;
+    // Said once, as a status; the dots and the bars are decoration.
+    expect(status).toHaveAttribute('role', 'status');
+    expect(screen.getAllByText('Generating response…')).toHaveLength(1);
+    expect(bubble.querySelector('.lb-dots')).toHaveAttribute('aria-hidden', 'true');
+    expect(bubble.querySelector('.lb-sk')).toHaveAttribute('aria-hidden', 'true');
+    expect(bubble.querySelectorAll('.lb-skl').length).toBeGreaterThan(1);
+
+    act(() =>
+      emitWailsEvent(kind === 'side' ? 'chat:token' : 'generalchat:token', {noteId: 41, messageId: 2, token: 'ATP is'}),
+    );
+
+    // The reply is on screen: the placeholder goes, the dots and Stop stay.
+    expect(await screen.findByText('ATP is')).toBeInTheDocument();
+    expect(bubble.querySelector('.lb-sk')).not.toBeInTheDocument();
+    expect(bubble.querySelector('.lb-dots')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Stop generating'})).toBeInTheDocument();
+
+    done('job-1');
+    await waitFor(() => expect(screen.queryByText('Generating response…')).not.toBeInTheDocument());
+    expect(document.querySelector('.lb-dots')).not.toBeInTheDocument();
+  });
   it('keeps an unknown old completion separate while the next start is pending', async () => {
     let resolve!: (id: string) => void;
     api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));

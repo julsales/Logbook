@@ -24,7 +24,8 @@ The two repositories meet in files, not in code. Logbook-ML trains the classifie
 The original phase plan has been completed far enough that the repository now documents the product by capability instead of by implementation phase.
 
 - Local workspaces with Markdown note CRUD, tags, reconciliation, and recovery.
-- Obsidian/Markdown, TXT, and selectable-text PDF import.
+- Notebooks: each folder of the workspace's Markdown folder is a notebook, its subfolders are sections, with colours, favourites and a Today screen.
+- Obsidian/Markdown, TXT, and selectable-text PDF import; a folder becomes notebooks.
 - TXT, PDF, Anki TSV compatibility, and real `.apkg` export.
 - Editable flashcards, FSRS review scheduling, history, and quizzes.
 - Local Ollama model management with hardware-aware model recommendations.
@@ -91,7 +92,11 @@ CGO_ENABLED=0 go vet ./...
 cd frontend
 npm run typecheck
 npm run test
+npm run format:check   # Prettier; `npm run format` rewrites
+npm run test:responsive   # layout in a real browser; see below
 ```
+
+`test:responsive` renders every screen with the Go bindings stubbed, at 800, 1024, 1280 and 1440px wide in both themes, and fails on sideways scroll or a control that is cut off or missing. It needs a Chromium already on the machine (the one Playwright manages, the system Chrome, or the binary named by `LOGBOOK_CHROMIUM`) and never downloads one. `RESPONSIVE_ONLY=<pattern>` runs only the matching screens. The screens live in `frontend/responsive/screens.mjs`: add a new screen there.
 
 Additional checks used by CI and packaging work:
 
@@ -192,7 +197,7 @@ scripts/                      CI, packaging, release, and smoke helpers
 
 ## Import behavior
 
-- **Obsidian / Markdown folders:** native folder picker; import-only, source vault is never written.
+- **Obsidian / Markdown folders:** native folder picker; import-only, source vault is never written. The folder is copied into new notebooks (one per subfolder, or one for the whole folder) and never merged into an existing one.
 - **TXT / Markdown files:** native file picker; imported content becomes an editable note.
 - **PDF:** selectable-text PDFs can become editable Markdown or supplemental AI source documents depending on the flow. Image-only PDFs remain unsupported without OCR.
 

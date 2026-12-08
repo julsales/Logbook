@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {GeneralChat} from '../components/GeneralChat';
 import {SideChat} from '../components/SideChat';
-import {chatInputRow, chatModeRow, generalChatColumn, generalChatMessages, generalChatPage} from '../components/classes';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
@@ -95,7 +94,11 @@ describe('GeneralChat empty state', () => {
   it('shows the library empty state when there are no messages', async () => {
     render(<GeneralChat ollamaReady />);
 
-    expect(await screen.findByText('Ask anything about your study material. Citations show which notes and references informed each answer.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Ask anything about your study material. Citations show which notes and references informed each answer.',
+      ),
+    ).toBeInTheDocument();
     expect(mocks.listGeneralChatMessages).toHaveBeenCalled();
   });
 });
@@ -121,7 +124,8 @@ describe('GeneralChat send', () => {
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
 
-    await user.click(await screen.findByRole('button', {name: 'Explain'}));
+    await user.click(await screen.findByRole('button', {name: 'Chat mode: Chat'}));
+    await user.click(screen.getByRole('menuitemradio', {name: /Explain/}));
     const input = screen.getByPlaceholderText('Search across your library…');
     await user.type(input, 'Explain respiration');
     await user.click(screen.getByRole('button', {name: 'Send'}));
@@ -136,7 +140,12 @@ describe('GeneralChat citations and streaming', () => {
   it('renders citation titles under assistant messages', async () => {
     mocks.listGeneralChatMessages.mockResolvedValue([
       {id: 1, role: 'user', body: 'What is ATP?'},
-      {id: 2, role: 'assistant', body: 'ATP stores energy.', citations: [{title: 'Cells', sourceKind: 'note', sourceId: 41}]},
+      {
+        id: 2,
+        role: 'assistant',
+        body: 'ATP stores energy.',
+        citations: [{title: 'Cells', sourceKind: 'note', sourceId: 41}],
+      },
     ]);
 
     render(<GeneralChat ollamaReady />);
@@ -149,18 +158,26 @@ describe('GeneralChat citations and streaming', () => {
   it('shows one citation chip per source even when several chunks of it were retrieved', async () => {
     mocks.listGeneralChatMessages.mockResolvedValue([
       {id: 1, role: 'user', body: 'Fotossíntese?'},
-      {id: 2, role: 'assistant', body: 'Fase clara.', citations: [
-        {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
-        {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
-        {title: '2 Guerra Mundial', sourceKind: 'note', sourceId: 2},
-        {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
-      ]},
+      {
+        id: 2,
+        role: 'assistant',
+        body: 'Fase clara.',
+        citations: [
+          {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
+          {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
+          {title: '2 Guerra Mundial', sourceKind: 'note', sourceId: 2},
+          {title: 'Fotossíntese', sourceKind: 'note', sourceId: 1},
+        ],
+      },
     ]);
 
     render(<GeneralChat ollamaReady />);
 
     const list = await screen.findByRole('list', {name: 'Citations'});
-    expect(Array.from(list.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Fotossíntese', '2 Guerra Mundial']);
+    expect(Array.from(list.querySelectorAll('li')).map((li) => li.textContent)).toEqual([
+      'Fotossíntese',
+      '2 Guerra Mundial',
+    ]);
   });
 
   it('starts a new chat that clears the visible conversation', async () => {
@@ -177,6 +194,24 @@ describe('GeneralChat citations and streaming', () => {
     expect(mocks.newGeneralChat).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByText('Oi!')).not.toBeInTheDocument());
     expect(screen.getByRole('button', {name: 'New chat'})).toBeDisabled();
+  });
+
+  it('closes the history list on Escape and returns focus to its button', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue([{id: 5, role: 'user', body: 'current'}]);
+    mocks.listGeneralChats.mockResolvedValue([
+      {id: 2, title: 'current', updatedAt: '2026-12-02T10:00:00Z', current: true},
+    ]);
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+    expect(await screen.findByText('current')).toBeInTheDocument();
+
+    const history = screen.getByRole('button', {name: 'History'});
+    await user.click(history);
+    expect(await screen.findByRole('list', {name: 'Conversation history'})).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('list', {name: 'Conversation history'})).not.toBeInTheDocument();
+    expect(history).toHaveFocus();
   });
 
   it('lists past conversations and reopens one', async () => {
@@ -309,12 +344,15 @@ describe('GeneralChat citations and streaming', () => {
   });
 
   it('reloads citation titles after generalchat:done', async () => {
-    mocks.listGeneralChatMessages
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {id: 1, role: 'user', body: 'What is ATP?'},
-        {id: 2, role: 'assistant', body: 'ATP stores energy.', citations: [{title: 'Cells', sourceKind: 'note', sourceId: 41}]},
-      ]);
+    mocks.listGeneralChatMessages.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {id: 1, role: 'user', body: 'What is ATP?'},
+      {
+        id: 2,
+        role: 'assistant',
+        body: 'ATP stores energy.',
+        citations: [{title: 'Cells', sourceKind: 'note', sourceId: 41}],
+      },
+    ]);
 
     render(<GeneralChat ollamaReady />);
     await screen.findByPlaceholderText('Search across your library…');
@@ -365,9 +403,12 @@ describe('GeneralChat failed sends', () => {
 
   it('removes the optimistic user message when generalchat:error arrives before StartGeneralChat resolves', async () => {
     let resolveStart: ((value: string) => void) | undefined;
-    mocks.startGeneralChat.mockImplementation(() => new Promise((resolve) => {
-      resolveStart = resolve;
-    }));
+    mocks.startGeneralChat.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveStart = resolve;
+        }),
+    );
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
 
@@ -435,7 +476,6 @@ describe('GeneralChat failed sends', () => {
     expect(mocks.startGeneralChat).toHaveBeenCalledTimes(2);
     expect(screen.getByText('Second question')).toBeInTheDocument();
   });
-
 });
 
 describe('GeneralChat steer', () => {
@@ -469,7 +509,11 @@ describe('GeneralChat steer', () => {
 
   it('waits for the active job id before steering', async () => {
     let resolveStart: (jobId: string) => void = () => {};
-    mocks.startGeneralChat.mockReturnValueOnce(new Promise<string>((resolve) => { resolveStart = resolve; }));
+    mocks.startGeneralChat.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        resolveStart = resolve;
+      }),
+    );
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
     const input = await screen.findByPlaceholderText('Search across your library…');
@@ -487,9 +531,7 @@ describe('GeneralChat steer', () => {
 
 describe('GeneralChat reload failures', () => {
   it('keeps visible history when ListGeneralChatMessages rejects after done', async () => {
-    mocks.listGeneralChatMessages
-      .mockResolvedValueOnce([])
-      .mockRejectedValueOnce(new Error('database unavailable'));
+    mocks.listGeneralChatMessages.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('database unavailable'));
 
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
@@ -510,13 +552,14 @@ describe('GeneralChat reload failures', () => {
     let resolveFirstReload: ((value: unknown[]) => void) | undefined;
     mocks.listGeneralChatMessages
       .mockResolvedValueOnce([])
-      .mockImplementationOnce(() => new Promise((resolve) => {
-        resolveFirstReload = resolve;
-      }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstReload = resolve;
+          }),
+      )
       .mockResolvedValue([]);
-    mocks.startGeneralChat
-      .mockResolvedValueOnce('job-1')
-      .mockResolvedValueOnce('job-2');
+    mocks.startGeneralChat.mockResolvedValueOnce('job-1').mockResolvedValueOnce('job-2');
 
     const user = userEvent.setup();
     render(<GeneralChat ollamaReady />);
@@ -545,7 +588,11 @@ describe('GeneralChat initial list failure', () => {
     render(<GeneralChat ollamaReady />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load chat history.');
-    expect(screen.queryByText('Ask anything about your study material. Citations show which notes and references informed each answer.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'Ask anything about your study material. Citations show which notes and references informed each answer.',
+      ),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -555,15 +602,99 @@ describe('GeneralChat disabled state', () => {
 
     expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Send'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Ask'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Chat mode: Chat'})).toBeDisabled();
   });
 });
 
 describe('GeneralChat layout', () => {
-  it('uses wrapping layout classes for desktop and narrow widths', () => {
-    expect(generalChatPage).toMatch(/max-sm:overflow-x-hidden/);
-    expect(chatModeRow).toMatch(/flex-wrap/);
-    expect(chatInputRow).toMatch(/flex-wrap/);
+  it('keeps the message box loose, with only Send in it and the mode and model under it', async () => {
+    render(<GeneralChat ollamaReady />);
+
+    const box = await screen.findByRole('textbox', {name: 'General chat message'});
+    const form = box.closest('form')!;
+    expect(
+      Array.from(form.querySelectorAll('.lb-cbox button')).map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Send']);
+    const bar = form.querySelector('.lb-cbar')!;
+    expect(bar).toContainElement(screen.getByRole('button', {name: 'Chat mode: Chat'}));
+    expect(bar).toContainElement(await screen.findByRole('button', {name: /^Chat model gemma3:4b/}));
+  });
+
+  it('opens the mode menu with one line on each mode and closes it on Escape', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const chip = await screen.findByRole('button', {name: 'Chat mode: Chat'});
+    await user.click(chip);
+    const menu = screen.getByRole('menu', {name: 'Chat mode'});
+    expect(menu).toHaveTextContent('Answers your question');
+    expect(menu).toHaveTextContent('Asks questions back');
+    expect(screen.getByRole('menuitemradio', {name: /^Chat/})).toHaveAttribute('aria-checked', 'true');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu', {name: 'Chat mode'})).not.toBeInTheDocument();
+    expect(chip).toHaveFocus();
+  });
+
+  it('sends in Socratic mode once it is picked in the menu', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    await user.click(await screen.findByRole('button', {name: 'Chat mode: Chat'}));
+    await user.click(screen.getByRole('menuitemradio', {name: /Socratic/}));
+    expect(screen.getByRole('button', {name: 'Chat mode: Socratic'})).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', {name: 'General chat message'}), 'Quiz me{Enter}');
+
+    await waitFor(() => {
+      expect(mocks.startGeneralChat).toHaveBeenCalledWith('gemma3:4b', 'socratic', 'Quiz me');
+    });
+  });
+
+  it('starts a new line with Shift+Enter instead of sending', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const box = await screen.findByRole('textbox', {name: 'General chat message'});
+    await user.type(box, 'One{Shift>}{Enter}{/Shift}Two');
+
+    expect(box).toHaveValue('One\nTwo');
+    expect(mocks.startGeneralChat).not.toHaveBeenCalled();
+  });
+});
+
+describe('GeneralChat citations as links', () => {
+  const transcript = [
+    {id: 1, role: 'user', body: 'Where does respiration happen?'},
+    {
+      id: 2,
+      role: 'assistant',
+      body: 'In the mitochondria.',
+      citations: [
+        {title: 'Cell respiration', sourceKind: 'note', sourceId: 41},
+        {title: 'Biology handbook', sourceKind: 'source_document', sourceId: 7},
+      ],
+    },
+  ];
+
+  it('opens the source note of a citation', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue(transcript);
+    const onOpenNote = vi.fn();
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady onOpenNote={onOpenNote} />);
+
+    const citation = await screen.findByRole('button', {name: 'Cell respiration'});
+    expect(citation.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    await user.click(citation);
+
+    expect(onOpenNote).toHaveBeenCalledWith(41);
+  });
+
+  it('only names a source that is not a note', async () => {
+    mocks.listGeneralChatMessages.mockResolvedValue(transcript);
+    render(<GeneralChat ollamaReady onOpenNote={vi.fn()} />);
+
+    expect(await screen.findByText('Biology handbook')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Biology handbook'})).not.toBeInTheDocument();
   });
 });
 
@@ -661,9 +792,9 @@ describe('GeneralChat auto-scroll', () => {
 });
 
 describe('GeneralChat width and scroll styling', () => {
-  it('uses expanded column width, chat scrollbar, and reserved right-side space', () => {
-    expect(generalChatColumn).toMatch(/max-w-5xl/);
-    expect(generalChatMessages).toMatch(/chat-scrollbar/);
-    expect(generalChatMessages).toMatch(/pr-4/);
+  it('scrolls the messages in their own well with the chat scrollbar', async () => {
+    render(<GeneralChat ollamaReady />);
+
+    expect(await screen.findByLabelText('General chat messages')).toHaveClass('lb-msgs', 'chat-scrollbar');
   });
 });

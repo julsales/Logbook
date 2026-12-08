@@ -1,7 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {GetRAGStatus, ReindexKnowledge} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
-import {secondaryButton} from './classes';
 
 type SyncPayload = {
   Status?: string;
@@ -86,13 +85,13 @@ export function KnowledgeIndexStatus() {
   }
 
   return (
-    <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--text-secondary)]">
+    <div className="lb-idxs">
       <span role="status">{describe(view)}</span>
       {view.syncing && view.total > 0 ? (
         <progress aria-label="Indexing notes" className="h-1 w-24" value={view.done} max={view.total} />
       ) : null}
       <button
-        className={secondaryButton}
+        className="lb-btn"
         type="button"
         title="The index updates itself. Rebuild it only if search results look wrong."
         disabled={view.syncing}
@@ -100,7 +99,11 @@ export function KnowledgeIndexStatus() {
       >
         Rebuild index
       </button>
-      {error ? <span role="alert" className="text-[var(--danger)]">{error}</span> : null}
+      {error ? (
+        <span role="alert" className="text-[var(--bad-text)]">
+          {error}
+        </span>
+      ) : null}
     </div>
   );
 }

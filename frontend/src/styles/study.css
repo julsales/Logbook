@@ -1,0 +1,655 @@
+/*
+ * Study, the flashcard review and the general chat. Values come from
+ * DESIGN.md through the tokens; everything is in the components layer.
+ */
+@layer components {
+  /* ---------- Study: what is due and where ---------- */
+  .lb-stsum {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+  }
+  .lb-stc {
+    min-height: 136px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+  }
+  .lb-stc + .lb-stc {
+    border-left: 1px solid var(--border);
+  }
+  .lb-stn {
+    display: block;
+    margin: 0;
+    font: 600 44px/1 var(--ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .lb-stln {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--primary);
+    font: 600 15px/1.5 var(--ui);
+    cursor: pointer;
+  }
+  .lb-stln:hover {
+    text-decoration: underline;
+  }
+  .lb-stg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lb-sttag {
+    max-width: 100%;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-ctl);
+    background: var(--surface);
+    color: var(--text);
+    font: 600 15px var(--ui);
+    cursor: pointer;
+  }
+  .lb-sttag:hover {
+    background: var(--elevated);
+    border-color: var(--accent);
+  }
+  .lb-sttag:active,
+  .lb-rate:active {
+    transform: translateY(1px);
+  }
+  .lb-sttag .lb-i {
+    width: 20px;
+    height: 20px;
+  }
+  .lb-stcount {
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text2);
+  }
+  .lb-stl {
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+    overflow: hidden;
+  }
+  .lb-stl ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lb-stlh {
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .lb-strow {
+    width: 100%;
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: 400 16px var(--ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .lb-stl li + li .lb-strow {
+    border-top: 1px solid var(--border);
+  }
+  .lb-strow:hover {
+    background: var(--elevated);
+  }
+  .lb-strow:focus-visible {
+    outline-offset: -2px;
+  }
+  .lb-strow > .lb-i {
+    color: var(--text2);
+  }
+  .lb-stt {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-strow:hover .lb-stt {
+    text-decoration: underline;
+  }
+  .lb-strow .lb-lbl {
+    flex: 0 1 auto;
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-stempty {
+    padding: 24px 16px;
+  }
+  .lb-stmore {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* ---------- Review: one card at a time ---------- */
+  .lb-focus {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    overflow: hidden auto;
+    font: 400 16px/1.65 var(--ui);
+    color: var(--text);
+  }
+  /* The next card slides in from the side; the page must not scroll for it. */
+  .lb-focus:has(.lb-flip.in) {
+    overflow-x: clip;
+  }
+  .lb-focus.fdone {
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+  }
+  .lb-focus.fdone .lb-btn {
+    margin-top: 12px;
+  }
+  .lb-fh {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .lb-flip {
+    --line: 44px;
+    position: relative;
+    flex: none;
+    perspective: 2400px;
+  }
+  .lb-flip[data-flipped='false'] {
+    cursor: pointer;
+  }
+  .lb-flipi {
+    display: grid;
+    transform-style: preserve-3d;
+    transition: transform 560ms cubic-bezier(0.4, 0.1, 0.2, 1);
+  }
+  .lb-flip[data-flipped='true'] .lb-flipi {
+    transform: rotateY(180deg);
+  }
+  .lb-rcard {
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: calc(var(--line) * 8);
+    display: flex;
+    flex-direction: column;
+    padding: var(--line) 56px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(
+        180deg,
+        transparent calc(var(--line) - 2px),
+        var(--margin) calc(var(--line) - 2px) var(--line),
+        transparent var(--line)
+      ),
+      linear-gradient(180deg, var(--paper) calc(var(--line) - 2px), transparent calc(var(--line) - 2px)),
+      repeating-linear-gradient(
+        180deg,
+        transparent 0 calc(var(--line) - 1px),
+        var(--rule) calc(var(--line) - 1px) var(--line)
+      ),
+      var(--grain);
+    box-shadow: var(--s2);
+    color: var(--text);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  /* The face turned away leaves the page once the turn ends, so it is neither
+     read nor selected. */
+  .lb-rcard.ff {
+    visibility: visible;
+    transition: visibility 0s linear 0s;
+  }
+  .lb-rcard.fb {
+    visibility: hidden;
+    transform: rotateY(180deg);
+    transition: visibility 0s linear 560ms;
+  }
+  .lb-flip[data-flipped='true'] .lb-rcard.ff {
+    visibility: hidden;
+    transition-delay: 560ms;
+  }
+  .lb-flip[data-flipped='true'] .lb-rcard.fb {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  .lb-rcard .lb-hand {
+    height: var(--line);
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    margin: 0;
+    padding-bottom: 4px;
+    font-size: 24px;
+    line-height: 28px;
+  }
+  .lb-rq {
+    margin: 0;
+    font: 500 32px / var(--line) var(--note);
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+  }
+  /* A long question or answer is written smaller, on closer lines. */
+  .lb-flip.long {
+    --line: 32px;
+  }
+  .lb-flip.long .lb-rcard {
+    min-height: calc(var(--line) * 11);
+  }
+  .lb-flip.long .lb-hand {
+    font-size: 22px;
+    line-height: 24px;
+  }
+  .lb-flip.long .lb-rq {
+    font-size: 20px;
+  }
+  .lb-ract {
+    flex: none;
+  }
+  .lb-rshow,
+  .lb-rnx {
+    width: 100%;
+    height: 56px;
+  }
+  .lb-kbd {
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-ctl);
+    font: 400 14px var(--mono);
+    color: var(--text2);
+  }
+  .lb-rshow .lb-kbd {
+    border-color: currentColor;
+    color: inherit;
+  }
+  .lb-rback {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .lb-rates {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .lb-rate {
+    position: relative;
+    min-width: 0;
+    min-height: 64px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 8px;
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-bottom-width: 3px;
+    border-radius: var(--r-ctl);
+    background: var(--card);
+    box-shadow: var(--sbox);
+    color: var(--text);
+    font: 600 16px var(--ui);
+    cursor: pointer;
+  }
+  .lb-rate:hover {
+    background: var(--elevated);
+  }
+  .lb-rate.a {
+    border-bottom-color: var(--bad);
+  }
+  .lb-rate.h {
+    border-bottom-color: var(--warn);
+  }
+  .lb-rate.g {
+    border-bottom-color: var(--ok);
+  }
+  .lb-rate.e {
+    border-bottom-color: var(--info);
+  }
+  .lb-rate .lb-lbl {
+    font-size: 14px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  .lb-rate:has(:checked) {
+    border-top-color: var(--text);
+    border-left-color: var(--text);
+    border-right-color: var(--text);
+    background: var(--bg);
+  }
+  .lb-rate:has(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .lb-rate:disabled,
+  .lb-rate:has(:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* ---------- General chat ---------- */
+  .lb-chat {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    font: 400 16px/1.6 var(--ui);
+    color: var(--text);
+  }
+  .lb-chath {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+  .lb-chatt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .lb-chatt .lb-btn,
+  .lb-idxs .lb-btn,
+  .lb-chat .lb-btn.lb-sm {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 15px;
+    font-weight: 400;
+  }
+  .lb-idxs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    font-size: 15px;
+    color: var(--text2);
+  }
+  .lb-msgs {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 4px 16px 4px 4px;
+    overflow: hidden auto;
+    scrollbar-gutter: stable;
+  }
+  .lb-m {
+    max-width: 72%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: var(--r-ctl);
+    overflow-wrap: anywhere;
+  }
+  .lb-m.u {
+    align-self: flex-end;
+    background: var(--elevated);
+    white-space: pre-wrap;
+  }
+  .lb-m.a {
+    align-self: flex-start;
+    background: var(--card);
+    box-shadow: var(--sbox);
+  }
+  /* The reply that is still being written: what is happening, and Stop. */
+  .lb-m.gen {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 8px 8px 8px 16px;
+    color: var(--text2);
+  }
+  .lb-m.gen p {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+  /* Before the first words: lines of text are on their way. */
+  .lb-m.gen.wait {
+    width: 360px;
+    padding-bottom: 16px;
+  }
+  .lb-m.gen.wait .lb-sk {
+    padding-right: 8px;
+  }
+  .lb-m.gen .lb-btn {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  /* In the AI panel the column is narrow, so bubbles use more of it. */
+  .lb-pchat .lb-m {
+    max-width: 92%;
+    padding: 8px 12px;
+    font-size: 15px;
+  }
+  .lb-pchat .lb-m.gen {
+    max-width: 100%;
+    gap: 8px 12px;
+    padding: 4px 4px 4px 12px;
+  }
+  .lb-pchat .lb-m.gen.wait {
+    width: 100%;
+    padding-bottom: 12px;
+  }
+  .lb-cites {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lb-cite {
+    max-width: 100%;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+    color: var(--text);
+    font: 400 15px var(--ui);
+    text-align: left;
+  }
+  .lb-cite > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-cite > .lb-i {
+    color: var(--text2);
+  }
+  button.lb-cite {
+    cursor: pointer;
+  }
+  button.lb-cite:hover {
+    border-color: var(--accent);
+  }
+  button.lb-cite:active {
+    transform: translateY(1px);
+  }
+  .lb-chat .lb-cbox textarea {
+    min-height: 56px;
+  }
+
+  /* ---------- Narrow windows ---------- */
+  @media (max-width: 820px) {
+    .lb-stsum {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lb-stc + .lb-stc {
+      border-left: 0;
+      border-top: 1px solid var(--border);
+    }
+    .lb-stc {
+      min-height: 0;
+    }
+  }
+  @media (max-width: 760px) {
+    .lb-strow .lb-lbl {
+      display: none;
+    }
+    .lb-flip {
+      --line: 36px;
+    }
+    .lb-flip.long {
+      --line: 28px;
+    }
+    .lb-rcard {
+      min-height: calc(var(--line) * 7);
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+    .lb-rcard .lb-hand {
+      font-size: 22px;
+      line-height: 24px;
+    }
+    .lb-rq {
+      font-size: 26px;
+    }
+    .lb-flip.long .lb-rq {
+      font-size: 18px;
+    }
+    .lb-rates {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .lb-rate {
+      min-height: 56px;
+      padding: 4px 8px;
+      font-size: 14px;
+    }
+    .lb-rate .lb-lbl {
+      font-size: 13px;
+    }
+    .lb-m {
+      max-width: 92%;
+    }
+  }
+  @media (max-width: 640px) {
+    .lb-focus,
+    .lb-chat {
+      padding: 16px;
+    }
+  }
+
+  /* ---------- Motion ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    .lb-flip.in {
+      animation: lb-card-in 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .lb-rback {
+      animation: lb-rates-in 240ms ease-out 320ms both;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lb-flipi,
+    .lb-rcard.ff,
+    .lb-rcard.fb,
+    .lb-flip[data-flipped='true'] .lb-rcard.ff {
+      transition: none;
+    }
+  }
+}
+
+/* Outside the layer: the page-wide serif for headings is not layered either. */
+.lb-stlh h2 {
+  margin: 0;
+  font: 600 18px var(--ui);
+}
+.lb-ps h2 {
+  margin: 0;
+  font: 600 18px/1.4 var(--ui);
+  letter-spacing: 0;
+}
+
+/* An answer in the general chat reads in the interface face, at the size of
+   the question above it. */
+/* An answer reads in the interface face, at the size of the question above
+   it. Naming the answer bubble outranks the older chat rules in style.css. */
+.lb-m.a .markdown-body,
+.lb-m.a .markdown-body :is(p, ul, ol, li, h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font-family: var(--ui);
+  font-size: inherit;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+.lb-m.a .markdown-body :is(p, ul, ol, h1, h2, h3, h4, h5, h6):not(:last-child) {
+  margin-bottom: 8px;
+}
+.lb-m.a .markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+}
+.lb-m.a .markdown-body :is(ul, ol) {
+  padding-left: 24px;
+}
+.lb-m.a .markdown-body ul {
+  list-style: disc;
+}
+.lb-m.a .markdown-body ol {
+  list-style: decimal;
+}
+
+@keyframes lb-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+}
+@keyframes lb-rates-in {
+  from {
+    opacity: 0;
+  }
+}

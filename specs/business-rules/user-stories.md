@@ -53,16 +53,16 @@ This file converts business rules and product use cases into user stories. Busin
   - Use cases: ollama pull progress stream via Wails events, download ETA, auto-download nomic-embed-text
 - As a free user, I can override the recommended model and pick any compatible Ollama model myself so I can choose my own speed/quality trade-off.
   - Rules: RN-14
-  - Use cases: catalog picker on the titlebar and AI surfaces, filtered by VRAM compatibility, changeable anytime
+  - Use cases: catalog picker in the chats and in Settings, filtered by VRAM compatibility, changeable anytime
 - As a free user, I can change the local chat model at any time so I can switch between smaller/faster models and larger/smarter ones without reinstalling.
   - Rules: RN-14, RN-16
-  - Use cases: titlebar/AI chip persisted to SQLite `settings.chat.model`, regeneration on demand when model changes, previous cached outputs preserved until regenerated
+  - Use cases: chat chip persisted to SQLite `settings.chat.model`, regeneration on demand when model changes, previous cached outputs preserved until regenerated
 - As a future expansion user, I can provide my own cloud API key so I can use cloud AI without Logbook billing me for tokens if BYOK is ever enabled.
   - Rules: RN-02, RN-15
   - Use cases: optional BYOK provider setup, API key stored locally, explicit opt-in cloud backend
 - As a free user, I can see which AI backend is currently active so I know where my requests are being processed.
   - Rules: RN-01, RN-14
-  - Use cases: backend status indicator in titlebar, Ollama green/red dot, backend label in Settings
+  - Use cases: backend status dot and label in Settings
 - As a future expansion user, I can choose whether a cloud backend is enabled after the local backend so optional BYOK never overrides the local-first default silently.
   - Rules: RN-01, RN-02, RN-14, RN-15
   - Use cases: local-first backend default, explicit BYOK opt-in, clear active-backend indicator

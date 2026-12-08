@@ -24,7 +24,10 @@ type workspaceProvider interface {
 type Service struct {
 	workspaces workspaceProvider
 	saveMu     sync.Mutex
-	onChange   func()
+	// pathMu keeps file checks from running while a note file or a folder is
+	// being moved: a reader in the middle of a move would see a missing file.
+	pathMu   sync.RWMutex
+	onChange func()
 }
 
 // SetOnChange registers a callback fired after any successful change to note
@@ -54,11 +57,11 @@ func NewService(workspaces workspaceProvider) *Service {
 }
 
 func (s *Service) Create(title string, body string) (Note, error) {
-	return s.createWithSource(title, body, "manual")
+	return s.createWithSource(title, body, "manual", "")
 }
 
 func (s *Service) CreateImported(title string, body string, source string) (Note, error) {
-	return s.createWithSource(title, body, source)
+	return s.createWithSource(title, body, source, "")
 }
 
 func (s *Service) CreateImportedWithPath(title string, body string, source string, relativePath string) (Note, error) {
@@ -70,9 +73,12 @@ func hashContent(body string) string {
 	return fmt.Sprintf("%x", h)
 }
 
-func (s *Service) createWithSource(title string, body string, source string) (Note, error) {
+func (s *Service) createWithSource(title string, body string, source string, folder string) (Note, error) {
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
+		return Note{}, err
+	}
+	if _, err := ResolveFolder(metadata.FilesPath, folder); err != nil {
 		return Note{}, err
 	}
 
@@ -87,7 +93,7 @@ func (s *Service) createWithSource(title string, body string, source string) (No
 		return Note{}, err
 	}
 
-	relativePath, err := writeMarkdownFile(metadata.FilesPath, created.ID, created.Title, created.BodyMarkdown)
+	relativePath, err := writeMarkdownFile(metadata.FilesPath, folder, created.ID, created.Title, created.BodyMarkdown)
 	if err != nil {
 		return Note{}, err
 	}
@@ -177,6 +183,9 @@ func (s *Service) createWithSourceAndPath(title string, body string, source stri
 }
 
 func (s *Service) Get(id int64) (Note, error) {
+	s.pathMu.RLock()
+	defer s.pathMu.RUnlock()
+
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return Note{}, err
@@ -238,6 +247,8 @@ func (s *Service) UpdateWithHash(req SaveRequest) (SaveResult, error) {
 	// ponytail: serialize saves globally for now; use per-note locks only if profiling shows contention.
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
+	s.pathMu.RLock()
+	defer s.pathMu.RUnlock()
 
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
@@ -478,6 +489,9 @@ func (s *Service) List() ([]Summary, error) {
 }
 
 func (s *Service) ReconcileNote(id int64) (Note, error) {
+	s.pathMu.RLock()
+	defer s.pathMu.RUnlock()
+
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return Note{}, err
@@ -534,6 +548,9 @@ func (s *Service) ReconcileNote(id int64) (Note, error) {
 }
 
 func (s *Service) CheckFileStatus(id int64) (FileStatus, error) {
+	s.pathMu.RLock()
+	defer s.pathMu.RUnlock()
+
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return "", err
@@ -577,6 +594,9 @@ func (s *Service) CheckFileStatus(id int64) (FileStatus, error) {
 }
 
 func (s *Service) ReconcileAll() (ReconcileResult, error) {
+	s.pathMu.RLock()
+	defer s.pathMu.RUnlock()
+
 	current, metadata, err := s.currentWorkspace()
 	if err != nil {
 		return ReconcileResult{}, err

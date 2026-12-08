@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
@@ -7,7 +7,11 @@ import {Titlebar} from '../components/Titlebar';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
+  createFlashcard: vi.fn(),
   draftFlashcards: vi.fn(),
+  draftNoteSummary: vi.fn(),
+  saveNoteSummary: vi.fn(),
+  startChat: vi.fn(),
   explainSelection: vi.fn(),
   generateNoteSummary: vi.fn(),
   getNoteSummary: vi.fn(),
@@ -29,7 +33,11 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  CreateFlashcard: mocks.createFlashcard,
   DraftFlashcards: mocks.draftFlashcards,
+  DraftNoteSummary: mocks.draftNoteSummary,
+  SaveNoteSummary: mocks.saveNoteSummary,
+  StartChat: mocks.startChat,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
@@ -63,226 +71,468 @@ afterEach(() => {
   mocks.listChatMessages.mockResolvedValue([]);
   mocks.generateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Generated summary', Stale: false});
   mocks.updateNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Edited summary', Stale: false});
-  mocks.summarizeSelection.mockResolvedValue({ID: 1, Markdown: 'Selection summary'});
-  mocks.explainSelection.mockResolvedValue({ID: 2, Markdown: 'Explanation'});
+  mocks.summarizeSelection.mockResolvedValue({ID: 1, Markdown: 'Selection summary text'});
+  mocks.explainSelection.mockResolvedValue({ID: 2, Markdown: 'Explanation text'});
   mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition'});
+  mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
+  mocks.saveNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
+  mocks.createFlashcard.mockResolvedValue({id: 9});
 });
+
+mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
+mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
+mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
+mocks.listChatMessages.mockResolvedValue([]);
+mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
+mocks.saveNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
+mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition'});
+mocks.summarizeSelection.mockResolvedValue({ID: 1, Markdown: 'Selection summary text'});
+mocks.explainSelection.mockResolvedValue({ID: 2, Markdown: 'Explanation text'});
+mocks.createFlashcard.mockResolvedValue({id: 9});
 
 mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
 mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
 mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
 mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 
-describe('AIPanel disabled state', () => {
-  it('shows a chat model picker in the drawer header', async () => {
-    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
-
-    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
-  });
-
-  it('shows disabled message and disables study actions when Ollama is not ready', async () => {
-    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} selection="selected text" />);
+describe('AIPanel without local AI', () => {
+  it('says local AI is not ready and disables every study action', async () => {
+    render(<AIPanel noteId={41} open ollamaReady={false} selection="ATP" onClose={() => {}} />);
 
     expect(await screen.findByText(/local ai is not ready/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: /generate summary/i})).toBeDisabled();
-    expect(screen.getByRole('button', {name: /summarize selection/i})).toBeDisabled();
-    expect(screen.getByRole('button', {name: /explain selection/i})).toBeDisabled();
-    expect(screen.getByRole('button', {name: /draft flashcards/i})).toBeDisabled();
-    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
-    expect(screen.getByText(/local ai is not ready/i).textContent).not.toMatch(/settings/i);
-  });
-
-  it('still lets the user edit a cached summary when Ollama is not ready', async () => {
-    mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Cached summary', Stale: false});
-    const user = userEvent.setup();
-    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
-
-    expect(await screen.findByText('Cached summary')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: /edit summary/i}));
-    const textarea = screen.getByRole('textbox', {name: 'Edit summary'});
-    await user.clear(textarea);
-    await user.type(textarea, 'Hand-edited summary');
-    await user.click(screen.getByRole('button', {name: 'Save summary'}));
-
-    await waitFor(() => {
-      expect(mocks.updateNoteSummary).toHaveBeenCalledWith(41, 'Hand-edited summary');
-    });
+    for (const name of ['Summarize note', 'Summarize selection', 'Explain selection', 'Generate flashcards']) {
+      expect(screen.getByRole('button', {name})).toBeDisabled();
+    }
+    expect(screen.getByRole('button', {name: 'Send'})).toBeDisabled();
   });
 });
 
-describe('AIPanel drawer', () => {
-  it('renders when open and hides when close is clicked', async () => {
+describe('AIPanel panel', () => {
+  it('is a 340px panel over the note with Study and Chat tabs', async () => {
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    const panel = screen.getByRole('complementary', {name: 'Study with AI'});
+    expect(panel).toHaveClass('lb-panel');
+    expect(within(panel).getByRole('tab', {name: 'Study', selected: true})).toBeInTheDocument();
+    expect(within(panel).getByRole('tab', {name: 'Chat', selected: false})).toBeInTheDocument();
+    await screen.findByRole('button', {name: /^Chat model/});
+  });
+
+  it('closes from the close button and renders nothing when closed', async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-
-    const {rerender} = render(<AIPanel noteId={41} open={false} ollamaReady={false} onClose={onClose} />);
-    expect(screen.queryByRole('complementary', {name: 'AI study panel'})).not.toBeInTheDocument();
-
-    rerender(<AIPanel noteId={41} open ollamaReady={false} onClose={onClose} />);
-    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+    const {rerender} = render(<AIPanel noteId={41} open ollamaReady onClose={onClose} />);
 
     await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    rerender(<AIPanel noteId={41} open={false} ollamaReady onClose={onClose} />);
+    expect(screen.queryByRole('complementary', {name: 'Study with AI'})).not.toBeInTheDocument();
+  });
+
+  it('takes focus when it opens, closes with Esc and gives focus back', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    function Host({open}: {open: boolean}) {
+      return (
+        <>
+          <button type="button">Study with AI</button>
+          <AIPanel noteId={41} open={open} ollamaReady onClose={onClose} />
+        </>
+      );
+    }
+    const {rerender} = render(<Host open={false} />);
+    const opener = screen.getByRole('button', {name: 'Study with AI'});
+    opener.focus();
+
+    rerender(<Host open />);
+    await waitFor(() => expect(screen.getByRole('tab', {name: 'Study'})).toHaveFocus());
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    rerender(<Host open={false} />);
+    expect(opener).toHaveFocus();
+  });
+
+  it('lets Esc close the open mode menu before the panel', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={onClose} />);
+
+    await user.click(screen.getByRole('button', {name: 'Chat mode: Chat'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves between the tabs with the arrow keys', async () => {
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    screen.getByRole('tab', {name: 'Study'}).focus();
+    await user.keyboard('{ArrowRight}');
+
+    expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toHaveFocus();
+    expect(screen.getByLabelText('Chat messages')).toBeInTheDocument();
   });
 });
 
-describe('AIPanel study actions when ready', () => {
-  it('calls GenerateNoteSummary when generating a note summary', async () => {
+describe('AIPanel summary draft', () => {
+  it('keeps a generated summary as a draft until Save', async () => {
+    const onSummarySaved = vi.fn();
     const user = userEvent.setup();
-    render(<AIPanel noteId={41} open ollamaReady selection="mitochondria" onClose={() => {}} />);
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} onSummarySaved={onSummarySaved} />);
 
-    await user.click(await screen.findByRole('button', {name: /generate summary/i}));
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
 
-    await waitFor(() => {
-      expect(mocks.generateNoteSummary).toHaveBeenCalledWith(41, 'gemma3:4b');
-    });
-    expect(await screen.findByText('Generated summary')).toBeInTheDocument();
+    const draft = await screen.findByRole('region', {name: 'Summary'});
+    expect(mocks.draftNoteSummary).toHaveBeenCalledWith(41, 'gemma3:4b');
+    expect(within(draft).getByText('Draft summary')).toBeInTheDocument();
+    expect(within(draft).getByText('Not saved yet')).toBeInTheDocument();
+    expect(mocks.saveNoteSummary).not.toHaveBeenCalled();
+    expect(mocks.generateNoteSummary).not.toHaveBeenCalled();
+    expect(onSummarySaved).not.toHaveBeenCalled();
+
+    await user.click(within(draft).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => expect(mocks.saveNoteSummary).toHaveBeenCalledWith(41, 'Draft summary', 'h1'));
+    expect(onSummarySaved).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('region', {name: 'Summary'})).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Saved. It is in the Summaries tab.');
   });
 
-  it('calls selection study actions when selection is provided', async () => {
+  it('saves the edited text of the draft', async () => {
     const user = userEvent.setup();
-    render(<AIPanel noteId={41} open ollamaReady selection="ATP stores energy" onClose={() => {}} />);
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
 
-    await user.click(await screen.findByRole('button', {name: /summarize selection/i}));
-    await waitFor(() => {
-      expect(mocks.summarizeSelection).toHaveBeenCalledWith(41, 'gemma3:4b', 'ATP stores energy');
-    });
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    const draft = await screen.findByRole('region', {name: 'Summary'});
+    await user.click(within(draft).getByRole('button', {name: 'Edit summary'}));
+    const box = within(draft).getByLabelText('Summary draft');
+    await user.clear(box);
+    await user.type(box, 'My words');
+    await user.click(within(draft).getByRole('button', {name: 'Save'}));
 
-    await user.click(screen.getByRole('button', {name: /explain selection/i}));
-    await waitFor(() => {
-      expect(mocks.explainSelection).toHaveBeenCalledWith(41, 'gemma3:4b', 'ATP stores energy');
-    });
-
-    await user.click(screen.getByRole('button', {name: /draft flashcards/i}));
-    await waitFor(() => {
-      expect(mocks.draftFlashcards).toHaveBeenCalledWith(41, 'gemma3:4b', 'ATP stores energy');
-    });
+    await waitFor(() => expect(mocks.saveNoteSummary).toHaveBeenCalledWith(41, 'My words', 'h1'));
   });
 
-  it('shows a message instead of calling bindings when selection is empty', async () => {
+  it('drops the draft with Dismiss and saves nothing', async () => {
     const user = userEvent.setup();
-    render(<AIPanel noteId={41} open ollamaReady selection="" onClose={() => {}} />);
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
 
-    await user.click(await screen.findByRole('button', {name: /summarize selection/i}));
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    const draft = await screen.findByRole('region', {name: 'Summary'});
+    await user.click(within(draft).getByRole('button', {name: 'Dismiss'}));
+
+    expect(screen.queryByRole('region', {name: 'Summary'})).not.toBeInTheDocument();
+    expect(mocks.saveNoteSummary).not.toHaveBeenCalled();
+  });
+
+  it('warns that saving replaces the summary the note already has', async () => {
+    mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Saved before', Stale: false});
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    const draft = await screen.findByRole('region', {name: 'Summary'});
+
+    expect(within(draft).getByText(/saving replaces the one in the Summaries tab/i)).toBeInTheDocument();
+    expect(screen.queryByText('Saved before')).not.toBeInTheDocument();
+  });
+
+  it('does not carry a draft over to another note', async () => {
+    const user = userEvent.setup();
+    const {rerender} = render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    await screen.findByRole('region', {name: 'Summary'});
+
+    rerender(<AIPanel noteId={42} open ollamaReady onClose={() => {}} />);
+    expect(screen.queryByRole('region', {name: 'Summary'})).not.toBeInTheDocument();
+  });
+
+  it('keeps the draft, its edits and the suggested cards while the panel is closed', async () => {
+    const user = userEvent.setup();
+    const props = {noteId: 41, ollamaReady: true, selection: 'Selected', onClose: () => {}};
+    const {rerender} = render(<AIPanel {...props} open />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    const draft = await screen.findByRole('region', {name: 'Summary'});
+    await user.click(within(draft).getByRole('button', {name: 'Edit summary'}));
+    const box = within(draft).getByLabelText('Summary draft');
+    await user.clear(box);
+    await user.type(box, 'My words');
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+    await screen.findByRole('group', {name: 'Suggested card: Term'});
+
+    rerender(<AIPanel {...props} open={false} />);
+    rerender(<AIPanel {...props} open />);
+
+    expect(screen.getByLabelText('Summary draft')).toHaveValue('My words');
+    expect(screen.getByRole('group', {name: 'Suggested card: Term'})).toBeInTheDocument();
+  });
+
+  it('keeps a reply that arrives while the panel is closed and does not start a second run', async () => {
+    let resolve!: (value: {NoteID: number; Markdown: string; SourceHash: string}) => void;
+    mocks.draftNoteSummary.mockReturnValue(new Promise((r) => (resolve = r)));
+    const user = userEvent.setup();
+    const props = {noteId: 41, ollamaReady: true, onClose: () => {}};
+    const {rerender} = render(<AIPanel {...props} open />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    rerender(<AIPanel {...props} open={false} />);
+    rerender(<AIPanel {...props} open />);
+
+    expect(screen.getByRole('button', {name: 'Summarize note'})).toBeDisabled();
+
+    resolve({NoteID: 41, Markdown: 'Late draft', SourceHash: 'h2'});
+    expect(await screen.findByText('Late draft')).toBeInTheDocument();
+  });
+
+  it('drops the reply of an earlier run once the note changed and a newer run has started', async () => {
+    let resolveOld!: (value: {NoteID: number; Markdown: string; SourceHash: string}) => void;
+    mocks.draftNoteSummary
+      .mockReturnValueOnce(new Promise((r) => (resolveOld = r)))
+      .mockResolvedValueOnce({NoteID: 41, Markdown: 'New draft', SourceHash: 'h2'});
+    const user = userEvent.setup();
+    const props = {ollamaReady: true, onClose: () => {}};
+    const {rerender} = render(<AIPanel {...props} noteId={41} open />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    rerender(<AIPanel {...props} noteId={42} open />);
+    rerender(<AIPanel {...props} noteId={41} open />);
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    expect(await screen.findByText('New draft')).toBeInTheDocument();
+
+    resolveOld({NoteID: 41, Markdown: 'Old draft', SourceHash: 'h1'});
+    await waitFor(() => expect(mocks.draftNoteSummary).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+
+    expect(screen.getByText('New draft')).toBeInTheDocument();
+    expect(screen.queryByText('Old draft')).not.toBeInTheDocument();
+  });
+
+  it('shows the error when the summary cannot be written', async () => {
+    mocks.draftNoteSummary.mockRejectedValue(new Error('Model is not installed.'));
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Model is not installed.');
+    expect(screen.getByRole('button', {name: 'Summarize note'})).toBeEnabled();
+  });
+});
+
+describe('AIPanel selection actions', () => {
+  it('summarizes and explains the selected text', async () => {
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="  ATP powers cells  " onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize selection'}));
+    await waitFor(() => expect(mocks.summarizeSelection).toHaveBeenCalledWith(41, 'gemma3:4b', 'ATP powers cells'));
+    expect(await screen.findByRole('region', {name: 'Selection summary'})).toHaveTextContent('Selection summary text');
+
+    await user.click(screen.getByRole('button', {name: 'Explain selection'}));
+    await waitFor(() => expect(mocks.explainSelection).toHaveBeenCalledWith(41, 'gemma3:4b', 'ATP powers cells'));
+    const explanation = await screen.findByRole('region', {name: 'Explanation'});
+    expect(explanation).toHaveTextContent('Explanation text');
+
+    await user.click(within(explanation).getByRole('button', {name: 'Dismiss'}));
+    expect(screen.queryByRole('region', {name: 'Explanation'})).not.toBeInTheDocument();
+  });
+
+  it('asks for a selection instead of calling the model without one', async () => {
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="   " onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize selection'}));
+
+    expect(await screen.findByText(/select text in the note/i)).toBeInTheDocument();
     expect(mocks.summarizeSelection).not.toHaveBeenCalled();
-    expect(screen.getByText(/select text in the note/i)).toBeInTheDocument();
   });
 
-  it('drafts flashcards from the note body when selection is empty', async () => {
+  it('runs what the selection toolbar asked for as it opens', async () => {
+    render(
+      <AIPanel
+        noteId={41}
+        open
+        ollamaReady
+        selection="ATP powers cells"
+        request={{action: 'summarize-selection', nonce: 1}}
+        onClose={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(mocks.summarizeSelection).toHaveBeenCalledWith(41, 'gemma3:4b', 'ATP powers cells'));
+    expect(mocks.summarizeSelection).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['summarize-selection', () => mocks.summarizeSelection],
+    ['flashcards', () => mocks.draftFlashcards],
+  ] as const)('waits for the saved model before a first-open %s request', async (action, target) => {
+    let resolveModel!: (model: string) => void;
+    mocks.selectedChatModel.mockReturnValue(new Promise<string>((r) => (resolveModel = r)));
+    render(
+      <AIPanel
+        noteId={41}
+        open
+        ollamaReady
+        selection="ATP powers cells"
+        request={{action, nonce: 1}}
+        onClose={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(mocks.selectedChatModel).toHaveBeenCalled());
+    expect(target()).not.toHaveBeenCalled();
+
+    resolveModel('qwen3:8b');
+
+    await waitFor(() => expect(target()).toHaveBeenCalledWith(41, 'qwen3:8b', 'ATP powers cells'));
+    expect(target()).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens on the chat tab, with focus on it, when the toolbar asks to chat', async () => {
+    render(<AIPanel noteId={41} open ollamaReady request={{action: 'chat', nonce: 2}} onClose={() => {}} />);
+
+    await waitFor(() => expect(screen.getByRole('tab', {name: 'Chat', selected: true})).toHaveFocus());
+  });
+});
+
+describe('AIPanel suggested flashcards', () => {
+  it('suggests cards that become flashcards only after Keep', async () => {
+    mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition\nQ: Second\nA: Other'});
+    const onFlashcardKept = vi.fn();
     const user = userEvent.setup();
     render(
       <AIPanel
         noteId={41}
         open
         ollamaReady
-        selection=""
-        noteBody="Mitochondria produce ATP."
+        selection="Selected concept"
         onClose={() => {}}
+        onFlashcardKept={onFlashcardKept}
       />,
     );
 
-    await user.click(await screen.findByRole('button', {name: /draft flashcards/i}));
-    await waitFor(() => {
-      expect(mocks.draftFlashcards).toHaveBeenCalledWith(41, 'gemma3:4b', 'Mitochondria produce ATP.');
-    });
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+
+    const first = await screen.findByRole('group', {name: 'Suggested card: Term'});
+    expect(mocks.draftFlashcards).toHaveBeenCalledWith(41, 'gemma3:4b', 'Selected concept');
+    expect(first).toHaveTextContent('Definition');
+    expect(screen.getByRole('group', {name: 'Suggested card: Second'})).toBeInTheDocument();
+    expect(mocks.createFlashcard).not.toHaveBeenCalled();
+
+    await user.click(within(first).getByRole('button', {name: 'Keep'}));
+
+    await waitFor(() => expect(mocks.createFlashcard).toHaveBeenCalledWith(41, 'Term', 'Definition'));
+    expect(mocks.createFlashcard).toHaveBeenCalledTimes(1);
+    expect(onFlashcardKept).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('group', {name: 'Suggested card: Term'})).not.toBeInTheDocument();
+    expect(screen.getByRole('group', {name: 'Suggested card: Second'})).toBeInTheDocument();
   });
 
-  it('calls UpdateNoteSummary when saving an edited summary', async () => {
-    mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Original summary', Stale: false});
+  it('drops a suggestion with Dismiss without creating a card', async () => {
     const user = userEvent.setup();
-    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+    render(<AIPanel noteId={41} open ollamaReady selection="Selected" onClose={() => {}} />);
 
-    expect(await screen.findByText('Original summary')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: /edit summary/i}));
-    const textarea = screen.getByRole('textbox', {name: 'Edit summary'});
-    await user.clear(textarea);
-    await user.type(textarea, 'Edited summary');
-    await user.click(screen.getByRole('button', {name: 'Save summary'}));
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+    const card = await screen.findByRole('group', {name: 'Suggested card: Term'});
+    await user.click(within(card).getByRole('button', {name: 'Dismiss'}));
 
-    await waitFor(() => {
-      expect(mocks.updateNoteSummary).toHaveBeenCalledWith(41, 'Edited summary');
-    });
+    expect(screen.queryByRole('region', {name: 'Suggested flashcards'})).not.toBeInTheDocument();
+    expect(mocks.createFlashcard).not.toHaveBeenCalled();
   });
 
+  it('suggests cards from the note body when nothing is selected', async () => {
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="" noteBody="  Body text for cards  " onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+
+    await waitFor(() => expect(mocks.draftFlashcards).toHaveBeenCalledWith(41, 'gemma3:4b', 'Body text for cards'));
+  });
+
+  it('shows what the model wrote when it cannot be read as cards', async () => {
+    mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Here are some ideas to study.'});
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="Selected" onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+
+    const section = await screen.findByRole('region', {name: 'Suggested flashcards'});
+    expect(section).toHaveTextContent('Here are some ideas to study.');
+    expect(within(section).queryByRole('button', {name: 'Keep'})).not.toBeInTheDocument();
+  });
+});
+
+describe('AIPanel progress', () => {
   it('shows progress text from ai:progress events without blocking the panel', async () => {
-    mocks.generateNoteSummary.mockImplementation(() => new Promise((resolve) => {
-      setTimeout(() => resolve({NoteID: 41, Markdown: 'Done', Stale: false}), 50);
-    }));
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+    await screen.findByRole('button', {name: 'Summarize note'});
+
+    emitWailsEvent('ai:progress', {phase: 'generate_summary', status: 'started'});
+    expect(await screen.findByText('Writing a summary…')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Close AI panel'})).toBeEnabled();
+
+    emitWailsEvent('ai:progress', {phase: 'generate_summary', status: 'done'});
+    await waitFor(() => expect(screen.queryByText('Writing a summary…')).not.toBeInTheDocument());
+  });
+
+  it('shows typing dots and a text placeholder while the model writes, announced once', async () => {
+    let resolve!: (value: {NoteID: number; Markdown: string; SourceHash: string}) => void;
+    mocks.draftNoteSummary.mockReturnValue(new Promise((r) => (resolve = r)));
     const user = userEvent.setup();
     render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
 
-    await user.click(await screen.findByRole('button', {name: /generate summary/i}));
-    emitWailsEvent('ai:progress', {phase: 'generate_summary', status: 'started'});
-    expect(await screen.findByText(/generating summary/i)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', {name: 'Summarize note'}));
 
-    await waitFor(() => {
-      expect(screen.getByText('Done')).toBeInTheDocument();
-    });
-    expect(screen.getByRole('complementary', {name: 'AI study panel'})).toBeInTheDocument();
+    const working = await screen.findByTestId('ai-panel-working');
+    const status = within(working).getByRole('status');
+    expect(status).toHaveTextContent('Writing a summary…');
+    expect(working.querySelector('.lb-dots')).toHaveAttribute('aria-hidden', 'true');
+    expect(working.querySelector('.lb-sk')).toHaveAttribute('aria-hidden', 'true');
+    expect(working.querySelectorAll('.lb-skl')).toHaveLength(4);
+
+    resolve({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
+
+    expect(await screen.findByText('Draft summary')).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-panel-working')).not.toBeInTheDocument();
   });
 });
 
 describe('AIPanel untrusted markdown', () => {
-  it('does not produce a navigable javascript href from summary markdown', async () => {
-    mocks.getNoteSummary.mockResolvedValue({
-      NoteID: 41,
-      Markdown: '[pwn](javascript:alert(1))',
-      Stale: false,
-    });
+  it('does not produce a navigable javascript href from a summary draft', async () => {
+    mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '[pwn](javascript:alert(1))', SourceHash: 'h'});
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
 
-    render(<AIPanel noteId={41} open ollamaReady={false} onClose={() => {}} />);
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    await screen.findByText(/pwn/);
 
-    expect(await screen.findByText(/pwn/)).toBeInTheDocument();
-    const panel = screen.getByRole('complementary', {name: 'AI study panel'});
+    const panel = screen.getByRole('complementary', {name: 'Study with AI'});
     expect(panel.querySelector('a[href^="javascript:"]')).toBeNull();
     expect(panel.innerHTML).not.toMatch(/javascript:/i);
   });
 });
 
-describe('Titlebar Ollama status', () => {
-  it('shows offline status when Ollama is not ready', () => {
+describe('Titlebar', () => {
+  // Models are switched in the chats and in Settings, and Settings says
+  // whether local AI is running: the title bar carries neither.
+  it('has no chat model picker and no local AI status', async () => {
     render(
-      <Titlebar
-        openTabs={[]}
-        onCloseTab={() => {}}
-        theme="dark"
-        onSelectTab={() => {}}
-        onToggleTheme={() => {}}
-        ollamaReady={false}
-      />,
+      <Titlebar openTabs={[]} onCloseTab={() => {}} theme="dark" onSelectTab={() => {}} onToggleTheme={() => {}} />,
     );
 
-    const status = screen.getByLabelText('Local AI on standby');
-    expect(status).toBeInTheDocument();
-    expect(status.parentElement?.className ?? '').not.toMatch(/\bhidden\b/);
-  });
-
-  it('shows a running status when Ollama is ready', () => {
-    render(
-      <Titlebar
-        openTabs={[]}
-        onCloseTab={() => {}}
-        theme="dark"
-        onSelectTab={() => {}}
-        onToggleTheme={() => {}}
-        ollamaReady
-      />,
-    );
-
-    expect(screen.getByLabelText('Local AI running')).toBeInTheDocument();
-  });
-
-  it('shows a corner chat model picker', async () => {
-    render(
-      <Titlebar
-        openTabs={[]}
-        onCloseTab={() => {}}
-        theme="dark"
-        onSelectTab={() => {}}
-        onToggleTheme={() => {}}
-      />,
-    );
-
-    expect(await screen.findByRole('button', {name: /^Chat model/})).toHaveTextContent('gemma3:4b');
+    expect(screen.getByRole('button', {name: 'Switch theme'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /^Chat model/})).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Local AI/)).not.toBeInTheDocument();
+    expect(mocks.listChatModelChoices).not.toHaveBeenCalled();
   });
 });

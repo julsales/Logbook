@@ -18,8 +18,10 @@ import (
 	"logbook/internal/ingest"
 	"logbook/internal/ml/enemstudy"
 	"logbook/internal/ml/studystats"
+	"logbook/internal/notebooks"
 	"logbook/internal/notes"
 	"logbook/internal/platform"
+	"logbook/internal/preferences"
 	"logbook/internal/quizzes"
 	"logbook/internal/rag"
 	"logbook/internal/review"
@@ -47,14 +49,17 @@ type App struct {
 	chat          *chat.Service
 	enemStudy     *enemstudy.Service
 	export        *export.Service
+	folderImports *appinfra.FolderImports
 	flashcards    *flashcards.Service
 	generalchat   *generalchat.Service
 	ingest        *ingest.Service
 	logger        *slog.Logger
 	models        *ai.ModelManager
+	notebooks     *notebooks.Service
 	notes         *notes.Service
 	ops           *appinfra.Operations
 	picked        *appinfra.PickedPaths
+	preferences   *preferences.Store
 	quizzes       *quizzes.Service
 	rag           *rag.Service
 	ragSync       *rag.AutoSync
@@ -120,9 +125,11 @@ func newApp(logger *slog.Logger) *App {
 		flashcards:    flashcardService,
 		generalchat:   generalChatService,
 		ingest:        ingest.NewService(noteService, workspaces),
+		notebooks:     notebooks.NewService(workspaces, noteService),
 		logger:        logger,
 		notes:         noteService,
 		picked:        appinfra.NewPickedPaths(),
+		preferences:   newPreferencesStore(),
 		quizzes:       quizService,
 		rag:           ragService,
 		ragSync:       ragSync,
@@ -159,6 +166,7 @@ func newApp(logger *slog.Logger) *App {
 	enemStudy.SetEmit(app.emitEvent)
 	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)
+	app.folderImports = appinfra.NewFolderImports(app.ops, app.ingest)
 	app.sourceImports = appinfra.NewSourceImports(app.ops, sourcedocsService, app.ensureWorkspaceForImport, platform.PickPDFImportFile)
 	app.models = ai.NewModelManager(logger, func(event string, payload map[string]any) {
 		app.emitEvent(event, payload)
@@ -664,6 +672,15 @@ func (a *App) ListDueCards(limit int) ([]review.DueCard, error) {
 	return a.review.ListDue(limit)
 }
 
+func (a *App) ListDueCardsForNotes(noteIDs []int64, limit int) ([]review.DueCard, error) {
+	return a.review.ListDueForNotes(noteIDs, limit)
+}
+
+// CountDueCardsByNote counts the due cards of each note, however many there are.
+func (a *App) CountDueCardsByNote() (map[int64]int, error) {
+	return a.review.CountDueByNote()
+}
+
 func (a *App) RateCard(reviewItemID int64, rating string) (review.DueCard, error) {
 	return a.review.Rate(reviewItemID, rating)
 }
@@ -917,6 +934,18 @@ func (a *App) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summa
 
 func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
 	return a.aiStudy.UpdateNoteSummary(noteID, markdown)
+}
+
+func (a *App) DraftNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
+	return a.aiStudy.DraftNoteSummary(noteID, modelID)
+}
+
+func (a *App) SaveNoteSummary(noteID int64, markdown string, sourceHash string) (summaries.Summary, error) {
+	return a.aiStudy.SaveNoteSummary(noteID, markdown, sourceHash)
+}
+
+func (a *App) DeleteNoteSummary(noteID int64) error {
+	return a.aiStudy.DeleteNoteSummary(noteID)
 }
 
 func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {

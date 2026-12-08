@@ -1,60 +1,14 @@
-@import "tailwindcss";
-
-:root {
-  /* Native controls (select popups, scrollbars) follow the app theme. */
-  color-scheme: light;
-  --paper-base: #f5f0e8;
-  --paper-surface: #f0ebe0;
-  --paper-elevated: #ebe5d8;
-  --paper-border: #e0d8c8;
-  --ink-primary: #2c2416;
-  --ink-secondary: #6b5e4a;
-  --ink-muted: #8A7C68;
-  --desk-base: #232a2e;
-  --desk-surface: #2d353b;
-  --desk-elevated: #343f44;
-  --desk-border: #3a464c;
-  --lamp-primary: #d3c6aa;
-  --lamp-secondary: #a5afa8;
-  --lamp-muted: #7A8A85;
-  --accent-green: #a7c080;
-  --accent-amber: #d4a574;
-  --accent-red: #e67e80;
-  --accent-blue: #7fbbb3;
-  --bg: var(--paper-base);
-  --surface: var(--paper-surface);
-  --elevated: var(--paper-elevated);
-  --border: var(--paper-border);
-  --text: var(--ink-primary);
-  --text-secondary: var(--ink-secondary);
-  --text-muted: var(--ink-muted);
-  --primary: var(--ink-primary);
-  --success: var(--accent-green);
-  --warning: var(--accent-amber);
-  --danger: var(--accent-red);
-  --info: var(--accent-blue);
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --shadow-1: 0 1px 2px rgba(44, 36, 22, 0.04), 0 1px 3px rgba(44, 36, 22, 0.06);
-  --shadow-2: 0 4px 16px rgba(44, 36, 22, 0.10), 0 1px 4px rgba(44, 36, 22, 0.08);
-  --shadow-3: 0 8px 32px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.24);
-}
-
-[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: var(--desk-base);
-  --surface: var(--desk-surface);
-  --elevated: var(--desk-elevated);
-  --border: var(--desk-border);
-  --text: var(--lamp-primary);
-  --text-secondary: var(--lamp-secondary);
-  --text-muted: var(--lamp-muted);
-  --primary: var(--accent-green);
-}
+@import 'tailwindcss';
+@import './styles/tokens.css';
+@import './styles/ui.css';
+@import './styles/library.css';
+@import './styles/note.css';
+@import './styles/study.css';
 
 /* Machine strings: model IDs, file paths, JSON. Named so components do not
    repeat the font stack. */
 .machine-text {
-  font-family: var(--font-mono);
+  font-family: var(--mono);
 }
 
 /* A row meeting the edge of a scroll well should read as "more below" rather
@@ -74,9 +28,15 @@
 }
 
 @keyframes progress-sweep {
-  0% { margin-left: 0; }
-  50% { margin-left: 65%; }
-  100% { margin-left: 0; }
+  0% {
+    margin-left: 0;
+  }
+  50% {
+    margin-left: 65%;
+  }
+  100% {
+    margin-left: 0;
+  }
 }
 
 html,
@@ -87,16 +47,22 @@ body,
 }
 
 html {
-  background: #232a2e;
+  background: var(--bg);
 }
 
 body {
   overflow: hidden;
-  color: #d3c6aa;
-  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+  color: var(--text);
+  font-family: var(--ui);
+}
+
+h1,
+h2 {
+  font-family: var(--note);
 }
 
 .markdown-body {
+  font-family: var(--note);
   color: var(--text);
   line-height: 1.7;
 }
@@ -107,7 +73,7 @@ body {
 .markdown-body h4,
 .markdown-body h5,
 .markdown-body h6 {
-  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+  font-family: var(--note);
   font-weight: 600;
   margin: 0 0 0.5rem;
   color: var(--text);
@@ -143,12 +109,12 @@ body {
 }
 
 .markdown-body a:hover {
-  color: var(--warning);
+  color: var(--accent-h);
   text-decoration: underline;
 }
 
 .markdown-body code {
-  font-family: var(--font-mono);
+  font-family: var(--mono);
   font-size: 0.875rem;
   background: var(--surface);
   padding: 0.125rem 0.375rem;
@@ -156,14 +122,14 @@ body {
 }
 
 .markdown-body pre.code-block {
-  font-family: var(--font-mono);
+  font-family: var(--mono);
   font-size: 0.875rem;
   line-height: 1.6;
   background: var(--surface);
   color: var(--text);
   padding: 1rem;
   border-radius: 6px;
-  border-left: 3px solid var(--warning);
+  border-left: 3px solid var(--margin);
   margin: 0 0 1.5rem;
   overflow-x: auto;
 }
@@ -237,7 +203,7 @@ body {
 
 .paper-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: var(--warning) var(--surface);
+  scrollbar-color: var(--line) var(--surface);
 }
 
 .paper-scrollbar::-webkit-scrollbar {
@@ -249,13 +215,13 @@ body {
 }
 
 .paper-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--warning);
+  background: var(--line);
   border-radius: 999px;
 }
 
 .chat-scrollbar {
   scrollbar-width: auto;
-  scrollbar-color: var(--warning) var(--surface);
+  scrollbar-color: var(--line) var(--surface);
   scrollbar-gutter: stable;
 }
 
@@ -268,41 +234,17 @@ body {
 }
 
 .chat-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--warning);
+  background: var(--line);
   border-radius: 999px;
   border: 2px solid var(--surface);
 }
 
 .chat-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--primary);
+  background: var(--text2);
 }
 
 .paper-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--primary);
-}
-
-.chat-scrollbar {
-  scrollbar-width: auto;
-  scrollbar-color: var(--warning) var(--surface);
-  scrollbar-gutter: stable;
-}
-
-.chat-scrollbar::-webkit-scrollbar {
-  width: 12px;
-}
-
-.chat-scrollbar::-webkit-scrollbar-track {
-  background: var(--surface);
-}
-
-.chat-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--warning);
-  border-radius: 999px;
-  border: 2px solid var(--surface);
-}
-
-.chat-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--primary);
+  background: var(--text2);
 }
 
 .model-catalog-scroll {
@@ -311,7 +253,7 @@ body {
 
 .live-markdown-editor {
   color: var(--text);
-  font-family: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
+  font-family: var(--note);
   font-size: 1.125rem;
   line-height: 1.7;
 }
@@ -376,7 +318,7 @@ body {
 .live-markdown-editor .cm-md-inline-code {
   border-radius: 4px;
   background: var(--surface);
-  font-family: var(--font-mono);
+  font-family: var(--mono);
   font-size: 0.875rem;
   padding: 0.125rem 0.375rem;
 }
@@ -398,6 +340,10 @@ body {
   font-weight: 400;
 }
 
+.live-markdown-editor .cm-md-highlight {
+  border-radius: 2px;
+  background: var(--sel);
+}
 
 .live-markdown-editor .cm-md-strikethrough {
   text-decoration: line-through;
@@ -406,9 +352,9 @@ body {
 
 .live-markdown-editor .cm-md-code-block {
   background: var(--surface);
-  border-left: 3px solid var(--warning);
+  border-left: 3px solid var(--margin);
   color: var(--text);
-  font-family: var(--font-mono);
+  font-family: var(--mono);
   font-size: 0.875rem;
   padding: 0.125rem 0.75rem;
 }
@@ -459,7 +405,7 @@ body {
 .live-markdown-editor .cm-md-task::before {
   position: absolute;
   content: '☑';
-  color: var(--success);
+  color: var(--ok-text);
   font-size: 0.9rem;
 }
 
@@ -507,7 +453,7 @@ body {
 .live-markdown-editor .cm-md-table {
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   border-left: 3px solid var(--border);
-  font-family: var(--font-mono);
+  font-family: var(--mono);
   font-size: 0.875rem;
   padding: 0.125rem 0.75rem;
 }
@@ -516,9 +462,10 @@ body {
   color: var(--text-muted);
 }
 
-
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -527,11 +474,27 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--info);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The message box is one control: the ring goes around the box, not the
+   field inside it. */
+.lb-cbox textarea:focus-visible {
+  outline: none;
+}
+.lb-cbox:has(textarea:focus-visible) {
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

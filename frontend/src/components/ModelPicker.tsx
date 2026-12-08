@@ -1,7 +1,16 @@
 import {useEffect, useRef, useState} from 'react';
+import type {KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {ListChatModelChoices, SelectedChatModel, SetSelectedChatModel} from '../../wailsjs/go/main/App';
-import {modelPickerButton, modelPickerFooterButton, modelPickerGroupLabel, modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive, statusDotMissing} from './classes';
-import {AI_LANGUAGE_EVENT, CHAT_MODEL_EVENT, emitChatModelChange, emitChatModelInstall, type ChatModelChoice} from '../lib/chatModel';
+import {Icon} from './ui/Icon';
+import {Loading, SkeletonRows} from './ui/Skeleton';
+import {
+  AI_LANGUAGE_EVENT,
+  CHAT_MODEL_EVENT,
+  emitChatModelChange,
+  emitChatModelInstall,
+  fitText,
+  type ChatModelChoice,
+} from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
 
@@ -17,11 +26,14 @@ function normalizeChoice(raw: unknown): ChatModelChoice | null {
     installed: Boolean(rec.installed ?? rec.Installed ?? false),
     summary: String(rec.summary ?? rec.Summary ?? ''),
     weightGB: Number(rec.weightGB ?? rec.WeightGB ?? 0),
+    needsGB: Number(rec.needsGB ?? rec.NeedsGB ?? 0),
+    budgetGB: Number(rec.budgetGB ?? rec.BudgetGB ?? 0),
+    budgetSource: String(rec.budgetSource ?? rec.BudgetSource ?? '') === 'gpu' ? 'gpu' : 'ram',
   };
 }
 
-// The chip is where selection actually happens, so it uses the same grouping
-// the Settings library uses instead of one flat stack of tags.
+// The chip is where selection happens, so it uses the same grouping the
+// Settings library uses instead of one flat stack of tags.
 function formatWeight(gb: number): string {
   if (!Number.isFinite(gb) || gb <= 0) return '';
   return `${gb.toFixed(1)} GB`;
@@ -36,10 +48,16 @@ function groupChoices(choices: ChatModelChoice[]) {
   return groups.filter((group) => group.items.length > 0);
 }
 
+/**
+ * The chat model, as a chip under a chat box: the list opens upwards. It is
+ * the one place a model is switched outside Settings.
+ */
 export function ModelPicker() {
   const [open, setOpen] = useState(false);
   const [modelID, setModelID] = useState('');
   const [choices, setChoices] = useState<ChatModelChoice[]>([]);
+  /** False until the models were read once: an open list shows it is loading. */
+  const [loaded, setLoaded] = useState(false);
   const [chooseError, setChooseError] = useState('');
   const [pullPercent, setPullPercent] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -53,19 +71,19 @@ export function ModelPicker() {
     async function load() {
       const epoch = ++loadEpoch;
       try {
-        const [selected, rawChoices] = await Promise.all([
-          SelectedChatModel(),
-          ListChatModelChoices(),
-        ]);
+        const [selected, rawChoices] = await Promise.all([SelectedChatModel(), ListChatModelChoices()]);
         if (!active || epoch !== loadEpoch) return;
         setModelID(String(selected ?? ''));
-        setChoices((rawChoices ?? []).map(normalizeChoice).filter((choice): choice is ChatModelChoice => choice !== null));
+        setChoices(
+          (rawChoices ?? []).map(normalizeChoice).filter((choice): choice is ChatModelChoice => choice !== null),
+        );
       } catch {
         if (active && epoch === loadEpoch) {
           setModelID('');
           setChoices([]);
         }
       }
+      if (active) setLoaded(true);
     }
 
     void load();
@@ -76,18 +94,21 @@ export function ModelPicker() {
     function onWorkspaceOpened() {
       void load();
     }
-    const unsubscribePull = onWailsEvent<{model?: string; status?: string; completed?: number; total?: number}>('model:pull', (payload) => {
-      const status = String(payload?.status ?? '');
-      if (status === 'done' || status === 'error' || status === 'canceled') {
-        setPullPercent(null);
-        void load();
-        return;
-      }
-      if (String(payload?.model ?? '') !== selectedRef.current) return;
-      const total = Number(payload?.total ?? 0);
-      const completed = Number(payload?.completed ?? 0);
-      setPullPercent(total > 0 ? Math.round((completed / total) * 100) : -1);
-    });
+    const unsubscribePull = onWailsEvent<{model?: string; status?: string; completed?: number; total?: number}>(
+      'model:pull',
+      (payload) => {
+        const status = String(payload?.status ?? '');
+        if (status === 'done' || status === 'error' || status === 'canceled') {
+          setPullPercent(null);
+          void load();
+          return;
+        }
+        if (String(payload?.model ?? '') !== selectedRef.current) return;
+        const total = Number(payload?.total ?? 0);
+        const completed = Number(payload?.completed ?? 0);
+        setPullPercent(total > 0 ? Math.round((completed / total) * 100) : -1);
+      },
+    );
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     window.addEventListener(WORKSPACE_OPENED_EVENT, onWorkspaceOpened);
     window.addEventListener(AI_LANGUAGE_EVENT, onWorkspaceOpened);
@@ -108,7 +129,10 @@ export function ModelPicker() {
       }
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      // Focus goes back to the button that opened the list.
+      rootRef.current?.querySelector<HTMLElement>('[aria-haspopup="listbox"]')?.focus();
     }
     const focusTarget = optionRefs.current.get(modelID);
     if (focusTarget) focusTarget.focus();
@@ -141,7 +165,12 @@ export function ModelPicker() {
     const order = groupChoices(choices).flatMap((group) => group.items.map((item) => item.id));
     if (order.length === 0) return;
     const current = order.indexOf(from);
-    const next = delta === 0 ? 0 : delta === Infinity ? order.length - 1 : Math.min(Math.max(current + delta, 0), order.length - 1);
+    const next =
+      delta === 0
+        ? 0
+        : delta === Infinity
+          ? order.length - 1
+          : Math.min(Math.max(current + delta, 0), order.length - 1);
     optionRefs.current.get(order[next])?.focus();
   }
 
@@ -153,10 +182,28 @@ export function ModelPicker() {
   const missing = Boolean(modelID) && choices.length > 0 && selected !== undefined && !selected.installed;
   const pulling = pullPercent !== null && missing;
 
+  const anyMissing = choices.some((choice) => !choice.installed);
+
+  function onOptionKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, id: string) {
+    const delta =
+      event.key === 'ArrowDown'
+        ? 1
+        : event.key === 'ArrowUp'
+          ? -1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? Infinity
+              : null;
+    if (delta === null) return;
+    event.preventDefault();
+    moveFocus(id, delta);
+  }
+
   return (
-    <div className="relative shrink-0" ref={rootRef}>
+    <div className="lb-mpw" ref={rootRef}>
       <button
-        className={modelPickerButton}
+        className="lb-chip"
         type="button"
         aria-label={`Chat model ${modelID || 'not chosen'}${pulling ? ', downloading' : missing ? ', not on this machine yet' : ''}`}
         aria-haspopup="listbox"
@@ -164,89 +211,106 @@ export function ModelPicker() {
         aria-describedby={missing ? 'chat-model-state' : undefined}
         onClick={() => setOpen((current) => !current)}
       >
-        {missing ? <span className={statusDotMissing} aria-hidden="true" /> : null}
+        {missing ? <span className="lb-mpdot" aria-hidden="true" /> : null}
         <span className="machine-text truncate">{label}</span>
         {pulling ? (
-          <span className="shrink-0 tabular-nums text-[0.625rem] text-[var(--text-secondary)]" aria-live="polite">
+          <span className="lb-mpst" aria-live="polite">
             {pullPercent !== null && pullPercent >= 0 ? `${pullPercent}%` : 'downloading'}
           </span>
         ) : missing ? (
-          <span className="shrink-0 text-[0.625rem] text-[var(--text-secondary)]">not here</span>
+          <span className="lb-mpst">not here</span>
         ) : null}
-        <svg aria-hidden="true" className="h-3 w-3 shrink-0 text-[var(--text-muted)]" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 4.5 6 8l3-3.5" />
-        </svg>
+        <Icon name="chevronDown" small />
       </button>
-      {missing ? <span className="sr-only" id="chat-model-state">Not on this machine yet</span> : null}
+      {missing ? (
+        <span className="sr-only" id="chat-model-state">
+          Not on this machine yet
+        </span>
+      ) : null}
       {open ? (
-        <div className={modelPickerMenu}>
-          <ul className={modelPickerList} role="listbox" aria-label="Chat models">
-          {chooseError ? (
-            <li className="px-2 py-1.5 text-[0.75rem] text-[var(--danger)]" role="alert">{chooseError}</li>
-          ) : null}
-          {choices.length === 0 ? (
-            <li className="px-2 py-1.5 text-[0.75rem] text-[var(--text-muted)]">No catalog models.</li>
-          ) : (
-            groupChoices(choices).map((group) => (
-              <li key={group.label}>
-                <p className={modelPickerGroupLabel}>{group.label}</p>
-                <ul role="group" aria-label={group.label}>
-                  {group.items.map((choice) => {
-                    const selected = choice.id === modelID;
-                    return (
-                      <li key={choice.id}>
-                        <button
-                          className={`${modelPickerOption} ${selected ? modelPickerOptionActive : ''}`}
-                          type="button"
-                          role="option"
-                          aria-selected={selected}
-                          ref={(node) => {
-                            if (node) optionRefs.current.set(choice.id, node);
-                            else optionRefs.current.delete(choice.id);
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'ArrowDown') { event.preventDefault(); moveFocus(choice.id, 1); }
-                            if (event.key === 'ArrowUp') { event.preventDefault(); moveFocus(choice.id, -1); }
-                            if (event.key === 'Home') { event.preventDefault(); moveFocus(choice.id, 0); }
-                            if (event.key === 'End') { event.preventDefault(); moveFocus(choice.id, Infinity); }
-                          }}
-                          onClick={() => { void choose(choice.id); }}
-                        >
-                          <span className="machine-text font-semibold">
-                            {choice.id}
-                            {selected ? (
-                              <span className="ml-1.5 text-[0.6875rem] font-normal text-[var(--text-secondary)]">
-                                {choice.installed ? 'Using this' : 'Waiting for download'}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="flex items-center gap-1.5 text-[0.6875rem] text-[var(--text-secondary)]">
-                            {choice.installed ? null : <span className={statusDotMissing} aria-hidden="true" />}
-                            <span className="truncate">
-                              {[choice.summary, formatWeight(choice.weightGB), choice.installed ? 'On this machine' : 'Not on this machine yet']
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+        <div className="lb-mp">
+          <ul className="lb-mpl" role="listbox" aria-label="Chat models">
+            {chooseError ? (
+              <li className="lb-mpnote bad" role="alert">
+                {chooseError}
               </li>
-            ))
-          )}
+            ) : null}
+            {!loaded ? (
+              <li>
+                <Loading label="Loading models…">
+                  <SkeletonRows rows={3} />
+                </Loading>
+              </li>
+            ) : choices.length === 0 ? (
+              <li className="lb-mpnote">No catalog models.</li>
+            ) : (
+              groupChoices(choices).map((group) => (
+                <li key={group.label}>
+                  <p className="lb-mpg">{group.label}</p>
+                  <ul role="group" aria-label={group.label}>
+                    {group.items.map((choice) => {
+                      const selected = choice.id === modelID;
+                      return (
+                        <li key={choice.id}>
+                          <button
+                            className="lb-mpo"
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            ref={(node) => {
+                              if (node) optionRefs.current.set(choice.id, node);
+                              else optionRefs.current.delete(choice.id);
+                            }}
+                            onKeyDown={(event) => onOptionKeyDown(event, choice.id)}
+                            onClick={() => {
+                              void choose(choice.id);
+                            }}
+                          >
+                            <span className="lb-mpn">
+                              <span className="machine-text">{choice.id}</span>
+                              {selected ? (
+                                <span className="lb-mpcur">
+                                  <Icon name="check" small />
+                                  {choice.installed ? 'Using this' : 'Waiting for download'}
+                                </span>
+                              ) : null}
+                            </span>
+                            {choice.summary ? <span className="lb-mpd">{choice.summary}</span> : null}
+                            <span className="lb-mpd">
+                              {[formatWeight(choice.weightGB), fitText(choice)].filter(Boolean).join(' · ')}
+                            </span>
+                            <span className="lb-mpd lb-mpi">
+                              {choice.installed ? null : <span className="lb-mpdot" aria-hidden="true" />}
+                              {choice.installed ? 'On this machine' : 'Not on this machine yet'}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              ))
+            )}
           </ul>
+          {anyMissing ? (
+            <p className="lb-mpleg">
+              <span className="lb-mpdot" aria-hidden="true" />
+              <span>Not on this machine yet. Choose it here, then download it in Settings.</span>
+            </p>
+          ) : null}
           {missing ? (
             <button
-              className={modelPickerFooterButton}
+              className="lb-mpf"
               type="button"
               onClick={() => {
                 setOpen(false);
                 emitChatModelInstall();
               }}
             >
-              Download <span className="machine-text">{modelID}</span> in Settings
+              <Icon name="download" small />
+              <span>
+                Download <span className="machine-text">{modelID}</span> in Settings
+              </span>
             </button>
           ) : null}
         </div>

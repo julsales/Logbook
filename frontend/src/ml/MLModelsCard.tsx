@@ -14,10 +14,20 @@ import {
   settingsInlineButton,
 } from '../components/classes';
 import {MLBadge} from './MLBadge';
-import {cancelENEMModelDownload, setENEMModelError, startENEMModelDownload, useENEMModelDownload} from './enemModelDownload';
+import {
+  cancelENEMModelDownload,
+  setENEMModelError,
+  startENEMModelDownload,
+  useENEMModelDownload,
+} from './enemModelDownload';
 import {useENEMModel} from './useENEMModel';
 import {useSocraticModel} from './socraticModel';
-import {cancelSocraticModelDownload, setSocraticModelError, startSocraticModelDownload, useSocraticModelDownload} from './socraticModelDownload';
+import {
+  cancelSocraticModelDownload,
+  setSocraticModelError,
+  startSocraticModelDownload,
+  useSocraticModelDownload,
+} from './socraticModelDownload';
 
 /**
  * The downloadable predictive models of the ML track, next to the chat model
@@ -26,8 +36,12 @@ import {cancelSocraticModelDownload, setSocraticModelError, startSocraticModelDo
 export function MLModelsCard() {
   return (
     <div className={settingsCard}>
-      <h4 className={`${settingsCardHeader} flex items-center gap-1.5`}>Predictive models <MLBadge /></h4>
-      <p className={settingHint}>Machine learning models trained for Logbook. Each one adds its feature only after you download it.</p>
+      <h3 className={`${settingsCardHeader} flex items-center gap-1.5`}>
+        Predictive models <MLBadge />
+      </h3>
+      <p className={settingHint}>
+        Machine learning models trained for Logbook. Each one adds its feature only after you download it.
+      </p>
       <ENEMModelRow />
       <SocraticModelRow />
     </div>
@@ -60,16 +74,40 @@ function ENEMModelRow() {
               ? `Installed (${model.classifier}, ${model.questions} ENEM questions). Quizzes and flashcards can generate questions based on ENEM, and reviews show ENEM progress.`
               : 'Checks whether questions generated from ENEM are valid (questao_valida classifier). Adds “Generate from ENEM questions” to quizzes and flashcards, and ENEM progress to reviews.'}
           </span>
-          {!model.installed && !model.published ? <span className={settingDesc}>Not published yet: the model is still being trained.</span> : null}
-          {error ? <span className={`${settingDesc} text-[var(--danger)]`} role="alert">{error}</span> : null}
+          {!model.installed && !model.published ? (
+            <span className={settingDesc}>Not published yet: the model is still being trained.</span>
+          ) : null}
+          {error ? (
+            <span className={`${settingDesc} text-[var(--bad-text)]`} role="alert">
+              {error}
+            </span>
+          ) : null}
         </div>
         {busy ? (
           <span className="flex items-center gap-2">
-            <span className="text-[0.6875rem] text-[var(--text-secondary)]" aria-live="polite">Downloading…</span>
-            <button className={settingsInlineButton} type="button" aria-label="Stop downloading the ENEM model" onClick={cancelENEMModelDownload}>Stop</button>
+            <span className="text-[0.8125rem] text-[var(--text-secondary)]" aria-live="polite">
+              Downloading…
+            </span>
+            <button
+              className={settingsInlineButton}
+              type="button"
+              aria-label="Stop downloading the ENEM model"
+              onClick={cancelENEMModelDownload}
+            >
+              Stop
+            </button>
           </span>
         ) : model.installed ? (
-          <button className={settingsInlineButton} type="button" aria-label="Remove the ENEM model" onClick={() => { void remove(); }}>Remove</button>
+          <button
+            className={settingsInlineButton}
+            type="button"
+            aria-label="Remove the ENEM model"
+            onClick={() => {
+              void remove();
+            }}
+          >
+            Remove
+          </button>
         ) : (
           <button
             className={modelDownloadButton}
@@ -77,7 +115,9 @@ function ENEMModelRow() {
             aria-label="Download the ENEM model"
             disabled={!model.published}
             title={model.published ? 'Download the ENEM model' : 'Not published yet'}
-            onClick={() => { void startENEMModelDownload(); }}
+            onClick={() => {
+              void startENEMModelDownload();
+            }}
           >
             <DownloadIcon />
             Download
@@ -130,16 +170,40 @@ function SocraticModelRow() {
               ? 'Installed. Socratic mode in chat uses this model.'
               : `A tutor model fine-tuned to answer with guiding questions (Qwen3-1.7B, about ${model.weightGB || 1.4} GB). Socratic mode in chat uses it instead of the selected chat model.`}
           </span>
-          {!model.installed && !model.published ? <span className={settingDesc}>Not published yet: the model is still being trained.</span> : null}
-          {error ? <span className={`${settingDesc} text-[var(--danger)]`} role="alert">{error}</span> : null}
+          {!model.installed && !model.published ? (
+            <span className={settingDesc}>Not published yet: the model is still being trained.</span>
+          ) : null}
+          {error ? (
+            <span className={`${settingDesc} text-[var(--bad-text)]`} role="alert">
+              {error}
+            </span>
+          ) : null}
         </div>
         {busy ? (
           <span className="flex items-center gap-2">
-            <span className="text-[0.6875rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">{percent >= 0 ? `${percent}%` : 'Downloading…'}</span>
-            <button className={settingsInlineButton} type="button" aria-label="Stop downloading the Socratic model" onClick={cancelSocraticModelDownload}>Stop</button>
+            <span className="text-[0.8125rem] tabular-nums text-[var(--text-secondary)]" aria-live="polite">
+              {percent >= 0 ? `${percent}%` : 'Downloading…'}
+            </span>
+            <button
+              className={settingsInlineButton}
+              type="button"
+              aria-label="Stop downloading the Socratic model"
+              onClick={cancelSocraticModelDownload}
+            >
+              Stop
+            </button>
           </span>
         ) : model.installed ? (
-          <button className={settingsInlineButton} type="button" aria-label="Remove the Socratic model" onClick={() => { void remove(); }}>Remove</button>
+          <button
+            className={settingsInlineButton}
+            type="button"
+            aria-label="Remove the Socratic model"
+            onClick={() => {
+              void remove();
+            }}
+          >
+            Remove
+          </button>
         ) : (
           <button
             className={modelDownloadButton}
@@ -147,7 +211,9 @@ function SocraticModelRow() {
             aria-label="Download the Socratic model"
             disabled={!model.published}
             title={model.published ? 'Download the Socratic model' : 'Not published yet'}
-            onClick={() => { void startSocraticModelDownload(model.id); }}
+            onClick={() => {
+              void startSocraticModelDownload(model.id);
+            }}
           >
             <DownloadIcon />
             Download

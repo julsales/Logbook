@@ -263,3 +263,64 @@ func writeTestPDFPages(t *testing.T, path string, pageCount int, content string)
 		t.Fatalf("WriteFile() error = %v", err)
 	}
 }
+
+func TestInspectPDFCountsPagesWithText(t *testing.T) {
+	if got := countPagesWithText([]string{"a", " \n", "", "b"}); got != 2 {
+		t.Fatalf("countPagesWithText() = %d, want 2", got)
+	}
+
+	scanned := filepath.Join(t.TempDir(), "scan.pdf")
+	writeTestPDFPages(t, scanned, 3, "q Q")
+	info, err := InspectPDF(scanned)
+	if err != nil {
+		t.Fatalf("InspectPDF(scan) error = %v", err)
+	}
+	if info.PagesWithText != 0 {
+		t.Fatalf("info = %+v, want no page with text", info)
+	}
+
+	notPDF := filepath.Join(t.TempDir(), "note.md")
+	if err := os.WriteFile(notPDF, []byte("x"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	if _, err := InspectPDF(notPDF); err == nil {
+		t.Fatal("InspectPDF(markdown) error = nil, want rejection")
+	}
+}
+
+func TestExtractPDFPagesStopsOnceTheTextExceedsTheTotalLimit(t *testing.T) {
+	previous := maxPDFExtractedTextBytes
+	maxPDFExtractedTextBytes = 40
+	t.Cleanup(func() { maxPDFExtractedTextBytes = previous })
+
+	source := filepath.Join(t.TempDir(), "repeated.pdf")
+	writeTestPDFPages(t, source, 5, "BT /F1 12 Tf (Mitochondria make ATP) Tj ET")
+
+	if _, err := InspectPDF(source); err == nil {
+		t.Fatal("InspectPDF() error = nil, want the total text limit enforced while reading pages")
+	}
+	payload, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	if pages, err := extractPDFPages(payload); err == nil {
+		t.Fatalf("extractPDFPages() kept %d pages, want the total text limit enforced", len(pages))
+	}
+}
+
+func TestExtractPDFTextReadsTheTextOfEveryPage(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "cells.pdf")
+	writeTestPDFPages(t, source, 2, "BT /F1 12 Tf (Mitochondria make ATP) Tj ET")
+
+	text, err := extractPDFText(source)
+	if err != nil {
+		t.Fatalf("extractPDFText() error = %v", err)
+	}
+	if strings.Count(text, "Mitochondria make ATP") != 2 {
+		t.Fatalf("text = %q, want the text of both pages", text)
+	}
+	info, err := InspectPDF(source)
+	if err != nil || info.Pages != 2 || info.PagesWithText != 2 {
+		t.Fatalf("InspectPDF() = %+v, %v, want 2 pages with text", info, err)
+	}
+}

@@ -1,25 +1,31 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import {
+  CreateFlashcard,
   DraftFlashcards,
+  DraftNoteSummary,
   ExplainSelection,
-  GenerateNoteSummary,
   GetNoteSummary,
+  SaveNoteSummary,
   SelectedChatModel,
   SummarizeSelection,
-  UpdateNoteSummary,
 } from '../../wailsjs/go/main/App';
-import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
-import {aiMarkdownBox, aiPanel, aiPanelActions, aiPanelBody, aiPanelHeader, primaryButton, secondaryButton, studyTabActive, studyTabBase} from './classes';
+import {parseFlashcardDrafts} from '../lib/flashcardDrafts';
+import type {FlashcardDraft} from '../lib/flashcardDrafts';
+import {normalizeNoteSummary} from '../lib/noteSummary';
+import {onWailsEvent} from '../lib/wailsEvents';
 import {MarkdownView} from './MarkdownView';
-import {ModelPicker} from './ModelPicker';
 import {SideChat} from './SideChat';
+import {Icon} from './ui/Icon';
+import {Skeleton, TypingDots} from './ui/Skeleton';
 
 type AIPanelTab = 'study' | 'chat';
 
-type SummaryState = {
-  markdown: string;
-  stale: boolean;
+/** Something the note screen asks the panel to run as it opens. */
+export type AIPanelRequest = {
+  action: 'study' | 'chat' | 'summarize-selection' | 'flashcards';
+  /** A new number for each request, so the same action can be asked twice. */
+  nonce: number;
 };
 
 type AIPanelProps = {
@@ -29,8 +35,13 @@ type AIPanelProps = {
   selection?: string;
   noteBody?: string;
   initialTab?: AIPanelTab;
+  request?: AIPanelRequest | null;
   onClose: () => void;
   onQuizStarted?: (quiz?: unknown) => void;
+  /** The draft summary was saved as the note's summary. */
+  onSummarySaved?: () => void;
+  /** A suggested card was kept and is now in the note's deck. */
+  onFlashcardKept?: () => void;
 };
 
 type ProgressPayload = {
@@ -38,34 +49,84 @@ type ProgressPayload = {
   status?: string;
 };
 
-const phaseLabels: Record<string, string> = {
-  generate_summary: 'Generating summary…',
-  summarize_selection: 'Summarizing selection…',
-  explain_selection: 'Explaining selection…',
-  draft_flashcards: 'Drafting flashcards…',
+type SummaryDraft = {
+  markdown: string;
+  sourceHash: string;
 };
 
-export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '', initialTab = 'study', onClose, onQuizStarted}: AIPanelProps) {
+type SelectionResult = {
+  title: string;
+  markdown: string;
+};
+
+type CardSuggestion = FlashcardDraft & {key: number};
+
+const phaseLabels: Record<string, string> = {
+  generate_summary: 'Writing a summary…',
+  summarize_selection: 'Summarizing the selection…',
+  explain_selection: 'Explaining the selection…',
+  draft_flashcards: 'Suggesting flashcards…',
+};
+
+function message(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+/**
+ * The AI panel of a note, 340px over the sheet. Study holds what the model
+ * writes until the person decides: a summary is a draft until Save, and a
+ * suggested flashcard becomes a card only with Keep. Chat is the note's chat.
+ */
+export function AIPanel({
+  noteId,
+  open,
+  ollamaReady,
+  selection = '',
+  noteBody = '',
+  initialTab = 'study',
+  request = null,
+  onClose,
+  onQuizStarted,
+  onSummarySaved,
+  onFlashcardKept,
+}: AIPanelProps) {
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
-  const [summary, setSummary] = useState<SummaryState>({markdown: '', stale: false});
-  const [modelID, setModelID] = useState('gemma3:4b');
   const [busy, setBusy] = useState(false);
   const [progressText, setProgressText] = useState('');
-  const [selectionMessage, setSelectionMessage] = useState('');
+  const [hint, setHint] = useState('');
   const [errorText, setErrorText] = useState('');
-  const [artifactMarkdown, setArtifactMarkdown] = useState('');
-  const [editing, setEditing] = useState(false);
-  const [editDraft, setEditDraft] = useState('');
+  const [draft, setDraft] = useState<SummaryDraft | null>(null);
+  const [editingDraft, setEditingDraft] = useState(false);
+  const [hasSavedSummary, setHasSavedSummary] = useState(false);
+  const [savedNotice, setSavedNotice] = useState('');
+  const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(null);
+  const [suggestions, setSuggestions] = useState<CardSuggestion[]>([]);
+  const [unreadCards, setUnreadCards] = useState('');
+  const panelRef = useRef<HTMLElement>(null);
+  const suggestionSeq = useRef(0);
+  // Counts the model runs: a reply from any run but the latest is dropped.
+  const runSeq = useRef(0);
+  // The saved model is read from the backend: actions wait for that read.
+  const modelIDRef = useRef('gemma3:4b');
+  const modelLoading = useRef<Promise<void>>(Promise.resolve());
+  const handledRequest = useRef(0);
+  const tabsId = useId();
 
-  const loadSummary = useCallback(async () => {
-    if (!open || noteId <= 0) return;
-    try {
-      const raw = await GetNoteSummary(noteId);
-      setSummary(normalizeSummary(raw));
-    } catch {
-      setSummary({markdown: '', stale: false});
-    }
-  }, [noteId, open]);
+  // What the model wrote belongs to one note: none of it follows to the next.
+  // Closing the panel keeps it, and a run still going finishes into it.
+  useEffect(() => {
+    runSeq.current += 1;
+    setDraft(null);
+    setEditingDraft(false);
+    setSavedNotice('');
+    setSelectionResult(null);
+    setSuggestions([]);
+    setUnreadCards('');
+    setHint('');
+    setErrorText('');
+    setProgressText('');
+    setBusy(false);
+  }, [noteId]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,17 +134,29 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
   }, [initialTab, open, noteId]);
 
   useEffect(() => {
-    if (!open) return;
-    void SelectedChatModel().then((model) => {
-      if (model) setModelID(model);
-    }).catch(() => {});
-    void loadSummary();
-  }, [loadSummary, open, noteId]);
+    if (!open || noteId <= 0) return;
+    let current = true;
+    modelLoading.current = SelectedChatModel()
+      .then((model) => {
+        if (model) modelIDRef.current = model;
+      })
+      .catch(() => {});
+    void GetNoteSummary(noteId)
+      .then((raw) => {
+        if (current) setHasSavedSummary(normalizeNoteSummary(raw).markdown.trim() !== '');
+      })
+      .catch(() => {
+        if (current) setHasSavedSummary(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [open, noteId]);
 
   useEffect(() => {
     function onChanged(event: Event) {
       const id = String((event as CustomEvent<string>).detail ?? '');
-      if (id) setModelID(id);
+      if (id) modelIDRef.current = id;
     }
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     return () => window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
@@ -91,290 +164,393 @@ export function AIPanel({noteId, open, ollamaReady, selection = '', noteBody = '
 
   useEffect(() => {
     if (!open) return;
-    const unsubscribe = onWailsEvent<ProgressPayload>('ai:progress', (payload) => {
+    return onWailsEvent<ProgressPayload>('ai:progress', (payload) => {
       if (!payload?.phase || !payload?.status) return;
-      if (payload.status === 'started') {
-        setProgressText(phaseLabels[payload.phase] ?? 'Working…');
-        return;
-      }
-      if (payload.status === 'done' || payload.status === 'error') {
-        setProgressText('');
-      }
+      setProgressText(payload.status === 'started' ? (phaseLabels[payload.phase] ?? 'Working…') : '');
     });
-    return unsubscribe;
   }, [open]);
 
+  // Focus moves into the panel when it opens and back when it closes.
   useEffect(() => {
-    if (!open) {
-      setEditing(false);
-      setSelectionMessage('');
-      setErrorText('');
-      setArtifactMarkdown('');
-      setProgressText('');
-      setBusy(false);
-    }
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    // After this render, so the tab the panel was opened on is the one focused.
+    const timer = window.setTimeout(() => {
+      panelRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      if (previous?.isConnected) previous.focus();
+    };
   }, [open]);
-
-  if (!open) return null;
 
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
-  const editDisabled = busy;
 
-  async function handleGenerate() {
-    if (generationDisabled) return;
-    setBusy(true);
-    setErrorText('');
-    setProgressText('Generating summary…');
-    try {
-      const raw = await GenerateNoteSummary(noteId, modelID);
-      setSummary(normalizeSummary(raw));
-      setEditing(false);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not generate summary.');
-    } finally {
-      setBusy(false);
-      setProgressText('');
-    }
-  }
-
-  async function handleSaveSummary() {
-    if (editDisabled) return;
-    setBusy(true);
-    setErrorText('');
-    try {
-      const raw = await UpdateNoteSummary(noteId, editDraft);
-      setSummary(normalizeSummary(raw));
-      setEditing(false);
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not save summary.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function runSelectionAction(
-    action: 'summarize' | 'explain' | 'flashcards',
-    runner: () => Promise<{Markdown?: string; markdown?: string}>,
+  /** Runs one model action; a reply from a run that was replaced is dropped. */
+  async function run<T>(
+    label: string,
+    failure: string,
+    action: (model: string) => Promise<T>,
+    done: (value: T) => void,
   ) {
-    if (!ollamaReady) return;
-    if (action !== 'flashcards' && !trimmedSelection) {
-      setSelectionMessage('Select text in the note to use selection actions.');
-      return;
-    }
-    const draftSource = trimmedSelection || noteBody.trim();
-    if (action === 'flashcards' && !draftSource) {
-      setSelectionMessage('Select text in the note, or add note body, to draft flashcards.');
-      return;
-    }
-    setSelectionMessage('');
-    setErrorText('');
+    if (generationDisabled) return;
+    const startedRun = ++runSeq.current;
     setBusy(true);
+    setHint('');
+    setErrorText('');
+    setSavedNotice('');
+    setProgressText(label);
     try {
-      const raw = await runner();
-      setArtifactMarkdown(normalizeArtifact(raw));
+      await modelLoading.current;
+      const value = await action(modelIDRef.current);
+      if (runSeq.current === startedRun) done(value);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Could not complete the study action.');
+      if (runSeq.current === startedRun) setErrorText(message(err, failure));
+    } finally {
+      if (runSeq.current === startedRun) {
+        setBusy(false);
+        setProgressText('');
+      }
+    }
+  }
+
+  function summarizeNote() {
+    void run(
+      phaseLabels.generate_summary,
+      'Could not write the summary.',
+      (model) => DraftNoteSummary(noteId, model),
+      (raw) => {
+        const summary = normalizeNoteSummary(raw);
+        setDraft({markdown: summary.markdown, sourceHash: summary.sourceHash});
+        setEditingDraft(false);
+      },
+    );
+  }
+
+  function selectionAction(kind: 'summarize' | 'explain') {
+    if (!ollamaReady) return;
+    if (!trimmedSelection) {
+      setHint('Select text in the note to use selection actions.');
+      return;
+    }
+    const summarize = kind === 'summarize';
+    void run(
+      summarize ? phaseLabels.summarize_selection : phaseLabels.explain_selection,
+      'Could not complete the study action.',
+      (model) =>
+        summarize
+          ? SummarizeSelection(noteId, model, trimmedSelection)
+          : ExplainSelection(noteId, model, trimmedSelection),
+      (raw) =>
+        setSelectionResult({
+          title: summarize ? 'Selection summary' : 'Explanation',
+          markdown: raw?.Markdown ?? '',
+        }),
+    );
+  }
+
+  function suggestFlashcards() {
+    if (!ollamaReady) return;
+    const source = trimmedSelection || noteBody.trim();
+    if (!source) {
+      setHint('Select text in the note, or write something in it, to get flashcards.');
+      return;
+    }
+    void run(
+      phaseLabels.draft_flashcards,
+      'Could not suggest flashcards.',
+      (model) => DraftFlashcards(noteId, model, source),
+      (raw) => {
+        const markdown = raw?.Markdown ?? '';
+        const cards = parseFlashcardDrafts(markdown);
+        setSuggestions(cards.map((card) => ({...card, key: ++suggestionSeq.current})));
+        setUnreadCards(cards.length === 0 ? markdown : '');
+      },
+    );
+  }
+
+  // The selection toolbar opens the panel with something to do.
+  useEffect(() => {
+    if (!open || !request || request.nonce === handledRequest.current) return;
+    handledRequest.current = request.nonce;
+    setActiveTab(request.action === 'chat' ? 'chat' : 'study');
+    if (request.action === 'summarize-selection') selectionAction('summarize');
+    if (request.action === 'flashcards') suggestFlashcards();
+    // Only a new request runs an action, not each render in between.
+  }, [open, request?.nonce]);
+
+  async function saveDraft() {
+    if (!draft || busy || !draft.markdown.trim()) return;
+    setBusy(true);
+    setErrorText('');
+    try {
+      await SaveNoteSummary(noteId, draft.markdown, draft.sourceHash);
+      setDraft(null);
+      setEditingDraft(false);
+      setHasSavedSummary(true);
+      setSavedNotice('Saved. It is in the Summaries tab.');
+      onSummarySaved?.();
+    } catch (err) {
+      setErrorText(message(err, 'Could not save the summary.'));
     } finally {
       setBusy(false);
     }
   }
+
+  async function keepCard(card: CardSuggestion) {
+    if (busy) return;
+    setBusy(true);
+    setErrorText('');
+    try {
+      await CreateFlashcard(noteId, card.front, card.back);
+      setSuggestions((current) => current.filter((entry) => entry.key !== card.key));
+      onFlashcardKept?.();
+    } catch (err) {
+      setErrorText(message(err, 'Could not keep the flashcard.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) return null;
 
   return (
-    <aside className={aiPanel} role="complementary" aria-label="AI study panel">
-      <div className={aiPanelHeader}>
-        <h2 className="m-0 min-w-0 truncate text-[0.9375rem] font-semibold text-[var(--text)]">
-          {activeTab === 'chat' ? 'Ask AI about this note' : 'Study with AI'}
-        </h2>
-        <div className="flex shrink-0 items-center gap-2">
-          <ModelPicker />
+    <aside
+      className="lb-panel"
+      ref={panelRef}
+      role="complementary"
+      aria-label="Study with AI"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        // An open menu inside the panel takes the first Esc.
+        if (panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+        onClose();
+      }}
+    >
+      <div className="lb-pt">
+        <div
+          className="lb-vt"
+          role="tablist"
+          aria-label="AI panel"
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            const next = activeTab === 'study' ? 'chat' : 'study';
+            setActiveTab(next);
+            document.getElementById(`${tabsId}-${next}`)?.focus();
+          }}
+        >
           <button
-            className={secondaryButton}
+            id={`${tabsId}-study`}
+            role="tab"
             type="button"
-            aria-label="Close AI panel"
-            onClick={onClose}
+            aria-selected={activeTab === 'study'}
+            tabIndex={activeTab === 'study' ? 0 : -1}
+            onClick={() => setActiveTab('study')}
           >
-            Close
+            <Icon name="sparkle" small />
+            Study
+          </button>
+          <button
+            id={`${tabsId}-chat`}
+            role="tab"
+            type="button"
+            aria-selected={activeTab === 'chat'}
+            tabIndex={activeTab === 'chat' ? 0 : -1}
+            onClick={() => setActiveTab('chat')}
+          >
+            <Icon name="chat" small />
+            Chat
           </button>
         </div>
-      </div>
-
-      <div className="flex shrink-0 flex-wrap gap-4 border-b border-[var(--border)] px-4 pt-2" role="tablist" aria-label="AI panel views">
-        <button
-          className={`${studyTabBase} ${activeTab === 'study' ? studyTabActive : ''}`}
-          role="tab"
-          type="button"
-          aria-selected={activeTab === 'study'}
-          onClick={() => setActiveTab('study')}
-        >
-          Study
-        </button>
-        <button
-          className={`${studyTabBase} ${activeTab === 'chat' ? studyTabActive : ''}`}
-          role="tab"
-          type="button"
-          aria-selected={activeTab === 'chat'}
-          onClick={() => setActiveTab('chat')}
-        >
-          Chat
+        <button className="lb-ib" type="button" aria-label="Close AI panel" title="Close" onClick={onClose}>
+          <Icon name="close" small />
         </button>
       </div>
 
-      <div className={aiPanelBody}>
-        {activeTab === 'chat' ? (
-          <SideChat
-            noteId={noteId}
-            open={open}
-            ollamaReady={ollamaReady}
-            selection={selection}
-            noteBody={noteBody}
-            onQuizStarted={onQuizStarted}
-          />
-        ) : (
-          <>
-            {!ollamaReady ? (
-              <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
-                Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
+      {activeTab === 'study' ? (
+        <div className="lb-pb lb-arrive">
+          {!ollamaReady ? (
+            <p className="lb-lbl">Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.</p>
+          ) : null}
+
+          {progressText || busy ? (
+            <div className="lb-pgen" data-testid="ai-panel-working">
+              <p className="lb-pwork" role="status">
+                <TypingDots />
+                {progressText || 'Working…'}
               </p>
-            ) : null}
-
-            {progressText || busy ? (
-              <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--text-secondary)]" aria-live="polite">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--border)] border-t-[var(--warning)]" />
-                <span>{progressText || 'Working…'}</span>
-              </div>
-            ) : null}
-
-            {errorText ? (
-              <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">{errorText}</p>
-            ) : null}
-
-            <section aria-label="Note summary">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <h3 className="m-0 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Summary</h3>
-            {summary.stale ? (
-              <span className="rounded-[4px] border border-[var(--warning)]/40 bg-[var(--elevated)] px-2 py-0.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--warning)]">
-                Stale
-              </span>
-            ) : null}
-          </div>
-
-          {editing ? (
-            <div className="flex flex-col gap-2">
-              <textarea
-                className="min-h-[120px] w-full resize-y rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] p-2 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]"
-                aria-label="Edit summary"
-                value={editDraft}
-                onChange={(event) => setEditDraft(event.target.value)}
-              />
-              <div className="flex flex-wrap gap-2">
-                <button className={primaryButton} type="button" disabled={editDisabled} onClick={() => { void handleSaveSummary(); }}>
-                  Save summary
-                </button>
-                <button className={secondaryButton} type="button" onClick={() => setEditing(false)}>Cancel</button>
-              </div>
+              {/* Only the model writes text; saving has nothing to draw. */}
+              {progressText ? <Skeleton lines={4} /> : null}
             </div>
-          ) : summary.markdown ? (
-            <div className={aiMarkdownBox}>
-              <MarkdownView markdown={summary.markdown} />
-            </div>
-          ) : (
-            <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">No summary yet.</p>
-          )}
+          ) : null}
 
-          <div className={`${aiPanelActions} mt-3`}>
-            {summary.markdown ? (
-              <>
-                <button className={secondaryButton} type="button" disabled={generationDisabled} onClick={() => { void handleGenerate(); }}>
-                  Regenerate summary
+          {errorText ? (
+            <p className="lb-alert" role="alert">
+              {errorText}
+            </p>
+          ) : null}
+
+          {savedNotice ? (
+            <p className="lb-lbl" role="status">
+              {savedNotice}
+            </p>
+          ) : null}
+
+          {draft ? (
+            <section className="lb-ps" aria-labelledby={`${tabsId}-sum`}>
+              <div className="lb-psh">
+                <h2 id={`${tabsId}-sum`}>Summary</h2>
+                <span className="lb-lbl">Not saved yet</span>
+              </div>
+              {editingDraft ? (
+                <textarea
+                  className="lb-in"
+                  aria-label="Summary draft"
+                  rows={8}
+                  value={draft.markdown}
+                  onChange={(event) => setDraft({...draft, markdown: event.target.value})}
+                />
+              ) : (
+                <div className="lb-pmd">
+                  <MarkdownView markdown={draft.markdown} />
+                </div>
+              )}
+              {hasSavedSummary ? (
+                <p className="lb-lbl">A note keeps one summary: saving replaces the one in the Summaries tab.</p>
+              ) : null}
+              <div className="lb-sca">
+                <button
+                  className="lb-ib"
+                  type="button"
+                  aria-label="Edit summary"
+                  title="Edit summary"
+                  aria-pressed={editingDraft}
+                  onClick={() => setEditingDraft((editing) => !editing)}
+                >
+                  <Icon name="pencil" small />
                 </button>
                 <button
-                  className={secondaryButton}
+                  className="lb-btn g"
                   type="button"
-                  disabled={editDisabled}
                   onClick={() => {
-                    setEditDraft(summary.markdown);
-                    setEditing(true);
+                    setDraft(null);
+                    setEditingDraft(false);
                   }}
                 >
-                  Edit summary
+                  <Icon name="close" small />
+                  Dismiss
                 </button>
-              </>
-            ) : (
-              <button className={primaryButton} type="button" disabled={generationDisabled} onClick={() => { void handleGenerate(); }}>
-                Generate summary
-              </button>
-            )}
-          </div>
-        </section>
+                <button
+                  className="lb-btn"
+                  type="button"
+                  disabled={busy || !draft.markdown.trim()}
+                  onClick={() => void saveDraft()}
+                >
+                  <Icon name="check" small />
+                  Save
+                </button>
+              </div>
+            </section>
+          ) : null}
 
-        <section aria-label="Study actions">
-          <h3 className="m-0 mb-2 text-[0.8125rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">Study actions</h3>
-          {selectionMessage ? (
-            <p className="m-0 mb-2 text-[0.8125rem] text-[var(--text-secondary)]">{selectionMessage}</p>
-          ) : null}
-          <div className={aiPanelActions}>
-            <button
-              className={secondaryButton}
-              type="button"
-              disabled={generationDisabled}
-              onClick={() => {
-                void runSelectionAction('summarize', () => SummarizeSelection(noteId, modelID, trimmedSelection));
-              }}
-            >
-              Summarize selection
-            </button>
-            <button
-              className={secondaryButton}
-              type="button"
-              disabled={generationDisabled}
-              onClick={() => {
-                void runSelectionAction('explain', () => ExplainSelection(noteId, modelID, trimmedSelection));
-              }}
-            >
-              Explain selection
-            </button>
-            <button
-              className={secondaryButton}
-              type="button"
-              disabled={generationDisabled}
-              onClick={() => {
-                void runSelectionAction('flashcards', () => DraftFlashcards(noteId, modelID, trimmedSelection || noteBody.trim()));
-              }}
-            >
-              Draft flashcards
-            </button>
-          </div>
-          {artifactMarkdown ? (
-            <div className={`${aiMarkdownBox} mt-3`}>
-              <MarkdownView markdown={artifactMarkdown} />
+          <section className="lb-ps" aria-labelledby={`${tabsId}-act`}>
+            <h2 id={`${tabsId}-act`}>Study actions</h2>
+            {hint ? <p className="lb-lbl">{hint}</p> : null}
+            <div className="lb-pa">
+              <button type="button" disabled={generationDisabled} onClick={summarizeNote}>
+                <Icon name="lines" small />
+                Summarize note
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('summarize')}>
+                <Icon name="lines" small />
+                Summarize selection
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('explain')}>
+                <Icon name="bookOpen" small />
+                Explain selection
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={suggestFlashcards}>
+                <Icon name="study" small />
+                Generate flashcards
+              </button>
             </div>
+          </section>
+
+          {selectionResult ? (
+            <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
+              <div className="lb-psh">
+                <h2 id={`${tabsId}-sel`}>{selectionResult.title}</h2>
+                <span className="lb-lbl">Not saved</span>
+              </div>
+              <div className="lb-pmd">
+                <MarkdownView markdown={selectionResult.markdown} />
+              </div>
+              <div className="lb-sca">
+                <button className="lb-btn g" type="button" onClick={() => setSelectionResult(null)}>
+                  <Icon name="close" small />
+                  Dismiss
+                </button>
+              </div>
+            </section>
           ) : null}
-        </section>
-          </>
-        )}
-      </div>
+
+          {suggestions.length > 0 || unreadCards ? (
+            <section className="lb-ps" aria-labelledby={`${tabsId}-sug`}>
+              <div className="lb-psh">
+                <h2 id={`${tabsId}-sug`}>Suggested flashcards</h2>
+                <span className="lb-lbl">Not saved yet</span>
+              </div>
+              {unreadCards ? (
+                <div className="lb-sc">
+                  <p className="lb-lbl">The model did not write these as cards. Copy what is useful into a new card.</p>
+                  <div className="lb-pmd">
+                    <MarkdownView markdown={unreadCards} />
+                  </div>
+                  <div className="lb-sca">
+                    <button className="lb-btn g" type="button" onClick={() => setUnreadCards('')}>
+                      <Icon name="close" small />
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              {suggestions.map((card) => (
+                <div className="lb-sc" key={card.key} role="group" aria-label={`Suggested card: ${card.front}`}>
+                  <p className="lb-scq">{card.front}</p>
+                  <p className="lb-lbl">{card.back}</p>
+                  <div className="lb-sca">
+                    <button
+                      className="lb-btn g"
+                      type="button"
+                      onClick={() => setSuggestions((current) => current.filter((entry) => entry.key !== card.key))}
+                    >
+                      <Icon name="close" small />
+                      Dismiss
+                    </button>
+                    <button className="lb-btn" type="button" disabled={busy} onClick={() => void keepCard(card)}>
+                      <Icon name="check" small />
+                      Keep
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+
+      <SideChat
+        noteId={noteId}
+        open={open}
+        ollamaReady={ollamaReady}
+        selection={selection}
+        noteBody={noteBody}
+        composerOnly={activeTab === 'study'}
+        onSent={() => setActiveTab('chat')}
+        onQuizStarted={onQuizStarted}
+      />
     </aside>
   );
-}
-
-function normalizeSummary(raw: {
-  NoteID?: number;
-  noteID?: number;
-  Markdown?: string;
-  markdown?: string;
-  Stale?: boolean;
-  stale?: boolean;
-}): SummaryState {
-  return {
-    markdown: raw.Markdown ?? raw.markdown ?? '',
-    stale: Boolean(raw.Stale ?? raw.stale),
-  };
-}
-
-function normalizeArtifact(raw: {
-  Markdown?: string;
-  markdown?: string;
-}): string {
-  return raw.Markdown ?? raw.markdown ?? '';
 }

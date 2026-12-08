@@ -2,6 +2,7 @@ package review
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -94,6 +95,26 @@ func (r *repository) insertLog(reviewItemID int64, result string) error {
 }
 
 func (r *repository) listDue(limit int, now string) ([]DueCard, error) {
+	return r.queryDue(limit, now, "")
+}
+
+// listDueForNotes is listDue narrowed to the cards of the given notes. The
+// ids travel as one JSON array, so a large notebook never hits SQLite's limit
+// of bound parameters.
+func (r *repository) listDueForNotes(noteIDs []int64, limit int, now string) ([]DueCard, error) {
+	if len(noteIDs) == 0 {
+		return []DueCard{}, nil
+	}
+	encoded, err := json.Marshal(noteIDs)
+	if err != nil {
+		return nil, fmt.Errorf("encode note ids: %w", err)
+	}
+	return r.queryDue(limit, now, string(encoded))
+}
+
+// queryDue reads due cards, oldest due first. A non-empty noteIDsJSON keeps
+// only the cards whose note is in that JSON array.
+func (r *repository) queryDue(limit int, now string, noteIDsJSON string) ([]DueCard, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -102,9 +123,10 @@ SELECT ri.id, f.id, ri.note_id, f.front, f.back, COALESCE(ri.due_at, ''), json_e
 FROM review_items ri
 INNER JOIN flashcards f ON f.id = json_extract(ri.payload_json, '$.flashcard_id')
 WHERE ri.item_type = ? AND COALESCE(ri.due_at, '') <= ?
+  AND (? = '' OR ri.note_id IN (SELECT value FROM json_each(?)))
 ORDER BY ri.due_at ASC, ri.id ASC
 LIMIT ?
-`, itemTypeFlashcard, now, limit)
+`, itemTypeFlashcard, now, noteIDsJSON, noteIDsJSON, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list due cards: %w", err)
 	}
@@ -124,6 +146,36 @@ LIMIT ?
 		return nil, fmt.Errorf("iterate due cards: %w", err)
 	}
 	return cards, nil
+}
+
+// countDueByNote counts every due card per note, with no limit. Notes with
+// no due card are absent.
+func (r *repository) countDueByNote(now string) (map[int64]int, error) {
+	rows, err := r.db.Query(`
+SELECT ri.note_id, COUNT(*)
+FROM review_items ri
+INNER JOIN flashcards f ON f.id = json_extract(ri.payload_json, '$.flashcard_id')
+WHERE ri.item_type = ? AND COALESCE(ri.due_at, '') <= ?
+GROUP BY ri.note_id
+`, itemTypeFlashcard, now)
+	if err != nil {
+		return nil, fmt.Errorf("count due cards: %w", err)
+	}
+	defer rows.Close()
+
+	counts := map[int64]int{}
+	for rows.Next() {
+		var noteID int64
+		var count int
+		if err := rows.Scan(&noteID, &count); err != nil {
+			return nil, fmt.Errorf("scan due count: %w", err)
+		}
+		counts[noteID] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate due counts: %w", err)
+	}
+	return counts, nil
 }
 
 func (r *repository) listHistoryForNote(noteID int64) ([]HistoryEntry, error) {

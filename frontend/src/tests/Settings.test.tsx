@@ -34,8 +34,17 @@ vi.mock('../lib/wailsEvents', async () => {
 });
 
 vi.mock('../../wailsjs/go/main/App', () => ({
-  GetAILanguage: vi.fn().mockResolvedValue({selected: "", resolved: "en", options: [{code:"",name:"Auto (system language)"},{code:"en",name:"English"}]}),
-  GetAIContext: vi.fn().mockResolvedValue({selected: 0, resolved: 8192, model: "gemma3:4b", options: [8192, 16384, 32768, 65536]}),
+  GetAILanguage: vi.fn().mockResolvedValue({
+    selected: '',
+    resolved: 'en',
+    options: [
+      {code: '', name: 'Auto (system language)'},
+      {code: 'en', name: 'English'},
+    ],
+  }),
+  GetAIContext: vi
+    .fn()
+    .mockResolvedValue({selected: 0, resolved: 8192, model: 'gemma3:4b', options: [8192, 16384, 32768, 65536]}),
   SetAIContext: vi.fn().mockResolvedValue(undefined),
   SetAILanguage: vi.fn().mockResolvedValue(undefined),
   ListDownloadableModels: mocks.listDownloadableModels,
@@ -56,21 +65,69 @@ vi.mock('../../wailsjs/go/main/App', () => ({
 }));
 
 const catalog = [
-  {id: 'qwen3:8b', installed: true, compatible: true, recommended: true, embed: false, weightGB: 5.2, summary: 'Balanced study companion'},
-  {id: 'qwen3:4b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 2.5, summary: 'Quick answers'},
-  {id: 'qwen3:30b', installed: false, compatible: false, recommended: false, embed: false, weightGB: 19, summary: 'Deepest reasoning'},
-  {id: 'llama3.1:8b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 4.9, summary: 'Llama alternative'},
-  {id: 'nomic-embed-text', installed: false, compatible: true, recommended: false, embed: true, weightGB: 0.274, summary: 'Indexes notes'},
+  {
+    id: 'qwen3:8b',
+    installed: true,
+    compatible: true,
+    recommended: true,
+    embed: false,
+    weightGB: 5.2,
+    summary: 'Balanced study companion',
+  },
+  {
+    id: 'qwen3:4b',
+    installed: false,
+    compatible: true,
+    recommended: false,
+    embed: false,
+    weightGB: 2.5,
+    summary: 'Quick answers',
+  },
+  {
+    id: 'qwen3:30b',
+    installed: false,
+    compatible: false,
+    recommended: false,
+    embed: false,
+    weightGB: 19,
+    summary: 'Deepest reasoning',
+  },
+  {
+    id: 'llama3.1:8b',
+    installed: false,
+    compatible: true,
+    recommended: false,
+    embed: false,
+    weightGB: 4.9,
+    summary: 'Llama alternative',
+  },
+  {
+    id: 'nomic-embed-text',
+    installed: false,
+    compatible: true,
+    recommended: false,
+    embed: true,
+    weightGB: 0.274,
+    summary: 'Indexes notes',
+  },
 ];
 
-it('ignores an older language catalog after guidance has refreshed', async()=>{
-  let resolve!: (rows: unknown[])=>void;
-  const withGuidance=(label:string)=>catalog.map((model)=>({...model,languageFit:model.id==='qwen3:8b'?label:'',languageSupported:true}));
-  mocks.listDownloadableModels.mockReturnValueOnce(new Promise((r)=>{resolve=r;})).mockResolvedValueOnce(withGuidance('Portuguese: documented support'));
-  const user=userEvent.setup();await openAI(user);
-  act(()=>window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
+it('ignores an older language catalog after guidance has refreshed', async () => {
+  let resolve!: (rows: unknown[]) => void;
+  const withGuidance = (label: string) =>
+    catalog.map((model) => ({...model, languageFit: model.id === 'qwen3:8b' ? label : '', languageSupported: true}));
+  mocks.listDownloadableModels
+    .mockReturnValueOnce(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    )
+    .mockResolvedValueOnce(withGuidance('Portuguese: documented support'));
+  const user = userEvent.setup();
+  await openAI(user);
+  act(() => window.dispatchEvent(new Event(AI_LANGUAGE_EVENT)));
   expect((await screen.findAllByText('Portuguese: documented support')).length).toBeGreaterThan(0);
-  await act(async()=>resolve(withGuidance('English: old guidance')));
+  await act(async () => resolve(withGuidance('English: old guidance')));
   expect(screen.queryAllByText('Portuguese: documented support').length).toBeGreaterThan(0);
   expect(screen.queryAllByText('English: old guidance')).toHaveLength(0);
 });
@@ -98,7 +155,12 @@ afterEach(() => {
   mocks.startENEMModelDownload.mockResolvedValue('job-enem-model');
   mocks.removeENEMModel.mockResolvedValue(undefined);
   mocks.cancelOperation.mockResolvedValue(undefined);
-  mocks.socraticModelStatus.mockResolvedValue({id: 'hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M', published: true, installed: false, weightGB: 1.4});
+  mocks.socraticModelStatus.mockResolvedValue({
+    id: 'hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M',
+    published: true,
+    installed: false,
+    weightGB: 1.4,
+  });
   mocks.startSocraticModelDownload.mockResolvedValue('job-socratic');
   mocks.removeSocraticModel.mockResolvedValue(undefined);
 });
@@ -110,9 +172,63 @@ mocks.logFilePath.mockResolvedValue('');
 mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
 mocks.startENEMModelDownload.mockResolvedValue('job-enem-model');
 mocks.removeENEMModel.mockResolvedValue(undefined);
-mocks.socraticModelStatus.mockResolvedValue({id: 'hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M', published: true, installed: false, weightGB: 1.4});
+mocks.socraticModelStatus.mockResolvedValue({
+  id: 'hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M',
+  published: true,
+  installed: false,
+  weightGB: 1.4,
+});
 mocks.startSocraticModelDownload.mockResolvedValue('job-socratic');
 mocks.removeSocraticModel.mockResolvedValue(undefined);
+
+describe('Settings model list', () => {
+  it('says why a model fits this machine, as the chat picker does', async () => {
+    mocks.listDownloadableModels.mockResolvedValue([
+      {
+        id: 'qwen3:14b',
+        installed: false,
+        compatible: true,
+        recommended: true,
+        embed: false,
+        weightGB: 9.3,
+        summary: 'Strong reasoning',
+        needsGB: 10.43,
+        budgetGB: 16,
+        budgetSource: 'gpu',
+      },
+      {
+        id: 'qwen3:30b',
+        installed: false,
+        compatible: false,
+        recommended: false,
+        embed: false,
+        weightGB: 19,
+        summary: 'Deepest reasoning',
+        needsGB: 21.1,
+        budgetGB: 16,
+        budgetSource: 'gpu',
+      },
+      {
+        id: 'nomic-embed-text',
+        installed: false,
+        compatible: true,
+        recommended: false,
+        embed: true,
+        weightGB: 0.27,
+        summary: 'Indexes notes',
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<Settings ollamaReady />);
+    await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
+
+    expect(await screen.findByText('Fits in 16 GB GPU')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', {name: /^More models/}));
+    expect(screen.getByText('Needs about 22 GB, more than the 16 GB GPU')).toBeInTheDocument();
+    // The embedding model fits every machine: it carries no fit line.
+    expect(screen.getAllByText(/GB GPU$/)).toHaveLength(2);
+  });
+});
 
 describe('Settings ENEM model', () => {
   it('lists the ENEM model as a downloadable predictive model next to the chat models', async () => {
@@ -147,12 +263,25 @@ describe('Settings ENEM model', () => {
     expect(await screen.findByRole('progressbar', {name: 'Downloading the ENEM model'})).toBeInTheDocument();
 
     act(() => {
-      emitWailsEvent('operation:progress', {JobID: 'job-enem-model', Current: 1, Total: 3, DisplayLabel: 'storing ENEM questions'});
+      emitWailsEvent('operation:progress', {
+        JobID: 'job-enem-model',
+        Current: 1,
+        Total: 3,
+        DisplayLabel: 'storing ENEM questions',
+      });
     });
-    expect(screen.getByRole('progressbar', {name: 'Downloading the ENEM model'})).toHaveAttribute('aria-valuenow', '33');
+    expect(screen.getByRole('progressbar', {name: 'Downloading the ENEM model'})).toHaveAttribute(
+      'aria-valuenow',
+      '33',
+    );
 
     act(() => {
-      emitWailsEvent('enem:model:installed', {published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
+      emitWailsEvent('enem:model:installed', {
+        published: true,
+        installed: true,
+        questions: 393,
+        classifier: 'logistic C=1',
+      });
       emitWailsEvent('operation:done', {JobID: 'job-enem-model', Status: 'success'});
     });
     expect(await screen.findByText(/Installed \(logistic C=1, 393 ENEM questions\)/)).toBeInTheDocument();
@@ -185,11 +314,19 @@ describe('Settings ENEM model', () => {
 
     await user.click(screen.getByRole('button', {name: 'Workspace'}));
     act(() => {
-      emitWailsEvent('operation:progress', {JobID: 'job-enem-model', Current: 2, Total: 3, DisplayLabel: 'storing ENEM questions'});
+      emitWailsEvent('operation:progress', {
+        JobID: 'job-enem-model',
+        Current: 2,
+        Total: 3,
+        DisplayLabel: 'storing ENEM questions',
+      });
     });
     await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
 
-    expect(await screen.findByRole('progressbar', {name: 'Downloading the ENEM model'})).toHaveAttribute('aria-valuenow', '67');
+    expect(await screen.findByRole('progressbar', {name: 'Downloading the ENEM model'})).toHaveAttribute(
+      'aria-valuenow',
+      '67',
+    );
     expect(screen.queryByRole('button', {name: 'Download the ENEM model'})).not.toBeInTheDocument();
     expect(mocks.startENEMModelDownload).toHaveBeenCalledTimes(1);
   });
@@ -210,7 +347,12 @@ describe('Settings ENEM model', () => {
 
   it('removes an installed model', async () => {
     const user = userEvent.setup();
-    mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
+    mocks.enemModelStatus.mockResolvedValue({
+      published: true,
+      installed: true,
+      questions: 393,
+      classifier: 'logistic C=1',
+    });
     await openAI(user);
     mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
     await user.click(await screen.findByRole('button', {name: 'Remove the ENEM model'}));
@@ -241,7 +383,10 @@ describe('Settings Socratic model', () => {
     act(() => {
       emitWailsEvent('model:pull', {model: socraticID, status: 'pulling', completed: 50, total: 100});
     });
-    expect(screen.getByRole('progressbar', {name: 'Downloading the Socratic model'})).toHaveAttribute('aria-valuenow', '50');
+    expect(screen.getByRole('progressbar', {name: 'Downloading the Socratic model'})).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    );
 
     mocks.socraticModelStatus.mockResolvedValue({id: socraticID, published: true, installed: true, weightGB: 1.4});
     act(() => {
@@ -273,7 +418,10 @@ describe('Settings Socratic model', () => {
       emitWailsEvent('model:pull', {model: socraticID, status: 'pulling', completed: 25, total: 100});
     });
     await user.click(screen.getByRole('button', {name: 'AI and Chat'}));
-    expect(await screen.findByRole('progressbar', {name: 'Downloading the Socratic model'})).toHaveAttribute('aria-valuenow', '25');
+    expect(await screen.findByRole('progressbar', {name: 'Downloading the Socratic model'})).toHaveAttribute(
+      'aria-valuenow',
+      '25',
+    );
 
     await user.click(screen.getByRole('button', {name: 'Stop downloading the Socratic model'}));
     expect(mocks.cancelModelPull).toHaveBeenCalledWith(socraticID);
@@ -289,10 +437,10 @@ describe('Settings wireframe', () => {
     render(<Settings ollamaReady />);
 
     expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
-    expect(screen.getByText('Preferences, workspace, sync, integrations, AI, and account controls.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Preferences, workspace, sync, integrations, AI, and account controls.'),
+    ).toBeInTheDocument();
     const nav = screen.getByRole('navigation', {name: 'Settings sections'});
-    expect(nav.className).toContain('min-w-0');
-    expect(nav.className).toContain('overflow-x-auto');
     expect(within(nav).getByRole('button', {name: 'Personalization'})).toBeInTheDocument();
     expect(within(nav).getByRole('button', {name: 'Workspace'})).toBeInTheDocument();
     expect(within(nav).getByRole('button', {name: 'Sync'})).toBeInTheDocument();
@@ -303,13 +451,111 @@ describe('Settings wireframe', () => {
     expect(screen.getByRole('button', {name: 'Toggle theme'})).toBeInTheDocument();
   });
 
+  it('offers the note text size under Personalization and reports the choice', async () => {
+    const onTextSizeChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Settings ollamaReady textSize="small" onTextSizeChange={onTextSizeChange} />);
+
+    const sizes = within(screen.getByRole('radiogroup', {name: 'Text size'}));
+    expect(sizes.getByRole('radio', {name: 'Small'})).toBeChecked();
+
+    await user.click(sizes.getByRole('radio', {name: 'Large'}));
+
+    expect(onTextSizeChange).toHaveBeenCalledWith('large');
+  });
+
+  it('gives every section tab an icon and marks only the open one as current', async () => {
+    const user = userEvent.setup();
+    render(<Settings ollamaReady />);
+    const nav = screen.getByRole('navigation', {name: 'Settings sections'});
+    const tabs = within(nav).getAllByRole('button');
+
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'Personalization',
+      'Workspace',
+      'Sync',
+      'Integrations',
+      'AI and Chat',
+      'Account',
+    ]);
+    for (const tab of tabs) {
+      expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+    expect(tabs.filter((tab) => tab.getAttribute('aria-current') === 'page')).toEqual([tabs[0]]);
+
+    await user.click(tabs[1]);
+
+    expect(tabs.filter((tab) => tab.getAttribute('aria-current') === 'page')).toEqual([tabs[1]]);
+    expect(screen.getByRole('heading', {level: 2, name: 'Workspace'})).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {level: 2, name: 'Personalization'})).not.toBeInTheDocument();
+  });
+
+  it('shows one section at a time, each with its option cards', async () => {
+    const user = userEvent.setup();
+    render(<Settings ollamaReady workspaceLabel="My study notes" />);
+    const nav = screen.getByRole('navigation', {name: 'Settings sections'});
+
+    await user.click(within(nav).getByRole('button', {name: 'Workspace'}));
+    expect(screen.getByText('Current workspace')).toBeInTheDocument();
+    expect(screen.getByText('My study notes')).toBeInTheDocument();
+    expect(screen.getByText('Logs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Toggle theme'})).not.toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'Sync'}));
+    expect(screen.getByText('Device sync is not in this build.')).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'Integrations'}));
+    expect(screen.getByText(/Import stays in the sidebar/)).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'Account'}));
+    expect(screen.getByText('Licensing and device activations are not in this build.')).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole('button', {name: 'AI and Chat'}));
+    expect(await screen.findByText('Active Model')).toBeInTheDocument();
+  });
+
+  it('toggles the theme and names the theme in use', async () => {
+    const onToggleTheme = vi.fn();
+    const user = userEvent.setup();
+    const {rerender} = render(<Settings theme="light" onToggleTheme={onToggleTheme} />);
+
+    expect(screen.getByText(/Now light paper\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Toggle theme'}));
+    expect(onToggleTheme).toHaveBeenCalledTimes(1);
+
+    rerender(<Settings theme="dark" onToggleTheme={onToggleTheme} />);
+    expect(screen.getByText(/Now dark desk\./)).toBeInTheDocument();
+  });
+
+  it('stores the language preference and leaves the interface in English', async () => {
+    const onLanguageChange = vi.fn();
+    const user = userEvent.setup();
+    render(<Settings language="en" onLanguageChange={onLanguageChange} />);
+    const select = screen.getByRole('combobox', {name: 'Language'});
+
+    expect(select).toHaveValue('en');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['English', 'Português (Brasil)']);
+
+    await user.selectOptions(select, 'pt-BR');
+
+    expect(onLanguageChange).toHaveBeenCalledWith('pt-BR');
+    expect(screen.getByRole('heading', {name: 'Settings'})).toBeInTheDocument();
+    expect(screen.getByText(/Logbook is in English for now/)).toBeInTheDocument();
+  });
+
   it('reports the titlebar chat model instead of a second picker', async () => {
     const user = userEvent.setup();
     await openAI(user);
 
     expect(await screen.findByText('Active Model')).toBeInTheDocument();
     expect(screen.getByText(/model name at the top right of the window/)).toBeInTheDocument();
-    expect(await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Change'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: '+ Browse available models'})).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', {name: /chat model/i})).not.toBeInTheDocument();
@@ -318,9 +564,7 @@ describe('Settings wireframe', () => {
   it('warns that installing from the library does not start chat', async () => {
     const user = userEvent.setup();
     mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
-    mocks.listDownloadableModels.mockResolvedValue(
-      catalog.map((model) => ({...model, installed: false})),
-    );
+    mocks.listDownloadableModels.mockResolvedValue(catalog.map((model) => ({...model, installed: false})));
     await openAI(user);
 
     expect(await screen.findByText(/They do not start chat/)).toBeInTheDocument();
@@ -343,7 +587,9 @@ describe('Settings wireframe', () => {
     mocks.selectedChatModel.mockResolvedValue('qwen3:30b');
     await openAI(user);
 
-    expect(await screen.findByText(/about 19.0 GB on disk · Not on this machine yet, and larger than it fits/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/about 19.0 GB on disk · Not on this machine yet, and larger than it fits/),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', {name: 'Download qwen3:30b for chat'}));
     expect(mocks.startModelPull).not.toHaveBeenCalled();
@@ -374,7 +620,7 @@ describe('Settings wireframe', () => {
     for (const header of ['Active Model', 'Models', 'Chat Pre-Prompt']) {
       const card = screen.getByText(header).parentElement;
       expect(card?.className).not.toMatch(/max-w-/);
-      expect(card?.className).toMatch(/rounded-\[6px\]/);
+      expect(card?.className).toMatch(/rounded-\[8px\]/);
     }
     expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('qwen3:8b')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Install qwen3:4b'})).not.toBeInTheDocument();
@@ -434,7 +680,10 @@ describe('Settings wireframe', () => {
     });
 
     emitWailsEvent('model:pull', {model: 'nomic-embed-text', status: 'pulling', completed: 30, total: 100});
-    expect(await screen.findByRole('progressbar', {name: 'Downloading nomic-embed-text'})).toHaveAttribute('aria-valuenow', '30');
+    expect(await screen.findByRole('progressbar', {name: 'Downloading nomic-embed-text'})).toHaveAttribute(
+      'aria-valuenow',
+      '30',
+    );
     await user.click(screen.getByRole('button', {name: 'Stop downloading nomic-embed-text'}));
     await waitFor(() => {
       expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-pull');
@@ -445,7 +694,9 @@ describe('Settings wireframe', () => {
     );
     emitWailsEvent('model:pull', {model: 'nomic-embed-text', status: 'done'});
     await waitFor(() => {
-      expect(within(screen.getByRole('list', {name: 'Installed models'})).getByText('nomic-embed-text')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('list', {name: 'Installed models'})).getByText('nomic-embed-text'),
+      ).toBeInTheDocument();
     });
   });
 
@@ -503,10 +754,42 @@ describe('Settings wireframe', () => {
     cleanup();
     mocks.listDownloadableModels.mockResolvedValue([
       ...catalog,
-      {id: 'llama3.2:3b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 2, summary: 'Small Llama'},
-      {id: 'gemma3:4b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 3.3, summary: 'Gemma alternative'},
-      {id: 'mistral:7b', installed: false, compatible: true, recommended: false, embed: false, weightGB: 4.4, summary: 'Mistral alternative'},
-      {id: 'qwen3:14b', installed: false, compatible: false, recommended: false, embed: false, weightGB: 9.3, summary: 'Strong reasoning'},
+      {
+        id: 'llama3.2:3b',
+        installed: false,
+        compatible: true,
+        recommended: false,
+        embed: false,
+        weightGB: 2,
+        summary: 'Small Llama',
+      },
+      {
+        id: 'gemma3:4b',
+        installed: false,
+        compatible: true,
+        recommended: false,
+        embed: false,
+        weightGB: 3.3,
+        summary: 'Gemma alternative',
+      },
+      {
+        id: 'mistral:7b',
+        installed: false,
+        compatible: true,
+        recommended: false,
+        embed: false,
+        weightGB: 4.4,
+        summary: 'Mistral alternative',
+      },
+      {
+        id: 'qwen3:14b',
+        installed: false,
+        compatible: false,
+        recommended: false,
+        embed: false,
+        weightGB: 9.3,
+        summary: 'Strong reasoning',
+      },
     ]);
     await openAI(user);
     await user.click(await screen.findByRole('button', {name: 'More models (8)'}));
@@ -518,7 +801,9 @@ describe('Settings wireframe', () => {
 
     await user.clear(screen.getByRole('searchbox', {name: 'Filter other models'}));
     await user.type(screen.getByRole('searchbox', {name: 'Filter other models'}), 'nothing here');
-    expect(within(screen.getByRole('region', {name: 'More models'})).getByText('No models match that filter.')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', {name: 'More models'})).getByText('No models match that filter.'),
+    ).toBeInTheDocument();
   });
 
   it('keeps the pre-prompt editor folded away until it is wanted', async () => {
@@ -573,11 +858,17 @@ describe('Settings wireframe', () => {
   it('follows the titlebar when the chat model changes while settings are open', async () => {
     const user = userEvent.setup();
     await openAI(user);
-    expect(await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Balanced study companion · about 5.2 GB on disk · On this machine/),
+    ).toBeInTheDocument();
 
-    act(() => { emitChatModelChange('qwen3:4b'); });
+    act(() => {
+      emitChatModelChange('qwen3:4b');
+    });
 
-    expect(await screen.findByText(/Quick answers · about 2.5 GB on disk · Not on this machine yet/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Quick answers · about 2.5 GB on disk · Not on this machine yet/),
+    ).toBeInTheDocument();
   });
 
   it('shows progress and a stop on the chat model download', async () => {
@@ -603,7 +894,11 @@ describe('Settings wireframe', () => {
   it('remembers a stop asked for before the download job exists', async () => {
     const user = userEvent.setup();
     let releaseStart: (jobID: string) => void = () => {};
-    mocks.startModelPull.mockReturnValue(new Promise<string>((resolve) => { releaseStart = resolve; }));
+    mocks.startModelPull.mockReturnValue(
+      new Promise<string>((resolve) => {
+        releaseStart = resolve;
+      }),
+    );
     mocks.selectedChatModel.mockResolvedValue('qwen3:4b');
     await openAI(user);
 

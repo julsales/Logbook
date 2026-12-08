@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {MLBadge} from '../ml/MLBadge';
 import {useStickToBottom} from '../lib/chatScroll';
 import {
   ListGeneralChatMessages,
@@ -12,32 +11,17 @@ import {
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
-import {
-  chatBubbleAssistant,
-  chatBubbleUser,
-  chatInputRow,
-  generalChatMessages,
-  chatModeRow,
-  chip,
-  citationList,
-  generalChatColumn,
-  generalChatPage,
-  modelPickerList,
-  modelPickerMenu,
-  modelPickerOption,
-  modelPickerOptionActive,
-  primaryButton,
-  secondaryButton,
-  studyTabActive,
-  studyTabBase,
-} from './classes';
+import {modelPickerList, modelPickerMenu, modelPickerOption, modelPickerOptionActive} from './classes';
 import {MarkdownView} from './MarkdownView';
 import {KnowledgeIndexStatus} from './KnowledgeIndexStatus';
 import {ModelPicker} from './ModelPicker';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {useChatGeneration} from './useChatGeneration';
-
-type ChatMode = 'ask' | 'explain' | 'socratic';
+import {ChatModeMenu} from './ChatModeMenu';
+import {CHAT_MODE_OPTIONS} from './chatModes';
+import type {ChatMode} from './chatModes';
+import {Icon} from './ui/Icon';
+import {Loading, Skeleton, SkeletonRows} from './ui/Skeleton';
 
 type Citation = {
   sourceKind: string;
@@ -85,17 +69,14 @@ type Conversation = {
 
 type GeneralChatProps = {
   ollamaReady: boolean;
+  /** Opens the note a citation points to. */
+  onOpenNote?: (noteId: number) => void;
 };
 
-const modeLabels: Record<ChatMode, string> = {
-  ask: 'Ask',
-  explain: 'Explain',
-  socratic: 'Socratic',
-};
+const emptyState =
+  'Ask anything about your study material. Citations show which notes and references informed each answer.';
 
-const emptyState = 'Ask anything about your study material. Citations show which notes and references informed each answer.';
-
-export function GeneralChat({ollamaReady}: GeneralChatProps) {
+export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
@@ -103,10 +84,15 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const historyRef = useRef<HTMLDivElement>(null);
+  const historyButtonRef = useRef<HTMLButtonElement>(null);
   // Set while the current conversation's messages could not be loaded:
   // sending stays off so a reply cannot land in a conversation not shown.
   const [transcriptFailed, setTranscriptFailed] = useState(false);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  /** Null while the history list is being read. */
+  const [conversations, setConversations] = useState<Conversation[] | null>(null);
+  /** False while the messages of the open conversation are being read. */
+  const [transcriptLoaded, setTranscriptLoaded] = useState(false);
   const {status, error: stopError, blocked, begin, started, failed, finish, stop, idle} = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
   const loadEpochRef = useRef(0);
@@ -124,8 +110,10 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
       if (loadEpochRef.current !== epoch) return;
       setMessages(normalizeMessages(raw));
       setTranscriptFailed(false);
+      setTranscriptLoaded(true);
     } catch {
       if (loadEpochRef.current !== epoch) return;
+      setTranscriptLoaded(true);
       setTranscriptFailed(true);
       setErrorText('Could not load chat history.');
     }
@@ -146,11 +134,16 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
 
   useEffect(() => {
     let active = true;
-    void Promise.resolve(SelectedChatModel()).then((model) => {
-      if (active && model) setModelID(model);
-    }).catch(() => {});
+    void Promise.resolve(SelectedChatModel())
+      .then((model) => {
+        if (active && model) setModelID(model);
+      })
+      .catch(() => {});
     void loadMessages();
-    return () => {active = false; loadEpochRef.current += 1;};
+    return () => {
+      active = false;
+      loadEpochRef.current += 1;
+    };
   }, [loadMessages]);
 
   useEffect(() => {
@@ -187,9 +180,9 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     const unsubscribeDone = onWailsEvent<DonePayload>('generalchat:done', (payload) => {
       const messageId = Number(payload?.messageId ?? payload?.MessageID ?? 0);
       if (!messageId) return;
-      setMessages((current) => current.map((message) => (
-        message.id === messageId ? {...message, streaming: false} : message
-      )));
+      setMessages((current) =>
+        current.map((message) => (message.id === messageId ? {...message, streaming: false} : message)),
+      );
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
       finish(jobId, {kind: 'done'});
       if (!jobId && idle()) void loadMessages();
@@ -197,7 +190,10 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
 
     const unsubscribeError = onWailsEvent<ErrorPayload>('generalchat:error', (payload) => {
       const jobId = String(payload?.jobId ?? payload?.JobID ?? '');
-      finish(jobId, {kind: 'error', message: String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.'});
+      finish(jobId, {
+        kind: 'error',
+        message: String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.',
+      });
     });
 
     return () => {
@@ -212,7 +208,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   async function handleSend() {
     const text = input.trim();
     if (!text || !ollamaReady || transcriptFailed) return;
-    const pendingUserId = -(++pendingSeqRef.current);
+    const pendingUserId = -++pendingSeqRef.current;
     const run = begin((outcome) => {
       if (outcome.stopped && outcome.kind !== 'done') {
         removePendingUserMessage(pendingUserId);
@@ -239,11 +235,13 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     setErrorText('');
     setNotice('');
     loadEpochRef.current += 1;
+    setTranscriptLoaded(true);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
-      const jobId = String(await (steerJob
-        ? SteerGeneralChat(steerJob, modelID, mode, text)
-        : StartGeneralChat(modelID, mode, text)) ?? '');
+      const jobId = String(
+        (await (steerJob ? SteerGeneralChat(steerJob, modelID, mode, text) : StartGeneralChat(modelID, mode, text))) ??
+          '',
+      );
       started(run, jobId);
     } catch (err) {
       if (!failed(run)) return;
@@ -261,11 +259,31 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     }
     loadEpochRef.current += 1;
     setMessages([]);
+    setTranscriptLoaded(true);
     setTranscriptFailed(false);
     setErrorText('');
     setNotice('');
     if (historyOpen) void loadConversations();
   }
+
+  // Esc and a click elsewhere close the history list; Esc returns to its button.
+  useEffect(() => {
+    if (!historyOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      setHistoryOpen(false);
+      historyButtonRef.current?.focus();
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (!historyRef.current?.contains(event.target as Node)) setHistoryOpen(false);
+    }
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [historyOpen]);
 
   function toggleHistory() {
     if (!historyOpen) void loadConversations();
@@ -283,6 +301,7 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
     loadEpochRef.current += 1;
     // The backend switched: never keep showing the previous transcript.
     setMessages([]);
+    setTranscriptLoaded(false);
     setTranscriptFailed(true);
     setErrorText('');
     setNotice('');
@@ -290,143 +309,196 @@ export function GeneralChat({ollamaReady}: GeneralChatProps) {
   }
 
   return (
-    <section className={generalChatPage} aria-label="General chat" data-testid="general-chat-page">
-      <div className={generalChatColumn}>
-        <div className="flex items-center justify-between gap-2">
-          <KnowledgeIndexStatus />
-          <ModelPicker />
-        </div>
-        {!ollamaReady ? (
-          <p className="m-0 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
-            Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.
-          </p>
-        ) : null}
-
-        {errorText || stopError ? (
-          <p className="m-0 text-[0.8125rem] text-[var(--danger)]" role="alert">
-            {errorText || stopError}
-            {transcriptFailed ? (
-              <>
-                {' '}
-                <button className={secondaryButton} type="button" onClick={() => { void retryLoadMessages(); }}>
-                  Try again
-                </button>
-              </>
-            ) : null}
-          </p>
-        ) : null}
-
-        {notice && !errorText && !stopError ? (
-          <p className="m-0 text-[0.8125rem] text-[var(--text-secondary)]" role="status">{notice}</p>
-        ) : null}
-
-        <div className={chatModeRow} role="group" aria-label="Chat mode">
-          {(Object.keys(modeLabels) as ChatMode[]).map((chatMode) => (
-            <button
-              key={chatMode}
-              className={`${studyTabBase} ${mode === chatMode ? studyTabActive : ''}`}
-              type="button"
-              aria-pressed={mode === chatMode}
-              disabled={!ollamaReady}
-              aria-label={modeLabels[chatMode]}
-              onClick={() => setMode(chatMode)}
-            >
-              {modeLabels[chatMode]}
-              {chatMode === 'socratic' ? <> <MLBadge title="Uses the downloadable Socratic model" /></> : null}
-            </button>
-          ))}
-          <div className="relative ml-auto">
-            <button
-              className={secondaryButton}
-              type="button"
-              aria-expanded={historyOpen}
-              disabled={status !== 'idle'}
-              onClick={toggleHistory}
-            >
-              History
-            </button>
-            {historyOpen && status === 'idle' ? (
-              <div className={modelPickerMenu}>
-                <ul className={modelPickerList} aria-label="Conversation history">
-                  {conversations.map((conversation) => (
-                    <li key={conversation.id}>
-                      <button
-                        className={`${modelPickerOption} ${conversation.current ? modelPickerOptionActive : ''}`}
-                        type="button"
-                        aria-current={conversation.current ? 'true' : undefined}
-                        onClick={() => { void handleOpenConversation(conversation.id); }}
-                      >
-                        <span>{conversation.title || 'Untitled'}</span>
-                        <span className="text-[0.6875rem] text-[var(--text-secondary)]">{formatDate(conversation.updatedAt)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
+    <section className="lb-chat" aria-label="General chat" data-testid="general-chat-page">
+      <h1 className="lb-vh">Chat</h1>
+      <div className="lb-chath">
+        <KnowledgeIndexStatus />
+        <div className="lb-chatt" ref={historyRef}>
           <button
-            className={secondaryButton}
+            ref={historyButtonRef}
+            className="lb-btn g"
+            type="button"
+            aria-expanded={historyOpen}
+            disabled={status !== 'idle'}
+            onClick={toggleHistory}
+          >
+            History
+          </button>
+          {historyOpen && status === 'idle' ? (
+            <div className={modelPickerMenu}>
+              <ul className={modelPickerList} aria-label="Conversation history">
+                {conversations === null ? (
+                  <li>
+                    <Loading label="Loading conversations…">
+                      <SkeletonRows rows={3} />
+                    </Loading>
+                  </li>
+                ) : conversations.length === 0 ? (
+                  <li className="lb-lbl px-2 py-1.5">No earlier conversations.</li>
+                ) : null}
+                {(conversations ?? []).map((conversation) => (
+                  <li key={conversation.id}>
+                    <button
+                      className={`${modelPickerOption} ${conversation.current ? modelPickerOptionActive : ''}`}
+                      type="button"
+                      aria-current={conversation.current ? 'true' : undefined}
+                      onClick={() => {
+                        void handleOpenConversation(conversation.id);
+                      }}
+                    >
+                      <span>{conversation.title || 'Untitled'}</span>
+                      <span className="text-[0.8125rem] text-[var(--text-secondary)]">
+                        {formatDate(conversation.updatedAt)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <button
+            className="lb-btn g"
             type="button"
             disabled={status !== 'idle' || messages.length === 0}
-            onClick={() => { void handleNewChat(); }}
+            onClick={() => {
+              void handleNewChat();
+            }}
           >
+            <Icon name="plus" small />
             New chat
           </button>
         </div>
+      </div>
 
-        <div ref={messagesContainerRef} className={generalChatMessages} aria-label="General chat messages" aria-busy={status !== 'idle'} onScroll={onMessagesScroll}>
-          {messages.length === 0 && !errorText ? (
-            <p className="m-0 text-[0.8125rem] italic text-[var(--text-muted)]">{emptyState}</p>
-          ) : (
-            messages.map((message) => (
-              <div
-                key={message.id}
-                className={message.role === 'user' ? chatBubbleUser : chatBubbleAssistant}
-                data-role={message.role}
+      {!ollamaReady ? (
+        <p className="lb-lbl">Local AI is not ready. Notes, flashcards, and the rest of Logbook still work.</p>
+      ) : null}
+
+      {errorText || stopError ? (
+        <p className="lb-lbl text-[var(--bad-text)]" role="alert">
+          {errorText || stopError}
+          {transcriptFailed ? (
+            <>
+              {' '}
+              <button
+                className="lb-btn lb-sm"
+                type="button"
+                onClick={() => {
+                  void retryLoadMessages();
+                }}
               >
-                {message.role === 'assistant' ? (
-                  <MarkdownView markdown={message.body} />
-                ) : (
-                  message.body
-                )}
-                {message.role === 'assistant' && message.citations && message.citations.length > 0 ? (
-                  <ul className={citationList} aria-label="Citations">
-                    {message.citations.map((citation, index) => (
-                      <li key={`${citation.sourceKind}-${citation.sourceId}-${index}`} className={chip}>
-                        {citation.title}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            ))
-          )}
-          {status !== 'idle' ? <ChatGenerationStatus stopping={status === 'stopping'} onStop={stop} /> : null}
-        </div>
+                Try again
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
 
-        <div className={chatInputRow}>
-          <input
-            className="min-w-[160px] flex-1 rounded-[6px] border border-[var(--border)] bg-[var(--elevated)] px-3 py-2 text-[0.8125rem] text-[var(--text)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--warning)]"
-            type="text"
+      {notice && !errorText && !stopError ? (
+        <p className="lb-lbl" role="status">
+          {notice}
+        </p>
+      ) : null}
+
+      <div
+        ref={messagesContainerRef}
+        className="lb-msgs chat-scrollbar"
+        aria-label="General chat messages"
+        aria-busy={status !== 'idle'}
+        onScroll={onMessagesScroll}
+      >
+        {!transcriptLoaded && messages.length === 0 ? (
+          <Loading label="Loading conversation…" className="lb-skchat">
+            <div className="lb-m u">
+              <Skeleton lines={1} />
+            </div>
+            <div className="lb-m a">
+              <Skeleton lines={3} />
+            </div>
+          </Loading>
+        ) : messages.length === 0 && !errorText ? (
+          <p className="lb-lbl">{emptyState}</p>
+        ) : (
+          messages.map((message) => (
+            <div key={message.id} className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`} data-role={message.role}>
+              {message.role === 'assistant' ? <MarkdownView markdown={message.body} /> : message.body}
+              {message.role === 'assistant' && message.citations && message.citations.length > 0 ? (
+                <ul className="lb-cites" aria-label="Citations">
+                  {message.citations.map((citation, index) => (
+                    <li key={`${citation.sourceKind}-${citation.sourceId}-${index}`}>
+                      <CitationChip citation={citation} onOpenNote={onOpenNote} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ))
+        )}
+        {status !== 'idle' ? (
+          <ChatGenerationStatus
+            stopping={status === 'stopping'}
+            waiting={!messages.some((message) => message.streaming)}
+            onStop={stop}
+          />
+        ) : null}
+      </div>
+
+      <form
+        className="lb-composer"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSend();
+        }}
+      >
+        <div className="lb-cbox">
+          <textarea
+            rows={2}
             placeholder="Search across your library…"
             aria-label="General chat message"
             value={input}
             disabled={!ollamaReady}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.repeat && !event.nativeEvent.isComposing) {
+              // Enter sends; Shift+Enter starts a new line.
+              if (event.key === 'Enter' && !event.shiftKey && !event.repeat && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 void handleSend();
               }
             }}
           />
-          <button className={primaryButton} type="button" disabled={sendDisabled} onClick={() => { void handleSend(); }}>
-            Send
+          <button className="lb-ib" type="submit" aria-label="Send" title="Send" disabled={sendDisabled}>
+            <Icon name="arrowUp" small />
           </button>
         </div>
-      </div>
+        <div className="lb-cbar">
+          <ChatModeMenu options={CHAT_MODE_OPTIONS} value={mode} disabled={!ollamaReady} onChange={setMode} />
+          <ModelPicker />
+        </div>
+      </form>
     </section>
+  );
+}
+
+/** One source of an answer. A note opens; any other source is only named. */
+function CitationChip({citation, onOpenNote}: {citation: Citation; onOpenNote?: (noteId: number) => void}) {
+  const content = (
+    <>
+      <Icon name="note" small />
+      <span>{citation.title}</span>
+    </>
+  );
+  if (citation.sourceKind !== 'note' || !citation.sourceId || !onOpenNote) {
+    return <span className="lb-cite">{content}</span>;
+  }
+  return (
+    <button
+      className="lb-cite"
+      type="button"
+      title={`Open ${citation.title}`}
+      onClick={() => onOpenNote(citation.sourceId)}
+    >
+      {content}
+    </button>
   );
 }
 
