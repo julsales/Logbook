@@ -590,15 +590,6 @@
   .lb-dlg textarea.lb-in {
     resize: vertical;
   }
-  .lb-pick2 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .lb-pick2 select.lb-in {
-    width: 100%;
-    min-width: 0;
-  }
   .lb-explist {
     display: flex;
     flex-direction: column;
@@ -1159,11 +1150,6 @@
     }
     .lb-fcx {
       opacity: 1;
-    }
-  }
-  @media (max-width: 480px) {
-    .lb-pick2 {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (max-width: 360px) {

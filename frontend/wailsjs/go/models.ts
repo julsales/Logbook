@@ -605,20 +605,57 @@ export namespace main {
 
 export namespace notebooks {
 	
-	export class DeleteResult {
-	    movedNotes: number;
-	    folderKept: boolean;
+	export class NoteMove {
+	    noteId: number;
+	    fromNotebook: string;
+	    fromSection: string;
+	    toNotebook: string;
+	    toSection: string;
 	
 	    static createFrom(source: any = {}) {
-	        return new DeleteResult(source);
+	        return new NoteMove(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.movedNotes = source["movedNotes"];
-	        this.folderKept = source["folderKept"];
+	        this.noteId = source["noteId"];
+	        this.fromNotebook = source["fromNotebook"];
+	        this.fromSection = source["fromSection"];
+	        this.toNotebook = source["toNotebook"];
+	        this.toSection = source["toSection"];
 	    }
 	}
+	export class MoveBatch {
+	    moves: NoteMove[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MoveBatch(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.moves = this.convertValues(source["moves"], NoteMove);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class Section {
 	    name: string;
 	    noteIds: number[];
@@ -1618,6 +1655,96 @@ export namespace tags {
 	        this.ID = source["ID"];
 	        this.Name = source["Name"];
 	        this.CreatedAt = source["CreatedAt"];
+	    }
+	}
+
+}
+
+export namespace trash {
+	
+	export class Item {
+	    id: number;
+	    kind: string;
+	    name: string;
+	    notebook: string;
+	    section: string;
+	    color: string;
+	    noteCount: number;
+	    noteIds: number[];
+	    trashedAt: string;
+	    purgeAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Item(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.notebook = source["notebook"];
+	        this.section = source["section"];
+	        this.color = source["color"];
+	        this.noteCount = source["noteCount"];
+	        this.noteIds = source["noteIds"];
+	        this.trashedAt = source["trashedAt"];
+	        this.purgeAt = source["purgeAt"];
+	    }
+	}
+	export class Batch {
+	    items: Item[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Batch(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.items = this.convertValues(source["items"], Item);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Restored {
+	    itemId: number;
+	    kind: string;
+	    name: string;
+	    notebook: string;
+	    section: string;
+	    noteIds: number[];
+	    renamed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Restored(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.itemId = source["itemId"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.notebook = source["notebook"];
+	        this.section = source["section"];
+	        this.noteIds = source["noteIds"];
+	        this.renamed = source["renamed"];
 	    }
 	}
 

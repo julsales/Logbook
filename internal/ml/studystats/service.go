@@ -95,7 +95,8 @@ func (s *Service) cardIndicators(db *sql.DB, area func(string) *AreaIndicator) e
 SELECT f.enem_area, ri.payload_json
 FROM flashcards f
 INNER JOIN review_items ri ON ri.item_type = 'flashcard' AND json_extract(ri.payload_json, '$.flashcard_id') = f.id
-WHERE f.enem_area <> ''`)
+WHERE f.enem_area <> ''
+  AND f.note_id NOT IN (SELECT id FROM notes WHERE trash_item_id IS NOT NULL)`)
 	if err != nil {
 		return fmt.Errorf("list enem cards: %w", err)
 	}
@@ -140,7 +141,8 @@ SELECT f.enem_area, rl.result
 FROM review_logs rl
 INNER JOIN review_items ri ON ri.id = rl.review_item_id
 INNER JOIN flashcards f ON f.id = json_extract(ri.payload_json, '$.flashcard_id')
-WHERE f.enem_area <> ''`)
+WHERE f.enem_area <> ''
+  AND f.note_id NOT IN (SELECT id FROM notes WHERE trash_item_id IS NOT NULL)`)
 	if err != nil {
 		return fmt.Errorf("list enem reviews: %w", err)
 	}
@@ -169,7 +171,12 @@ WHERE f.enem_area <> ''`)
 }
 
 func quizIndicators(db *sql.DB, area func(string) *AreaIndicator) error {
-	rows, err := db.Query(`SELECT enem_area, correct FROM quiz_questions WHERE enem_area <> '' AND COALESCE(user_answer, '') <> ''`)
+	rows, err := db.Query(`
+SELECT qq.enem_area, qq.correct
+FROM quiz_questions qq
+INNER JOIN quiz_attempts qa ON qa.id = qq.attempt_id
+WHERE qq.enem_area <> '' AND COALESCE(qq.user_answer, '') <> ''
+  AND qa.note_id NOT IN (SELECT id FROM notes WHERE trash_item_id IS NOT NULL)`)
 	if err != nil {
 		return fmt.Errorf("list enem quiz answers: %w", err)
 	}
@@ -199,13 +206,18 @@ func quizIndicators(db *sql.DB, area func(string) *AreaIndicator) error {
 }
 
 // loadLog reads every flashcard review in the workspace, ENEM or not: the FSRS
-// evaluation is about the scheduler, so it uses all real reviews.
+// evaluation is about the scheduler, so it uses all real reviews, except those
+// of cards whose note is in the trash.
 func loadLog(db *sql.DB) ([]logEntry, error) {
 	rows, err := db.Query(`
 SELECT rl.review_item_id, ri.created_at, rl.reviewed_at, rl.result
 FROM review_logs rl
 INNER JOIN review_items ri ON ri.id = rl.review_item_id
 WHERE ri.item_type = 'flashcard'
+  AND NOT EXISTS (
+    SELECT 1 FROM flashcards f
+    INNER JOIN notes n ON n.id = f.note_id
+    WHERE f.id = json_extract(ri.payload_json, '$.flashcard_id') AND n.trash_item_id IS NOT NULL)
 ORDER BY rl.reviewed_at ASC, rl.id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("list review log: %w", err)

@@ -16,6 +16,7 @@ type SidebarProps = {
   onChat?: () => void;
   onStudy?: () => void;
   onImports?: () => void;
+  onTrash?: () => void;
   onSettings?: () => void;
 };
 
@@ -42,6 +43,7 @@ export function Sidebar({
   onChat,
   onStudy,
   onImports,
+  onTrash,
   onSettings,
 }: SidebarProps) {
   const t = useT();
@@ -65,13 +67,9 @@ export function Sidebar({
       badge: importBadge,
       onClick: onImports,
     },
-    {
-      label: t('shell.settings'),
-      icon: 'settings',
-      current: activeView === 'settings',
-      bottom: true,
-      onClick: onSettings,
-    },
+    // Trash and Settings sit at the end of the rail; the first of them takes the gap.
+    {label: t('shell.trash'), icon: 'trash', current: activeView === 'trash', bottom: true, onClick: onTrash},
+    {label: t('shell.settings'), icon: 'settings', current: activeView === 'settings', onClick: onSettings},
   ];
 
   return (

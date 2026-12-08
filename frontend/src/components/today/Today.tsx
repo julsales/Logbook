@@ -1,6 +1,8 @@
+import {useId} from 'react';
 import {t as translate, tRich, useT} from '../../i18n';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {colorClass, longDate, notebookTitle, shortDate, todayStrip} from '../../lib/notebooks';
+import {NoteActionsMenu} from '../note/NoteActionsMenu';
 import {FavoriteToggle} from '../notebooks/FavoriteToggle';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
 import type {NoteSummary} from '../types';
@@ -31,6 +33,10 @@ type TodayProps = {
   onOpenNotebook: (notebook: Notebook) => void;
   onAllNotebooks: () => void;
   onToggleFavorite: (notebook: Notebook) => void;
+  /** Opens the Move to… picker for a recent note. */
+  onMoveNote?: (noteId: number) => void;
+  /** Moves a recent note to the trash. */
+  onDeleteNote?: (noteId: number) => void;
 };
 
 const RECENT_NOTES = 4;
@@ -135,7 +141,13 @@ export function Today(props: TodayProps) {
                 <ul className="lb-rg">
                   {notes.slice(0, RECENT_NOTES).map((note) => (
                     <li key={note.id}>
-                      <RecentNote note={note} placement={placements.get(note.id)} onOpen={props.onOpenNote} />
+                      <RecentNote
+                        note={note}
+                        placement={placements.get(note.id)}
+                        onOpen={props.onOpenNote}
+                        onMove={props.onMoveNote}
+                        onDelete={props.onDeleteNote}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -158,28 +170,36 @@ type RecentNoteProps = {
   note: NoteSummary;
   placement?: NotePlacement;
   onOpen: (id: number) => void;
+  onMove?: (id: number) => void;
+  onDelete?: (id: number) => void;
 };
 
-function RecentNote({note, placement, onOpen}: RecentNoteProps) {
+function RecentNote({note, placement, onOpen, onMove, onDelete}: RecentNoteProps) {
   const t = useT();
+  const titleId = useId();
   const loose = placement?.loose ?? true;
   const color = loose ? 'neutral' : (placement?.color ?? 'neutral');
   const edited = shortDate(note.updatedAt);
   return (
-    <button className={`lb-rk ${colorClass(color)}`} type="button" onClick={() => onOpen(note.id)}>
-      <span className="lb-rks" aria-hidden="true" />
-      <NotebookIcon notebook={{color, loose}} />
-      <b>{note.title}</b>{' '}
-      <span className="lb-lbl">
-        <span className="lb-vh">{t('library.notebookLabel')}</span> {placement?.title ?? t('common.looseNotes')}
-        {edited ? (
-          <>
-            {' · '}
-            <span className="lb-vh">{t('library.edited')}</span> <time dateTime={note.updatedAt}>{edited}</time>
-          </>
-        ) : null}
-      </span>
-    </button>
+    <>
+      <button className={`lb-rk ${colorClass(color)}`} type="button" onClick={() => onOpen(note.id)}>
+        <span className="lb-rks" aria-hidden="true" />
+        <NotebookIcon notebook={{color, loose}} />
+        <b id={titleId}>{note.title}</b>{' '}
+        <span className="lb-lbl">
+          <span className="lb-vh">{t('library.notebookLabel')}</span> {placement?.title ?? t('common.looseNotes')}
+          {edited ? (
+            <>
+              {' · '}
+              <span className="lb-vh">{t('library.edited')}</span> <time dateTime={note.updatedAt}>{edited}</time>
+            </>
+          ) : null}
+        </span>
+      </button>
+      {onMove && onDelete ? (
+        <NoteActionsMenu describedBy={titleId} onMove={() => onMove(note.id)} onDelete={() => onDelete(note.id)} />
+      ) : null}
+    </>
   );
 }
 

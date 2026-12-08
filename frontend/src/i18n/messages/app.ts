@@ -15,10 +15,9 @@ export default defineMessages({
     noteIsStatus: 'Note is {status}.',
     saveBeforeSwitchFailed: 'Could not save the previous note before switching.',
     openNoteFailed: 'Could not open note.',
-    deleteNoteFailed: 'Could not delete note.',
     createNoteFailed: 'Could not create note. Open or create a workspace first.',
-    moveNoteFailed: 'Could not move the note.',
     saveNotebookFailed: 'Could not save the notebook.',
+    createNotebookFailed: 'Could not create the notebook.',
     deleteNotebookFailed: 'Could not delete the notebook.',
     exportNotebookFailed: 'Could not export the notebook.',
     addSectionFailed: 'Could not add the section.',
@@ -30,8 +29,6 @@ export default defineMessages({
     conflictPreserved: 'An external edit was preserved as recovery snapshot {snapshot}; your latest draft was saved.',
     snapshot: 'snapshot',
     saveFailed: 'Could not save note.',
-    folderKept:
-      '{notebook} still has files that are not notes, so its folder stays in your workspace. Its notes are in Loose notes.',
     exported: 'Exported {count} note from {notebook} to {folder}.|Exported {count} notes from {notebook} to {folder}.',
     workspaceError: 'Workspace error',
     filesDirUnavailable:
@@ -53,10 +50,9 @@ export default defineMessages({
     noteIsStatus: 'A nota está {status}.',
     saveBeforeSwitchFailed: 'Não foi possível salvar a nota anterior antes de trocar.',
     openNoteFailed: 'Não foi possível abrir a nota.',
-    deleteNoteFailed: 'Não foi possível excluir a nota.',
     createNoteFailed: 'Não foi possível criar a nota. Abra ou crie um espaço de trabalho primeiro.',
-    moveNoteFailed: 'Não foi possível mover a nota.',
     saveNotebookFailed: 'Não foi possível salvar o caderno.',
+    createNotebookFailed: 'Não foi possível criar o caderno.',
     deleteNotebookFailed: 'Não foi possível excluir o caderno.',
     exportNotebookFailed: 'Não foi possível exportar o caderno.',
     addSectionFailed: 'Não foi possível adicionar a seção.',
@@ -69,8 +65,6 @@ export default defineMessages({
       'Uma edição externa foi preservada como cópia de recuperação {snapshot}; seu rascunho mais recente foi salvo.',
     snapshot: 'cópia',
     saveFailed: 'Não foi possível salvar a nota.',
-    folderKept:
-      '{notebook} ainda tem arquivos que não são notas, então a pasta dele continua no seu espaço de trabalho. As notas dele estão em Notas soltas.',
     exported:
       '{count} nota exportada de {notebook} para {folder}.|{count} notas exportadas de {notebook} para {folder}.',
     workspaceError: 'Erro no espaço de trabalho',

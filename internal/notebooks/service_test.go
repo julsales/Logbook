@@ -269,64 +269,132 @@ func TestRenameRefusesATakenOrUnsafeName(t *testing.T) {
 	}
 }
 
-func TestDeleteKeepsEveryNoteAsALooseNote(t *testing.T) {
+func TestMetadataTravelsWithANotebookThatLeavesAndComesBack(t *testing.T) {
 	f := newFixture(t)
-	if _, err := f.service.Create("Biology", "petrol"); err != nil {
+	if _, err := f.service.Create("Biology", "plum"); err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
-	one, _ := f.notes.CreateIn("One", "first", "Biology")
-	two, _ := f.notes.CreateIn("Two", "second", "Biology/Cells")
+	if err := f.service.SetFavorite("Biology", true); err != nil {
+		t.Fatalf("SetFavorite() error = %v", err)
+	}
 
-	result, err := f.service.Delete("Biology")
+	saved, err := f.service.Metadata("Biology")
 	if err != nil {
-		t.Fatalf("Delete() error = %v", err)
+		t.Fatalf("Metadata() error = %v", err)
 	}
-	if result.MovedNotes != 2 || result.FolderKept {
-		t.Fatalf("result = %+v, want 2 notes moved and the folder gone", result)
+	if saved.Color != "plum" || !saved.Favorite || saved.FavoritedAt == "" {
+		t.Fatalf("Metadata() = %+v", saved)
 	}
-	for _, note := range []notes.Note{one, two} {
-		kept, err := f.notes.Get(note.ID)
-		if err != nil {
-			t.Fatalf("Get() error = %v", err)
-		}
-		if strings.Contains(kept.SourcePath, "/") || kept.BodyMarkdown != note.BodyMarkdown || kept.FileStatus != notes.FileOK {
-			t.Fatalf("note after delete = %+v", kept)
-		}
+	if _, err := f.service.Metadata(""); !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("Metadata(loose notes) error = %v, want ErrInvalidName", err)
 	}
-	if _, err := os.Stat(filepath.Join(f.filesDir, "Biology")); !os.IsNotExist(err) {
-		t.Fatalf("empty notebook folder still exists (err = %v)", err)
+	if err := f.service.Forget("Biology"); err != nil {
+		t.Fatalf("Forget() error = %v", err)
+	}
+	if err := os.Rename(filepath.Join(f.filesDir, "Biology"), filepath.Join(f.filesDir, "Biology 2")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.RestoreMetadata("Biology 2", saved); err != nil {
+		t.Fatalf("RestoreMetadata() error = %v", err)
 	}
 	shelf, _ := f.service.List()
-	if len(shelf) != 1 || shelf[0].NoteCount != 2 {
-		t.Fatalf("shelf = %+v, want only Loose notes with both notes", shelf)
+	restored := find(t, shelf, "Biology 2")
+	if restored.Color != "plum" || !restored.Favorite || restored.FavoritedAt != saved.FavoritedAt {
+		t.Fatalf("restored = %+v, want the saved colour and favourite", restored)
 	}
 }
 
-func TestDeleteNeverRemovesFilesItDoesNotManage(t *testing.T) {
+func TestMoveNotesMovesASelectionAndUndoPutsEachNoteBack(t *testing.T) {
 	f := newFixture(t)
 	if _, err := f.service.Create("Biology", "petrol"); err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
-	if _, err := f.notes.CreateIn("One", "first", "Biology"); err != nil {
-		t.Fatalf("CreateIn() error = %v", err)
+	if _, err := f.service.Create("Chemistry", "coral"); err != nil {
+		t.Fatalf("Create() error = %v", err)
 	}
-	drawing := filepath.Join(f.filesDir, "Biology", "cell.png")
-	if err := os.WriteFile(drawing, []byte("png"), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
+	loose, _ := f.notes.Create("Loose", "a")
+	inSection, _ := f.notes.CreateIn("Cells", "b", "Biology/Cells")
+
+	batch, err := f.service.MoveNotes([]int64{loose.ID, inSection.ID}, "Chemistry", "Atoms")
+	if err != nil {
+		t.Fatalf("MoveNotes() error = %v", err)
+	}
+	want := []NoteMove{
+		{NoteID: loose.ID, ToNotebook: "Chemistry", ToSection: "Atoms"},
+		{NoteID: inSection.ID, FromNotebook: "Biology", FromSection: "Cells", ToNotebook: "Chemistry", ToSection: "Atoms"},
+	}
+	if len(batch.Moves) != 2 || batch.Moves[0] != want[0] || batch.Moves[1] != want[1] {
+		t.Fatalf("MoveNotes() = %+v, want %+v", batch.Moves, want)
+	}
+	shelf, _ := f.service.List()
+	if chemistry := find(t, shelf, "Chemistry"); chemistry.NoteCount != 2 {
+		t.Fatalf("Chemistry = %+v, want both notes", chemistry)
 	}
 
-	result, err := f.service.Delete("Biology")
+	undone, err := f.service.UndoMove(batch)
 	if err != nil {
-		t.Fatalf("Delete() error = %v", err)
+		t.Fatalf("UndoMove() error = %v", err)
 	}
-	if result.MovedNotes != 1 || !result.FolderKept {
-		t.Fatalf("result = %+v, want the folder kept", result)
+	if len(undone.Moves) != 2 {
+		t.Fatalf("UndoMove() = %+v", undone)
 	}
-	if _, err := os.Stat(drawing); err != nil {
-		t.Fatalf("a file the app does not manage was deleted: %v", err)
+	for _, check := range []struct {
+		id       int64
+		notebook string
+		section  string
+	}{{loose.ID, "", ""}, {inSection.ID, "Biology", "Cells"}} {
+		note, err := f.notes.Get(check.id)
+		if err != nil {
+			t.Fatalf("Get() error = %v", err)
+		}
+		if notebook, section := Placement(note.SourcePath); notebook != check.notebook || section != check.section {
+			t.Fatalf("note %d is in %q/%q, want %q/%q", check.id, notebook, section, check.notebook, check.section)
+		}
 	}
-	if err := func() error { _, err := f.service.Delete(""); return err }(); !errors.Is(err, ErrInvalidName) {
-		t.Fatalf("Delete(loose notes) error = %v, want ErrInvalidName", err)
+}
+
+func TestUndoMoveSendsANoteWhoseNotebookIsGoneToLooseNotes(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.service.Create("Biology", "petrol"); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	if _, err := f.service.Create("Chemistry", "coral"); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	note, _ := f.notes.CreateIn("Cells", "b", "Biology")
+	batch, err := f.service.MoveNotes([]int64{note.ID}, "Chemistry", "")
+	if err != nil {
+		t.Fatalf("MoveNotes() error = %v", err)
+	}
+	if err := os.Remove(filepath.Join(f.filesDir, "Biology")); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := f.service.UndoMove(batch); err != nil {
+		t.Fatalf("UndoMove() error = %v", err)
+	}
+	back, _ := f.notes.Get(note.ID)
+	if notebook, _ := Placement(back.SourcePath); notebook != "" {
+		t.Fatalf("note is in %q, want Loose notes", notebook)
+	}
+}
+
+func TestMoveNotesMovesNothingWhenOneNoteIsNotOnTheShelf(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.service.Create("Biology", "petrol"); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	note, _ := f.notes.Create("Loose", "a")
+
+	if _, err := f.service.MoveNotes([]int64{note.ID, 999}, "Biology", ""); err == nil {
+		t.Fatal("MoveNotes(unknown note) error = nil")
+	}
+	if _, err := f.service.MoveNotes([]int64{note.ID}, "Missing", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("MoveNotes(missing notebook) error = %v, want ErrNotFound", err)
+	}
+	kept, _ := f.notes.Get(note.ID)
+	if notebook, _ := Placement(kept.SourcePath); notebook != "" {
+		t.Fatalf("note moved to %q although the move was refused", notebook)
 	}
 }
 

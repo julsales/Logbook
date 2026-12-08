@@ -249,6 +249,39 @@ func TestListDueForNotesWithNoNotesIsEmpty(t *testing.T) {
 	}
 }
 
+func TestListDueSkipsCardsOfNotesInTheTrash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	reviewService := NewService(provider)
+	noteService := notes.NewService(provider)
+
+	note, err := noteService.Create("Review", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	flashcardID := insertFlashcard(t, fixture, note.ID, "Front", "Back")
+	if _, err := reviewService.CreateForFlashcard(note.ID, flashcardID, fixture.DB()); err != nil {
+		t.Fatalf("CreateForFlashcard() error = %v", err)
+	}
+	item, err := noteService.TrashNote(note.ID, time.Now())
+	if err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+
+	if due, _ := reviewService.ListDue(10); len(due) != 0 {
+		t.Fatalf("ListDue() = %+v, want no card of a trashed note", due)
+	}
+	if due, _ := reviewService.ListDueForNotes([]int64{note.ID}, 10); len(due) != 0 {
+		t.Fatalf("ListDueForNotes() = %+v, want no card of a trashed note", due)
+	}
+	if _, err := noteService.RestoreNote(item.ID); err != nil {
+		t.Fatalf("RestoreNote() error = %v", err)
+	}
+	if due, _ := reviewService.ListDue(10); len(due) != 1 {
+		t.Fatalf("ListDue() after restore = %+v, want the card back", due)
+	}
+}
+
 func TestCountDueByNoteCountsEveryDueCardWithoutALimit(t *testing.T) {
 	fixture := dbtest.NewWorkspace(t)
 	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
@@ -277,5 +310,31 @@ func TestCountDueByNoteCountsEveryDueCardWithoutALimit(t *testing.T) {
 	}
 	if len(got) != 2 || got[noteIDs["Cells"]] != 3 || got[noteIDs["Plants"]] != 1 {
 		t.Fatalf("CountDueByNote() = %v, want Cells 3 and Plants 1 only", got)
+	}
+}
+
+func TestCountDueByNoteSkipsCardsOfNotesInTheTrash(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	reviewService := NewService(provider)
+	noteService := notes.NewService(provider)
+	note, err := noteService.Create("Review", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	flashcardID := insertFlashcard(t, fixture, note.ID, "Front", "Back")
+	if _, err := reviewService.CreateForFlashcard(note.ID, flashcardID, fixture.DB()); err != nil {
+		t.Fatalf("CreateForFlashcard() error = %v", err)
+	}
+	if _, err := noteService.TrashNote(note.ID, time.Now()); err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+
+	got, err := reviewService.CountDueByNote()
+	if err != nil {
+		t.Fatalf("CountDueByNote() error = %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("CountDueByNote() = %v, want no card of a trashed note", got)
 	}
 }

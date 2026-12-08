@@ -140,12 +140,15 @@ func TestNotebookMethodsForwardToTheService(t *testing.T) {
 	if notebook, _ := notebooks.Placement(moved.SourcePath); notebook != "" {
 		t.Fatalf("note should be loose: %q", moved.SourcePath)
 	}
-	result, err := app.DeleteNotebook("Life science")
+	batch, err := app.MoveNotesToNotebook([]int64{note.ID}, "Life science", "Cells")
 	if err != nil {
-		t.Fatalf("DeleteNotebook() error = %v", err)
+		t.Fatalf("MoveNotesToNotebook() error = %v", err)
 	}
-	if result.FolderKept || result.MovedNotes != 0 {
-		t.Fatalf("result = %+v", result)
+	if _, err := app.UndoMoveNotes(batch); err != nil {
+		t.Fatalf("UndoMoveNotes() error = %v", err)
+	}
+	if _, err := app.TrashNotebook("Life science"); err != nil {
+		t.Fatalf("TrashNotebook() error = %v", err)
 	}
 	if _, err := app.ExportNotebook("Ghost"); err == nil {
 		t.Fatal("ExportNotebook(missing) error = nil")

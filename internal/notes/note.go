@@ -71,3 +71,17 @@ type ReconcileResult struct {
 func IsWritableStatus(status FileStatus) bool {
 	return status == "" || status == FileOK
 }
+
+// UniqueIDs returns ids without repeats, in their first order, so a
+// selection that names a note twice acts on it once.
+func UniqueIDs(ids []int64) []int64 {
+	seen := make(map[int64]bool, len(ids))
+	unique := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
+	}
+	return unique
+}

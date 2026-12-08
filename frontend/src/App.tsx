@@ -7,14 +7,11 @@ import {
   CreateNotebook,
   CreateNotebookSection,
   CreateTag,
-  DeleteNote,
-  DeleteNotebook,
   DetachTag,
   ExportNotebook,
   GetNote,
   ListNotes,
   ListTagsForNote,
-  MoveNoteToNotebook,
   OllamaReady,
   OpenDefaultWorkspace,
   RenameNotebook,
@@ -31,12 +28,16 @@ import {NotesDrawer} from './components/NotesDrawer';
 import {FirstRun} from './components/firstrun/FirstRun';
 import {ImportDialog} from './components/importing/ImportDialog';
 import {useImportFlow} from './components/importing/useImportFlow';
-import {DeleteNotebookDialog} from './components/notebooks/DeleteNotebookDialog';
 import {NotebookDialog} from './components/notebooks/NotebookDialog';
 import {NotebookPage} from './components/notebooks/NotebookPage';
 import {NotebookShelf} from './components/notebooks/NotebookShelf';
 import {useNotebooks} from './components/notebooks/useNotebooks';
+import {MoveNoteDialog} from './components/note/MoveNoteDialog';
+import {TrashPage} from './components/trash/TrashPage';
+import {useLibraryActions} from './components/trash/useLibraryActions';
 import {Loading, Skeleton} from './components/ui/Skeleton';
+import {Toast} from './components/ui/Toast';
+import type {ToastMessage, ToastText} from './components/ui/Toast';
 import {Today} from './components/today/Today';
 import {useDueCards} from './components/today/useDueCards';
 import {useModelDownload} from './components/today/useModelDownload';
@@ -55,6 +56,7 @@ import type {AppView, DueCard, Note, NoteSummary, Tag, Theme} from './components
 import {isWritableFileStatus} from './components/types';
 import {fileStatusLabel, t as translate, useT} from './i18n';
 import type {LanguagePreference, MessageKey, Params} from './i18n';
+import {errorMessage} from './lib/errors';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
 import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
@@ -70,7 +72,7 @@ import {
   saveTheme,
 } from './lib/preferences';
 import type {TextSize} from './lib/preferences';
-import type {Notebook, NotebookColor} from './lib/notebooks';
+import type {Notebook, NotebookColor, NotePlacement} from './lib/notebooks';
 import {notebookTitle, placementsByNote} from './lib/notebooks';
 
 type ImportProgressState = {
@@ -128,7 +130,10 @@ function App() {
   // The notebook on screen: its folder name, empty for Loose notes.
   const [openNotebook, setOpenNotebook] = useState<{name: string; loose: boolean} | null>(null);
   const [notebookDialog, setNotebookDialog] = useState<'create' | Notebook | null>(null);
-  const [notebookToDelete, setNotebookToDelete] = useState<Notebook | null>(null);
+  // The notes the Move to… picker is open for; `done` clears the selection they came from.
+  const [moving, setMoving] = useState<{ids: number[]; done?: () => void} | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastSeq = useRef(0);
   const shelf = useNotebooks(setBannerError);
   const importFlow = useImportFlow(() => void refreshNotes());
   const modelDownload = useModelDownload();
@@ -457,21 +462,57 @@ function App() {
     setSaveState('saved');
   }
 
-  async function deleteSelectedNote() {
-    if (!selectedNote) return;
-    const noteID = selectedNote.id;
-    try {
-      await DeleteNote(noteID);
-      setOpenTabs((current) => current.filter((tab) => tab.id !== noteID));
+  /** Shows the toast; its action runs once and takes the toast away. */
+  function notify(text: ToastText, action?: {label: ToastText; run: () => void}) {
+    toastSeq.current += 1;
+    setToast({
+      id: toastSeq.current,
+      text,
+      action: action && {
+        label: action.label,
+        run: () => {
+          setToast(null);
+          action.run();
+        },
+      },
+    });
+  }
+
+  const library = useLibraryActions({
+    notify,
+    onError: setBannerError,
+    refresh: () => refreshNotes(),
+    flush: async (noteIds) => {
+      if (!selectedNote || !noteIds.includes(selectedNote.id)) return;
+      if (noteSignature(selectedNote) === lastPersistedNote.current) return;
+      await persistNoteNow(selectedNote);
+    },
+    onTrashed: (noteIds) => {
+      setOpenTabs((current) => current.filter((tab) => !noteIds.includes(tab.id)));
+      if (selectedNoteID.current === null || !noteIds.includes(selectedNoteID.current)) return;
       setSelectedNote(null);
       setSelectedTags([]);
       setSaveState('saved');
       setBannerError(null);
-      await refreshNotes();
-    } catch (err) {
-      setBannerError(errorMessage(err, t('app.deleteNoteFailed')));
-    }
-  }
+    },
+    onMoved: async (noteIds) => {
+      // The open note follows its file: the path and the hash are read again.
+      const openID = selectedNoteID.current;
+      if (openID === null || !noteIds.includes(openID)) return;
+      const moved = normalizeNote(await GetNote(openID));
+      setSelectedNote((open) =>
+        open && open.id === moved.id
+          ? {
+              ...open,
+              sourcePath: moved.sourcePath,
+              contentHash: moved.contentHash,
+              fileStatus: moved.fileStatus,
+              updatedAt: moved.updatedAt,
+            }
+          : open,
+      );
+    },
+  });
 
   function removeSelectedNoteFromUI() {
     if (!selectedNote) return;
@@ -549,27 +590,14 @@ function App() {
     setQuizRun(null);
   }
 
-  async function moveSelectedNote(notebook: string, section: string): Promise<string | void> {
-    if (!selectedNote) return;
+  /** The notebook the picker makes, in the colour a new notebook starts with. */
+  async function createNotebookForMove(name: string): Promise<{name: string} | {error: string}> {
     try {
-      // The file moves as it was last saved, so pending edits are saved first.
-      const current =
-        noteSignature(selectedNote) !== lastPersistedNote.current ? await persistNoteNow(selectedNote) : selectedNote;
-      const moved = normalizeNote(await MoveNoteToNotebook(current.id, notebook, section));
-      setSelectedNote((open) =>
-        open && open.id === moved.id
-          ? {
-              ...open,
-              sourcePath: moved.sourcePath,
-              contentHash: moved.contentHash,
-              fileStatus: moved.fileStatus,
-              updatedAt: moved.updatedAt,
-            }
-          : open,
-      );
-      await refreshNotes();
+      const created = await CreateNotebook(name, 'petrol');
+      await shelf.refresh();
+      return {name: created.name};
     } catch (err) {
-      return errorMessage(err, t('app.moveNoteFailed'));
+      return {error: errorMessage(err, t('app.createNotebookFailed'))};
     }
   }
 
@@ -623,18 +651,11 @@ function App() {
     }
   }
 
-  async function deleteNotebook(notebook: Notebook): Promise<string | void> {
-    try {
-      const result = await DeleteNotebook(notebook.name);
-      setNotebookToDelete(null);
-      setOpenNotebook(null);
-      setAppView('notebooks');
-      setNotice(result.folderKept ? {key: 'app.folderKept', params: {notebook: notebook.name}} : null);
-      await refreshNotes();
-    } catch (err) {
-      await refreshNotes();
-      return errorMessage(err, t('app.deleteNotebookFailed'));
-    }
+  async function deleteNotebook(notebook: Notebook) {
+    if (!(await library.trashNotebook(notebook))) return;
+    setOpenNotebook(null);
+    setAppView((current) => (current === 'notebook' ? 'notebooks' : current));
+    setNotice(null);
   }
 
   async function exportNotebook(notebook: Notebook) {
@@ -908,7 +929,14 @@ function App() {
             onToggleNotes={() => {
               // The drawer opens over notes, notebooks and Today. From any
               // other screen it first goes back to the open note, or Today.
-              if (view === 'chat' || view === 'study' || view === 'review' || view === 'quiz' || view === 'settings') {
+              if (
+                view === 'chat' ||
+                view === 'study' ||
+                view === 'review' ||
+                view === 'quiz' ||
+                view === 'settings' ||
+                view === 'trash'
+              ) {
                 setAppView('notes');
               }
               setNoteListOpen((open) => !open);
@@ -924,6 +952,11 @@ function App() {
               setAiPanelOpen(false);
             }}
             onImports={importFlow.openDialog}
+            onTrash={() => {
+              setAppView('trash');
+              setNoteListOpen(false);
+              setAiPanelOpen(false);
+            }}
             onSettings={() => {
               setAppView('settings');
               setNoteListOpen(false);
@@ -995,6 +1028,16 @@ function App() {
                   onOpenNotebook={showNotebook}
                   onAllNotebooks={showShelf}
                   onToggleFavorite={(notebook) => void shelf.toggleFavorite(notebook)}
+                  onMoveNote={(id) => setMoving({ids: [id]})}
+                  onDeleteNote={(id) => void library.trashNotes([id])}
+                />
+              ) : view === 'trash' ? (
+                <TrashPage
+                  paused={noteListOpen}
+                  notebooks={shelf.notebooks}
+                  onChanged={() => void refreshNotes()}
+                  onNotify={notify}
+                  onError={setBannerError}
                 />
               ) : view === 'notebooks' || (view === 'notebook' && !currentNotebook) ? (
                 <NotebookShelf
@@ -1008,14 +1051,17 @@ function App() {
                 <NotebookPage
                   notebook={currentNotebook}
                   notes={notes}
+                  paused={noteListOpen}
                   dueCount={dueCounts ? dueInNotebook(currentNotebook, dueCounts) : undefined}
                   onBack={showShelf}
                   onOpenNote={(id) => void openNote(id, {collapseList: true})}
                   onNewNote={(section) => void createNote({notebook: currentNotebook.name, section})}
                   onToggleFavorite={() => void shelf.toggleFavorite(currentNotebook)}
                   onRename={() => setNotebookDialog(currentNotebook)}
-                  onDelete={() => setNotebookToDelete(currentNotebook)}
+                  onDelete={() => void deleteNotebook(currentNotebook)}
                   onExport={() => void exportNotebook(currentNotebook)}
+                  onMoveNotes={(ids, done) => setMoving({ids, done})}
+                  onDeleteNotes={(ids) => void library.trashNotes(ids)}
                   onAddSection={(name) => addSection(currentNotebook, name)}
                 />
               ) : view === 'quiz' && quizRun ? (
@@ -1036,9 +1082,7 @@ function App() {
                   saveState={saveState}
                   onChange={setSelectedNote}
                   onCreateTag={createTagForSelected}
-                  onDelete={() => {
-                    void deleteSelectedNote();
-                  }}
+                  onDelete={() => void library.trashNotes([selectedNote.id])}
                   onRemove={removeSelectedNoteFromUI}
                   onDetachTag={detachTagFromSelected}
                   onRecovered={recoverSelectedNote}
@@ -1046,7 +1090,6 @@ function App() {
                   tab={noteTab}
                   onTabChange={setNoteTab}
                   placement={placements.get(selectedNote.id)}
-                  notebooks={shelf.notebooks}
                   studyRevision={studyRevision}
                   onStartReview={() =>
                     startReview({label: selectedNote.title || t('common.thisNote'), noteIds: [selectedNote.id]})
@@ -1057,7 +1100,7 @@ function App() {
                   onGenerateQuiz={openQuizGeneration}
                   onRunQuiz={(source) => runQuiz(selectedNote.id, source)}
                   onSelectionChange={setEditorSelection}
-                  onMove={moveSelectedNote}
+                  onMove={() => setMoving({ids: [selectedNote.id]})}
                   onOpenNotebook={showNotebook}
                 />
               ) : null}
@@ -1082,6 +1125,8 @@ function App() {
                 setNoteListOpen(false);
                 setNotebookDialog('create');
               }}
+              onMoveNotes={(ids, done) => setMoving({ids, done})}
+              onDeleteNotes={(ids) => void library.trashNotes(ids)}
             />
             {selectedNote && view === 'notes' ? (
               <AIPanel
@@ -1101,6 +1146,7 @@ function App() {
                 onQuizStarted={(quiz) => runQuiz(selectedNote.id, {kind: 'started', start: quiz})}
               />
             ) : null}
+            <Toast toast={toast} onDismiss={() => setToast(null)} />
           </main>
         </div>
       </div>
@@ -1121,11 +1167,19 @@ function App() {
           onClose={() => setNotebookDialog(null)}
         />
       ) : null}
-      {notebookToDelete ? (
-        <DeleteNotebookDialog
-          notebook={notebookToDelete}
-          onConfirm={() => deleteNotebook(notebookToDelete)}
-          onClose={() => setNotebookToDelete(null)}
+      {moving ? (
+        <MoveNoteDialog
+          notebooks={shelf.notebooks}
+          count={moving.ids.length}
+          placement={sharedPlacement(moving.ids, placements)}
+          onMove={async (notebook, section) => {
+            const failure = await library.moveNotes(moving.ids, notebook, section);
+            if (failure) return failure;
+            moving.done?.();
+            setMoving(null);
+          }}
+          onCreateNotebook={createNotebookForMove}
+          onClose={() => setMoving(null)}
         />
       ) : null}
       {workspaceState === 'none' && booted ? <WorkspaceGate onReady={() => void bootstrapWorkspace()} /> : null}
@@ -1196,10 +1250,15 @@ function ImportProgress({progress}: {progress: ImportProgressState | null}) {
   );
 }
 
-function errorMessage(err: unknown, fallback: string): string {
-  if (err instanceof Error && err.message.trim()) return err.message;
-  if (typeof err === 'string' && err.trim()) return err;
-  return fallback;
+/** Where the notes are, when they all are in the same notebook and section. */
+function sharedPlacement(noteIds: number[], placements: Map<number, NotePlacement>): NotePlacement | undefined {
+  const first = placements.get(noteIds[0]);
+  if (!first) return undefined;
+  const same = noteIds.every((id) => {
+    const placement = placements.get(id);
+    return placement?.notebook === first.notebook && placement.section === first.section;
+  });
+  return same ? first : undefined;
 }
 
 /** The sheet of a note that is being read from disk: a title and lines on the rules. */

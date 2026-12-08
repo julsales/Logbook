@@ -5,7 +5,7 @@ import {useState} from 'react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {NoteEditor} from '../components/NoteEditor';
 import type {NoteTab} from '../components/NoteEditor';
-import type {Notebook, NotePlacement} from '../lib/notebooks';
+import type {NotePlacement} from '../lib/notebooks';
 
 const mocks = vi.hoisted(() => ({
   startExport: vi.fn(),
@@ -92,23 +92,6 @@ const placement: NotePlacement = {
   loose: false,
 };
 
-const notebooks: Notebook[] = [
-  {
-    name: 'Biology',
-    color: 'petrol',
-    favorite: false,
-    loose: false,
-    noteCount: 1,
-    noteIds: [],
-    sections: [
-      {name: 'Cells', noteIds: [1]},
-      {name: 'Plants', noteIds: []},
-    ],
-  },
-  {name: 'History', color: 'coral', favorite: false, loose: false, noteCount: 0, noteIds: [], sections: []},
-  {name: '', color: 'neutral', favorite: false, loose: true, noteCount: 0, noteIds: [], sections: []},
-];
-
 type ScreenProps = Partial<Parameters<typeof NoteEditor>[0]>;
 
 function renderNote(props: ScreenProps = {}) {
@@ -118,7 +101,6 @@ function renderNote(props: ScreenProps = {}) {
       tags={[]}
       saveState="saved"
       placement={placement}
-      notebooks={notebooks}
       onChange={() => {}}
       onCreateTag={async () => {}}
       onDelete={() => {}}
@@ -447,14 +429,14 @@ describe('Note screen selection toolbar', () => {
 });
 
 describe('Note screen three-dot menu', () => {
-  it('holds Move to notebook, Share or export and Delete note', async () => {
+  it('holds Move to…, Share or export and Delete note', async () => {
     const user = userEvent.setup();
-    renderNote({onMove: async () => {}});
+    renderNote({onMove: () => {}});
 
     await user.click(screen.getByRole('button', {name: 'More actions'}));
 
     const items = within(screen.getByRole('menu', {name: 'More actions'})).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['Move to notebook', 'Share or export', 'Delete note']);
+    expect(items.map((item) => item.textContent)).toEqual(['Move to…', 'Share or export', 'Delete note']);
   });
 
   it('closes with Esc and returns focus to its button', async () => {
@@ -469,65 +451,16 @@ describe('Note screen three-dot menu', () => {
     expect(more).toHaveFocus();
   });
 
-  it('moves the note to the notebook and section picked in the dialog', async () => {
-    const onMove = vi.fn(async () => {});
+  it('asks for the Move to… picker, which the app opens', async () => {
+    const onMove = vi.fn();
     const user = userEvent.setup();
     renderNote({onMove});
 
     await user.click(screen.getByRole('button', {name: 'More actions'}));
-    await user.click(screen.getByRole('menuitem', {name: 'Move to notebook'}));
+    await user.click(screen.getByRole('menuitem', {name: 'Move to…'}));
 
-    const dialog = screen.getByRole('dialog', {name: 'Move note'});
-    const notebook = within(dialog).getByLabelText('Notebook');
-    const section = within(dialog).getByLabelText('Section');
-    expect(notebook).toHaveValue('Biology');
-    expect(notebook).toHaveFocus();
-    expect(section).toHaveValue('Cells');
-    expect(within(dialog).getByRole('button', {name: 'Move'})).toBeDisabled();
-    expect(
-      within(notebook)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Biology', 'History', 'Loose notes']);
-
-    await user.selectOptions(section, 'Plants');
-    await user.click(within(dialog).getByRole('button', {name: 'Move'}));
-
-    await waitFor(() => expect(onMove).toHaveBeenCalledWith('Biology', 'Plants'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-  });
-
-  it('moves a note to Loose notes, which has no sections', async () => {
-    const onMove = vi.fn(async () => {});
-    const user = userEvent.setup();
-    renderNote({onMove});
-
-    await user.click(screen.getByRole('button', {name: 'More actions'}));
-    await user.click(screen.getByRole('menuitem', {name: 'Move to notebook'}));
-    const dialog = screen.getByRole('dialog', {name: 'Move note'});
-    await user.selectOptions(within(dialog).getByLabelText('Notebook'), 'Loose notes');
-
-    expect(within(dialog).getByLabelText('Section')).toBeDisabled();
-    await user.click(within(dialog).getByRole('button', {name: 'Move'}));
-
-    await waitFor(() => expect(onMove).toHaveBeenCalledWith('', ''));
-  });
-
-  it('keeps the move dialog open with the reason when the move fails, and Esc closes it', async () => {
-    const onMove = vi.fn(async () => 'A note with that file name is open elsewhere.');
-    const user = userEvent.setup();
-    renderNote({onMove});
-
-    await user.click(screen.getByRole('button', {name: 'More actions'}));
-    await user.click(screen.getByRole('menuitem', {name: 'Move to notebook'}));
-    const dialog = screen.getByRole('dialog', {name: 'Move note'});
-    await user.selectOptions(within(dialog).getByLabelText('Notebook'), 'History');
-    await user.click(within(dialog).getByRole('button', {name: 'Move'}));
-
-    expect(await within(dialog).findByText('A note with that file name is open elsewhere.')).toBeInTheDocument();
-
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('exports in the format picked in the export dialog', async () => {
@@ -559,21 +492,13 @@ describe('Note screen three-dot menu', () => {
     await waitFor(() => expect(onError).toHaveBeenCalledWith('Disk is full.'));
   });
 
-  it('deletes only after the confirmation, and Cancel keeps the note', async () => {
+  it('deletes at once, with no confirmation: the note goes to the trash and can be undone', async () => {
     const onDelete = vi.fn();
     const user = userEvent.setup();
     renderNote({onDelete});
 
     await user.click(screen.getByRole('button', {name: 'More actions'}));
     await user.click(screen.getByRole('menuitem', {name: 'Delete note'}));
-    const dialog = screen.getByRole('dialog', {name: 'Delete this note?'});
-    expect(within(dialog).getByRole('button', {name: 'Cancel'})).toHaveFocus();
-    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
-    expect(onDelete).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', {name: 'More actions'}));
-    await user.click(screen.getByRole('menuitem', {name: 'Delete note'}));
-    await user.click(screen.getByRole('button', {name: 'Delete note'}));
 
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

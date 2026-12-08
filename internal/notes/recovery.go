@@ -192,7 +192,7 @@ func (s *Service) ListOrphanMarkdown() ([]OrphanMarkdown, error) {
 		}
 		relSlash := filepath.ToSlash(rel)
 		if d.IsDir() {
-			if relSlash == ".logbook" || strings.HasPrefix(relSlash, ".logbook/") {
+			if isAppDataPath(relSlash) {
 				return filepath.SkipDir
 			}
 			return nil

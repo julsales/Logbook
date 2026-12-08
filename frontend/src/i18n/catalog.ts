@@ -12,6 +12,7 @@ import quiz from './messages/quiz';
 import study from './messages/study';
 import importing from './messages/importing';
 import chat from './messages/chat';
+import trash from './messages/trash';
 
 /** Every area of the interface, each with its messages in both languages. */
 export const areas = {
@@ -28,6 +29,7 @@ export const areas = {
   study,
   importing,
   chat,
+  trash,
 };
 
 type Areas = typeof areas;

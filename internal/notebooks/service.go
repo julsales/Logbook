@@ -22,7 +22,6 @@ type noteStore interface {
 	CreateIn(title string, body string, folder string) (notes.Note, error)
 	MoveToFolder(id int64, folder string) (notes.Note, error)
 	Paths() ([]notes.NotePath, error)
-	RemoveEmptyFolder(folder string) (bool, error)
 	RenameFolder(oldFolder string, newFolder string) error
 }
 
@@ -348,38 +347,42 @@ func (s *Service) SetFavorite(name string, favorite bool) error {
 	return source.repo.setFavorite(name, notebook.Color, favorite)
 }
 
-// Delete removes a notebook without deleting anything the user wrote: its
-// notes become loose notes, and the folder is removed only when nothing else
-// is left in it.
-func (s *Service) Delete(name string) (DeleteResult, error) {
+// Metadata returns what SQLite keeps about a notebook: its colour and
+// whether it is a favourite. The trash stores it so a restore brings it back.
+func (s *Service) Metadata(name string) (Metadata, error) {
 	notebook, err := s.existing(name)
 	if err != nil {
-		return DeleteResult{}, err
+		return Metadata{}, err
 	}
-	noteIDs := slices.Clone(notebook.NoteIDs)
-	for _, section := range notebook.Sections {
-		noteIDs = append(noteIDs, section.NoteIDs...)
-	}
-	result := DeleteResult{}
-	for _, noteID := range noteIDs {
-		if _, err := s.notes.MoveToFolder(noteID, ""); err != nil {
-			return result, fmt.Errorf("move note %d to Loose notes: %w", noteID, err)
-		}
-		result.MovedNotes++
-	}
-	removed, err := s.notes.RemoveEmptyFolder(name)
-	if err != nil {
-		return result, err
-	}
-	result.FolderKept = !removed
-	if !removed {
-		return result, nil
+	return Metadata{Color: notebook.Color, Favorite: notebook.Favorite, FavoritedAt: notebook.FavoritedAt}, nil
+}
+
+// RestoreMetadata gives a notebook back the metadata it had before it was
+// deleted. An unknown colour falls back to the folder's default.
+func (s *Service) RestoreMetadata(name string, saved Metadata) error {
+	if _, err := s.existing(name); err != nil {
+		return err
 	}
 	source, err := s.source()
 	if err != nil {
-		return result, err
+		return err
 	}
-	return result, source.repo.remove(name)
+	if !validColor(saved.Color) {
+		saved.Color = defaultColor(name)
+	}
+	return source.repo.restore(name, saved)
+}
+
+// Forget drops the metadata of a notebook whose folder left the shelf.
+func (s *Service) Forget(name string) error {
+	if name == "" {
+		return fmt.Errorf("%w: Loose notes is not a folder", ErrInvalidName)
+	}
+	source, err := s.source()
+	if err != nil {
+		return err
+	}
+	return source.repo.remove(name)
 }
 
 // CreateSection makes an empty folder inside a notebook.

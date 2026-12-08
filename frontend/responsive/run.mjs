@@ -2,7 +2,8 @@
  * Layout checks jsdom cannot make: every redesigned screen is rendered in a
  * real browser, with the Go bindings stubbed, at each supported window width
  * and in both themes. The first-run screens are also checked at each window
- * size in SIZES (their height matters: the actions must stay in view), and
+ * size in SIZES (their height matters: the actions must stay in view), as are
+ * the trash, the Move to… picker, the selection bar and the toast, and
  * ruled text is checked to sit on its rules at every Text size. Run with `npm run test:responsive`; set
  * RESPONSIVE_ONLY to a pattern to run only the screens whose name matches.
  */
@@ -50,7 +51,9 @@ function layoutProblems() {
     const style = getComputedStyle(element);
     if (box.width < 2 || box.height < 2 || style.visibility !== 'visible') continue;
     let reachable = true;
-    for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    for (let child = element, parent = element.parentElement; parent; child = parent, parent = parent.parentElement) {
+      // What is placed against the window (a row's menu) is not clipped by the boxes around it.
+      if (getComputedStyle(child).position === 'fixed') break;
       const parentStyle = getComputedStyle(parent);
       const parentBox = parent.getBoundingClientRect();
       const cutX =
@@ -145,6 +148,40 @@ describe('window heights', () => {
         }
       }
     });
+  }
+});
+
+const pinned = screens.filter((screen) => screen.pinned);
+
+describe('trash, move and selection at each window size', () => {
+  for (const theme of THEMES) {
+    for (const screen of pinned) {
+      test(`${screen.name}, ${theme}`, async () => {
+        for (const [width, height] of SIZES) {
+          const page = await openScreen(browser, server.url, screen, width, theme, height);
+          try {
+            const at = `${screen.name}, ${theme}, ${width}x${height}`;
+            for (const control of [...screen.visible, ...screen.pinned]) {
+              await locate(page, control)
+                .waitFor({state: 'visible', timeout: 5000})
+                .catch(() => assert.fail(`${at}: ${control[0]} ${control[1]} is not visible`));
+            }
+            assert.deepEqual(await page.evaluate(layoutProblems), [], at);
+            // What is pinned is whole and on screen as the page stands: nothing is scrolled first.
+            for (const control of screen.pinned) {
+              const box = await locate(page, control).boundingBox();
+              assert.ok(box, `${at}: ${control[0]} ${control[1]} has no box`);
+              assert.ok(
+                box.x >= -1 && box.x + box.width <= width + 1 && box.y >= -1 && box.y + box.height <= height + 1,
+                `${at}: ${control[0]} ${control[1]} is not whole on screen (${Math.round(box.x)},${Math.round(box.y)} to ${Math.round(box.x + box.width)},${Math.round(box.y + box.height)})`,
+              );
+            }
+          } finally {
+            await page.context().close();
+          }
+        }
+      });
+    }
   }
 });
 

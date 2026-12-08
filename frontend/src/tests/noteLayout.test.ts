@@ -45,7 +45,7 @@ describe('Note screen at a narrow window', () => {
 
   it('builds every grid from columns that can shrink', () => {
     const columns = Array.from(css.matchAll(/grid-template-columns:\s*([^;]+);/g)).map((match) => match[1].trim());
-    expect(columns.length).toBeGreaterThan(1);
+    expect(columns.length).toBeGreaterThan(0);
     for (const value of columns) expect(value, value).toMatch(/minmax\((0|min\(100%, \d+px\)), 1fr\)/);
   });
 

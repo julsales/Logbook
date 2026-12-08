@@ -2,7 +2,7 @@
 
 ## Workspaces and notes
 
-- Users can create/open local workspaces and create, edit, save, recover, and delete notes.
+- Users can create/open local workspaces and create, edit, save, recover, and delete notes; deleted notes and notebooks go to a trash for 30 days.
 - Note bodies remain editable Markdown files; app-managed metadata/state lives in SQLite.
 - Tags and source metadata organize notes without replacing Markdown ownership.
 - External file changes are reconciled without silently discarding user content.
@@ -20,7 +20,18 @@ The decision is [0048](../../docs/decisions/0048-a-notebook-is-a-folder.md).
 - A notebook, and Loose notes, can be marked as a favourite. The shelf lists favourites first, then the others by name, then Loose notes. Today shows up to four notebooks in that order and an All notebooks button.
 - One notebook lists its notes with section tabs that filter them, creates a note in the open notebook or section, adds a section, and offers Rename, Export and Delete in a menu.
 - A note can be moved to another notebook or section, or to Loose notes, from a dialog that picks both; pending edits are saved first, and its Markdown file moves with it and never replaces a file already there.
-- Deleting a notebook asks first and keeps every note as a loose note. The folder goes away only when it is empty; otherwise it stays and the person is told.
+- Several notes can be moved to a notebook or section at once, as one action that can be undone; undoing puts each note back where it was, or in Loose notes when that notebook or section is gone.
+
+## Trash
+
+The decision is [0056](../../docs/decisions/0056-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md).
+
+- Deleting a notebook moves it, with its sections, notes and other files, to the trash as one item; deleting a note or a selection of notes moves each note there, in one action. Both can be undone and need no confirmation.
+- Trashed notes are not in the note lists, the shelf, search, the general chat, review or notebook exports. Their flashcards, summaries and quizzes come back with them.
+- The trash lists each item with the date it was deleted and the date it will be deleted forever (30 days later), with Restore and Delete forever, and an Empty trash action; the permanent ones ask first.
+- Restoring a note puts it back in its notebook and section, or in Loose notes when that folder is gone or in the trash. Restoring a notebook brings it back whole with its colour and favourite, under a numbered name when its name is taken.
+- Items older than 30 days are deleted forever in the background when a workspace opens.
+- In the interface a delete or a move shows a toast with Undo instead of asking first. Trash is a screen of the rail. Every note row (a notebook's notes, Loose notes, the Notes drawer, Today's recent notes) has a three-dot menu with Move to… and Delete; the lists of a notebook, Loose notes and the drawer also select several notes (checkbox, Shift for a range, Select all, Esc to clear) and move or delete them as one action with one Undo. Move to… picks from the notebook › section tree and can create a notebook there.
 - Colour and favourite are app metadata in SQLite, keyed by folder name. Everything else comes from the folders.
 
 ## Import

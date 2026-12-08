@@ -20,6 +20,7 @@ export default defineMessages({
     study: 'Study',
     import: 'Import',
     settings: 'Settings',
+    trash: 'Trash',
     gateTitle: 'No workspace open',
     gateBody: 'Logbook could not find a workspace on this computer. Create one, or open the one in app data.',
     workspaceName: 'Workspace name',
@@ -51,6 +52,7 @@ export default defineMessages({
     study: 'Estudar',
     import: 'Importar',
     settings: 'Configurações',
+    trash: 'Lixeira',
     gateTitle: 'Nenhum espaço de trabalho aberto',
     gateBody:
       'O Logbook não encontrou um espaço de trabalho neste computador. Crie um ou abra o que está nos dados do app.',

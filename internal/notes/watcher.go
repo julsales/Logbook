@@ -141,7 +141,7 @@ func (w *Watcher) loop(ctx context.Context, watcher *fsnotify.Watcher) {
 				continue
 			}
 			rel = filepath.ToSlash(rel)
-			if rel == ".logbook" || strings.HasPrefix(rel, ".logbook/") {
+			if isAppDataPath(rel) {
 				continue
 			}
 			if event.Has(fsnotify.Create) {
@@ -212,7 +212,7 @@ func addWatchTree(watcher *fsnotify.Watcher, root string) error {
 		rel, relErr := filepath.Rel(root, path)
 		if relErr == nil {
 			relSlash := filepath.ToSlash(rel)
-			if relSlash == ".logbook" || strings.HasPrefix(relSlash, ".logbook/") {
+			if isAppDataPath(relSlash) {
 				return filepath.SkipDir
 			}
 		}

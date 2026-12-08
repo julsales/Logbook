@@ -121,7 +121,7 @@ func (r *repository) delete(id int64) error {
 }
 
 func (r *repository) list() ([]Summary, error) {
-	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, COALESCE(content_hash,''), COALESCE(file_status,'ok'), updated_at FROM notes ORDER BY updated_at DESC, id DESC`)
+	rows, err := r.db.Query(`SELECT id, title, body_markdown, source_type, source_path, COALESCE(content_hash,''), COALESCE(file_status,'ok'), updated_at FROM notes WHERE trash_item_id IS NULL ORDER BY updated_at DESC, id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list notes: %w", err)
 	}
@@ -191,7 +191,7 @@ func (r *repository) listWithPaths() ([]Note, error) {
 }
 
 func (r *repository) paths() ([]NotePath, error) {
-	rows, err := r.db.Query(`SELECT id, source_path FROM notes ORDER BY id`)
+	rows, err := r.db.Query(`SELECT id, source_path FROM notes WHERE trash_item_id IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list note paths: %w", err)
 	}

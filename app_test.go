@@ -232,8 +232,9 @@ func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 		t.Fatalf("updated.BodyMarkdown = %q, want %q", updated.BodyMarkdown, "ATP stores energy.")
 	}
 
-	if err := app.DeleteNote(created.ID); err != nil {
-		t.Fatalf("DeleteNote() error = %v", err)
+	batch, err := app.TrashNotes([]int64{created.ID})
+	if err != nil {
+		t.Fatalf("TrashNotes() error = %v", err)
 	}
 	remaining, err := app.ListNotes()
 	if err != nil {
@@ -242,8 +243,11 @@ func TestAppCreatesListsUpdatesAndDeletesNotes(t *testing.T) {
 	if len(remaining) != 0 {
 		t.Fatalf("len(remaining) = %d, want %d", len(remaining), 0)
 	}
+	if _, err := app.DeleteFromTrashForever(batch.ItemIDs()); err != nil {
+		t.Fatalf("DeleteFromTrashForever() error = %v", err)
+	}
 	if _, err := app.GetNote(created.ID); err == nil {
-		t.Fatal("GetNote() error = nil after delete, want failure")
+		t.Fatal("GetNote() error = nil after delete forever, want failure")
 	}
 }
 

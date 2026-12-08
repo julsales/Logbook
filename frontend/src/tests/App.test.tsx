@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   createDefaultWorkspace: vi.fn(),
   createDefaultWorkspaceWithFilesDir: vi.fn(),
   createTag: vi.fn(),
-  deleteNote: vi.fn(),
+  trashNotes: vi.fn(),
   detachTag: vi.fn(),
   getNote: vi.fn(),
   importFile: vi.fn(),
@@ -48,7 +48,7 @@ const mocks = vi.hoisted(() => ({
   availableNotebookName: vi.fn(async (name: string) => name),
   createNotebook: vi.fn(),
   createNoteInNotebook: vi.fn(),
-  deleteNotebook: vi.fn(),
+  trashNotebook: vi.fn(),
   exportNotebook: vi.fn(),
   setNotebookFavorite: vi.fn(async () => undefined),
   listTagsForNote: vi.fn(),
@@ -88,7 +88,12 @@ const mocks = vi.hoisted(() => ({
   draftNoteSummary: vi.fn(),
   saveNoteSummary: vi.fn(),
   deleteNoteSummary: vi.fn(),
-  moveNoteToNotebook: vi.fn(),
+  moveNotesToNotebook: vi.fn(),
+  undoMoveNotes: vi.fn(),
+  restoreFromTrash: vi.fn(),
+  listTrash: vi.fn(async (): Promise<unknown[]> => []),
+  deleteFromTrashForever: vi.fn(async () => 1),
+  emptyTrash: vi.fn(async () => 1),
   explainSelection: vi.fn(),
   generateNoteSummary: vi.fn(),
   getNoteSummary: vi.fn(async () => ({NoteID: 0, Markdown: '', Stale: false})),
@@ -156,7 +161,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CreateDefaultWorkspace: mocks.createDefaultWorkspace,
   CreateDefaultWorkspaceWithFilesDir: mocks.createDefaultWorkspaceWithFilesDir,
   CreateTag: mocks.createTag,
-  DeleteNote: mocks.deleteNote,
+  TrashNotes: mocks.trashNotes,
   DetachTag: mocks.detachTag,
   GetNote: mocks.getNote,
   ImportFile: mocks.importFile,
@@ -184,7 +189,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   AvailableNotebookName: mocks.availableNotebookName,
   CreateNotebook: mocks.createNotebook,
   CreateNoteInNotebook: mocks.createNoteInNotebook,
-  DeleteNotebook: mocks.deleteNotebook,
+  TrashNotebook: mocks.trashNotebook,
   ExportNotebook: mocks.exportNotebook,
   SetNotebookFavorite: mocks.setNotebookFavorite,
   ListFlashcards: mocks.listFlashcards,
@@ -210,7 +215,12 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   DraftNoteSummary: mocks.draftNoteSummary,
   SaveNoteSummary: mocks.saveNoteSummary,
   DeleteNoteSummary: mocks.deleteNoteSummary,
-  MoveNoteToNotebook: mocks.moveNoteToNotebook,
+  MoveNotesToNotebook: mocks.moveNotesToNotebook,
+  UndoMoveNotes: mocks.undoMoveNotes,
+  RestoreFromTrash: mocks.restoreFromTrash,
+  ListTrash: mocks.listTrash,
+  DeleteFromTrashForever: mocks.deleteFromTrashForever,
+  EmptyTrash: mocks.emptyTrash,
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
@@ -249,6 +259,7 @@ afterEach(() => {
   resetWailsEventMock();
   resetQuizGeneration();
   mocks.listQuizzes.mockResolvedValue([]);
+  mocks.listTrash.mockResolvedValue([]);
   mocks.startQuizGeneration.mockResolvedValue('job-quiz');
   mocks.logFilePath.mockResolvedValue(paths.logFile);
   mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'en'});
@@ -264,7 +275,7 @@ afterEach(() => {
   mocks.availableNotebookName.mockImplementation(async (name: string) => name);
   mocks.setNotebookFavorite.mockResolvedValue(undefined);
   mocks.listTagsForNote.mockResolvedValue([]);
-  mocks.deleteNote.mockResolvedValue(undefined);
+  mocks.trashNotes.mockResolvedValue({items: []});
   mocks.removeNoteFromWorkspace.mockResolvedValue(undefined);
   mocks.syncBodyTags.mockResolvedValue([]);
   mocks.openDefaultWorkspace.mockResolvedValue({
@@ -425,7 +436,7 @@ describe('Logbook app shell', () => {
 
     await waitFor(() => {
       expect(mocks.removeNoteFromWorkspace).toHaveBeenCalledWith(41);
-      expect(mocks.deleteNote).not.toHaveBeenCalled();
+      expect(mocks.trashNotes).not.toHaveBeenCalled();
       expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
     });
   });
@@ -1630,7 +1641,7 @@ describe('Logbook app shell', () => {
     expect(screen.getByText(/mitochondria\.md/i)).toBeInTheDocument();
   });
 
-  it('deletes a note with confirmation and removes it from tabs and list', async () => {
+  it('moves a note to the trash without asking, closes its tab, and Undo restores it', async () => {
     mocks.listNotes.mockResolvedValue([
       {
         id: 41,
@@ -1649,6 +1660,7 @@ describe('Logbook app shell', () => {
       CreatedAt: '2026-07-06T12:00:00Z',
       UpdatedAt: '2026-07-06T12:00:00Z',
     });
+    mocks.trashNotes.mockResolvedValue({items: [{id: 7, kind: 'note', name: 'Mitochondria', noteIds: [41]}]});
     const user = userEvent.setup();
 
     await renderWithNotesOpen();
@@ -1658,13 +1670,24 @@ describe('Logbook app shell', () => {
     await user.click(screen.getByRole('button', {name: 'More actions'}));
     await user.click(screen.getByRole('menuitem', {name: 'Delete note'}));
 
-    const confirmation = screen.getByRole('dialog', {name: 'Delete this note?'});
-    await user.click(within(confirmation).getByRole('button', {name: 'Delete note'}));
-
+    // Drive: nothing asks first, because the toast can undo it.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(mocks.trashNotes).toHaveBeenCalledWith([41]));
     await waitFor(() => {
       expect(screen.queryByRole('tab', {name: 'Mitochondria'})).not.toBeInTheDocument();
     });
     expect(await screen.findByRole('heading', {name: 'Today'})).toBeInTheDocument();
+
+    const toast = screen.getByRole('region', {name: 'Notifications'});
+    expect(await within(toast).findByText('Note moved to trash')).toBeInTheDocument();
+    mocks.restoreFromTrash.mockResolvedValue([
+      {itemId: 7, kind: 'note', name: 'Mitochondria', notebook: '', section: '', noteIds: [41], renamed: false},
+    ]);
+    await user.click(within(toast).getByRole('button', {name: 'Undo'}));
+
+    await waitFor(() => expect(mocks.restoreFromTrash).toHaveBeenCalledWith([7]));
+    expect(await within(toast).findByText('Restored Mitochondria to Loose notes')).toBeInTheDocument();
+    expect(within(toast).queryByRole('button', {name: 'Undo'})).not.toBeInTheDocument();
   });
 
   it('filters notes by search text and source type from a filter menu', async () => {
@@ -2168,7 +2191,7 @@ describe('Logbook app shell', () => {
         within(rail)
           .getAllByRole('button')
           .map((button) => button.getAttribute('aria-label')),
-      ).toEqual(['Expand menu', 'Today', 'Notes', 'Chat', 'Study', 'Import', 'Settings']);
+      ).toEqual(['Expand menu', 'Today', 'Notes', 'Chat', 'Study', 'Import', 'Trash', 'Settings']);
       expect(within(rail).getByRole('button', {name: 'Today'})).toHaveAttribute('aria-current', 'page');
       expect(await screen.findByRole('button', {name: 'Review 3 cards due Start'})).toBeInTheDocument();
       expect(await screen.findByRole('button', {name: /^Mitochondria Notebook: Biology/})).toBeInTheDocument();
@@ -2248,34 +2271,100 @@ describe('Logbook app shell', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('deletes a notebook only after the confirmation and says when its folder stays', async () => {
+    it('moves a notebook to the trash without asking, and Undo restores it', async () => {
       withShelf();
-      mocks.deleteNotebook.mockResolvedValue({movedNotes: 1, folderKept: true});
+      mocks.trashNotebook.mockResolvedValue({id: 1, kind: 'notebook', name: 'Biology', noteCount: 1, noteIds: [41]});
+      mocks.restoreFromTrash.mockResolvedValue([
+        {itemId: 1, kind: 'notebook', name: 'Biology', notebook: 'Biology 2', noteIds: [41], renamed: true},
+      ]);
       const user = userEvent.setup();
       render(<App />);
 
       await user.click(await screen.findByRole('button', {name: 'Biology'}));
       await user.click(await screen.findByRole('button', {name: 'More actions'}));
       await user.click(screen.getByRole('menuitem', {name: 'Delete notebook'}));
-      const dialog = screen.getByRole('dialog', {name: 'Delete Biology?'});
-      expect(dialog).toHaveTextContent('Its 1 note moves to Loose notes. No note is deleted.');
-      expect(mocks.deleteNotebook).not.toHaveBeenCalled();
 
-      await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(mocks.deleteNotebook).not.toHaveBeenCalled();
+      await waitFor(() => expect(mocks.trashNotebook).toHaveBeenCalledWith('Biology'));
+      expect(await screen.findByRole('heading', {level: 1, name: 'Notebooks'})).toBeInTheDocument();
+      const toast = screen.getByRole('region', {name: 'Notifications'});
+      expect(await within(toast).findByText('Notebook moved to trash')).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', {name: 'More actions'}));
-      await user.click(screen.getByRole('menuitem', {name: 'Delete notebook'}));
-      await user.click(
-        within(screen.getByRole('dialog', {name: 'Delete Biology?'})).getByRole('button', {name: 'Delete notebook'}),
-      );
+      await user.click(within(toast).getByRole('button', {name: 'Undo'}));
 
-      expect(mocks.deleteNotebook).toHaveBeenCalledWith('Biology');
-      expect(
-        await screen.findByText(/Biology still has files that are not notes, so its folder stays/),
-      ).toBeInTheDocument();
-      expect(screen.getByRole('heading', {level: 1, name: 'Notebooks'})).toBeInTheDocument();
+      await waitFor(() => expect(mocks.restoreFromTrash).toHaveBeenCalledWith([1]));
+      expect(await within(toast).findByText('Restored Biology, renamed to Biology 2')).toBeInTheDocument();
+    });
+
+    it('deletes the notes selected in a notebook as one action with one Undo', async () => {
+      withShelf();
+      mocks.trashNotes.mockResolvedValue({
+        items: [
+          {id: 11, kind: 'note', name: 'Mitochondria', noteIds: [41]},
+          {id: 12, kind: 'note', name: 'Reading list', noteIds: [42]},
+        ],
+      });
+      mocks.restoreFromTrash.mockResolvedValue([
+        {itemId: 11, kind: 'note', name: 'Mitochondria', notebook: '', section: '', noteIds: [41]},
+        {itemId: 12, kind: 'note', name: 'Reading list', notebook: '', section: '', noteIds: [42]},
+      ]);
+      mocks.listNotebooks.mockResolvedValue([{...loose, noteCount: 2, noteIds: [41, 42]}]);
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', {name: 'All notebooks'}));
+      await user.click(await screen.findByRole('button', {name: /^Loose notes/}));
+      await user.click(await screen.findByRole('checkbox', {name: 'Select Mitochondria'}));
+      const bar = screen.getByRole('toolbar', {name: 'Selection'});
+      await user.click(within(bar).getByRole('button', {name: 'Select all'}));
+      expect(bar).toHaveTextContent('2 selected');
+      await user.click(within(bar).getByRole('button', {name: 'Delete'}));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(mocks.trashNotes).toHaveBeenCalledWith([41, 42]));
+      expect(mocks.trashNotes).toHaveBeenCalledTimes(1);
+      const toast = screen.getByRole('region', {name: 'Notifications'});
+      expect(await within(toast).findByText('2 notes moved to trash')).toBeInTheDocument();
+      expect(screen.queryByRole('toolbar', {name: 'Selection'})).not.toBeInTheDocument();
+
+      await user.click(within(toast).getByRole('button', {name: 'Undo'}));
+      await waitFor(() => expect(mocks.restoreFromTrash).toHaveBeenCalledWith([11, 12]));
+      expect(await within(toast).findByText('Restored 2 items')).toBeInTheDocument();
+    });
+
+    it('opens the Trash from the rail, and a restore there reads the library again', async () => {
+      withShelf();
+      mocks.listTrash.mockResolvedValue([
+        {
+          id: 3,
+          kind: 'note',
+          name: 'Krebs cycle',
+          notebook: 'Biology',
+          section: 'Cells',
+          noteCount: 1,
+          noteIds: [50],
+          trashedAt: '2026-12-01T10:00:00Z',
+          purgeAt: '2026-12-31T10:00:00Z',
+        },
+      ]);
+      mocks.restoreFromTrash.mockResolvedValue([
+        {itemId: 3, kind: 'note', name: 'Krebs cycle', notebook: 'Biology', section: 'Cells', noteIds: [50]},
+      ]);
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', {name: 'Trash'}));
+      expect(await screen.findByRole('heading', {level: 1, name: 'Trash'})).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Trash'})).toHaveAttribute('aria-current', 'page');
+      const listed = mocks.listNotes.mock.calls.length;
+
+      mocks.listTrash.mockResolvedValue([]);
+      await user.click(await screen.findByRole('button', {name: 'Restore Krebs cycle'}));
+
+      await waitFor(() => expect(mocks.restoreFromTrash).toHaveBeenCalledWith([3]));
+      expect(await screen.findByText('Restored Krebs cycle to Biology › Cells')).toBeInTheDocument();
+      expect(await screen.findByText('Trash is empty')).toBeInTheDocument();
+      await waitFor(() => expect(mocks.listNotes.mock.calls.length).toBeGreaterThan(listed));
     });
 
     it('translates a notice already on screen when the language changes', async () => {
@@ -2298,6 +2387,26 @@ describe('Logbook app shell', () => {
         await screen.findByText('2 notas exportadas de Biology para /home/ana/Exports/Biology.'),
       ).toBeInTheDocument();
       expect(screen.queryByText(/^Exported 2 notes/)).not.toBeInTheDocument();
+    });
+
+    it('translates a toast and its Undo already on screen when the language changes', async () => {
+      withShelf();
+      mocks.trashNotebook.mockResolvedValue({id: 1, kind: 'notebook', name: 'Biology', noteCount: 1, noteIds: [41]});
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(await screen.findByRole('button', {name: 'Biology'}));
+      await user.click(await screen.findByRole('button', {name: 'More actions'}));
+      await user.click(screen.getByRole('menuitem', {name: 'Delete notebook'}));
+      const toast = screen.getByRole('region', {name: 'Notifications'});
+      expect(await within(toast).findByText('Notebook moved to trash')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', {name: 'Settings'}));
+      await user.selectOptions(await screen.findByRole('combobox', {name: 'Language'}), 'pt-BR');
+
+      const translated = screen.getByRole('region', {name: 'Notificações'});
+      expect(await within(translated).findByText('Caderno movido para a lixeira')).toBeInTheDocument();
+      expect(within(translated).getByRole('button', {name: 'Desfazer'})).toBeInTheDocument();
     });
 
     it('marks a favourite from Today and reads the shelf again', async () => {
@@ -2363,14 +2472,11 @@ describe('Logbook app shell', () => {
 
     it('shows the path to the open note and moves it to another notebook', async () => {
       withShelf();
-      mocks.moveNoteToNotebook.mockResolvedValue({
-        ID: 41,
-        Title: 'Mitochondria',
-        BodyMarkdown: 'ATP',
-        Source: 'manual',
-        SourcePath: '41-mitochondria.md',
-        ContentHash: 'h1',
-      });
+      const batch = {
+        moves: [{noteId: 41, fromNotebook: 'Biology', fromSection: 'Cells', toNotebook: '', toSection: ''}],
+      };
+      mocks.moveNotesToNotebook.mockResolvedValue(batch);
+      mocks.undoMoveNotes.mockResolvedValue({moves: []});
       const user = userEvent.setup();
       await openMitochondria(user);
 
@@ -2379,22 +2485,37 @@ describe('Logbook app shell', () => {
       expect(within(crumb).getByRole('button', {name: 'Cells'})).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', {name: 'More actions'}));
-      await user.click(screen.getByRole('menuitem', {name: 'Move to notebook'}));
+      await user.click(screen.getByRole('menuitem', {name: 'Move to…'}));
       const dialog = screen.getByRole('dialog', {name: 'Move note'});
-      await user.selectOptions(within(dialog).getByLabelText('Notebook'), 'Loose notes');
+      expect(within(dialog).getByRole('radio', {name: /^Cells/})).toBeChecked();
+      await user.click(within(dialog).getByRole('radio', {name: 'Loose notes'}));
+      mocks.getNote.mockResolvedValue({
+        ID: 41,
+        Title: 'Mitochondria',
+        BodyMarkdown: 'ATP',
+        Source: 'manual',
+        SourcePath: '41-mitochondria.md',
+        ContentHash: 'h1',
+      });
       mocks.listNotebooks.mockResolvedValue([
         {...biology, noteCount: 0, sections: [{name: 'Cells', noteIds: []}]},
         {...loose, noteCount: 2, noteIds: [42, 41]},
       ]);
       await user.click(within(dialog).getByRole('button', {name: 'Move'}));
 
-      await waitFor(() => expect(mocks.moveNoteToNotebook).toHaveBeenCalledWith(41, '', ''));
+      await waitFor(() => expect(mocks.moveNotesToNotebook).toHaveBeenCalledWith([41], '', ''));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(
         await within(screen.getByRole('navigation', {name: 'Notebook'})).findByRole('button', {name: 'Loose notes'}),
       ).toBeInTheDocument();
       // Moving the file is not an edit: the note is not saved again.
       expect(mocks.updateNote).not.toHaveBeenCalled();
+
+      const toast = screen.getByRole('region', {name: 'Notifications'});
+      expect(await within(toast).findByText('Moved to Loose notes')).toBeInTheDocument();
+      await user.click(within(toast).getByRole('button', {name: 'Undo'}));
+      await waitFor(() => expect(mocks.undoMoveNotes).toHaveBeenCalledWith(batch));
+      expect(await within(toast).findByText('Move undone')).toBeInTheDocument();
     });
 
     it('opens the notebook from the path above the sheet', async () => {

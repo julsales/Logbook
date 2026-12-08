@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"logbook/internal/ai"
 	"logbook/internal/notes"
@@ -180,5 +181,57 @@ func TestRetrieve_logsOmitQueryAndChunkText(t *testing.T) {
 	}
 	if !strings.Contains(out, ai.EmbedModel) && !strings.Contains(out, `"note_id"`) {
 		t.Fatalf("log should include model or note_id: %s", out)
+	}
+}
+
+func TestRetrieve_skipsNotesInTheTrash(t *testing.T) {
+	service, noteService, _ := newTestService(t)
+	service.embedder = &tokenEmbedder{}
+
+	trashed, err := noteService.Create("Note A", "TOKEN_A_ONLY lives in mitochondria.")
+	if err != nil {
+		t.Fatalf("Create(A) error = %v", err)
+	}
+	indexAndEmbed(t, service, trashed)
+	if _, err := noteService.TrashNote(trashed.ID, time.Now()); err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+
+	hits, err := service.Retrieve(context.Background(), "What about TOKEN_A_ONLY?", 8)
+	if err != nil {
+		t.Fatalf("Retrieve() error = %v", err)
+	}
+	for _, hit := range hits {
+		if hit.SourceKind == SourceKindNote && hit.SourceID == trashed.ID {
+			t.Fatalf("Retrieve() returned a note in the trash: %+v", hit)
+		}
+	}
+}
+
+func TestRetrieve_skipsNotesDeletedForeverBeforeTheNextSync(t *testing.T) {
+	service, noteService, _ := newTestService(t)
+	service.embedder = &tokenEmbedder{}
+
+	deleted, err := noteService.Create("Note A", "TOKEN_A_ONLY lives in mitochondria.")
+	if err != nil {
+		t.Fatalf("Create(A) error = %v", err)
+	}
+	indexAndEmbed(t, service, deleted)
+	item, err := noteService.TrashNote(deleted.ID, time.Now())
+	if err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+	if err := noteService.DeleteTrashItem(item.ID); err != nil {
+		t.Fatalf("DeleteTrashItem() error = %v", err)
+	}
+
+	hits, err := service.Retrieve(context.Background(), "What about TOKEN_A_ONLY?", 8)
+	if err != nil {
+		t.Fatalf("Retrieve() error = %v", err)
+	}
+	for _, hit := range hits {
+		if hit.SourceKind == SourceKindNote && hit.SourceID == deleted.ID {
+			t.Fatalf("Retrieve() returned a note deleted forever: %+v", hit)
+		}
 	}
 }

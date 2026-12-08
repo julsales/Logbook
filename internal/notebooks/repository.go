@@ -94,3 +94,13 @@ func (r repository) remove(folder string) error {
 	}
 	return nil
 }
+
+func (r repository) restore(folder string, saved Metadata) error {
+	if err := r.ensure(folder, saved.Color); err != nil {
+		return err
+	}
+	if _, err := r.db.Exec(`UPDATE notebooks SET color = ?, favorite = ?, favorited_at = ? WHERE folder = ?`, saved.Color, saved.Favorite, saved.FavoritedAt, folder); err != nil {
+		return fmt.Errorf("restore notebook metadata: %w", err)
+	}
+	return nil
+}

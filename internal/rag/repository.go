@@ -136,7 +136,9 @@ func (r *repository) listEmbeddedChunks(modelID string) ([]embeddedChunk, error)
 		`SELECT c.id, c.source_kind, c.source_id, c.chunk_index, c.text, e.vector
 		 FROM rag_chunks c
 		 JOIN rag_embeddings e ON e.chunk_id = c.id
-		 WHERE e.model_id = ?`,
+		 LEFT JOIN notes n ON c.source_kind = 'note' AND n.id = c.source_id
+		 WHERE e.model_id = ?
+		   AND (c.source_kind <> 'note' OR (n.id IS NOT NULL AND n.trash_item_id IS NULL))`,
 		modelID,
 	)
 	if err != nil {

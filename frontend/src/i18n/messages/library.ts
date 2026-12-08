@@ -1,6 +1,6 @@
 import {defineMessages} from '../define';
 
-/** Today, notebooks, the notes drawer and moving a note. */
+/** Today, notebooks, the notes drawer and moving notes. */
 export default defineMessages({
   en: {
     overview: 'Overview',
@@ -40,10 +40,6 @@ export default defineMessages({
     nameTaken: 'You already have a {name} notebook, so this one will be called {final}.',
     cover: 'Cover',
     createNotebook: 'Create notebook',
-    deleteNotebookTitle: 'Delete {name}?',
-    deleteEmpty: 'This notebook has no notes. Only its empty folder is removed.',
-    deleteMoves:
-      'Its {count} note moves to Loose notes. No note is deleted.|Its {count} notes move to Loose notes. No note is deleted.',
     deleteNotebook: 'Delete notebook',
     allNotebooksBack: 'All notebooks',
     moreActions: 'More actions',
@@ -72,12 +68,16 @@ export default defineMessages({
     noNotesLead: 'Create a note or import what you already have.',
     noNotesMatch: 'No notes match this filter.',
     showMore: 'Show {count} more',
-    moveNote: 'Move note',
-    notebook: 'Notebook',
-    section: 'Section',
-    noSection: 'No section',
-    moveLooseHint: 'Loose notes holds notes without a notebook. The note file moves with the note.',
-    moveFolderHint: 'The note file moves into the folder of this notebook.',
+    moveNote: 'Move note|Move {count} notes',
+    moveTo: 'Move to…',
+    moveToLabel: 'Move to',
+    noteActions: 'Note actions',
+    currentLocation: 'Current location',
+    notebookName: 'Notebook name',
+    create: 'Create',
+    cancelNewNotebook: 'Cancel new notebook',
+    moveFilesTo: 'The note file moves to {place}.|The note files move to {place}.',
+    movePick: 'Pick a notebook or a section.',
     move: 'Move',
   },
   'pt-BR': {
@@ -118,10 +118,6 @@ export default defineMessages({
     nameTaken: 'Você já tem um caderno chamado {name}, então este vai se chamar {final}.',
     cover: 'Capa',
     createNotebook: 'Criar caderno',
-    deleteNotebookTitle: 'Excluir {name}?',
-    deleteEmpty: 'Este caderno não tem notas. Só a pasta vazia dele é removida.',
-    deleteMoves:
-      'A {count} nota dele vai para Notas soltas. Nenhuma nota é excluída.|As {count} notas dele vão para Notas soltas. Nenhuma nota é excluída.',
     deleteNotebook: 'Excluir caderno',
     allNotebooksBack: 'Todos os cadernos',
     moreActions: 'Mais ações',
@@ -150,13 +146,16 @@ export default defineMessages({
     noNotesLead: 'Crie uma nota ou importe o que você já tem.',
     noNotesMatch: 'Nenhuma nota corresponde a este filtro.',
     showMore: 'Mostrar mais {count}',
-    moveNote: 'Mover nota',
-    notebook: 'Caderno',
-    section: 'Seção',
-    noSection: 'Sem seção',
-    moveLooseHint:
-      'Notas soltas guarda as notas que não estão em nenhum caderno. O arquivo da nota se move junto com ela.',
-    moveFolderHint: 'O arquivo da nota vai para a pasta deste caderno.',
+    moveNote: 'Mover nota|Mover {count} notas',
+    moveTo: 'Mover para…',
+    moveToLabel: 'Mover para',
+    noteActions: 'Ações da nota',
+    currentLocation: 'Local atual',
+    notebookName: 'Nome do caderno',
+    create: 'Criar',
+    cancelNewNotebook: 'Cancelar o novo caderno',
+    moveFilesTo: 'O arquivo da nota vai para {place}.|Os arquivos das notas vão para {place}.',
+    movePick: 'Escolha um caderno ou uma seção.',
     move: 'Mover',
   },
 });

@@ -18,6 +18,7 @@ import {ingest} from '../models';
 import {chat} from '../models';
 import {review} from '../models';
 import {generalchat} from '../models';
+import {trash} from '../models';
 import {quizgen} from '../models';
 import {socratic} from '../models';
 import {studystats} from '../models';
@@ -74,11 +75,9 @@ export function DefaultWorkspacePath():Promise<string>;
 
 export function DeleteFlashcard(arg1:number):Promise<void>;
 
-export function DeleteNote(arg1:number):Promise<void>;
+export function DeleteFromTrashForever(arg1:Array<number>):Promise<number>;
 
 export function DeleteNoteSummary(arg1:number):Promise<void>;
-
-export function DeleteNotebook(arg1:string):Promise<notebooks.DeleteResult>;
 
 export function DeleteQuiz(arg1:number):Promise<void>;
 
@@ -95,6 +94,8 @@ export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<stu
 export function DraftNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
 
 export function ENEMModelStatus():Promise<enemstudy.Status>;
+
+export function EmptyTrash():Promise<number>;
 
 export function ExplainSelection(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
 
@@ -188,11 +189,15 @@ export function ListTags():Promise<Array<tags.Tag>>;
 
 export function ListTagsForNote(arg1:number):Promise<Array<tags.Tag>>;
 
+export function ListTrash():Promise<Array<trash.Item>>;
+
 export function LogFilePath():Promise<string>;
 
 export function MachineSummary():Promise<main.MachineSummary>;
 
 export function MoveNoteToNotebook(arg1:number,arg2:string,arg3:string):Promise<notes.Note>;
+
+export function MoveNotesToNotebook(arg1:Array<number>,arg2:string,arg3:string):Promise<notebooks.MoveBatch>;
 
 export function NewGeneralChat():Promise<void>;
 
@@ -251,6 +256,8 @@ export function ReorderFlashcards(arg1:number,arg2:Array<number>):Promise<void>;
 export function ReorderQuizItems(arg1:number,arg2:Array<number>):Promise<void>;
 
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
+
+export function RestoreFromTrash(arg1:Array<number>):Promise<Array<trash.Restored>>;
 
 export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
 
@@ -327,6 +334,12 @@ export function SummarizeSelection(arg1:number,arg2:string,arg3:string):Promise<
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
 export function SystemInterfaceLanguage():Promise<string>;
+
+export function TrashNotebook(arg1:string):Promise<trash.Item>;
+
+export function TrashNotes(arg1:Array<number>):Promise<trash.Batch>;
+
+export function UndoMoveNotes(arg1:notebooks.MoveBatch):Promise<notebooks.MoveBatch>;
 
 export function UpdateFlashcard(arg1:number,arg2:string,arg3:string):Promise<flashcards.Flashcard>;
 

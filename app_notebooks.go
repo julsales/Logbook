@@ -38,18 +38,24 @@ func (a *App) SetNotebookFavorite(name string, favorite bool) error {
 	return a.notebooks.SetFavorite(name, favorite)
 }
 
-// DeleteNotebook removes a notebook after the interface confirmed it. The
-// notes are kept as loose notes; no user file is deleted.
-func (a *App) DeleteNotebook(name string) (notebooks.DeleteResult, error) {
-	return a.notebooks.Delete(name)
-}
-
 func (a *App) CreateNotebookSection(notebook string, section string) error {
 	return a.notebooks.CreateSection(notebook, section)
 }
 
 func (a *App) MoveNoteToNotebook(noteID int64, notebook string, section string) (notes.Note, error) {
 	return a.notebooks.MoveNote(noteID, notebook, section)
+}
+
+// MoveNotesToNotebook moves a selection of notes as one action. The batch it
+// returns undoes the move when passed to UndoMoveNotes.
+func (a *App) MoveNotesToNotebook(noteIDs []int64, notebook string, section string) (notebooks.MoveBatch, error) {
+	return a.notebooks.MoveNotes(noteIDs, notebook, section)
+}
+
+// UndoMoveNotes puts each note of a move back where it was, or in Loose notes
+// when that notebook or section is gone.
+func (a *App) UndoMoveNotes(batch notebooks.MoveBatch) (notebooks.MoveBatch, error) {
+	return a.notebooks.UndoMove(batch)
 }
 
 func (a *App) CreateNoteInNotebook(notebook string, section string, title string, bodyMarkdown string) (notes.Note, error) {

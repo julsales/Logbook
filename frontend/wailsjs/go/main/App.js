@@ -106,16 +106,12 @@ export function DeleteFlashcard(arg1) {
   return window['go']['main']['App']['DeleteFlashcard'](arg1);
 }
 
-export function DeleteNote(arg1) {
-  return window['go']['main']['App']['DeleteNote'](arg1);
+export function DeleteFromTrashForever(arg1) {
+  return window['go']['main']['App']['DeleteFromTrashForever'](arg1);
 }
 
 export function DeleteNoteSummary(arg1) {
   return window['go']['main']['App']['DeleteNoteSummary'](arg1);
-}
-
-export function DeleteNotebook(arg1) {
-  return window['go']['main']['App']['DeleteNotebook'](arg1);
 }
 
 export function DeleteQuiz(arg1) {
@@ -148,6 +144,10 @@ export function DraftNoteSummary(arg1, arg2) {
 
 export function ENEMModelStatus() {
   return window['go']['main']['App']['ENEMModelStatus']();
+}
+
+export function EmptyTrash() {
+  return window['go']['main']['App']['EmptyTrash']();
 }
 
 export function ExplainSelection(arg1, arg2, arg3) {
@@ -334,6 +334,10 @@ export function ListTagsForNote(arg1) {
   return window['go']['main']['App']['ListTagsForNote'](arg1);
 }
 
+export function ListTrash() {
+  return window['go']['main']['App']['ListTrash']();
+}
+
 export function LogFilePath() {
   return window['go']['main']['App']['LogFilePath']();
 }
@@ -344,6 +348,10 @@ export function MachineSummary() {
 
 export function MoveNoteToNotebook(arg1, arg2, arg3) {
   return window['go']['main']['App']['MoveNoteToNotebook'](arg1, arg2, arg3);
+}
+
+export function MoveNotesToNotebook(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MoveNotesToNotebook'](arg1, arg2, arg3);
 }
 
 export function NewGeneralChat() {
@@ -460,6 +468,10 @@ export function ReorderQuizItems(arg1, arg2) {
 
 export function RestoreCachedCopy(arg1) {
   return window['go']['main']['App']['RestoreCachedCopy'](arg1);
+}
+
+export function RestoreFromTrash(arg1) {
+  return window['go']['main']['App']['RestoreFromTrash'](arg1);
 }
 
 export function SaveNoteSummary(arg1, arg2, arg3) {
@@ -612,6 +624,18 @@ export function SyncBodyTags(arg1, arg2) {
 
 export function SystemInterfaceLanguage() {
   return window['go']['main']['App']['SystemInterfaceLanguage']();
+}
+
+export function TrashNotebook(arg1) {
+  return window['go']['main']['App']['TrashNotebook'](arg1);
+}
+
+export function TrashNotes(arg1) {
+  return window['go']['main']['App']['TrashNotes'](arg1);
+}
+
+export function UndoMoveNotes(arg1) {
+  return window['go']['main']['App']['UndoMoveNotes'](arg1);
 }
 
 export function UpdateFlashcard(arg1, arg2, arg3) {
