@@ -7,7 +7,7 @@ Logbook is a local-first desktop study app built with Wails v2, Go, React/TypeSc
 Do not bulk-load the repository documentation. Start small and add context only when the task needs it:
 
 1. Read this `AGENTS.md`.
-2. Read `CONTEXT.md`: the index of the decisions in force and the terminology. Open only the ADRs in `docs/decisions/` that the task touches.
+2. Read `CONTEXT.md`: how to record decisions, and the terminology. List the decisions in force with `go run ./cmd/adr list` and open only the ADRs in `docs/decisions/` that the task touches.
 3. Read `specs/README.md` and load only the focused spec files relevant to the task.
 4. Read `DESIGN.md` only for UI/design work.
 5. Read the relevant file under `docs/agents/` when using an engineering skill/workflow.
@@ -19,11 +19,11 @@ Historical task specs are reference material, not current requirements. Current 
 
 Explicit decisions from the user/maintainer are first-class project input ([0027](docs/decisions/0027-record-decisions-as-adrs.md)).
 
-- A new durable decision (product behavior, UX, architecture, scope, repository workflow, or terminology) is a **new ADR** in `docs/decisions/`, copied from `docs/decisions/template.md` with the next number, plus an entry with its number and title in `CONTEXT.md` (no summary, [0046](docs/decisions/0046-context-lists-decisions-by-title.md)) and a row in `docs/decisions/README.md`.
-- Never append history or long text to `CONTEXT.md`. A decision that changes gets a new ADR; mark the old one `Superseded by` the new one and drop it from `CONTEXT.md`.
+- A new durable decision (product behavior, UX, architecture, scope, repository workflow, or terminology) is a **new ADR** in `docs/decisions/`, created with `go run ./cmd/adr new "Title"` (next free number, from `docs/decisions/template.md`). There is no index to update: the ADR files are the index ([0055](docs/decisions/0055-the-decision-index-is-generated-from-the-adr-files.md)). If two PRs took the same number, `go run ./cmd/adr renumber <file>` fixes it.
+- Never append history or long text to `CONTEXT.md`. A decision that changes gets a new ADR; mark the old one `Superseded by` the new one.
 - Reconcile the affected focused spec in the same change.
 - Never invent a user decision, and do not record debugging guesses or agent preferences. When an explicit current user decision conflicts with stale documentation, the user decision wins; fix the documentation in the same change.
-- `go test ./tests/docs/` fails on a malformed or unindexed ADR and on an oversized `CONTEXT.md`.
+- `go test ./tests/docs/` fails on a malformed ADR, a number used twice or a broken link. Gaps in the numbering are fine.
 
 ## Architecture contract
 
@@ -119,8 +119,8 @@ When a skill asks for project/domain context, use `CONTEXT.md` plus the smallest
 ## Documentation policy
 
 - `README.md`: current capabilities and setup/build/test/release commands.
-- `CONTEXT.md`: short index of the decisions in force and shared terminology.
-- `docs/decisions/`: one ADR per durable decision, including superseded ones.
+- `CONTEXT.md`: how to record decisions, plus shared terminology.
+- `docs/decisions/`: one ADR per durable decision, including superseded ones; the files are the only index.
 - `AGENTS.md`: durable agent/contributor rules and context-routing instructions.
 - `specs/README.md`: router to focused current product/business/technical contracts.
 - `specs/**/changelog/`: older dated rationale history; new decisions go to ADRs.
