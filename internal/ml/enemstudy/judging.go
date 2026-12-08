@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -47,8 +48,13 @@ type JudgeStatus struct {
 	// classifier for can check this generator here: the original ENEM
 	// questions are served instead of unchecked ones.
 	Unchecked bool `json:"unchecked,omitempty"`
-	// TooLarge names a judge that could, if it fit the memory.
+	// BelowMinimum is set when the computer's memory is why: it does not meet
+	// the minimum requirements for the ENEM feature to work fully.
+	BelowMinimum bool `json:"belowMinimum,omitempty"`
+	// TooLarge names the judge that could check, if it fit the memory.
 	TooLarge string `json:"tooLarge,omitempty"`
+	// MemoryGB is the graphics memory checking needs, when BelowMinimum.
+	MemoryGB float64 `json:"memoryGb,omitempty"`
 }
 
 // checker scores the candidates of one base question.
@@ -87,7 +93,7 @@ func (s *Service) judgeStatus(ctx context.Context, modelID string) (JudgeStatus,
 	}
 	pick := judge.For(modelID, available, s.judging.Hardware())
 	if pick.Model == "" {
-		return JudgeStatus{Unchecked: true, TooLarge: pick.TooLarge}, plan{unchecked: true}, nil
+		return uncheckedStatus(pick), plan{unchecked: true}, nil
 	}
 	status := JudgeStatus{Required: true, Model: pick.Model}
 	for _, entry := range ai.ChatCatalog() {
@@ -102,6 +108,20 @@ func (s *Service) judgeStatus(ctx context.Context, modelID string) (JudgeStatus,
 	status.Installed = slices.Contains(installed, status.Model)
 	chosen := judges[slices.Index(available, pick.Model)]
 	return status, plan{judge: pick.Model, check: chosen.Filter}, nil
+}
+
+// uncheckedStatus says why nothing can check, with the memory it would take.
+func uncheckedStatus(pick judge.Pick) JudgeStatus {
+	status := JudgeStatus{Unchecked: true, BelowMinimum: pick.BelowMinimum, TooLarge: pick.TooLarge}
+	if !pick.BelowMinimum {
+		return status
+	}
+	needed := pick.TooLarge
+	if needed == "" {
+		needed = judge.SmallestJudge
+	}
+	status.MemoryGB = math.Round(ai.LoadGB(needed)*10) / 10
+	return status
 }
 
 // requireJudge plans how a generation with modelID is checked, and refuses to

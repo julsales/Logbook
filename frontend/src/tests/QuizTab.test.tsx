@@ -256,21 +256,44 @@ describe('QuizTab AI buttons', () => {
     expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-judge');
   });
 
-  it('says when new questions cannot be checked and offers the original ones', async () => {
+  it('says the computer is below the minimum requirements and offers the original questions', async () => {
     mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
-    mocks.enemJudgeStatus.mockResolvedValue({required: false, unchecked: true, tooLarge: 'llama3.1:8b'});
+    mocks.enemJudgeStatus.mockResolvedValue({
+      required: false,
+      unchecked: true,
+      belowMinimum: true,
+      tooLarge: 'llama3.1:8b',
+      memoryGb: 5.6,
+    });
     const user = userEvent.setup();
     const {onGenerate} = renderTab();
 
     await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
 
-    const dialog = await screen.findByRole('dialog', {name: 'New questions cannot be checked here'});
+    const dialog = await screen.findByRole('dialog', {name: 'Minimum requirements not met'});
+    expect(dialog).toHaveTextContent(
+      'This computer does not meet the minimum requirements for the ENEM feature to work fully.',
+    );
     expect(dialog).toHaveTextContent('original ENEM questions');
-    expect(dialog).toHaveTextContent('llama3.1:8b could check them');
+    expect(dialog).toHaveTextContent('about 5.6 GB of graphics memory, or 12 GB of RAM');
+    expect(dialog).toHaveTextContent('llama3.1:8b');
     expect(onGenerate).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', {name: 'Use the original questions'}));
     expect(onGenerate).toHaveBeenCalledWith('enem');
     expect(mocks.startModelPull).not.toHaveBeenCalled();
+  });
+
+  it('says when the model has no checker for the selected model yet', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: false, unchecked: true});
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'New questions cannot be checked here'});
+    expect(dialog).toHaveTextContent('another model family than gemma3:4b');
+    expect(dialog).not.toHaveTextContent('minimum requirements');
   });
 
   it('asks for the judge model before generating from ENEM questions too', async () => {

@@ -16,7 +16,9 @@ type ENEMJudgeDialogProps = {
 
 /**
  * Shown when ENEM questions are asked for and either the judge model that
- * checks them has to be downloaded first, or none can run on this computer.
+ * checks them has to be downloaded first, or nothing can check them: this
+ * computer is below the minimum requirements, or the ENEM model has no checker
+ * for the selected model.
  */
 export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEMJudgeDialogProps) {
   const t = useT();
@@ -24,8 +26,14 @@ export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEM
   const download = useJudgeDownload();
   const mine = block.kind === 'missing' && download.model === block.model;
   const stage = block.kind === 'unchecked' ? 'unchecked' : mine && download.stage !== 'idle' ? download.stage : 'missing';
-  const title =
-    stage === 'unchecked' ? t('ml.judgeUncheckedTitle') : stage === 'done' ? t('ml.judgeReady') : t('ml.judgeFirst');
+  const belowMinimum = block.kind === 'unchecked' && block.belowMinimum;
+  const title = belowMinimum
+    ? t('ml.judgeMinimumTitle')
+    : stage === 'unchecked'
+      ? t('ml.judgeUncheckedTitle')
+      : stage === 'done'
+        ? t('ml.judgeReady')
+        : t('ml.judgeFirst');
   const percent = download.percent;
 
   return (
@@ -43,14 +51,18 @@ export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEM
         <p className="lb-lbl">
           {t('ml.judgeExplain', {generator: block.generator, judge: block.model, size: block.sizeGb})}
         </p>
+      ) : block.belowMinimum ? (
+        <>
+          <p className="lb-lbl">{t('ml.judgeMinimum')}</p>
+          <p className="lb-lbl">
+            {t('ml.judgeMinimumDetail', {memory: block.memoryGb, ram: Math.ceil(block.memoryGb * 2)})}
+            {block.tooLarge ? ` ${t('ml.judgeMinimumModel', {judge: block.tooLarge})}` : ''}
+          </p>
+        </>
       ) : (
         <>
           <p className="lb-lbl">{t('ml.judgeUnchecked', {generator: block.generator})}</p>
-          <p className="lb-lbl">
-            {block.tooLarge
-              ? t('ml.judgeTooLarge', {judge: block.tooLarge})
-              : t('ml.judgeNoneYet', {generator: block.generator})}
-          </p>
+          <p className="lb-lbl">{t('ml.judgeNoneYet', {generator: block.generator})}</p>
         </>
       )}
 

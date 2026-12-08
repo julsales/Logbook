@@ -20,8 +20,10 @@ func TestPicksTheFirstJudgeOfAnotherFamilyThatFits(t *testing.T) {
 		// The judge loads alone, so only its own size matters.
 		{"qwen3:4b", all, ai.Hardware{VRAMGB: 6}, Pick{Model: "llama3.1:8b"}},
 		// Only judges that do not fit: nothing is forced on the computer.
-		{"qwen3:4b", all, ai.Hardware{VRAMGB: 4}, Pick{TooLarge: "llama3.1:8b"}},
-		{"llama3.2:3b", all, ai.Hardware{VRAMGB: 8}, Pick{TooLarge: "qwen3:14b"}},
+		{"qwen3:4b", all, ai.Hardware{VRAMGB: 4}, Pick{TooLarge: "llama3.1:8b", BelowMinimum: true}},
+		{"llama3.2:3b", all, ai.Hardware{VRAMGB: 8}, Pick{TooLarge: "qwen3:14b", BelowMinimum: true}},
+		// No judge of another family, on a computer that could not load one.
+		{"llama3.2:3b", []string{"llama3.1:8b"}, ai.Hardware{RAMGB: 8}, Pick{BelowMinimum: true}},
 		// Only a judge of the generator's family: it never judges itself.
 		{"llama3.1:8b", []string{"llama3.1:8b"}, ai.Hardware{VRAMGB: 24}, Pick{}},
 		// Judges under 8B gave no reliable signal and never run.

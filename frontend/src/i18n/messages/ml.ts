@@ -71,7 +71,11 @@ export default defineMessages({
     judgeUncheckedTitle: 'New questions cannot be checked here',
     judgeUnchecked:
       'This ENEM model has no checker that can run on this computer for questions written by {generator}. You will get the original ENEM questions instead.',
-    judgeTooLarge: '{judge} could check them, but it does not fit this computer’s memory.',
+    judgeMinimumTitle: 'Minimum requirements not met',
+    judgeMinimum:
+      'This computer does not meet the minimum requirements for the ENEM feature to work fully. You will get the original ENEM questions.',
+    judgeMinimumDetail: 'Checking new questions needs about {memory} GB of graphics memory, or {ram} GB of RAM without a graphics card.',
+    judgeMinimumModel: 'The checker is {judge}.',
     judgeNoneYet: 'A checker has to come from another model family than {generator}, and this ENEM model has none yet.',
     judgeUseOriginals: 'Use the original questions',
     enemSection: 'ENEM questions',
@@ -154,7 +158,11 @@ export default defineMessages({
     judgeUncheckedTitle: 'Aqui não dá para conferir questões novas',
     judgeUnchecked:
       'Este modelo do ENEM não tem um conferidor que rode neste computador para questões escritas por {generator}. Você receberá as questões originais do ENEM.',
-    judgeTooLarge: '{judge} poderia conferi-las, mas não cabe na memória deste computador.',
+    judgeMinimumTitle: 'Requisitos mínimos não atendidos',
+    judgeMinimum:
+      'Este computador não atende aos requisitos mínimos para a função do ENEM funcionar plenamente. Você receberá as questões originais do ENEM.',
+    judgeMinimumDetail: 'Conferir questões novas exige cerca de {memory} GB de memória de vídeo, ou {ram} GB de RAM sem placa de vídeo.',
+    judgeMinimumModel: 'O conferidor é o {judge}.',
     judgeNoneYet: 'O conferidor precisa ser de uma família diferente da de {generator}, e este modelo do ENEM ainda não tem um.',
     judgeUseOriginals: 'Usar as questões originais',
     enemSection: 'Questões do ENEM',

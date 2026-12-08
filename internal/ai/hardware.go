@@ -55,6 +55,16 @@ func idsOf(entries []CatalogEntry) []string {
 	return out
 }
 
+// LoadGB estimates the memory the catalog model modelID needs once loaded; 0
+// when it is not in the catalog.
+func LoadGB(modelID string) float64 {
+	entry, ok := catalogEntry(modelID)
+	if !ok {
+		return 0
+	}
+	return estimatedLoadGB(entry.WeightGB)
+}
+
 // FitsMemory reports whether the catalog model modelID can be loaded in h's
 // memory budget, by the estimate Recommend uses.
 func FitsMemory(modelID string, h Hardware) bool {

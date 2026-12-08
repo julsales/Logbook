@@ -11,6 +11,10 @@ import (
 // signal on the human labels, so none of them runs (ADR 0064).
 const minJudgeGB = 4.9
 
+// SmallestJudge sets the minimum requirements: a computer that cannot load it
+// alone cannot check new questions.
+const SmallestJudge = "llama3.1:8b"
+
 // Pick is the judge of one generator on one computer.
 type Pick struct {
 	// Model is empty when no judge with a classifier can run.
@@ -18,6 +22,9 @@ type Pick struct {
 	// TooLarge names a judge of another family that has a classifier but does
 	// not fit this computer's memory, when Model is empty.
 	TooLarge string
+	// BelowMinimum is set, with Model empty, when this computer's memory is
+	// what stands in the way.
+	BelowMinimum bool
 }
 
 // For picks the judge of generator, the model the student selected, among the
@@ -38,6 +45,7 @@ func For(generator string, available []string, hw ai.Hardware) Pick {
 			pick.TooLarge = candidate
 		}
 	}
+	pick.BelowMinimum = pick.TooLarge != "" || !ai.FitsMemory(SmallestJudge, hw)
 	return pick
 }
 

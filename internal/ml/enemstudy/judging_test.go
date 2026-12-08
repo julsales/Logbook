@@ -223,7 +223,7 @@ func TestAJudgeThatDoesNotFitServesTheOriginalsAndSaysWhy(t *testing.T) {
 	h := judgedHarness(t, client)
 	h.service.judging.Hardware = func() ai.Hardware { return ai.Hardware{VRAMGB: 4} }
 	status, err := h.service.JudgeStatus(context.Background(), "qwen3:1.7b")
-	if err != nil || !status.Unchecked || status.Required || status.TooLarge != "llama3.1:8b" {
+	if err != nil || !status.Unchecked || status.Required || status.TooLarge != "llama3.1:8b" || !status.BelowMinimum || status.MemoryGB != 5.6 {
 		t.Fatalf("JudgeStatus() = %+v, %v", status, err)
 	}
 	h.generate(t)
@@ -241,7 +241,7 @@ func TestAJudgesClassifierNeverScoresAnotherJudge(t *testing.T) {
 	// The only classifier was fitted on a llama judge, so a llama generator
 	// cannot be checked, whatever other judge is installed.
 	status, err := h.service.JudgeStatus(context.Background(), "llama3.2:3b")
-	if err != nil || !status.Unchecked || status.Model != "" || status.TooLarge != "" {
+	if err != nil || !status.Unchecked || status.Model != "" || status.TooLarge != "" || status.BelowMinimum {
 		t.Fatalf("JudgeStatus() = %+v, %v", status, err)
 	}
 }
