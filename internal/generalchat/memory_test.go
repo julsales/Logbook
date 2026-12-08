@@ -137,7 +137,7 @@ func TestRetrievalQuery_searchesShortFollowUpsWithThePreviousQuestion(t *testing
 		{Role: ai.RoleUser, Content: "O que a fase clara produz?"},
 		{Role: ai.RoleAssistant, Content: "ATP e NADPH."},
 	}
-	if got := retrievalQuery("explica melhor isso", history); got != "O que a fase clara produz?\nexplica melhor isso" {
+	if got := retrievalQuery("explica melhor isso", history); got != "O que a fase clara produz?\nATP e NADPH.\nexplica melhor isso" {
 		t.Fatalf("short follow-up query = %q", got)
 	}
 	long := "Quais são as fases da Revolução Francesa e quando começou?"
@@ -158,7 +158,7 @@ func TestSend_retrievesShortFollowUpsWithThePreviousQuestion(t *testing.T) {
 			t.Fatalf("Send(%q) error = %v", msg, err)
 		}
 	}
-	if retriever.query != "O que a fase clara produz?\nexplica melhor" {
+	if retriever.query != "O que a fase clara produz?\nok\nexplica melhor" {
 		t.Fatalf("retrieval query = %q", retriever.query)
 	}
 }

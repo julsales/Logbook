@@ -27,25 +27,51 @@ func userTurns(messages ...string) []ai.Turn {
 func TestRetrievalQuery_walksBackToTheQuestionAFollowUpRefersTo(t *testing.T) {
 	const question = "e a guerra mundial tem a ver com banana?"
 	history := userTurns("massa", "kkkkkkkkkkkkkkkkkkkkkkkkk", question, "nenhuma delas?")
-	if got, want := retrievalQuery("tem ctz?", history), question+"\nnenhuma delas?\ntem ctz?"; got != want {
+	if got, want := retrievalQuery("tem ctz?", history), question+"\nnenhuma delas?\nresposta\ntem ctz?"; got != want {
 		t.Fatalf("retrievalQuery(tem ctz?) = %q, want %q", got, want)
 	}
 	history = append(history, userTurns("tem ctz?")...)
-	if got, want := retrievalQuery("e eu perguntei?", history), question+"\nnenhuma delas?\ntem ctz?\ne eu perguntei?"; got != want {
+	if got, want := retrievalQuery("e eu perguntei?", history), question+"\nnenhuma delas?\ntem ctz?\nresposta\ne eu perguntei?"; got != want {
 		t.Fatalf("retrievalQuery(e eu perguntei?) = %q, want %q", got, want)
 	}
 }
 
 func TestRetrievalQuery_stopsAtTheBudgetOrThreeEarlierMessages(t *testing.T) {
 	history := userTurns("primeira", "segunda", "terceira", "quarta", "quinta")
-	if got := retrievalQuery("e?", history); got != "terceira\nquarta\nquinta\ne?" {
+	if got := retrievalQuery("e?", history); got != "terceira\nquarta\nquinta\nresposta\ne?" {
 		t.Fatalf("retrievalQuery = %q, want the three earlier messages", got)
 	}
 	long := userTurns("qual é a função da mitocôndria na célula eucarionte?", "outra pergunta")
-	if got := retrievalQuery("e a membrana?", long); got != "qual é a função da mitocôndria na célula eucarionte?\noutra pergunta\ne a membrana?" {
+	if got := retrievalQuery("e a membrana?", long); got != "qual é a função da mitocôndria na célula eucarionte?\noutra pergunta\nresposta\ne a membrana?" {
 		t.Fatalf("retrievalQuery = %q", got)
 	}
 	if got := retrievalQuery("explique a fase clara da fotossíntese em detalhes", long); got != "explique a fase clara da fotossíntese em detalhes" {
+		t.Fatalf("long message must be searched alone, got %q", got)
+	}
+}
+
+// Julia's chat: the assistant offered Stalingrad or Midway, and "sim" and
+// "começa" accepted it. The offer is only in the assistant's reply, so the
+// follow-up must be searched with that reply.
+func TestRetrievalQuery_includesTheReplyAFollowUpAnswers(t *testing.T) {
+	const offer = "Você gostaria que eu lhe contasse sobre a Batalha de Estalingrado ou a Batalha de Midway?"
+	history := []ai.Turn{
+		{Role: ai.RoleUser, Content: "pt-br"},
+		{Role: ai.RoleAssistant, Content: offer},
+	}
+	if got, want := retrievalQuery("sim", history), "pt-br\n"+offer+"\nsim"; got != want {
+		t.Fatalf("retrievalQuery(sim) = %q, want %q", got, want)
+	}
+	long := strings.Repeat("a", rag.MaxChunkRunes) + " Começamos pela Batalha de Estalingrado."
+	history = append(history, ai.Turn{Role: ai.RoleUser, Content: "sim"}, ai.Turn{Role: ai.RoleAssistant, Content: long})
+	got := retrievalQuery("começa", history)
+	if !strings.HasSuffix(got, "Começamos pela Batalha de Estalingrado.\ncomeça") {
+		t.Fatalf("retrievalQuery(começa) = %q, want the end of the previous reply before the message", got)
+	}
+	if len([]rune(got)) > rag.MaxChunkRunes+len("pt-br\nsim\ncomeça")+3 {
+		t.Fatalf("previous reply was not capped: %d runes", len([]rune(got)))
+	}
+	if got := retrievalQuery("explique a fase clara da fotossíntese em detalhes", history); got != "explique a fase clara da fotossíntese em detalhes" {
 		t.Fatalf("long message must be searched alone, got %q", got)
 	}
 }

@@ -341,19 +341,30 @@ func (s *Service) ListMessages() ([]Message, error) {
 }
 
 // retrievalQuery searches a short follow-up together with the earlier user
-// messages it may refer to. It walks back through up to followUpTurns of
-// them and stops at the first one of at least shortFollowUpRunes, the
-// question the follow-up is about, or once the joined text reaches
-// shortFollowUpRunes. "tem ctz?" after "nenhuma delas?" still finds the
-// question both refer to. A longer message is searched on its own.
+// messages it may refer to and with the reply it answers. It walks back
+// through up to followUpTurns user messages and stops at the first one of at
+// least shortFollowUpRunes, the question the follow-up is about, or once the
+// joined text reaches shortFollowUpRunes. "tem ctz?" after "nenhuma delas?"
+// still finds the question both refer to. The latest assistant reply goes
+// just before the message: "sim" or "começa" accepts an offer that only that
+// reply names. Its end is kept, where small models put the offer. A longer
+// message is searched on its own.
 func retrievalQuery(message string, history []ai.Turn) string {
+	if len([]rune(message)) >= shortFollowUpRunes {
+		return message
+	}
 	parts := []string{message}
+	if reply := lastAssistantReply(history); reply != "" {
+		parts = append([]string{tailRunes(reply, rag.MaxChunkRunes)}, parts...)
+	}
 	size := len([]rune(message))
-	for i := len(history) - 1; i >= 0 && size < shortFollowUpRunes && len(parts) <= followUpTurns; i-- {
+	users := 0
+	for i := len(history) - 1; i >= 0 && size < shortFollowUpRunes && users < followUpTurns; i-- {
 		turn := history[i]
 		if turn.Role != ai.RoleUser {
 			continue
 		}
+		users++
 		parts = append([]string{turn.Content}, parts...)
 		runes := len([]rune(turn.Content))
 		size += runes
@@ -362,6 +373,24 @@ func retrievalQuery(message string, history []ai.Turn) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+// lastAssistantReply is the latest assistant turn of the history, when the
+// history ends with one.
+func lastAssistantReply(history []ai.Turn) string {
+	if len(history) == 0 || history[len(history)-1].Role != ai.RoleAssistant {
+		return ""
+	}
+	return strings.TrimSpace(history[len(history)-1].Content)
+}
+
+// tailRunes keeps the last limit runes of text.
+func tailRunes(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return strings.TrimSpace(string(runes[len(runes)-limit:]))
 }
 
 // hasWords reports whether the message has a letter or digit.
