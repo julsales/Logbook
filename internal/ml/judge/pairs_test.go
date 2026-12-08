@@ -1,35 +1,34 @@
 package judge
 
 import (
-	"slices"
 	"testing"
 
 	"logbook/internal/ai"
-	"logbook/internal/ml/socratic"
 )
 
-func TestEveryGeneratorHasADownloadableJudgeOfAnotherFamily(t *testing.T) {
-	catalog := ai.AllowedChatModels()
-	for _, generator := range catalog {
-		if _, listed := pairs[generator]; !listed {
-			t.Errorf("%s has no entry in the pair table", generator)
+func TestPicksTheFirstJudgeOfAnotherFamilyThatFits(t *testing.T) {
+	all := []string{"llama3.1:8b", "qwen3:4b", "llama3.2:3b"}
+	cases := []struct {
+		generator string
+		available []string
+		hw        ai.Hardware
+		want      Pick
+	}{
+		{"qwen3:14b", all, ai.Hardware{VRAMGB: 16}, Pick{Model: "llama3.1:8b"}},
+		{"qwen3:1.7b", all, ai.Hardware{VRAMGB: 4}, Pick{Model: "llama3.2:3b"}},
+		{"llama3.2:3b", all, ai.Hardware{VRAMGB: 16}, Pick{Model: "qwen3:4b"}},
+		{"gemma3:4b", all, ai.Hardware{RAMGB: 8}, Pick{Model: "qwen3:4b"}},
+		// Only a judge that does not fit: nothing is forced on the computer.
+		{"qwen3:4b", []string{"llama3.1:8b"}, ai.Hardware{VRAMGB: 4}, Pick{TooLarge: "llama3.1:8b"}},
+		// Only a judge of the generator's family: it never judges itself.
+		{"llama3.1:8b", []string{"llama3.1:8b"}, ai.Hardware{VRAMGB: 24}, Pick{}},
+	}
+	for _, c := range cases {
+		if got := For(c.generator, c.available, c.hw); got != c.want {
+			t.Errorf("For(%s, %v, %+v) = %+v, want %+v", c.generator, c.available, c.hw, got, c.want)
 		}
 	}
-	for _, generator := range append(slices.Clone(catalog), socratic.ModelID, "some-new-model:7b") {
-		for _, trained := range []string{"", "llama3.1:8b", "qwen3:14b"} {
-			got := For(generator, trained)
-			if Family(got) == Family(generator) || !slices.Contains(catalog, got) {
-				t.Errorf("For(%s, %s) = %s, want a catalog model of another family", generator, trained, got)
-			}
-		}
-	}
-}
-
-func TestTheTrainedJudgeIsUsedWhenItsFamilyDiffers(t *testing.T) {
-	if got := For("gemma3:4b", "llama3.1:8b"); got != "llama3.1:8b" {
-		t.Fatalf("For() = %s, want the classifier's judge", got)
-	}
-	if got := For("llama3.2:3b", "llama3.1:8b"); got != "qwen3:14b" {
-		t.Fatalf("For() = %s, want the default pair", got)
+	if Family("hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M") != "qwen" {
+		t.Error("the Socratic model is a Qwen fine-tune")
 	}
 }

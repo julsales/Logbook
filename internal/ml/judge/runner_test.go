@@ -2,6 +2,7 @@ package judge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -17,9 +18,10 @@ const goodReply = `{"julgamentos":[{"letra":"A","correta":true,"motivo":"m"},{"l
 type fakeClient struct {
 	calls []string
 	reply func(model, user string) (string, error)
+	stuck string // a model that cannot be unloaded
 }
 
-func (f *fakeClient) CompleteJudge(_ context.Context, model, _, user string, _ map[string]any) (string, error) {
+func (f *fakeClient) CompleteJudge(_ context.Context, model, _, user string, _ json.RawMessage) (string, error) {
 	f.calls = append(f.calls, "judge "+model)
 	if f.reply == nil {
 		return goodReply, nil
@@ -29,7 +31,21 @@ func (f *fakeClient) CompleteJudge(_ context.Context, model, _, user string, _ m
 
 func (f *fakeClient) UnloadModel(_ context.Context, model string) error {
 	f.calls = append(f.calls, "unload "+model)
+	if model == f.stuck {
+		return errors.New("still loaded")
+	}
 	return nil
+}
+
+func TestRunnerNeverLoadsTheJudgeNextToAGeneratorThatStays(t *testing.T) {
+	client := &fakeClient{stuck: "qwen3:8b"}
+	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.2:3b", "qwen3:8b", items(2), nil)
+	if !errors.Is(err, ErrNotFreed) {
+		t.Fatalf("Run() error = %v, want ErrNotFreed", err)
+	}
+	if want := []string{"unload qwen3:8b"}; !slices.Equal(client.calls, want) {
+		t.Fatalf("calls = %v, want the judge never asked", client.calls)
+	}
 }
 
 func items(n int) []Item {

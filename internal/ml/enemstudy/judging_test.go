@@ -2,11 +2,15 @@ package enemstudy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"logbook/internal/ai"
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/judge"
@@ -19,7 +23,7 @@ import (
 // P(invalid) values, with a threshold of 0.5.
 type scoredFilter [3]float64
 
-func (scoredFilter) Judge() (string, bool) { return "", false }
+func (scoredFilter) Judges() []validity.ForJudge { return nil }
 
 func (f scoredFilter) Check(_ context.Context, _ enem.Question, pairs []derived.Pair, _ ...map[string]float64) ([]Verdict, error) {
 	verdicts := make([]Verdict, len(pairs))
@@ -101,13 +105,38 @@ func TestENEMQuizServesTheOriginalAsMultipleChoice(t *testing.T) {
 // judgeClient answers as Ollama would: a candidate whose command is in good
 // passes, every other one fails.
 type judgeClient struct {
-	good   string
-	broken bool
-	calls  []string
+	good     string
+	broken   bool
+	calls    []string
+	sequence []string // what was loaded and freed, in order
+	onJudge  func()
+	mu       sync.Mutex
 }
 
-func (c *judgeClient) CompleteJudge(_ context.Context, model, _, user string, _ map[string]any) (string, error) {
+func (c *judgeClient) note(event string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sequence = append(c.sequence, event)
+}
+
+func (c *judgeClient) count(prefix string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for _, event := range c.sequence {
+		if strings.HasPrefix(event, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+func (c *judgeClient) CompleteJudge(_ context.Context, model, _, user string, _ json.RawMessage) (string, error) {
 	c.calls = append(c.calls, model)
+	c.note("judge " + model)
+	if c.onJudge != nil {
+		c.onJudge()
+	}
 	if c.broken {
 		return "no idea", nil
 	}
@@ -127,7 +156,18 @@ func (c *judgeClient) CompleteJudge(_ context.Context, model, _, user string, _ 
 	return `{"julgamentos":[` + strings.Join(judgements, ",") + `],"consistente_gabarito":` + ok + `,"mesmo_conteudo":true,"independente":true,"concorda_com_comando":true,"mantem_a_area":true,"qualidade":3,"motivo":"m"}`, nil
 }
 
-func (c *judgeClient) UnloadModel(context.Context, string) error { return nil }
+func (c *judgeClient) UnloadModel(_ context.Context, model string) error {
+	c.note("unload " + model)
+	return nil
+}
+
+// recordingCompleter notes when the generator is asked.
+type recordingCompleter struct{ client *judgeClient }
+
+func (r recordingCompleter) Complete(_ context.Context, model, _, _ string) (string, error) {
+	r.client.note("generate " + model)
+	return validReply, nil
+}
 
 // judgedHarness wires a classifier trained with llama3.1:8b that rejects a
 // question the judge did not find consistent, the real runner and a fake Ollama.
@@ -139,9 +179,11 @@ func judgedHarness(t *testing.T, client *judgeClient, installed ...string) *harn
 		Tree:  &validity.Tree{Root: &validity.TreeNode{Feature: 0, Threshold: 0.5, Left: &validity.TreeNode{Proba: 0.9}, Right: &validity.TreeNode{Proba: 0.1}}},
 	}
 	h := newHarness(t, validReply, validity.NewFilter(classifier, answerEmbedder{}))
+	h.service.generator = derived.Generator{Completer: recordingCompleter{client}}
 	h.service.SetJudging(Judging{
 		Runner:    &judge.Runner{Client: client},
 		Installed: func(context.Context) ([]string, error) { return installed, nil },
+		Hardware:  func() ai.Hardware { return ai.Hardware{VRAMGB: 16} },
 	})
 	return h
 }
@@ -156,6 +198,101 @@ func TestPairedJudgeChoosesWhichCandidateIsServed(t *testing.T) {
 	}
 	if want := []string{"llama3.1:8b", "llama3.1:8b", "llama3.1:8b"}; !slices.Equal(client.calls, want) {
 		t.Fatalf("judge calls = %v, want one per candidate by the judge paired with qwen", client.calls)
+	}
+}
+
+func TestGeneratorAndJudgeTakeTurnsAndNeitherStaysLoaded(t *testing.T) {
+	client := &judgeClient{}
+	h := judgedHarness(t, client, "llama3.1:8b")
+	h.generate(t)
+	want := []string{
+		"unload llama3.1:8b",
+		"generate qwen3:1.7b",
+		"unload qwen3:1.7b",
+		"judge llama3.1:8b", "judge llama3.1:8b", "judge llama3.1:8b",
+		"unload llama3.1:8b",
+		"unload qwen3:1.7b", "unload llama3.1:8b", "unload nomic-embed-text",
+	}
+	if !slices.Equal(client.sequence, want) {
+		t.Fatalf("sequence = %v\nwant %v", client.sequence, want)
+	}
+}
+
+func TestAJudgeThatDoesNotFitServesTheOriginalsAndSaysWhy(t *testing.T) {
+	client := &judgeClient{}
+	h := judgedHarness(t, client)
+	h.service.judging.Hardware = func() ai.Hardware { return ai.Hardware{VRAMGB: 4} }
+	status, err := h.service.JudgeStatus(context.Background(), "qwen3:1.7b")
+	if err != nil || !status.Unchecked || status.Required || status.TooLarge != "llama3.1:8b" {
+		t.Fatalf("JudgeStatus() = %+v, %v", status, err)
+	}
+	h.generate(t)
+	usable := usableQuestions(t, h)
+	if len(usable) != 1 || usable[0].Synthetic {
+		t.Fatalf("usable = %+v, want the original question", usable)
+	}
+	if len(client.sequence) != 0 {
+		t.Fatalf("models were used for questions nothing can check: %v", client.sequence)
+	}
+}
+
+func TestAJudgesClassifierNeverScoresAnotherJudge(t *testing.T) {
+	h := judgedHarness(t, &judgeClient{}, "llama3.1:8b")
+	// The only classifier was fitted on a llama judge, so a llama generator
+	// cannot be checked, whatever other judge is installed.
+	status, err := h.service.JudgeStatus(context.Background(), "llama3.2:3b")
+	if err != nil || !status.Unchecked || status.Model != "" || status.TooLarge != "" {
+		t.Fatalf("JudgeStatus() = %+v, %v", status, err)
+	}
+}
+
+// parallelJobs starts every job at once.
+type parallelJobs struct{ done chan error }
+
+func (p parallelJobs) Start(_, _ string, run func(context.Context, func(int, int, string)) (string, error)) (string, error) {
+	go func() {
+		_, err := run(context.Background(), func(int, int, string) {})
+		p.done <- err
+	}()
+	return "job", nil
+}
+
+func TestASecondJobDoesNotGenerateWhileTheFirstIsJudging(t *testing.T) {
+	judging, resume := make(chan struct{}), make(chan struct{})
+	client := &judgeClient{}
+	var once sync.Once
+	client.onJudge = func() {
+		once.Do(func() { close(judging); <-resume })
+	}
+	h := judgedHarness(t, client, "llama3.1:8b")
+	jobs := parallelJobs{done: make(chan error, 2)}
+	h.service.SetJobStarter(jobs)
+	h.service.SetEmit(func(string, any) {})
+	start := func() {
+		if _, err := h.service.StartGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+			t.Fatalf("StartGeneration() error = %v", err)
+		}
+	}
+	start()
+	<-judging
+	start()
+	time.Sleep(200 * time.Millisecond)
+	if got := client.count("generate"); got != 1 {
+		t.Fatalf("generations while the first job judges = %d, want 1", got)
+	}
+	close(resume)
+	for range 2 {
+		select {
+		case err := <-jobs.done:
+			if err != nil {
+				t.Fatalf("job error = %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("job did not finish")
+		}
+	}
+	if got := client.count("generate"); got != 2 {
+		t.Fatalf("generations = %d, want 2", got)
 	}
 }
 
@@ -176,10 +313,6 @@ func TestMissingJudgeStopsGenerationAndIsReported(t *testing.T) {
 	}
 	if !status.Required || status.Installed || status.Model != "llama3.1:8b" || status.SizeGB <= 0 {
 		t.Fatalf("status = %+v", status)
-	}
-	// A llama generator cannot be judged by the classifier's llama judge.
-	if status, _ := h.service.JudgeStatus(context.Background(), "llama3.2:3b"); status.Model != "qwen3:14b" {
-		t.Fatalf("llama generator status = %+v", status)
 	}
 	if _, err := h.service.StartGeneration(h.noteID, "qwen3:1.7b"); !errors.Is(err, ErrJudgeMissing) {
 		t.Fatalf("StartGeneration() error = %v, want ErrJudgeMissing", err)

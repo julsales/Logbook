@@ -87,19 +87,30 @@ func TestENEMQuizNeedsTheModelAndReportsFailures(t *testing.T) {
 	}
 }
 
-// leakingThirdReply has a third question that is the best candidate but
+// leakingThirdReply has a third question that the filter ranks first but
 // gives its answer away in the prompt, so the quiz checks drop it.
 const leakingThirdReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","alternativas":["Fotossíntese", "Respiração", "Fermentação", "Transpiração", "Osmose"],"correta":"A"},{"pergunta":"Onde ocorre a fotossíntese?","alternativas":["Mitocôndria", "Núcleo", "Cloroplasto", "Ribossomo", "Vacúolo"],"correta":"C"},{"pergunta":"A fotossíntese consome dióxido de carbono? Qual gás ela consome?","alternativas":["Oxigênio", "Nitrogênio", "Hidrogênio", "Metano", "Dióxido de carbono"],"correta":"E"}]`
 
-func TestENEMQuizDropsTheBestCandidateWhenItFailsTheQuizChecks(t *testing.T) {
-	h := newPayloadHarness(t, leakingThirdReply, scoredFilter{0.9, 0.9, 0.1})
-	if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
-		t.Fatalf("StartQuizGeneration() error = %v", err)
-	}
-	if err := h.jobs.wait(t); err == nil {
-		t.Fatal("job succeeded with only a question the quiz checks drop")
-	}
-	if len(h.events) != 1 || h.events[0] != quizgen.EventGenerationError {
-		t.Fatalf("events = %v", h.events)
+func TestENEMQuizServesTheNextCandidateWhenTheBestFailsTheQuizChecks(t *testing.T) {
+	for _, c := range []struct {
+		scores   scoredFilter
+		prompt   string
+		rejected int
+	}{
+		{scoredFilter{0.3, 0.9, 0.1}, "Qual processo produz O2 nas plantas?", 2},
+		// No other candidate passes: the original question.
+		{scoredFilter{0.9, 0.9, 0.1}, baseQuestion.Stem, 3},
+	} {
+		h := newPayloadHarness(t, leakingThirdReply, c.scores)
+		if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+			t.Fatalf("StartQuizGeneration() error = %v", err)
+		}
+		if err := h.jobs.wait(t); err != nil {
+			t.Fatalf("job error = %v", err)
+		}
+		done := h.payloads[0].(quizgen.GenerationDone)
+		if len(done.Draft.Items) != 1 || done.Draft.Items[0].Prompt != c.prompt || done.Rejected != c.rejected {
+			t.Fatalf("done = %+v, want %q with %d left out", done, c.prompt, c.rejected)
+		}
 	}
 }

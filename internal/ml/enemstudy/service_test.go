@@ -10,6 +10,7 @@ import (
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/enemmodel"
+	"logbook/internal/ml/validity"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/review"
@@ -69,7 +70,7 @@ const validReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","alterna
 // rejectSecond mimics the RF06 classifier: the second pair is rejected.
 type rejectSecond struct{}
 
-func (rejectSecond) Judge() (string, bool) { return "", false }
+func (rejectSecond) Judges() []validity.ForJudge { return nil }
 
 func (rejectSecond) Check(_ context.Context, _ enem.Question, pairs []derived.Pair, _ ...map[string]float64) ([]Verdict, error) {
 	verdicts := make([]Verdict, len(pairs))

@@ -310,6 +310,8 @@ export namespace enemstudy {
 	    model: string;
 	    installed: boolean;
 	    sizeGb: number;
+	    unchecked?: boolean;
+	    tooLarge?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new JudgeStatus(source);
@@ -321,6 +323,8 @@ export namespace enemstudy {
 	        this.model = source["model"];
 	        this.installed = source["installed"];
 	        this.sizeGb = source["sizeGb"];
+	        this.unchecked = source["unchecked"];
+	        this.tooLarge = source["tooLarge"];
 	    }
 	}
 	export class Status {

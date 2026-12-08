@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"logbook/internal/ml/derived"
@@ -41,14 +42,9 @@ var areaLabels = map[enem.Area]string{
 // SystemPrompt is the system message of a judge request.
 func SystemPrompt() string { return system }
 
-// Schema is the JSON schema the judge's answer must follow.
-func Schema() map[string]any {
-	var out map[string]any
-	if err := json.Unmarshal(schema, &out); err != nil {
-		panic("judge: invalid embedded schema: " + err.Error())
-	}
-	return out
-}
+// Schema is the JSON schema the judge's answer must follow, as written: the
+// model answers the fields in this order, judging each alternative first.
+func Schema() json.RawMessage { return slices.Clone(schema) }
 
 // UserMessage puts the trusted instructions before the delimited document.
 func UserMessage(document string) string {

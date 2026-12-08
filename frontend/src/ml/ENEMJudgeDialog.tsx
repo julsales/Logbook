@@ -1,62 +1,33 @@
-import {useEffect, useId, useRef, useState} from 'react';
-import {CancelModelPull, StartModelPull} from '../../wailsjs/go/main/App';
+import {useId} from 'react';
 import {Icon} from '../components/ui/Icon';
 import {Modal} from '../components/ui/Modal';
 import {useT} from '../i18n';
-import {onWailsEvent} from '../lib/wailsEvents';
-import type {MissingJudge} from './enemJudge';
-
-type PullPayload = {model?: string; status?: string; completed?: number; total?: number; message?: string};
+import type {JudgeBlock} from './enemJudge';
+import {cancelJudgeDownload, startJudgeDownload, useJudgeDownload} from './enemJudgeDownload';
 
 type ENEMJudgeDialogProps = {
-  judge: MissingJudge;
-  /** Writes the ENEM questions, once the judge is on this computer. */
+  block: JudgeBlock;
+  /** Writes the ENEM questions, once nothing stands in the way. */
   onCreate: () => void;
+  /** Serves the original questions, when nothing can check new ones. */
+  onUseOriginals: () => void;
   onClose: () => void;
 };
 
 /**
- * Shown when ENEM questions are asked for without the judge model that checks
- * them: says which model it is and downloads it here.
+ * Shown when ENEM questions are asked for and either the judge model that
+ * checks them has to be downloaded first, or none can run on this computer.
  */
-export function ENEMJudgeDialog({judge, onCreate, onClose}: ENEMJudgeDialogProps) {
+export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEMJudgeDialogProps) {
   const t = useT();
   const titleId = useId();
-  const [stage, setStage] = useState<'missing' | 'downloading' | 'ready'>('missing');
-  const [percent, setPercent] = useState(-1);
-  const [error, setError] = useState('');
-  const job = useRef('');
+  const download = useJudgeDownload();
+  const mine = block.kind === 'missing' && download.model === block.model;
+  const stage = block.kind === 'unchecked' ? 'unchecked' : mine && download.stage !== 'idle' ? download.stage : 'missing';
+  const title =
+    stage === 'unchecked' ? t('ml.judgeUncheckedTitle') : stage === 'done' ? t('ml.judgeReady') : t('ml.judgeFirst');
+  const percent = download.percent;
 
-  useEffect(
-    () =>
-      onWailsEvent<PullPayload>('model:pull', (payload) => {
-        if (payload?.model !== judge.model) return;
-        const status = String(payload.status ?? '');
-        if (status === 'done') return setStage('ready');
-        if (status === 'canceled' || status === 'error') {
-          setStage('missing');
-          if (status === 'error') setError(payload.message || t('ml.judgeFailed'));
-          return;
-        }
-        const total = Number(payload.total ?? 0);
-        setPercent(total > 0 ? Math.round((Number(payload.completed ?? 0) / total) * 100) : -1);
-      }),
-    [judge.model, t],
-  );
-
-  async function download() {
-    setError('');
-    setPercent(-1);
-    setStage('downloading');
-    try {
-      job.current = String((await StartModelPull(judge.model)) ?? '');
-    } catch (err) {
-      setStage('missing');
-      setError(err instanceof Error ? err.message : t('ml.judgeFailed'));
-    }
-  }
-
-  const title = stage === 'ready' ? t('ml.judgeReady') : t('ml.judgeFirst');
   return (
     <Modal labelledBy={titleId} onClose={onClose} focusKey={stage}>
       <div className="lb-dlgh">
@@ -68,15 +39,22 @@ export function ENEMJudgeDialog({judge, onCreate, onClose}: ENEMJudgeDialogProps
         </button>
       </div>
 
-      <p className="lb-lbl">
-        {t('ml.judgeExplain', {generator: judge.generator, judge: judge.model, size: judge.sizeGb})}
-      </p>
+      {block.kind === 'missing' ? (
+        <p className="lb-lbl">
+          {t('ml.judgeExplain', {generator: block.generator, judge: block.model, size: block.sizeGb})}
+        </p>
+      ) : (
+        <>
+          <p className="lb-lbl">{t('ml.judgeUnchecked', {generator: block.generator})}</p>
+          {block.tooLarge ? <p className="lb-lbl">{t('ml.judgeTooLarge', {judge: block.tooLarge})}</p> : null}
+        </>
+      )}
 
-      {stage === 'downloading' ? (
+      {stage === 'downloading' && block.kind === 'missing' ? (
         <div
           className={`lb-progt${percent < 0 ? ' ind' : ''}`}
           role="progressbar"
-          aria-label={t('ml.judgeDownloading', {judge: judge.model})}
+          aria-label={t('ml.judgeDownloading', {judge: block.model})}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent >= 0 ? percent : undefined}
@@ -85,30 +63,34 @@ export function ENEMJudgeDialog({judge, onCreate, onClose}: ENEMJudgeDialogProps
         </div>
       ) : null}
 
-      {error ? (
+      {mine && download.error ? (
         <p className="lb-alert" role="alert">
-          {error}
+          {download.error}
         </p>
       ) : null}
 
       <div className="lb-dlga">
-        {stage === 'ready' ? (
+        {stage === 'unchecked' ? (
+          <button className="lb-btn p" type="button" data-autofocus onClick={onUseOriginals}>
+            {t('ml.judgeUseOriginals')}
+          </button>
+        ) : stage === 'done' ? (
           <button className="lb-btn p" type="button" data-autofocus onClick={onCreate}>
             <Icon name="sparkle" small />
             {t('ml.judgeCreate')}
           </button>
         ) : stage === 'downloading' ? (
-          <button className="lb-btn" type="button" data-autofocus onClick={() => void CancelModelPull(job.current)}>
+          <button className="lb-btn" type="button" data-autofocus onClick={cancelJudgeDownload}>
             {t('quiz.stopDownload')}
           </button>
-        ) : (
-          <button className="lb-btn p" type="button" data-autofocus onClick={() => void download()}>
+        ) : block.kind === 'missing' ? (
+          <button className="lb-btn p" type="button" data-autofocus onClick={() => void startJudgeDownload(block.model)}>
             <Icon name="download" small />
-            {t('ml.judgeDownload', {judge: judge.model})}
+            {t('ml.judgeDownload', {judge: block.model})}
           </button>
-        )}
+        ) : null}
         <button className="lb-btn g" type="button" onClick={onClose}>
-          {stage === 'ready' ? t('quiz.notNow') : stage === 'downloading' ? t('quiz.keepDownloading') : t('common.cancel')}
+          {stage === 'done' ? t('quiz.notNow') : stage === 'downloading' ? t('quiz.keepDownloading') : t('common.cancel')}
         </button>
       </div>
     </Modal>

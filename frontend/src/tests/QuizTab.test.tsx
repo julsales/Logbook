@@ -3,6 +3,7 @@ import {act, cleanup, render, screen, waitFor, within} from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {QuizTab} from '../components/quiz/QuizTab';
+import {resetJudgeDownload} from '../ml/enemJudgeDownload';
 import {resetENEMModelDownload} from '../ml/enemModelDownload';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
@@ -120,6 +121,7 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   resetENEMModelDownload();
+  resetJudgeDownload();
 });
 
 function renderTab(props: Partial<Parameters<typeof QuizTab>[0]> = {}) {
@@ -233,6 +235,42 @@ describe('QuizTab AI buttons', () => {
 
     await waitFor(() => expect(onGenerate).toHaveBeenCalledWith('enem'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows and stops the same download when the dialog is opened again', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
+    await user.click(screen.getByRole('button', {name: 'Keep downloading in the background'}));
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Download the judge model first'});
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'downloading', completed: 1, total: 2}));
+    expect(within(dialog).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+    await user.click(within(dialog).getByRole('button', {name: 'Stop download'}));
+
+    expect(mocks.startModelPull).toHaveBeenCalledTimes(1);
+    expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-judge');
+  });
+
+  it('says when new questions cannot be checked and offers the original ones', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: false, unchecked: true, tooLarge: 'llama3.1:8b'});
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'New questions cannot be checked here'});
+    expect(dialog).toHaveTextContent('original ENEM questions');
+    expect(dialog).toHaveTextContent('llama3.1:8b could check them');
+    expect(onGenerate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', {name: 'Use the original questions'}));
+    expect(onGenerate).toHaveBeenCalledWith('enem');
+    expect(mocks.startModelPull).not.toHaveBeenCalled();
   });
 
   it('asks for the judge model before generating from ENEM questions too', async () => {

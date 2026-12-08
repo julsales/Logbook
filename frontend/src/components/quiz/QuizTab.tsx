@@ -11,7 +11,7 @@ import {shortDate} from '../../lib/notebooks';
 import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, quizCountsLabel} from '../../lib/quiz';
 import type {QuizAttempt, QuizKind, QuizSummary} from '../../lib/quiz';
 import {ENEMJudgeDialog} from '../../ml/ENEMJudgeDialog';
-import {missingENEMJudge, type MissingJudge} from '../../ml/enemJudge';
+import {enemJudgeBlock, type JudgeBlock} from '../../ml/enemJudge';
 import {ENEMQuizSection} from '../../ml/ENEMQuizSection';
 import {useENEMGeneration} from '../../ml/useENEMGeneration';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
@@ -35,7 +35,7 @@ type QuizTabProps = {
 type OpenDialog =
   | 'new'
   | 'enem'
-  | {judge: MissingJudge; run: () => void}
+  | {judge: JudgeBlock; run: () => void}
   | {remove: {id: number; title: string}}
   | null;
 
@@ -86,10 +86,10 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
     void refresh();
   }, [refresh, refreshKey]);
 
-  /** Writes ENEM questions, after the judge model that checks them is downloaded. */
+  /** Writes ENEM questions, after saying what the judge that checks them needs. */
   async function withJudge(run: () => void) {
     try {
-      const judge = await missingENEMJudge();
+      const judge = await enemJudgeBlock();
       setDialog(judge ? {judge, run} : null);
       if (!judge) run();
     } catch (err) {
@@ -151,8 +151,12 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       ) : null}
       {judging ? (
         <ENEMJudgeDialog
-          judge={judging.judge}
+          block={judging.judge}
           onCreate={() => void withJudge(judging.run)}
+          onUseOriginals={() => {
+            setDialog(null);
+            judging.run();
+          }}
           onClose={() => setDialog(null)}
         />
       ) : null}

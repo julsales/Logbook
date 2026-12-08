@@ -27,8 +27,8 @@ func (s *Service) QuizAvailable() bool {
 // quizgen.EventGenerationDone / quizgen.EventGenerationError, the events of
 // the general quiz generation.
 func (s *Service) StartQuizGeneration(noteID int64, modelID string) (string, error) {
-	return s.startNoteJob(noteID, modelID, "quiz", func(ctx context.Context, id, judgeModel string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
-		preview, rejected, err := s.generateQuiz(ctx, db, note, modelID, judgeModel, emit)
+	return s.startNoteJob(noteID, modelID, "quiz", func(ctx context.Context, id string, checking plan, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
+		preview, rejected, err := s.generateQuiz(ctx, db, note, modelID, checking, emit)
 		if err != nil {
 			s.emitEvent(quizgen.EventGenerationError, quizgen.GenerationError{JobID: id, NoteID: noteID, Kind: quizzes.KindENEM, Message: publicMessage(err)})
 			return "", err
@@ -40,8 +40,8 @@ func (s *Service) StartQuizGeneration(noteID int64, modelID string) (string, err
 
 // generateQuiz returns the draft and how many derived questions were left
 // out of it: rejected by the RF06 filter or dropped by the quiz checks.
-func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note, modelID, judgeModel string, emit func(int, int, string)) (quizzes.DraftPreview, int, error) {
-	done, candidates, err := s.generate(ctx, db, note, modelID, judgeModel, emit)
+func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note, modelID string, checking plan, emit func(int, int, string)) (quizzes.DraftPreview, int, error) {
+	done, candidates, err := s.generate(ctx, db, note, modelID, checking, emit)
 	if err != nil {
 		return quizzes.DraftPreview{}, 0, err
 	}

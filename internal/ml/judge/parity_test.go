@@ -1,6 +1,7 @@
 package judge
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"os"
@@ -18,10 +19,10 @@ import (
 const parityFile = "../validity/testdata/juiz-paridade.json"
 
 type parity struct {
-	Instructions string         `json:"instrucoes"`
-	Prompt       string         `json:"prompt"`
-	Schema       map[string]any `json:"esquema"`
-	Names        []string       `json:"nomes"`
+	Instructions string          `json:"instrucoes"`
+	Prompt       string          `json:"prompt"`
+	Schema       json.RawMessage `json:"esquema"`
+	Names        []string        `json:"nomes"`
 	Cases        []struct {
 		Name string `json:"caso"`
 		Item struct {
@@ -81,12 +82,59 @@ func TestPromptSchemaAndNamesMatchLogbookML(t *testing.T) {
 		t.Fatalf("PromptVersion() = %s, want %s", PromptVersion(), p.Prompt)
 	}
 	// The app sends the strict form: every object closed, as the Python client does.
-	if !reflect.DeepEqual(Schema(), strict(p.Schema)) {
-		t.Fatalf("schema = %v\nwant %v", Schema(), strict(p.Schema))
+	var sent, trained any
+	if err := json.Unmarshal(Schema(), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(p.Schema, &trained); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(sent, strict(trained)) {
+		t.Fatalf("schema = %v\nwant %v", sent, strict(trained))
+	}
+	// And in the same field order: the model writes its answer in that order.
+	if got, want := propertyOrder(t, Schema()), propertyOrder(t, p.Schema); !slices.Equal(got, want) {
+		t.Fatalf("field order = %v, want %v", got, want)
 	}
 	if !slices.Equal(validity.JudgeNames, p.Names) {
 		t.Fatalf("names = %v, want %v", validity.JudgeNames, p.Names)
 	}
+}
+
+// propertyOrder lists every object key of a JSON document in the order written,
+// leaving out the additionalProperties the strict form adds.
+func propertyOrder(t *testing.T, document []byte) []string {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(document))
+	var keys []string
+	var walk func()
+	walk = func() {
+		token, err := decoder.Token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch token {
+		case json.Delim('{'):
+			for decoder.More() {
+				key, err := decoder.Token()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if key != "additionalProperties" {
+					keys = append(keys, key.(string))
+				}
+				walk()
+			}
+			_, _ = decoder.Token()
+		case json.Delim('['):
+			for decoder.More() {
+				walk()
+			}
+			_, _ = decoder.Token()
+		}
+	}
+	walk()
+	return keys
 }
 
 func strict(value any) any {

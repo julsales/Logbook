@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // judgeServer records every /api/chat request and answers content.
@@ -18,10 +20,12 @@ func judgeServer(t *testing.T, content string, requests *[]map[string]any) *Chat
 		case "/api/tags":
 			writeJSON(t, w, map[string]any{"models": []any{}})
 		case "/api/chat":
+			body, _ := io.ReadAll(r.Body)
 			var request map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			if err := json.Unmarshal(body, &request); err != nil {
 				t.Errorf("decode chat request: %v", err)
 			}
+			request["raw"] = string(body)
 			*requests = append(*requests, request)
 			writeJSON(t, w, map[string]any{"message": map[string]any{"content": content}})
 		default:
@@ -35,14 +39,21 @@ func judgeServer(t *testing.T, content string, requests *[]map[string]any) *Chat
 func TestChatClient_CompleteJudge_sendsTheMessagesAsGivenWithoutSamplingOrThinking(t *testing.T) {
 	var requests []map[string]any
 	client := judgeServer(t, `{"ok":true}`, &requests)
-	// The chat's language directive must not reach the judge.
+	// The chat's language directive must not reach the judge, nor its window:
+	// the judge reads one question and must stay small in memory.
 	client.OutputLanguage = func() (string, error) { return "en", nil }
+	client.ContextTokens = func(string) int { return 32768 }
 
-	got, err := client.CompleteJudge(context.Background(), "qwen3:14b", "system as given", "user as given", map[string]any{"type": "object"})
+	schema := json.RawMessage(`{"type":"object","properties":{"zeta":{},"alpha":{}}}`)
+	got, err := client.CompleteJudge(context.Background(), "qwen3:14b", "system as given", "user as given", schema)
 	if err != nil || got != `{"ok":true}` {
 		t.Fatalf("CompleteJudge() = %q, %v", got, err)
 	}
 	request := requests[0]
+	// The model writes the fields in schema order, so the order must survive.
+	if raw := request["raw"].(string); !strings.Contains(raw, `"zeta":{},"alpha":{}`) {
+		t.Fatalf("schema order lost: %s", raw)
+	}
 	options := request["options"].(map[string]any)
 	if request["think"] != false || request["stream"] != false || options["temperature"] != float64(0) || options["num_predict"] != float64(8000) || options["num_ctx"] != float64(MinContextTokens) {
 		t.Fatalf("request = %#v", request)
@@ -67,13 +78,62 @@ func TestChatClient_CompleteJudge_rejectsAnUnknownModelAndAnEmptyReply(t *testin
 	}
 }
 
-func TestChatClient_UnloadModel_sendsKeepAliveZero(t *testing.T) {
-	var requests []map[string]any
-	client := judgeServer(t, "", &requests)
+// psServer lists a model as loaded until it was asked to unload and then
+// polled lingering more times.
+func psServer(t *testing.T, name string, lingering int, unloads *int) *ChatClient {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/ps":
+			models := []any{}
+			if *unloads == 0 || lingering > 0 {
+				models = append(models, map[string]any{"name": name, "model": name})
+			}
+			if *unloads > 0 {
+				lingering--
+			}
+			writeJSON(t, w, map[string]any{"models": models})
+		case "/api/chat", "/api/embed":
+			var request map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&request)
+			if request["keep_alive"] != float64(0) {
+				t.Errorf("unload request = %#v", request)
+			}
+			*unloads++
+			writeJSON(t, w, map[string]any{"done": true})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return &ChatClient{Host: strings.TrimPrefix(server.URL, "http://")}
+}
+
+func TestChatClient_UnloadModel_returnsOnlyOnceTheModelIsGone(t *testing.T) {
+	unloads := 0
+	client := psServer(t, "llama3.1:8b", 2, &unloads)
 	if err := client.UnloadModel(context.Background(), "llama3.1:8b"); err != nil {
 		t.Fatalf("UnloadModel() error = %v", err)
 	}
-	if len(requests) != 1 || requests[0]["model"] != "llama3.1:8b" || requests[0]["keep_alive"] != float64(0) {
-		t.Fatalf("requests = %#v", requests)
+	if unloads != 1 {
+		t.Fatalf("unload requests = %d, want 1", unloads)
+	}
+}
+
+func TestChatClient_UnloadModel_failsWhenTheModelStays(t *testing.T) {
+	unloads := 0
+	client := psServer(t, "nomic-embed-text:latest", 1000, &unloads)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if err := client.UnloadModel(ctx, EmbedModel); err == nil {
+		t.Fatal("UnloadModel() = nil while the model is still loaded")
+	}
+}
+
+func TestChatClient_UnloadModel_leavesAModelThatIsNotLoadedAlone(t *testing.T) {
+	unloads := 0
+	client := psServer(t, "gemma3:4b", 0, &unloads)
+	if err := client.UnloadModel(context.Background(), "llama3.1:8b"); err != nil || unloads != 0 {
+		t.Fatalf("UnloadModel() = %v, %d requests; want nothing sent", err, unloads)
 	}
 }

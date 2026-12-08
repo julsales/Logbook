@@ -1,46 +1,38 @@
 package judge
 
-import "strings"
+import (
+	"strings"
 
-const (
-	// llamaJudge checks the Qwen generators, which cannot judge themselves.
-	llamaJudge = "llama3.1:8b"
-	// qwenJudge checks the other generators.
-	qwenJudge = "qwen3:14b"
+	"logbook/internal/ai"
 )
 
-// pairs is the default judge of each generator, always of another family
-// (ADR 0064).
-var pairs = map[string]string{
-	"qwen3:30b":   llamaJudge,
-	"qwen3:14b":   llamaJudge,
-	"qwen3:8b":    llamaJudge,
-	"qwen3:4b":    llamaJudge,
-	"qwen3:1.7b":  llamaJudge,
-	"qwen2.5:14b": llamaJudge,
-	"qwen2.5:7b":  llamaJudge,
-	"qwen2.5:3b":  llamaJudge,
-	"llama3.1:8b": qwenJudge,
-	"llama3.2:3b": qwenJudge,
-	"gemma3:4b":   qwenJudge,
-	"mistral:7b":  qwenJudge,
+// Pick is the judge of one generator on one computer.
+type Pick struct {
+	// Model is empty when no judge with a classifier can run.
+	Model string
+	// TooLarge names a judge of another family that has a classifier but does
+	// not fit this computer's memory, when Model is empty.
+	TooLarge string
 }
 
-// For picks the one judge of generator: the judge the classifier was trained
-// with, unless it is of the generator's own family, which is lenient with its
-// own questions; then the generator's default pair.
-func For(generator, trained string) string {
-	family := Family(generator)
-	if trained != "" && Family(trained) != family {
-		return trained
+// For picks the judge of generator, the model the student selected, among the
+// judges the ENEM model has a classifier for, in its order of preference. It
+// is never of the generator's family, which is lenient with its own questions,
+// and it has to fit the memory (ADR 0064).
+func For(generator string, available []string, hw ai.Hardware) Pick {
+	var pick Pick
+	for _, candidate := range available {
+		if Family(candidate) == Family(generator) {
+			continue
+		}
+		if ai.FitsMemory(candidate, hw) {
+			return Pick{Model: candidate}
+		}
+		if pick.TooLarge == "" {
+			pick.TooLarge = candidate
+		}
 	}
-	if paired, ok := pairs[generator]; ok {
-		return paired
-	}
-	if family == Family(qwenJudge) {
-		return llamaJudge
-	}
-	return qwenJudge
+	return pick
 }
 
 // Family is the model family of an Ollama id, such as "qwen" for "qwen3:14b"

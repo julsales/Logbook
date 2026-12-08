@@ -18,22 +18,27 @@ type derivation struct {
 
 // bestCandidate picks the candidate the student gets for one base question
 // (Best-of-N, Logbook-ML ADR 0016): the one with the lowest P(invalid) among
-// those that pass, or -1 for the original ENEM question. When the classifier
-// scored none and no judge was needed, the check is not available and the
-// first candidate is served unfiltered.
-func bestCandidate(verdicts []Verdict, judgeRequired bool) int {
-	best, scored := -1, false
+// those that pass and can be shown in a quiz, or -1 for the original ENEM
+// question. When the classifier scored none and no judge was needed, the check
+// is not available and the first showable candidate is served unfiltered.
+func bestCandidate(verdicts []Verdict, showable []bool, judgeRequired bool) int {
+	best, first, scored := -1, -1, false
 	for i, v := range verdicts {
-		if v.Decision == DecisionUnfiltered {
+		if v.Decision != DecisionUnfiltered {
+			scored = true
+		}
+		if !showable[i] {
 			continue
 		}
-		scored = true
+		if first < 0 {
+			first = i
+		}
 		if v.Decision == DecisionApproved && (best < 0 || v.PInvalid < verdicts[best].PInvalid) {
 			best = i
 		}
 	}
-	if !scored && !judgeRequired && len(verdicts) > 0 {
-		return 0
+	if !scored && !judgeRequired {
+		return first
 	}
 	return best
 }

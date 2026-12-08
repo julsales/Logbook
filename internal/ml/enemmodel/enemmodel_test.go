@@ -163,3 +163,27 @@ func TestDecodeKeepsTheJudgeBlockAndRefusesAnotherPrompt(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeKeepsOneClassifierPerJudge(t *testing.T) {
+	judged := func(model string) *validity.Classifier {
+		c := *sampleBundle().Classifier
+		c.FeatureNames = []string{"cos_question_stem", "juiz_chave_correta"}
+		c.Judge = &validity.JudgeSpec{Ollama: model, Prompt: "80bc54e98576"}
+		return &c
+	}
+	b := sampleBundle()
+	b.Classifier = judged("llama3.1:8b")
+	b.JudgeClassifiers = []*validity.Classifier{judged("qwen3:4b")}
+	got, err := Decode(bytes.NewReader(encoded(t, b)))
+	if err != nil || len(got.Classifiers()) != 2 || got.Classifiers()[1].Judge.Ollama != "qwen3:4b" {
+		t.Fatalf("Decode() = %+v, %v", got, err)
+	}
+	b.JudgeClassifiers = []*validity.Classifier{judged("llama3.1:8b")}
+	if _, err := Decode(bytes.NewReader(encoded(t, b))); err == nil {
+		t.Fatal("two classifiers for one judge accepted")
+	}
+	b.JudgeClassifiers = []*validity.Classifier{sampleBundle().Classifier}
+	if _, err := Decode(bytes.NewReader(encoded(t, b))); err == nil {
+		t.Fatal("an extra classifier without a judge accepted")
+	}
+}

@@ -55,6 +55,13 @@ func idsOf(entries []CatalogEntry) []string {
 	return out
 }
 
+// FitsMemory reports whether the catalog model modelID can be loaded in h's
+// memory budget, by the estimate Recommend uses.
+func FitsMemory(modelID string, h Hardware) bool {
+	entry, ok := catalogEntry(modelID)
+	return ok && estimatedLoadGB(entry.WeightGB) <= memoryBudgetGB(h)
+}
+
 // estimatedLoadGB is a conservative on-disk-to-runtime estimate: default
 // Ollama tag size plus 10% runtime overhead and a small KV-cache floor.
 // Inspired by desktop loaders that budget weights + KV + overhead; it is

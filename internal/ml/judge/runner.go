@@ -2,6 +2,7 @@ package judge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,19 +15,24 @@ import (
 )
 
 const (
-	// unloadTimeout bounds one unload request.
-	unloadTimeout = 5 * time.Second
+	// unloadTimeout bounds freeing one model.
+	unloadTimeout = 30 * time.Second
 	// giveUpAfter is how many failed requests in a row, with no answer yet,
 	// mean the judge cannot run, so a batch does not wait out every timeout.
 	giveUpAfter = 2
 )
 
-// ErrNoAnswer means a judge model could not be reached or loaded.
-var ErrNoAnswer = errors.New("the judge model did not answer")
+var (
+	// ErrNoAnswer means a judge model could not be reached or loaded.
+	ErrNoAnswer = errors.New("the judge model did not answer")
+	// ErrNotFreed means a model stayed in memory, so the next one was not loaded.
+	ErrNotFreed = errors.New("could not free the memory for the judge model")
+)
 
 // Client is what judging needs from Ollama (*ai.ChatClient).
 type Client interface {
-	CompleteJudge(ctx context.Context, modelID, system, user string, schema map[string]any) (string, error)
+	CompleteJudge(ctx context.Context, modelID, system, user string, schema json.RawMessage) (string, error)
+	// UnloadModel returns once the model is no longer in memory.
 	UnloadModel(ctx context.Context, modelID string) error
 }
 
@@ -43,7 +49,8 @@ func Judgeable(pair derived.Pair) bool {
 }
 
 // Runner asks the judge with one model in memory at a time: the generator is
-// unloaded before the judge is loaded, and the judge after its last item.
+// confirmed gone before the judge is loaded, and the judge is unloaded after
+// its last item.
 type Runner struct {
 	Client Client
 	// Timeout bounds one request (0 = none).
@@ -61,10 +68,11 @@ func (r *Runner) Run(ctx context.Context, judge, generator string, items []Item,
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if judge != generator {
-		r.unload(ctx, generator)
-		// The generator stays loaded for the student's chat; the judge does not.
-		defer r.unload(ctx, judge)
+		if err := r.Release(ctx, generator); err != nil {
+			return nil, err
+		}
 	}
+	defer func() { _ = r.Release(ctx, judge) }()
 	verdicts := make([]*Verdict, len(items))
 	answered, failed := false, 0
 	for i, item := range items {
@@ -125,16 +133,20 @@ func (r *Runner) ask(ctx context.Context, judge string, item Item) (*Verdict, er
 	return &verdict, nil
 }
 
-// unload frees a model even when the job was canceled.
-func (r *Runner) unload(ctx context.Context, modelID string) {
-	if modelID == "" {
-		return
+// Release frees the models, even when the job was canceled. It returns
+// ErrNotFreed when one of them is still in memory.
+func (r *Runner) Release(ctx context.Context, modelIDs ...string) error {
+	var failed error
+	for _, modelID := range modelIDs {
+		unloadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unloadTimeout)
+		err := r.Client.UnloadModel(unloadCtx, modelID)
+		cancel()
+		if err != nil {
+			r.log("model unload failed", "model", modelID, "error", err)
+			failed = fmt.Errorf("%w: %s", ErrNotFreed, modelID)
+		}
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unloadTimeout)
-	defer cancel()
-	if err := r.Client.UnloadModel(ctx, modelID); err != nil {
-		r.log("model unload failed", "model", modelID, "error", err)
-	}
+	return failed
 }
 
 // log records counts and model names only, never questions or replies.

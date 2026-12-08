@@ -26,9 +26,9 @@ const (
 // reach the quiz or the flashcard proposal; approved and unfiltered ones do.
 // *validity.Filter implements it.
 type Filter interface {
-	// Judge reports whether scoring needs the verdict of a local judge, and
-	// which Ollama model the classifier was trained with.
-	Judge() (trained string, needed bool)
+	// Judges lists the judges the installed model has a classifier for, in
+	// order of preference; empty when no judge is needed.
+	Judges() []validity.ForJudge
 	// Check scores pairs; judged holds their judge features, in order.
 	Check(ctx context.Context, base enem.Question, pairs []derived.Pair, judged ...map[string]float64) ([]Verdict, error)
 }
@@ -37,7 +37,7 @@ type Filter interface {
 // filter is given or the model's classifier cannot be loaded.
 type Unfiltered struct{}
 
-func (Unfiltered) Judge() (string, bool) { return "", false }
+func (Unfiltered) Judges() []validity.ForJudge { return nil }
 
 func (Unfiltered) Check(_ context.Context, _ enem.Question, pairs []derived.Pair, _ ...map[string]float64) ([]Verdict, error) {
 	verdicts := make([]Verdict, len(pairs))
@@ -57,16 +57,20 @@ type ModelFilter struct {
 	Logger   *slog.Logger
 }
 
-// Judge reads the installed model, so a download takes effect at once.
-func (f ModelFilter) Judge() (string, bool) {
+// Judges reads the installed model, so a download takes effect at once.
+func (f ModelFilter) Judges() []validity.ForJudge {
 	if f.Model == nil || !f.Model.Installed() {
-		return "", false
+		return nil
 	}
 	bundle, err := f.Model.Load()
 	if err != nil {
-		return "", false
+		return nil
 	}
-	return validity.NewFilter(bundle.Classifier, f.Embedder).Judge()
+	var judges []validity.ForJudge
+	for _, classifier := range bundle.Classifiers() {
+		judges = append(judges, validity.NewFilter(classifier, f.Embedder).Judges()...)
+	}
+	return judges
 }
 
 func (f ModelFilter) Check(ctx context.Context, base enem.Question, pairs []derived.Pair, judged ...map[string]float64) ([]Verdict, error) {

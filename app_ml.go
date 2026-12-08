@@ -50,9 +50,10 @@ func newENEMStudy(workspaces *workspace.Service, noteService *notes.Service, com
 
 // connectENEMJudges gives the ENEM features the local judge models: Ollama
 // answers through completer, and runtime says which models are downloaded.
-func connectENEMJudges(service *enemstudy.Service, completer *ai.ChatClient, runtime *ai.Runtime, logger *slog.Logger) {
+func connectENEMJudges(service *enemstudy.Service, completer *ai.ChatClient, runtime *ai.Runtime, hardware func() ai.Hardware, logger *slog.Logger) {
 	service.SetJudging(enemstudy.Judging{
-		Runner: &judge.Runner{Client: completer, Timeout: enemJudgeTimeout, Logger: logger},
+		Hardware: hardware,
+		Runner:   &judge.Runner{Client: completer, Timeout: enemJudgeTimeout, Logger: logger},
 		Installed: func(ctx context.Context) ([]string, error) {
 			return runtime.NewPuller().ListInstalled(ctx)
 		},

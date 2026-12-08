@@ -68,6 +68,11 @@ export default defineMessages({
     judgeDownloading: 'Downloading {judge}',
     judgeFailed: 'Could not download the judge model.',
     judgeCreate: 'Create ENEM questions',
+    judgeUncheckedTitle: 'New questions cannot be checked here',
+    judgeUnchecked:
+      'This ENEM model has no checker that can run on this computer for questions written by {generator}. You will get the original ENEM questions instead.',
+    judgeTooLarge: '{judge} could check them, but it does not fit this computer’s memory.',
+    judgeUseOriginals: 'Use the original questions',
     enemSection: 'ENEM questions',
     enemDerived:
       '{count} ENEM question for this note: written by the selected local model, or the original when none passed the check.|{count} ENEM questions for this note: written by the selected local model, or the original when none passed the check.',
@@ -145,6 +150,11 @@ export default defineMessages({
     judgeDownloading: 'Baixando {judge}',
     judgeFailed: 'Não foi possível baixar o modelo juiz.',
     judgeCreate: 'Criar questões do ENEM',
+    judgeUncheckedTitle: 'Aqui não dá para conferir questões novas',
+    judgeUnchecked:
+      'Este modelo do ENEM não tem um conferidor que rode neste computador para questões escritas por {generator}. Você receberá as questões originais do ENEM.',
+    judgeTooLarge: '{judge} poderia conferi-las, mas não cabe na memória deste computador.',
+    judgeUseOriginals: 'Usar as questões originais',
     enemSection: 'Questões do ENEM',
     enemDerived:
       '{count} questão do ENEM para esta nota: escrita pelo modelo local selecionado, ou a original quando nenhuma passou na conferência.|{count} questões do ENEM para esta nota: escritas pelo modelo local selecionado, ou a original quando nenhuma passou na conferência.',

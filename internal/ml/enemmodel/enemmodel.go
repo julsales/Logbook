@@ -75,7 +75,15 @@ type Bundle struct {
 	Format     int                  `json:"format"`
 	CreatedAt  string               `json:"createdAt"`
 	Classifier *validity.Classifier `json:"classifier"`
-	Questions  []enem.Question      `json:"questions"`
+	// JudgeClassifiers are fitted on the verdicts of other judges than
+	// Classifier's, one per judge, in order of preference after it.
+	JudgeClassifiers []*validity.Classifier `json:"judgeClassifiers,omitempty"`
+	Questions        []enem.Question        `json:"questions"`
+}
+
+// Classifiers lists Classifier and then JudgeClassifiers.
+func (b Bundle) Classifiers() []*validity.Classifier {
+	return append([]*validity.Classifier{b.Classifier}, b.JudgeClassifiers...)
 }
 
 // Encode writes b gzip-compressed.
@@ -109,24 +117,47 @@ func Decode(r io.Reader) (Bundle, error) {
 	if b.Classifier == nil {
 		return Bundle{}, errors.New("ENEM model has no classifier")
 	}
-	raw, err := json.Marshal(b.Classifier)
-	if err != nil {
+	if err := checkClassifiers(&b); err != nil {
 		return Bundle{}, err
 	}
-	checked, err := validity.LoadClassifier(raw)
-	if err != nil {
-		return Bundle{}, fmt.Errorf("ENEM model classifier: %w", err)
-	}
-	if checked.NeedsJudge() {
-		if err := judge.Check(*checked.Judge); err != nil {
-			return Bundle{}, fmt.Errorf("ENEM model judge: %w", err)
-		}
-	}
-	b.Classifier = &checked
 	if len(b.Questions) == 0 {
 		return Bundle{}, errors.New("ENEM model has no questions")
 	}
 	return b, nil
+}
+
+// checkClassifiers loads every classifier of the bundle. Each judge may have
+// one only, and the extra ones must read a judge.
+func checkClassifiers(b *Bundle) error {
+	judges := map[string]bool{}
+	for i, classifier := range b.Classifiers() {
+		raw, err := json.Marshal(classifier)
+		if err != nil {
+			return err
+		}
+		checked, err := validity.LoadClassifier(raw)
+		if err != nil {
+			return fmt.Errorf("ENEM model classifier: %w", err)
+		}
+		if checked.NeedsJudge() {
+			if err := judge.Check(*checked.Judge); err != nil {
+				return fmt.Errorf("ENEM model judge: %w", err)
+			}
+			if judges[checked.Judge.Ollama] {
+				return fmt.Errorf("ENEM model has two classifiers for judge %s", checked.Judge.Ollama)
+			}
+			judges[checked.Judge.Ollama] = true
+		}
+		if i > 0 && (!checked.NeedsJudge() || !b.Classifier.NeedsJudge()) {
+			return errors.New("ENEM model has several classifiers that are not one per judge")
+		}
+		if i == 0 {
+			b.Classifier = &checked
+		} else {
+			b.JudgeClassifiers[i-1] = &checked
+		}
+	}
+	return nil
 }
 
 // Store is where the downloaded model lives (the app data folder).

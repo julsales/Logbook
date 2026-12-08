@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"logbook/internal/ai"
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 	"logbook/internal/ml/judge"
 )
 
@@ -21,6 +23,8 @@ var (
 // JudgeRunner asks one local judge about derived questions (*judge.Runner).
 type JudgeRunner interface {
 	Run(ctx context.Context, judgeModel, generator string, items []judge.Item, progress func(done, total int)) ([]*judge.Verdict, error)
+	// Release frees the models from memory.
+	Release(ctx context.Context, modelIDs ...string) error
 }
 
 // Judging connects the local judge models.
@@ -28,31 +32,64 @@ type Judging struct {
 	Runner JudgeRunner
 	// Installed lists the models Ollama has.
 	Installed func(ctx context.Context) ([]string, error)
+	// Hardware is the memory the judge has to fit in.
+	Hardware func() ai.Hardware
 }
 
 // JudgeStatus says which judge model checks the questions of a generator.
 type JudgeStatus struct {
+	// Required is set when a judge has to be downloaded and run.
 	Required  bool    `json:"required"`
 	Model     string  `json:"model"`
 	Installed bool    `json:"installed"`
 	SizeGB    float64 `json:"sizeGb"`
+	// Unchecked is set when the model needs a judge but none it has a
+	// classifier for can check this generator here: the original ENEM
+	// questions are served instead of unchecked ones.
+	Unchecked bool `json:"unchecked,omitempty"`
+	// TooLarge names a judge that could, if it fit the memory.
+	TooLarge string `json:"tooLarge,omitempty"`
+}
+
+// checker scores the candidates of one base question.
+type checker interface {
+	Check(ctx context.Context, base enem.Question, pairs []derived.Pair, judged ...map[string]float64) ([]Verdict, error)
+}
+
+// plan is how one generation checks its questions.
+type plan struct {
+	judge     string  // empty when no judge runs
+	check     checker // the classifier fitted on that judge's verdicts
+	unchecked bool    // serve the original questions only
 }
 
 // SetJudging connects the local judges used by a classifier that reads them.
 func (s *Service) SetJudging(judging Judging) { s.judging = judging }
 
-// JudgeStatus reports whether generating with modelID needs a judge model and
-// whether it is downloaded. Nothing is required unless the installed
-// classifier reads judge features.
+// JudgeStatus reports how ENEM questions written by modelID are checked.
+// Nothing is required unless the installed model reads judge features.
 func (s *Service) JudgeStatus(ctx context.Context, modelID string) (JudgeStatus, error) {
-	trained, needed := s.filter.Judge()
-	if !needed {
-		return JudgeStatus{}, nil
+	status, _, err := s.judgeStatus(ctx, modelID)
+	return status, err
+}
+
+func (s *Service) judgeStatus(ctx context.Context, modelID string) (JudgeStatus, plan, error) {
+	judges := s.filter.Judges()
+	if len(judges) == 0 {
+		return JudgeStatus{}, plan{check: s.filter}, nil
 	}
-	if s.judging.Runner == nil || s.judging.Installed == nil {
-		return JudgeStatus{}, errNoJudging
+	if s.judging.Runner == nil || s.judging.Installed == nil || s.judging.Hardware == nil {
+		return JudgeStatus{}, plan{}, errNoJudging
 	}
-	status := JudgeStatus{Required: true, Model: judge.For(modelID, trained)}
+	available := make([]string, len(judges))
+	for i, j := range judges {
+		available[i] = j.Model
+	}
+	pick := judge.For(modelID, available, s.judging.Hardware())
+	if pick.Model == "" {
+		return JudgeStatus{Unchecked: true, TooLarge: pick.TooLarge}, plan{unchecked: true}, nil
+	}
+	status := JudgeStatus{Required: true, Model: pick.Model}
 	for _, entry := range ai.ChatCatalog() {
 		if entry.ID == status.Model {
 			status.SizeGB = entry.WeightGB
@@ -60,24 +97,25 @@ func (s *Service) JudgeStatus(ctx context.Context, modelID string) (JudgeStatus,
 	}
 	installed, err := s.judging.Installed(ctx)
 	if err != nil {
-		return JudgeStatus{}, fmt.Errorf("list installed models: %w", err)
+		return JudgeStatus{}, plan{}, fmt.Errorf("list installed models: %w", err)
 	}
 	status.Installed = slices.Contains(installed, status.Model)
-	return status, nil
+	chosen := judges[slices.Index(available, pick.Model)]
+	return status, plan{judge: pick.Model, check: chosen.Filter}, nil
 }
 
-// requireJudge returns the judge a generation with modelID uses, empty when
-// none is needed, and refuses to start while it is not downloaded, so
-// questions are never served unchecked without the student knowing.
-func (s *Service) requireJudge(ctx context.Context, modelID string) (string, error) {
-	status, err := s.JudgeStatus(ctx, modelID)
-	if err != nil || !status.Required {
-		return "", err
+// requireJudge plans how a generation with modelID is checked, and refuses to
+// start while the judge it needs is not downloaded, so questions are never
+// served unchecked without the student knowing.
+func (s *Service) requireJudge(ctx context.Context, modelID string) (plan, error) {
+	status, planned, err := s.judgeStatus(ctx, modelID)
+	if err != nil {
+		return plan{}, err
 	}
-	if !status.Installed {
-		return "", fmt.Errorf("%w: %s", ErrJudgeMissing, status.Model)
+	if status.Required && !status.Installed {
+		return plan{}, fmt.Errorf("%w: %s", ErrJudgeMissing, status.Model)
 	}
-	return status.Model, nil
+	return planned, nil
 }
 
 // judgeAll returns the judge features of every candidate of every generation,

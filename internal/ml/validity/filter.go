@@ -36,16 +36,20 @@ func NewFilter(classifier *Classifier, embedder Embedder) *Filter {
 	return &Filter{classifier: classifier, embedder: embedder}
 }
 
-// Judge reports whether scoring needs the verdict of a local judge, and the
-// Ollama model the classifier was trained with.
-func (f *Filter) Judge() (trained string, needed bool) {
-	if f.classifier == nil || !f.classifier.NeedsJudge() {
-		return "", false
+// ForJudge is the filter whose classifier was fitted on one judge's verdicts.
+// Weights and calibration belong to that judge, so it only scores them.
+type ForJudge struct {
+	Model  string // the judge's Ollama id
+	Filter *Filter
+}
+
+// Judges lists the judge this filter scores the verdicts of; empty when the
+// classifier reads no judge.
+func (f *Filter) Judges() []ForJudge {
+	if f.classifier == nil || !f.classifier.NeedsJudge() || f.classifier.Judge == nil {
+		return nil
 	}
-	if f.classifier.Judge != nil {
-		trained = f.classifier.Judge.Ollama
-	}
-	return trained, true
+	return []ForJudge{{Model: f.classifier.Judge.Ollama, Filter: f}}
 }
 
 // Check returns one verdict per pair, in the order of pairs. A missing
