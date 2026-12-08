@@ -1,6 +1,6 @@
 # 0035. Notes are indexed incrementally in the background
 
-- Status: Accepted
+- Status: Superseded by [0053](0053-the-note-index-keeps-itself-current.md)
 - Date: 2026-11-25
 
 ## Context
