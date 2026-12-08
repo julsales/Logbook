@@ -32,6 +32,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListDueCardsForNotes: vi.fn(async () => []),
   ListENEMDerivedQuestions: vi.fn(async () => []),
   ListFlashcards: mocks.listFlashcards,
+  ListQuizAttempts: vi.fn(async () => []),
+  ListQuizzes: vi.fn(async () => []),
   ListReviewHistory: vi.fn(async () => []),
   RemoveNoteFromWorkspace: vi.fn(),
   ReorderFlashcards: vi.fn(),
@@ -233,11 +235,12 @@ describe('Note screen tabs', () => {
 
     await user.click(screen.getByRole('tab', {name: 'Quiz'}));
     expect(screen.getByRole('heading', {name: 'Quiz'})).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Start quiz'}));
+    await user.click(screen.getByRole('button', {name: 'Quick quiz: fill in the blanks'}));
 
     await waitFor(() => expect(mocks.startQuiz).toHaveBeenCalledWith(1));
     expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
     expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Quiz', selected: true})).toBeInTheDocument();
   });
 });
 

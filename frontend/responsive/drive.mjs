@@ -1,7 +1,8 @@
 import {installStubs} from './stubs.mjs';
 
-/** A step or control as a Playwright locator. */
+/** A step or control as a Playwright locator; `text` finds what has no role of its own. */
 export function locate(page, [role, name]) {
+  if (role === 'text') return page.getByText(name, {exact: typeof name === 'string'}).first();
   return page.getByRole(role, {name, exact: typeof name === 'string'}).first();
 }
 

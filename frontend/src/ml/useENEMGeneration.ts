@@ -11,7 +11,7 @@ export type ENEMGeneration = {
 };
 
 /**
- * Generation state for a note's ENEM-derived questions. The quiz panel owns it
+ * Generation state for a note's ENEM-derived questions. The Quiz tab owns it
  * rather than the ENEM section, because the section unmounts while a quiz is
  * running and a failure in that window must still reach the user.
  */

@@ -15,6 +15,8 @@ import type {FlashcardDraft} from '../lib/flashcardDrafts';
 import {normalizeNoteSummary} from '../lib/noteSummary';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {MarkdownView} from './MarkdownView';
+import {QuizSuggestion} from './quiz/QuizSuggestion';
+import {startQuizGeneration, useQuizGeneration} from './quiz/quizGeneration';
 import {SideChat} from './SideChat';
 import {Icon} from './ui/Icon';
 import {Skeleton, TypingDots} from './ui/Skeleton';
@@ -23,7 +25,7 @@ type AIPanelTab = 'study' | 'chat';
 
 /** Something the note screen asks the panel to run as it opens. */
 export type AIPanelRequest = {
-  action: 'study' | 'chat' | 'summarize-selection' | 'flashcards';
+  action: 'study' | 'chat' | 'summarize-selection' | 'flashcards' | 'quiz' | 'enem-quiz';
   /** A new number for each request, so the same action can be asked twice. */
   nonce: number;
 };
@@ -38,6 +40,8 @@ type AIPanelProps = {
   request?: AIPanelRequest | null;
   onClose: () => void;
   onQuizStarted?: (quiz?: unknown) => void;
+  /** A suggested quiz was saved as a quiz of the note. */
+  onQuizSaved?: () => void;
   /** The draft summary was saved as the note's summary. */
   onSummarySaved?: () => void;
   /** A suggested card was kept and is now in the note's deck. */
@@ -75,7 +79,8 @@ function message(err: unknown, fallback: string): string {
 /**
  * The AI panel of a note, 340px over the sheet. Study holds what the model
  * writes until the person decides: a summary is a draft until Save, and a
- * suggested flashcard becomes a card only with Keep. Chat is the note's chat.
+ * suggested flashcard becomes a card only with Keep, and a suggested quiz is
+ * saved only with Start quiz. Chat is the note's chat.
  */
 export function AIPanel({
   noteId,
@@ -87,6 +92,7 @@ export function AIPanel({
   request = null,
   onClose,
   onQuizStarted,
+  onQuizSaved,
   onSummarySaved,
   onFlashcardKept,
 }: AIPanelProps) {
@@ -186,6 +192,14 @@ export function AIPanel({
 
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
+  const writingQuiz = useQuizGeneration(noteId).job !== '';
+
+  /** The quiz is written in the background; its preview shows up below. */
+  function generateQuiz(kind: 'general' | 'enem') {
+    if (!ollamaReady) return;
+    setHint('');
+    void startQuizGeneration(noteId, kind);
+  }
 
   /** Runs one model action; a reply from a run that was replaced is dropped. */
   async function run<T>(
@@ -277,6 +291,8 @@ export function AIPanel({
     setActiveTab(request.action === 'chat' ? 'chat' : 'study');
     if (request.action === 'summarize-selection') selectionAction('summarize');
     if (request.action === 'flashcards') suggestFlashcards();
+    if (request.action === 'quiz') generateQuiz('general');
+    if (request.action === 'enem-quiz') generateQuiz('enem');
     // Only a new request runs an action, not each render in between.
   }, [open, request?.nonce]);
 
@@ -475,8 +491,14 @@ export function AIPanel({
                 <Icon name="study" small />
                 Generate flashcards
               </button>
+              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => generateQuiz('general')}>
+                <Icon name="quiz" small />
+                Generate quiz
+              </button>
             </div>
           </section>
+
+          <QuizSuggestion noteId={noteId} onStarted={onQuizStarted} onSaved={onQuizSaved} />
 
           {selectionResult ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>

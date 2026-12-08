@@ -1,0 +1,575 @@
+/*
+ * Quizzes: the note's Quiz tab, the editor, the suggested quiz in the AI
+ * panel and the attempt itself. Values come from DESIGN.md through the
+ * tokens; everything is in the components layer.
+ */
+@layer components {
+  /* ---------- Quiz tab: the note's quizzes and attempts ---------- */
+  .lb-qsec {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .lb-qsec > .lb-ln {
+    align-self: flex-start;
+  }
+  /* The older ENEM question source, under the list while the model is installed. */
+  .lb-qenem {
+    margin-top: 12px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+  .lb-qenem .lb-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  .lb-qzl {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: var(--r-box);
+    background: var(--card);
+    box-shadow: var(--sbox);
+  }
+  .lb-qzl > li {
+    min-height: 72px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 12px 8px 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .lb-qzl > li:last-child {
+    border-bottom: 0;
+  }
+  .lb-qzt {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .lb-qzt b {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .lb-qzt .lb-fctag {
+    align-self: center;
+    min-height: 24px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .lb-qza {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .lb-qza .lb-btn {
+    margin-right: 4px;
+  }
+  .lb-qza .lb-ib.del:hover {
+    color: var(--bad-text);
+  }
+  .lb-qempty {
+    padding: 24px 16px;
+  }
+  .lb-rl .lb-qsco {
+    flex: none;
+    min-width: 56px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Editor: one quiz and its questions ---------- */
+  .lb-qeh {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .lb-qeh .lb-field {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+  .lb-qeh .lb-in {
+    font: 500 24px/1.3 var(--note);
+  }
+  .lb-qel {
+    counter-reset: lb-q;
+  }
+  .lb-qel > li {
+    counter-increment: lb-q;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .lb-qel > li::before {
+    content: counter(lb-q);
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 6px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text2);
+  }
+  .lb-qel .lb-qzt {
+    flex: 1 1 auto;
+    padding: 6px 4px;
+  }
+  .lb-qel .lb-qzt b {
+    font-weight: 400;
+  }
+  .lb-qadd {
+    width: 100%;
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px dashed var(--line);
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--text2);
+    font: 600 16px var(--ui);
+    cursor: pointer;
+  }
+  .lb-qadd:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .lb-qalts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .lb-qalts > legend {
+    margin-bottom: 8px;
+    padding: 0;
+    font-size: 15px;
+    color: var(--text2);
+  }
+  .lb-qalt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lb-qalt .lb-in {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* The circle with the letter is the radio that marks the correct one. */
+  .lb-qmark {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .lb-qmark input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .lb-qmark:has(input:checked) .lb-qol {
+    border-color: var(--ok-text);
+    background: var(--ok-text);
+    color: var(--on-primary);
+  }
+  .lb-qmark:has(input:focus-visible) {
+    border-radius: 50%;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .lb-qerr {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--bad-text);
+  }
+  .lb-qerr > .lb-i {
+    flex: none;
+  }
+  .lb-in[aria-invalid='true'] {
+    border-color: var(--bad);
+  }
+
+  /* ---------- AI panel: the suggested quiz ---------- */
+  .lb-qpv {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--border);
+  }
+  .lb-qpv li {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 16px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .lb-pwork .lb-btn {
+    height: 36px;
+    margin-left: auto;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+
+  /* ---------- Attempt: one question at a time ---------- */
+  .lb-qt {
+    flex: none;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin: -16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .lb-qt li {
+    height: 8px;
+    border-radius: 6px;
+    background: var(--bar);
+  }
+  .lb-qt .ok {
+    background: var(--ok);
+  }
+  /* Striped as well as coral, so a miss does not read by colour alone. */
+  .lb-qt .no {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--bad) 0 6px,
+      color-mix(in srgb, var(--bad) 55%, var(--bar)) 6px 9px
+    );
+  }
+  .lb-qt .cur {
+    background: var(--accent);
+  }
+  .lb-qcard {
+    flex: none;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 40px 56px 48px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    background-color: var(--paper);
+    background-image: var(--grain);
+    box-shadow: var(--s2);
+    color: var(--text);
+  }
+  .lb-qcard:focus {
+    outline: none;
+  }
+  .lb-qq {
+    margin: 0;
+    font: 500 32px/1.35 var(--note);
+    overflow-wrap: break-word;
+  }
+  /* A long question is written smaller, as a long flashcard is. */
+  .lb-qq.long {
+    font-size: 22px;
+    line-height: 1.45;
+  }
+  .lb-qos {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    list-style: none;
+  }
+  .lb-qo {
+    position: relative;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-ctl);
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .lb-qo > span:not([class]) {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  label.lb-qo {
+    cursor: pointer;
+  }
+  label.lb-qo:hover {
+    background: var(--elevated);
+  }
+  .lb-qo input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .lb-qol {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text2);
+  }
+  .lb-qo:has(input:checked) {
+    border-color: var(--accent);
+    background: var(--elevated);
+  }
+  .lb-qo:has(input:checked) .lb-qol {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .lb-qo:has(input:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .lb-qo.ok {
+    border-color: var(--ok);
+    border-width: 2px;
+    font-weight: 600;
+  }
+  .lb-qo.ok .lb-qol {
+    border-color: var(--ok-text);
+    background: var(--ok-text);
+    color: var(--on-primary);
+  }
+  .lb-qo.no {
+    border-color: var(--bad);
+    border-width: 2px;
+  }
+  .lb-qo.no .lb-qol {
+    border-color: var(--bad-text);
+    background: var(--bad-text);
+    color: var(--on-primary);
+  }
+  .lb-qo.off {
+    color: var(--text2);
+  }
+  .lb-qom {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--text2);
+  }
+  .lb-qo.ok .lb-qom {
+    color: var(--ok-text);
+  }
+  .lb-qo.no .lb-qom {
+    color: var(--bad-text);
+  }
+  /* The blank is part of the sentence: a line to write on, not a field. */
+  .lb-qbl {
+    width: 180px;
+    max-width: 100%;
+    height: 44px;
+    padding: 0 8px;
+    border: 0;
+    border-bottom: 2px solid var(--accent);
+    border-radius: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    vertical-align: baseline;
+  }
+  .lb-qbl:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .lb-qbl:disabled {
+    opacity: 1;
+    -webkit-text-fill-color: currentColor;
+  }
+  .lb-qbl.ok {
+    border-bottom-color: var(--ok);
+  }
+  .lb-qbl.no {
+    border-bottom-color: var(--bad);
+    text-decoration: line-through;
+  }
+  .lb-qans {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lb-qans .lb-in {
+    font-size: 18px;
+  }
+  .lb-qfb {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 20px;
+    border-top: 2px solid var(--margin);
+  }
+  .lb-qfb p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .lb-qv {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .lb-qv.ok {
+    color: var(--ok-text);
+  }
+  .lb-qv.no {
+    color: var(--bad-text);
+  }
+  .lb-qfb .lb-ln {
+    align-self: flex-start;
+  }
+  .lb-qcard .lb-sca .lb-btn {
+    min-width: 168px;
+    padding: 0 20px;
+  }
+
+  /* ---------- Result ---------- */
+  .lb-qrh {
+    margin: 0;
+    font: 500 28px/1.3 var(--note);
+  }
+  .lb-qsc {
+    margin: -8px 0 0;
+    font: 400 64px/1.2 var(--hand);
+    color: var(--nb2);
+  }
+  .lb-qres {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--border);
+  }
+  .lb-qres li {
+    min-height: 52px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .lb-qres li > .lb-i {
+    flex: none;
+    margin-top: 2px;
+  }
+  .lb-qres .ok > .lb-i {
+    color: var(--ok-text);
+  }
+  .lb-qres .no > .lb-i {
+    color: var(--bad-text);
+  }
+  .lb-qres div {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 760px) {
+    .lb-qcard {
+      padding: 24px 20px;
+    }
+    .lb-qq {
+      font-size: 26px;
+    }
+    .lb-qq.long {
+      font-size: 20px;
+    }
+    .lb-qsc {
+      font-size: 52px;
+    }
+    .lb-qcard .lb-sca .lb-btn {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+  }
+
+  /* ---------- Motion ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    .lb-qt li {
+      transition: background-color 200ms ease-out;
+    }
+    .lb-qo {
+      transition:
+        background-color 120ms ease-out,
+        border-color 120ms ease-out;
+    }
+    .lb-qfb {
+      animation: lb-quiz-in 240ms ease-out both;
+    }
+    .lb-qsc {
+      animation: lb-quiz-in 420ms ease-out 120ms both;
+    }
+  }
+}
+
+@keyframes lb-quiz-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

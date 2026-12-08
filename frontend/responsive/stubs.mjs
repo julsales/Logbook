@@ -3,7 +3,7 @@
  * renders in a plain browser. It runs inside the page before the app loads,
  * so it must not use anything from outside its own body.
  *
- * @param {{theme: 'light' | 'dark', firstRun?: boolean, empty?: boolean, ai?: boolean}} scenario
+ * @param {{theme: 'light' | 'dark', firstRun?: boolean, empty?: boolean, ai?: boolean, quizzes?: boolean}} scenario
  */
 export function installStubs(scenario) {
   const firstRun = Boolean(scenario.firstRun);
@@ -137,7 +137,157 @@ export function installStubs(scenario) {
     },
   ];
 
+  // Events the app would send; a stub emits one to move a screen along.
+  const listeners = new Map();
+  const emit = (name, payload) =>
+    setTimeout(() => (listeners.get(name) || []).forEach((handler) => handler(payload)), 30);
+
+  const quizQuestions = [
+    {
+      id: 31,
+      type: 'multiple_choice',
+      prompt: 'Why does the electron transport chain need oxygen?',
+      alternatives: [
+        {text: 'To accept electrons at the end of the chain, so the proton gradient keeps running', correct: true},
+        {text: 'To split glucose into pyruvate', correct: false},
+        {text: 'To store ATP in the matrix', correct: false},
+        {text: 'To build the inner membrane', correct: false},
+      ],
+      answer: 'To accept electrons at the end of the chain, so the proton gradient keeps running',
+      explanation:
+        'Oxygen is the final electron acceptor. Without it the chain backs up and ATP synthase stops, so the cell falls back on fermentation.',
+    },
+    {
+      id: 32,
+      type: 'typed',
+      prompt: 'Fill in the missing word: The Krebs cycle happens in the ____ of the mitochondria.',
+      alternatives: [],
+      answer: 'matrix',
+      explanation: '',
+    },
+    {
+      id: 33,
+      type: 'typed',
+      prompt: 'What does ATP synthase do?',
+      alternatives: [],
+      answer: 'It makes ATP from ADP using the proton gradient',
+      explanation: 'The enzyme turns as protons flow back into the matrix.',
+    },
+  ];
+  const quizItems = quizQuestions.map((question, index) => ({...question, quizId: 5, sortOrder: index}));
+  const quizAnswers = new Map();
+  const answered = (question) => {
+    const given = quizAnswers.get(question.id);
+    const chosenIndex = typeof given === 'number' ? given : -1;
+    const userAnswer = typeof given === 'string' ? given : '';
+    const correct =
+      question.type === 'multiple_choice'
+        ? Boolean(question.alternatives[chosenIndex]?.correct)
+        : userAnswer.trim().toLowerCase() === question.answer.toLowerCase();
+    return {...question, attemptId: 12, chosenIndex, userAnswer, correct};
+  };
+  const finishedAttempt = (id, completedAt) => {
+    const questions = quizQuestions.map(answered);
+    return {
+      id,
+      quizId: 5,
+      noteId: 1,
+      score: questions.filter((question) => question.correct).length,
+      total: questions.length,
+      completedAt,
+      questions,
+    };
+  };
+  const quizSummary = (id, title, kind, multipleChoiceCount, typedCount, last) => ({
+    id,
+    noteId: 1,
+    title,
+    kind,
+    itemCount: multipleChoiceCount + typedCount,
+    multipleChoiceCount,
+    typedCount,
+    attemptCount: last ? 2 : 0,
+    lastScore: last ? 2 : 0,
+    lastTotal: last ? 3 : 0,
+    lastCompletedAt: last ? '2026-11-03T10:00:00Z' : '',
+  });
+  const quizList =
+    scenario.quizzes === false
+      ? []
+      : [
+          quizSummary(5, 'Cell respiration and the long road from glucose to ATP', 'general', 1, 2, true),
+          quizSummary(6, 'ENEM: Cell respiration', 'enem', 5, 0, false),
+          quizSummary(7, 'Written by hand', 'general', 0, 0, false),
+        ];
+
   const app = {
+    ListQuizzes: async () => quizList,
+    ListQuizAttempts: async () =>
+      quizList.length === 0
+        ? []
+        : [
+            {id: 31, quizId: 5, noteId: 1, score: 2, total: 3, completedAt: '2026-11-03T10:00:00Z'},
+            {id: 30, quizId: 5, noteId: 1, score: 1, total: 3, completedAt: '2026-10-26T10:00:00Z'},
+          ],
+    GetQuiz: async (id) => ({
+      id,
+      noteId: 1,
+      title: 'Cell respiration and the long road from glucose to ATP',
+      kind: 'general',
+      items: quizItems,
+    }),
+    CreateQuiz: async (noteId, title) => ({id: 8, noteId, title, kind: 'general', items: []}),
+    QuizGenerationStatus: async () => ({
+      enemAvailable: false,
+      enemMessage: 'download the ENEM model in Settings → AI and Chat first',
+    }),
+    StartQuizGeneration: async (request) => {
+      emit('quiz:generation:done', {
+        jobId: 'job-quiz',
+        noteId: request.noteId,
+        kind: request.kind,
+        rejected: 2,
+        draft: {
+          quizId: 9,
+          noteId: request.noteId,
+          title: 'Cell respiration',
+          kind: request.kind,
+          items: quizQuestions.map((question) => ({
+            type: question.type,
+            prompt: question.prompt,
+            alternatives: question.alternatives.map((alternative) => alternative.text),
+          })),
+        },
+      });
+      return 'job-quiz';
+    },
+    StartQuizAttempt: async () => {
+      quizAnswers.clear();
+      return {
+        attempt: {id: 12, quizId: 5, noteId: 1, score: 0, total: quizQuestions.length},
+        questions: quizQuestions.map((question, index) => ({
+          id: question.id,
+          attemptId: 12,
+          type: question.type,
+          prompt: question.prompt,
+          alternatives: question.alternatives.map((alternative) => alternative.text),
+          sortOrder: index,
+        })),
+      };
+    },
+    SubmitQuizChoice: async (attemptId, questionId, index) => {
+      quizAnswers.set(questionId, index);
+      return answered(quizQuestions.find((question) => question.id === questionId));
+    },
+    SubmitQuizAnswer: async (attemptId, questionId, text) => {
+      quizAnswers.set(questionId, text);
+      return answered(quizQuestions.find((question) => question.id === questionId));
+    },
+    CompleteQuiz: async () => finishedAttempt(12, new Date().toISOString()),
+    GetQuizAttempt: async (id) => {
+      quizAnswers.set(31, 1).set(32, 'matrix').set(33, 'It makes ATP from ADP using the proton gradient');
+      return finishedAttempt(id, '2026-11-03T10:00:00Z');
+    },
     // The largest note text, so a sheet is measured where it has the least room.
     GetPreferences: async () => ({setupCompleted: !firstRun, theme: scenario.theme, language: 'en', textSize: 'large'}),
     OpenDefaultWorkspace: async () => {
@@ -290,6 +440,17 @@ export function installStubs(scenario) {
       }),
     },
   };
-  // Every runtime call is a no-op; an event subscription returns its unsubscribe.
-  window.runtime = new Proxy({}, {get: () => () => () => {}});
+  // An event subscription is kept, so a stub can emit to it, and returns its
+  // unsubscribe; every other runtime call is a no-op.
+  const runtime = {
+    EventsOnMultiple: (name, handler) => {
+      listeners.set(name, [...(listeners.get(name) || []), handler]);
+      return () =>
+        listeners.set(
+          name,
+          (listeners.get(name) || []).filter((entry) => entry !== handler),
+        );
+    },
+  };
+  window.runtime = new Proxy(runtime, {get: (target, name) => target[name] || (() => () => {})});
 }

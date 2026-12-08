@@ -3,6 +3,7 @@ import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import App from '../App';
+import {resetQuizGeneration} from '../components/quiz/quizGeneration';
 import {WORKSPACE_ERROR} from '../lib/workspaceErrors';
 import noteCss from '../styles/note.css?raw';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
@@ -75,6 +76,10 @@ const mocks = vi.hoisted(() => ({
   submitQuizAnswer: vi.fn(),
   completeQuiz: vi.fn(),
   startQuiz: vi.fn(async () => ({attempt: {id: 1}, questions: []})),
+  listQuizzes: vi.fn(async (): Promise<unknown[]> => []),
+  listQuizAttempts: vi.fn(async (): Promise<unknown[]> => []),
+  startQuizAttempt: vi.fn(),
+  startQuizGeneration: vi.fn(async () => 'job-quiz'),
   confirmChatFlashcards: vi.fn(),
   draftFlashcards: vi.fn(),
   draftNoteSummary: vi.fn(),
@@ -192,6 +197,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CompleteQuiz: mocks.completeQuiz,
   ConfirmChatFlashcards: mocks.confirmChatFlashcards,
   StartQuiz: mocks.startQuiz,
+  ListQuizzes: mocks.listQuizzes,
+  ListQuizAttempts: mocks.listQuizAttempts,
+  StartQuizAttempt: mocks.startQuizAttempt,
+  StartQuizGeneration: mocks.startQuizGeneration,
   DraftFlashcards: mocks.draftFlashcards,
   DraftNoteSummary: mocks.draftNoteSummary,
   SaveNoteSummary: mocks.saveNoteSummary,
@@ -233,6 +242,9 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   resetWailsEventMock();
+  resetQuizGeneration();
+  mocks.listQuizzes.mockResolvedValue([]);
+  mocks.startQuizGeneration.mockResolvedValue('job-quiz');
   mocks.logFilePath.mockResolvedValue(paths.logFile);
   mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'en'});
   mocks.completeFirstRunSetup.mockResolvedValue(undefined);
@@ -1728,6 +1740,62 @@ describe('Logbook app shell', () => {
     await user.click(screen.getByRole('button', {name: 'Close AI panel'}));
     expect(screen.queryByRole('complementary', {name: 'Study with AI'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Study with AI'})).toHaveFocus();
+  });
+
+  it('runs a quiz on its own screen and comes back to the Quiz tab', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+    });
+    mocks.listQuizzes.mockResolvedValue([
+      {id: 5, noteId: 41, title: 'Cells', kind: 'general', itemCount: 1, multipleChoiceCount: 1, typedCount: 0},
+    ]);
+    mocks.startQuizAttempt.mockResolvedValue({
+      attempt: {id: 12, quizId: 5, noteId: 41},
+      questions: [{id: 31, type: 'multiple_choice', prompt: 'What powers the cell?', alternatives: ['ATP', 'DNA']}],
+    });
+    const user = userEvent.setup();
+
+    await renderWithNotesOpen();
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('tab', {name: 'Quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Start quiz: Cells'}));
+
+    expect(await screen.findByText('What powers the cell?')).toBeInTheDocument();
+    expect(mocks.startQuizAttempt).toHaveBeenCalledWith(5);
+    expect(screen.queryByRole('tab', {name: 'Quiz'})).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Exit'}));
+    expect(await screen.findByRole('tab', {name: 'Quiz', selected: true})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Start quiz: Cells'})).toBeInTheDocument();
+  });
+
+  it('opens the AI panel to write a quiz from Create quiz', async () => {
+    mocks.listNotes.mockResolvedValue([
+      {id: 41, title: 'Mitochondria', preview: 'ATP.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
+    ]);
+    mocks.getNote.mockResolvedValue({
+      ID: 41,
+      Title: 'Mitochondria',
+      BodyMarkdown: 'ATP powers the cell.',
+      Source: 'manual',
+    });
+    mocks.ollamaReady.mockResolvedValue(true);
+    const user = userEvent.setup();
+
+    await renderWithNotesOpen();
+    await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
+    await user.click(screen.getByRole('tab', {name: 'Quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Create quiz'}));
+
+    const panel = await screen.findByRole('complementary', {name: 'Study with AI'});
+    expect(await within(panel).findByText('Writing a quiz…')).toBeInTheDocument();
+    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(expect.objectContaining({noteId: 41, kind: 'general'}));
   });
 
   it('opens the note chat from the Chat tab of the AI panel', async () => {
