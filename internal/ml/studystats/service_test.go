@@ -109,3 +109,71 @@ func TestReportIsEmptyWithoutENEMStudyData(t *testing.T) {
 		t.Fatalf("report = %+v, want empty real report", report)
 	}
 }
+
+// A trashed note leaves every figure of the report together: its cards, its
+// reviews, its quiz answers and its FSRS log. Restoring the note brings them back.
+func TestReportLeavesOutTrashedNotesAndCountsThemAgainOnRestore(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspace{fixture.Workspace}
+	reviewService := review.NewService(provider)
+	cards := flashcards.NewService(provider, reviewService)
+	quizService := quizzes.NewService(provider)
+	noteService := notes.NewService(provider)
+	note, err := noteService.Create("ENEM", "Body")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	created, err := cards.CreateMany(note.ID, []flashcards.CardDraft{
+		{Front: "O2?", Back: "Fotossíntese", ENEMArea: "natureza", ENEMBaseQuestionID: "2023-100"},
+	})
+	if err != nil {
+		t.Fatalf("CreateMany() error = %v", err)
+	}
+	for _, rating := range []string{"good", "again", "good"} {
+		if _, err := reviewService.Rate(created[0].ReviewItemID, rating); err != nil {
+			t.Fatalf("Rate() error = %v", err)
+		}
+	}
+	quiz, err := quizService.StartFromQuestionsThenOn(fixture.DB(), note.ID, []quizzes.QuestionDraft{
+		{Prompt: "O2?", Answer: "Fotossíntese", Area: "natureza"},
+	}, nil)
+	if err != nil {
+		t.Fatalf("StartFromQuestionsThenOn() error = %v", err)
+	}
+	if _, err := quizService.SubmitAnswer(quiz.Attempt.ID, quiz.Questions[0].ID, "fotossíntese"); err != nil {
+		t.Fatalf("SubmitAnswer() error = %v", err)
+	}
+
+	service := NewService(provider)
+	report, err := service.Report()
+	if err != nil {
+		t.Fatalf("Report() error = %v", err)
+	}
+	if len(report.Areas) != 1 || report.Areas[0].QuizAnswered != 1 || report.Areas[0].Cards != 1 || report.FSRS.Reviews != 2 {
+		t.Fatalf("report before trashing = %+v, want 1 card, 1 quiz answer, 2 scored FSRS reviews", report)
+	}
+
+	item, err := noteService.TrashNote(note.ID, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("TrashNote() error = %v", err)
+	}
+	report, err = service.Report()
+	if err != nil {
+		t.Fatalf("Report() after trashing error = %v", err)
+	}
+	if len(report.Areas) != 0 || report.FSRS.Reviews != 0 {
+		t.Fatalf("report with the note in the trash = %+v, want no areas and no FSRS reviews", report)
+	}
+
+	if _, err := noteService.RestoreNote(item.ID); err != nil {
+		t.Fatalf("RestoreNote() error = %v", err)
+	}
+	report, err = service.Report()
+	if err != nil {
+		t.Fatalf("Report() after restoring error = %v", err)
+	}
+	if len(report.Areas) != 1 || report.Areas[0].QuizAnswered != 1 || report.Areas[0].Cards != 1 || report.FSRS.Reviews != 2 {
+		t.Fatalf("report after restoring = %+v, want the card, quiz answer and FSRS review back", report)
+	}
+}
