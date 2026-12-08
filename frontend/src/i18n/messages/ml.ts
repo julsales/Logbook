@@ -72,6 +72,7 @@ export default defineMessages({
     judgeUnchecked:
       'This ENEM model has no checker that can run on this computer for questions written by {generator}. You will get the original ENEM questions instead.',
     judgeTooLarge: '{judge} could check them, but it does not fit this computer’s memory.',
+    judgeNoneYet: 'A checker has to come from another model family than {generator}, and this ENEM model has none yet.',
     judgeUseOriginals: 'Use the original questions',
     enemSection: 'ENEM questions',
     enemDerived:
@@ -154,6 +155,7 @@ export default defineMessages({
     judgeUnchecked:
       'Este modelo do ENEM não tem um conferidor que rode neste computador para questões escritas por {generator}. Você receberá as questões originais do ENEM.',
     judgeTooLarge: '{judge} poderia conferi-las, mas não cabe na memória deste computador.',
+    judgeNoneYet: 'O conferidor precisa ser de uma família diferente da de {generator}, e este modelo do ENEM ainda não tem um.',
     judgeUseOriginals: 'Usar as questões originais',
     enemSection: 'Questões do ENEM',
     enemDerived:

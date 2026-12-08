@@ -46,7 +46,11 @@ export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEM
       ) : (
         <>
           <p className="lb-lbl">{t('ml.judgeUnchecked', {generator: block.generator})}</p>
-          {block.tooLarge ? <p className="lb-lbl">{t('ml.judgeTooLarge', {judge: block.tooLarge})}</p> : null}
+          <p className="lb-lbl">
+            {block.tooLarge
+              ? t('ml.judgeTooLarge', {judge: block.tooLarge})
+              : t('ml.judgeNoneYet', {generator: block.generator})}
+          </p>
         </>
       )}
 

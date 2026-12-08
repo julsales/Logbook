@@ -7,7 +7,7 @@ import (
 )
 
 func TestPicksTheFirstJudgeOfAnotherFamilyThatFits(t *testing.T) {
-	all := []string{"llama3.1:8b", "qwen3:4b", "llama3.2:3b"}
+	all := []string{"llama3.1:8b", "qwen3:14b"}
 	cases := []struct {
 		generator string
 		available []string
@@ -15,13 +15,17 @@ func TestPicksTheFirstJudgeOfAnotherFamilyThatFits(t *testing.T) {
 		want      Pick
 	}{
 		{"qwen3:14b", all, ai.Hardware{VRAMGB: 16}, Pick{Model: "llama3.1:8b"}},
-		{"qwen3:1.7b", all, ai.Hardware{VRAMGB: 4}, Pick{Model: "llama3.2:3b"}},
-		{"llama3.2:3b", all, ai.Hardware{VRAMGB: 16}, Pick{Model: "qwen3:4b"}},
-		{"gemma3:4b", all, ai.Hardware{RAMGB: 8}, Pick{Model: "qwen3:4b"}},
-		// Only a judge that does not fit: nothing is forced on the computer.
-		{"qwen3:4b", []string{"llama3.1:8b"}, ai.Hardware{VRAMGB: 4}, Pick{TooLarge: "llama3.1:8b"}},
+		{"gemma3:4b", all, ai.Hardware{RAMGB: 16}, Pick{Model: "llama3.1:8b"}},
+		{"llama3.2:3b", all, ai.Hardware{VRAMGB: 16}, Pick{Model: "qwen3:14b"}},
+		// The judge loads alone, so only its own size matters.
+		{"qwen3:4b", all, ai.Hardware{VRAMGB: 6}, Pick{Model: "llama3.1:8b"}},
+		// Only judges that do not fit: nothing is forced on the computer.
+		{"qwen3:4b", all, ai.Hardware{VRAMGB: 4}, Pick{TooLarge: "llama3.1:8b"}},
+		{"llama3.2:3b", all, ai.Hardware{VRAMGB: 8}, Pick{TooLarge: "qwen3:14b"}},
 		// Only a judge of the generator's family: it never judges itself.
 		{"llama3.1:8b", []string{"llama3.1:8b"}, ai.Hardware{VRAMGB: 24}, Pick{}},
+		// Judges under 8B gave no reliable signal and never run.
+		{"qwen3:8b", []string{"llama3.2:3b", "gemma3:4b", "mistral:7b"}, ai.Hardware{VRAMGB: 24}, Pick{}},
 	}
 	for _, c := range cases {
 		if got := For(c.generator, c.available, c.hw); got != c.want {

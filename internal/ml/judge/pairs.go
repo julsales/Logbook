@@ -1,10 +1,15 @@
 package judge
 
 import (
+	"slices"
 	"strings"
 
 	"logbook/internal/ai"
 )
+
+// minJudgeGB is an 8B model's download. Judges of 3 to 4B gave no reliable
+// signal on the human labels, so none of them runs (ADR 0064).
+const minJudgeGB = 4.9
 
 // Pick is the judge of one generator on one computer.
 type Pick struct {
@@ -18,11 +23,12 @@ type Pick struct {
 // For picks the judge of generator, the model the student selected, among the
 // judges the ENEM model has a classifier for, in its order of preference. It
 // is never of the generator's family, which is lenient with its own questions,
-// and it has to fit the memory (ADR 0064).
+// never smaller than 8B, and it has to fit the memory on its own, since it is
+// loaded alone (ADR 0064).
 func For(generator string, available []string, hw ai.Hardware) Pick {
 	var pick Pick
 	for _, candidate := range available {
-		if Family(candidate) == Family(generator) {
+		if Family(candidate) == Family(generator) || tooWeak(candidate) {
 			continue
 		}
 		if ai.FitsMemory(candidate, hw) {
@@ -33,6 +39,13 @@ func For(generator string, available []string, hw ai.Hardware) Pick {
 		}
 	}
 	return pick
+}
+
+// tooWeak reports a catalog model smaller than 8B.
+func tooWeak(modelID string) bool {
+	return slices.ContainsFunc(ai.ChatCatalog(), func(entry ai.CatalogEntry) bool {
+		return entry.ID == modelID && entry.WeightGB < minJudgeGB
+	})
 }
 
 // Family is the model family of an Ollama id, such as "qwen" for "qwen3:14b"
