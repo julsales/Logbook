@@ -1,6 +1,6 @@
 package main
 
-// Quizzes (ADR 0050): a quiz is a saved artifact of a note, edited like
+// Quizzes (ADR 0052): a quiz is a saved artifact of a note, edited like
 // flashcards, generated as a draft that the user confirms, and run as attempts.
 
 import (
