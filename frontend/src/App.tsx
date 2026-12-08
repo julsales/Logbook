@@ -46,12 +46,12 @@ import type {QuizRunSource} from './components/quiz/QuizRun';
 import {ReviewSession} from './components/ReviewSession';
 import type {ReviewProgress} from './components/ReviewSession';
 import {StudyHub} from './components/study/StudyHub';
-import type {PausedReview, ReviewScope} from './lib/review';
+import {dueInNotebook, totalDue, type PausedReview, type ReviewScope} from './lib/review';
 import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
 import {WorkspaceGate} from './components/WorkspaceGate';
-import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
+import type {AppView, DueCard, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
 import {fileStatusLabel, t as translate, useT} from './i18n';
 import type {LanguagePreference, MessageKey, Params} from './i18n';
@@ -134,7 +134,13 @@ function App() {
   const modelDownload = useModelDownload();
   // The review on screen. `run` changes with every start, so a new review never
   // inherits the cards of the one before.
-  const [review, setReview] = useState<{scope: ReviewScope | null; first?: number; reviewed: number; run: number}>({
+  const [review, setReview] = useState<{
+    scope: ReviewScope | null;
+    first?: number;
+    reviewed: number;
+    queue?: DueCard[];
+    run: number;
+  }>({
     scope: null,
     reviewed: 0,
     run: 0,
@@ -567,8 +573,8 @@ function App() {
     }
   }
 
-  function startReview(scope: ReviewScope | null, first?: number, reviewed = 0) {
-    setReview((current) => ({scope, first, reviewed, run: current.run + 1}));
+  function startReview(scope: ReviewScope | null, first?: number, reviewed = 0, queue?: DueCard[]) {
+    setReview((current) => ({scope, first, reviewed, queue, run: current.run + 1}));
     setPausedReview(null);
     setAppView('review');
     setNoteListOpen(false);
@@ -853,7 +859,7 @@ function App() {
 
   const libraryLoading = workspaceState === 'checking' || (workspaceState === 'open' && !notesLoaded);
   const shelfLoading = libraryLoading || (workspaceState === 'open' && !shelf.loaded);
-  const dueNoteIds = useDueCards(workspaceState === 'open' && (view === 'today' || view === 'notebook'), view);
+  const dueCounts = useDueCards(workspaceState === 'open' && (view === 'today' || view === 'notebook'), view);
 
   if (firstRun) {
     return (
@@ -957,7 +963,8 @@ function App() {
                   paused={pausedReview}
                   onStartReview={startReview}
                   onContinue={() => {
-                    if (pausedReview) startReview(pausedReview.scope, undefined, pausedReview.reviewed);
+                    if (pausedReview)
+                      startReview(pausedReview.scope, undefined, pausedReview.reviewed, pausedReview.queue);
                   }}
                   onNewFlashcards={(noteId) => void openFlashcards(noteId, true)}
                   onManageFlashcards={(noteId) => void openFlashcards(noteId, false)}
@@ -969,6 +976,7 @@ function App() {
                   scope={review.scope}
                   firstReviewItemId={review.first}
                   initialReviewed={review.reviewed}
+                  initialQueue={review.queue}
                   onError={setBannerError}
                   onExit={leaveReview}
                 />
@@ -978,7 +986,7 @@ function App() {
                   notes={notes}
                   notebooks={shelf.notebooks}
                   placements={placements}
-                  dueCount={dueNoteIds?.length}
+                  dueCount={dueCounts ? totalDue(dueCounts) : undefined}
                   modelDownload={modelDownload}
                   onNewNote={() => void createNote()}
                   onImport={importFlow.openDialog}
@@ -1000,7 +1008,7 @@ function App() {
                 <NotebookPage
                   notebook={currentNotebook}
                   notes={notes}
-                  dueCount={dueNoteIds ? countDue(currentNotebook, dueNoteIds) : undefined}
+                  dueCount={dueCounts ? dueInNotebook(currentNotebook, dueCounts) : undefined}
                   onBack={showShelf}
                   onOpenNote={(id) => void openNote(id, {collapseList: true})}
                   onNewNote={(section) => void createNote({notebook: currentNotebook.name, section})}
@@ -1169,11 +1177,6 @@ function NoticeBanner({notice, onDismiss}: {notice: Notice | null; onDismiss: ()
       </button>
     </div>
   );
-}
-
-function countDue(notebook: Notebook, dueNoteIds: number[]): number {
-  const inNotebook = new Set([...notebook.noteIds, ...notebook.sections.flatMap((section) => section.noteIds)]);
-  return dueNoteIds.filter((noteId) => inNotebook.has(noteId)).length;
 }
 
 function ImportProgress({progress}: {progress: ImportProgressState | null}) {

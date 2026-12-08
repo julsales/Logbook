@@ -254,6 +254,99 @@ describe('QuizEditor', () => {
     expect(title).not.toHaveAttribute('aria-invalid');
   });
 
+  /** A call whose reply the test sends when it chooses. */
+  function deferred() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return {promise, resolve};
+  }
+
+  async function startRename(user: ReturnType<typeof userEvent.setup>, value: string) {
+    const title = await screen.findByRole('textbox', {name: 'Quiz title'});
+    await waitFor(() => expect(title).toHaveValue('Cells'));
+    await user.clear(title);
+    await user.type(title, `${value}{Enter}`);
+    await waitFor(() => expect(mocks.renameQuiz).toHaveBeenCalledWith(5, value));
+    return title;
+  }
+
+  const firstPrompts = () => screen.getAllByRole('listitem').map((row) => row.querySelector('b')?.textContent);
+
+  it('keeps the new order when a slower rename replies after the reorder', async () => {
+    const user = userEvent.setup();
+    const rename = deferred();
+    const reorder = deferred();
+    // Moving focus to the reorder button blurs the title, which submits it again.
+    mocks.renameQuiz.mockReturnValue(rename.promise);
+    mocks.reorderQuizItems.mockReturnValueOnce(reorder.promise);
+    renderEditor();
+
+    const title = await startRename(user, 'Cell respiration');
+    await user.click(screen.getByRole('button', {name: 'Move question 1 down'}));
+    await waitFor(() => expect(mocks.reorderQuizItems).toHaveBeenCalledWith(5, [2, 1]));
+
+    reorder.resolve();
+    await waitFor(() => expect(firstPrompts()[0]).toBe('What does ATP stand for?'));
+    rename.resolve();
+    await waitFor(() => expect(title).toHaveValue('Cell respiration'));
+
+    expect(firstPrompts()).toEqual(['What does ATP stand for?', 'Where does glycolysis happen?']);
+  });
+
+  it('keeps the new title when a slower reorder replies after the rename', async () => {
+    const user = userEvent.setup();
+    const rename = deferred();
+    const reorder = deferred();
+    // Moving focus to the reorder button blurs the title, which submits it again.
+    mocks.renameQuiz.mockReturnValue(rename.promise);
+    mocks.reorderQuizItems.mockReturnValueOnce(reorder.promise);
+    renderEditor();
+
+    await startRename(user, 'Cell respiration');
+    await user.click(screen.getByRole('button', {name: 'Move question 1 down'}));
+    await waitFor(() => expect(mocks.reorderQuizItems).toHaveBeenCalledWith(5, [2, 1]));
+
+    rename.resolve();
+    await waitFor(() => expect(mocks.renameQuiz).toHaveBeenCalled());
+    reorder.resolve();
+    await waitFor(() => expect(firstPrompts()[0]).toBe('What does ATP stand for?'));
+
+    // The editor still knows the saved title, so leaving the field again does
+    // not save it a second time.
+    const saved = mocks.renameQuiz.mock.calls.length;
+    const title = screen.getByRole('textbox', {name: 'Quiz title'});
+    await user.click(title);
+    await user.tab();
+    expect(mocks.renameQuiz).toHaveBeenCalledTimes(saved);
+    expect(title).toHaveValue('Cell respiration');
+  });
+
+  it('saves a second move from the order the first one left', async () => {
+    const user = userEvent.setup();
+    const THIRD = {...TYPED, id: 3, prompt: 'What is a ribosome?'};
+    mocks.getQuiz.mockResolvedValue({id: 5, noteId: 1, title: 'Cells', kind: 'general', items: [CHOICE, TYPED, THIRD]});
+    const first = deferred();
+    mocks.reorderQuizItems.mockReturnValueOnce(first.promise);
+    renderEditor();
+
+    await user.click(await screen.findByRole('button', {name: 'Move question 1 down'}));
+    await waitFor(() => expect(mocks.reorderQuizItems).toHaveBeenCalledWith(5, [2, 1, 3]));
+    await user.click(screen.getByRole('button', {name: 'Move question 3 up'}));
+
+    first.resolve();
+    await waitFor(() => expect(mocks.reorderQuizItems).toHaveBeenCalledTimes(2));
+    expect(mocks.reorderQuizItems).toHaveBeenLastCalledWith(5, [2, 3, 1]);
+    await waitFor(() =>
+      expect(firstPrompts()).toEqual([
+        'What does ATP stand for?',
+        'What is a ribosome?',
+        'Where does glycolysis happen?',
+      ]),
+    );
+  });
+
   it('starts the quiz only when it has questions', async () => {
     const onStart = vi.fn();
     const user = userEvent.setup();

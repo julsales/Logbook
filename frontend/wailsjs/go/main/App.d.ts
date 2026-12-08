@@ -48,6 +48,8 @@ export function ConfirmENEMFlashcards(arg1:number,arg2:Array<number>):Promise<Ar
 
 export function ConfirmQuizDraft(arg1:number):Promise<quizzes.QuizSummary>;
 
+export function CountDueCardsByNote():Promise<{[key: number]: number}>;
+
 export function CreateDefaultWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 
 export function CreateDefaultWorkspaceWithFilesDir(arg1:string,arg2:string):Promise<workspace.WorkspaceMetadata>;

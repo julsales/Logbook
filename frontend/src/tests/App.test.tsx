@@ -67,6 +67,7 @@ const mocks = vi.hoisted(() => ({
   startImport: vi.fn(async () => 'job'),
   listFlashcards: vi.fn(async () => []),
   listReviewHistory: vi.fn(async () => []),
+  countDueCardsByNote: vi.fn(async () => ({})),
   listDueCards: vi.fn(async () => []),
   listDueCardsForNotes: vi.fn(async () => []),
   rateCard: vi.fn(async () => ({})),
@@ -188,6 +189,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SetNotebookFavorite: mocks.setNotebookFavorite,
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: mocks.listReviewHistory,
+  CountDueCardsByNote: mocks.countDueCardsByNote,
   ListDueCards: mocks.listDueCards,
   ListDueCardsForNotes: mocks.listDueCardsForNotes,
   RateCard: mocks.rateCard,
@@ -2152,7 +2154,7 @@ describe('Logbook app shell', () => {
         },
       ]);
       mocks.listNotebooks.mockResolvedValue([biology, loose]);
-      mocks.listDueCards.mockResolvedValue([{noteId: 41}, {noteId: 41}, {noteId: 42}] as never);
+      mocks.countDueCardsByNote.mockResolvedValue({41: 2, 42: 1});
     }
 
     it('opens on Today, which has its own place in the rail', async () => {
@@ -2175,6 +2177,17 @@ describe('Logbook app shell', () => {
       expect(within(rail).getByRole('button', {name: 'Today'})).not.toHaveAttribute('aria-current');
       await user.click(within(rail).getByRole('button', {name: 'Today'}));
       expect(await screen.findByRole('heading', {level: 1, name: 'Today'})).toBeInTheDocument();
+    });
+
+    it('counts every due card on Today and in the notebook, beyond what a review lists', async () => {
+      withShelf();
+      mocks.countDueCardsByNote.mockResolvedValue({41: 700, 42: 30});
+      const user = userEvent.setup();
+      render(<App />);
+
+      expect(await screen.findByRole('button', {name: 'Review 730 cards due Start'})).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', {name: 'Biology'}));
+      expect(await screen.findByText('1 note, 700 cards due')).toBeInTheDocument();
     });
 
     it('opens a notebook from Today and starts a note in the open section', async () => {
@@ -2479,6 +2492,7 @@ describe('Logbook app shell', () => {
       async function openStudy(user: ReturnType<typeof userEvent.setup>) {
         withShelf();
         mocks.listDueCards.mockResolvedValue(due as never);
+        mocks.countDueCardsByNote.mockResolvedValue({41: 2, 42: 1});
         render(<App />);
         await screen.findByRole('heading', {level: 1, name: 'Today'});
         await user.click(screen.getByRole('button', {name: 'Study'}));
@@ -2518,6 +2532,7 @@ describe('Logbook app shell', () => {
         await user.click(screen.getByRole('button', {name: /Next card/}));
         await screen.findByText('1 done, 2 left');
         mocks.listDueCards.mockResolvedValue(due.slice(1) as never);
+        mocks.countDueCardsByNote.mockResolvedValue({41: 1, 42: 1});
 
         await user.click(screen.getByRole('button', {name: 'Exit'}));
         expect(await screen.findByText(/Last session: 1 of 3 done\./)).toBeInTheDocument();
@@ -2525,6 +2540,34 @@ describe('Logbook app shell', () => {
         await user.click(screen.getByRole('button', {name: 'Continue'}));
         expect(await screen.findByText('1 done, 2 left')).toBeInTheDocument();
         expect(screen.getByRole('region', {name: 'Front of the card'})).toHaveTextContent('Where is the Krebs cycle?');
+      });
+
+      it('continues a paused review from its own queue, with the card rated Again still in it', async () => {
+        const user = userEvent.setup();
+        await openStudy(user);
+        await screen.findByRole('button', {name: /What makes ATP\?/});
+        await user.click(screen.getByRole('button', {name: 'Start review'}));
+        await user.click(await screen.findByRole('button', {name: /Show answer/}));
+        await user.click(screen.getByRole('button', {name: /Next card/}));
+        await screen.findByText('1 done, 2 left');
+        await user.click(screen.getByRole('button', {name: /Show answer/}));
+        await user.click(screen.getByRole('button', {name: /Again/}));
+        await screen.findByText('1 done, 2 left');
+        // While paused, the Again card is not due and another card becomes due.
+        const newlyDue = {reviewItemId: 4, flashcardId: 4, noteId: 42, front: 'A card due during the pause', back: 'B'};
+        mocks.listDueCards.mockResolvedValue([due[2], newlyDue] as never);
+
+        await user.click(screen.getByRole('button', {name: 'Exit'}));
+        expect(await screen.findByText(/Last session: 1 of 3 done\./)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', {name: 'Continue'}));
+
+        expect(await screen.findByText('1 done, 2 left')).toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'Front of the card'})).toHaveTextContent('Which book is first?');
+        await user.click(screen.getByRole('button', {name: /Show answer/}));
+        await user.click(screen.getByRole('button', {name: /Next card/}));
+        expect(await screen.findByText('2 done, 1 left')).toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'Front of the card'})).toHaveTextContent('Where is the Krebs cycle?');
+        expect(screen.queryByText('A card due during the pause')).not.toBeInTheDocument();
       });
 
       it('reviews one notebook when its tag is picked', async () => {

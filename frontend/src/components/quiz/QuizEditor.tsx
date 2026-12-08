@@ -39,7 +39,11 @@ function itemSummary(item: QuizItem): string {
  */
 export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEditorProps) {
   const t = useT();
-  const [quiz, setQuiz] = useState<Quiz | null>(null);
+  const [quiz, setQuizState] = useState<Quiz | null>(null);
+  /** The latest quiz, so a reply that lands late changes it and does not replace it. */
+  const quizRef = useRef<Quiz | null>(null);
+  /** Reorders run one after another, each from the order the last one saved. */
+  const moves = useRef<Promise<void>>(Promise.resolve());
   const [title, setTitle] = useState('');
   const [titleError, setTitleError] = useState('');
   /** The question in the dialog: its id, `new`, or null when it is closed. */
@@ -47,6 +51,16 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
   const titleId = useId();
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+
+  const setQuiz = useCallback((next: Quiz | null) => {
+    quizRef.current = next;
+    setQuizState(next);
+  }, []);
+
+  /** Changes only what a saved call touched, on top of the latest quiz. */
+  function patch(change: (current: Quiz) => Quiz) {
+    if (quizRef.current) setQuiz(change(quizRef.current));
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -56,24 +70,25 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
     } catch (err) {
       onErrorRef.current?.(errorMessage(err, translate('quiz.openFailed')));
     }
-  }, [quizId]);
+  }, [quizId, setQuiz]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   async function rename() {
-    if (!quiz) return;
+    const current = quizRef.current;
+    if (!current) return;
     const next = title.trim().replace(/\s+/g, ' ');
     if (!next) {
       setTitleError(translate('quiz.giveTitle'));
       return;
     }
     setTitleError('');
-    if (next === quiz.title) return;
+    if (next === current.title) return;
     try {
-      await RenameQuiz(quiz.id, next);
-      setQuiz({...quiz, title: next});
+      await RenameQuiz(current.id, next);
+      patch((latest) => ({...latest, title: next}));
       setTitle(next);
     } catch (err) {
       setTitleError(errorMessage(err, translate('quiz.renameFailed')));
@@ -102,20 +117,26 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
     }
   }
 
-  async function move(id: number, direction: -1 | 1) {
-    if (!quiz) return;
-    const from = quiz.items.findIndex((item) => item.id === id);
+  function move(id: number, direction: -1 | 1): Promise<void> {
+    moves.current = moves.current.then(() => reorder(id, direction));
+    return moves.current;
+  }
+
+  async function reorder(id: number, direction: -1 | 1) {
+    const current = quizRef.current;
+    if (!current) return;
+    const from = current.items.findIndex((item) => item.id === id);
     const to = from + direction;
-    if (from < 0 || to < 0 || to >= quiz.items.length) return;
-    const items = [...quiz.items];
+    if (from < 0 || to < 0 || to >= current.items.length) return;
+    const items = [...current.items];
     const [moved] = items.splice(from, 1);
     items.splice(to, 0, moved);
     try {
       await ReorderQuizItems(
-        quiz.id,
+        current.id,
         items.map((item) => item.id),
       );
-      setQuiz({...quiz, items});
+      patch((latest) => ({...latest, items}));
     } catch (err) {
       onErrorRef.current?.(errorMessage(err, translate('quiz.reorderFailed')));
     }

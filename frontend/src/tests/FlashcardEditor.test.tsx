@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   enemModelStatus: vi.fn(),
   listFlashcards: vi.fn(),
   listDueCards: vi.fn(),
+  listDueCardsForNotes: vi.fn(),
   listReviewHistory: vi.fn(),
   createFlashcard: vi.fn(),
   updateFlashcard: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   DeleteFlashcard: mocks.deleteFlashcard,
   ListFlashcards: mocks.listFlashcards,
   ListDueCards: mocks.listDueCards,
+  ListDueCardsForNotes: mocks.listDueCardsForNotes,
   ListReviewHistory: mocks.listReviewHistory,
   ReorderFlashcards: mocks.reorderFlashcards,
   UpdateFlashcard: mocks.updateFlashcard,
@@ -43,6 +45,7 @@ afterEach(() => {
   vi.resetAllMocks();
   mocks.listFlashcards.mockResolvedValue([]);
   mocks.listDueCards.mockResolvedValue([]);
+  mocks.listDueCardsForNotes.mockResolvedValue([]);
   mocks.listReviewHistory.mockResolvedValue([]);
   mocks.listENEMDerivedQuestions.mockResolvedValue([]);
   mocks.enemModelStatus.mockResolvedValue({
@@ -56,6 +59,7 @@ afterEach(() => {
 
 mocks.listFlashcards.mockResolvedValue([]);
 mocks.listDueCards.mockResolvedValue([]);
+mocks.listDueCardsForNotes.mockResolvedValue([]);
 mocks.listReviewHistory.mockResolvedValue([]);
 mocks.listENEMDerivedQuestions.mockResolvedValue([]);
 mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 393, classifier: 'logistic C=1'});
@@ -83,15 +87,31 @@ describe('FlashcardEditor', () => {
       {id: 1, noteId: 7, front: 'Q1', back: 'A1', sortOrder: 0},
       {id: 2, noteId: 7, front: 'Q2', back: 'A2', sortOrder: 1},
     ]);
-    mocks.listDueCards.mockResolvedValue([
-      {reviewItemId: 1, flashcardId: 1, noteId: 7},
-      {reviewItemId: 9, flashcardId: 9, noteId: 99},
-    ]);
+    mocks.listDueCardsForNotes.mockResolvedValue([{reviewItemId: 1, flashcardId: 1, noteId: 7}]);
 
     render(<FlashcardEditor noteId={7} placementLabel="Biology · Cells" />);
 
     expect(await screen.findByText('2 cards, 1 due')).toBeInTheDocument();
     expect(screen.getByText('Biology · Cells', {selector: '.lb-fctag span'})).toBeInTheDocument();
+    expect(mocks.listDueCardsForNotes).toHaveBeenCalledWith([7], 500);
+  });
+
+  it('counts the due cards of this note when other notes already fill the workspace list', async () => {
+    mocks.listFlashcards.mockResolvedValue([
+      {id: 1, noteId: 7, front: 'Q1', back: 'A1', sortOrder: 0},
+      {id: 2, noteId: 7, front: 'Q2', back: 'A2', sortOrder: 1},
+    ]);
+    // Older cards of another note fill the 500 the workspace list is capped at.
+    mocks.listDueCards.mockImplementation(async (limit: number) =>
+      Array.from({length: limit}, (_, index) => ({reviewItemId: 1000 + index, flashcardId: 1000 + index, noteId: 99})),
+    );
+    mocks.listDueCardsForNotes.mockImplementation(async (noteIds: number[]) =>
+      noteIds.includes(7) ? [{reviewItemId: 1, flashcardId: 1, noteId: 7}] : [],
+    );
+
+    render(<FlashcardEditor noteId={7} placementLabel="Biology · Cells" />);
+
+    expect(await screen.findByText('2 cards, 1 due')).toBeInTheDocument();
   });
 
   it('opens a card in a front and back dialog and saves the edit', async () => {
