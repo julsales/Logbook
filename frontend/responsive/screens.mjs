@@ -340,6 +340,16 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'note-quiz-generate-dialog',
+    steps: [...QUIZ_TAB, ['button', 'Create quiz']],
+    visible: [
+      ['dialog', 'Create quiz'],
+      ['radio', 'Multiple choice'],
+      ['radio', 'Open answer'],
+      ['button', 'Cancel'],
+    ],
+  },
+  {
     name: 'note-quiz-delete',
     steps: [...QUIZ_TAB, ['button', /^Delete quiz: Cell respiration/]],
     visible: [
@@ -403,7 +413,8 @@ export const SCREENS = [
   },
   {
     name: 'note-ai-quiz',
-    steps: [...QUIZ_TAB, ['button', 'Create quiz']],
+    // The second Create quiz is the one of the dialog that asks the type.
+    steps: [...QUIZ_TAB, ['button', 'Create quiz'], ['key', 'Enter']],
     visible: [
       ['button', 'Close AI panel'],
       ['button', 'Generate quiz'],

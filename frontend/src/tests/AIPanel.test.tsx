@@ -159,8 +159,11 @@ describe('AIPanel suggested quiz', () => {
     );
 
     await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    await user.click(screen.getByRole('button', {name: 'Create quiz'}));
     expect(await screen.findByText('Writing a quiz…')).toBeInTheDocument();
-    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(expect.objectContaining({noteId: 41, kind: 'general'}));
+    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({noteId: 41, kind: 'general', multipleChoice: 8, typed: 0}),
+    );
     expect(screen.getByRole('button', {name: 'Generate quiz'})).toBeDisabled();
 
     act(() => emitWailsEvent('quiz:generation:done', {jobId: 'job-quiz', noteId: 41, draft, rejected: 1}));

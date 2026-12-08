@@ -46,8 +46,7 @@ func startAttempt(repo *repository, quiz Quiz) (Attempt, []Question, error) {
 	return attempt, questions, nil
 }
 
-// SubmitAnswer checks a typed answer with the quiz normalisation (case and
-// spacing do not matter).
+// SubmitAnswer checks a typed answer by its meaning (see grade).
 func (s *Service) SubmitAnswer(attemptID, questionID int64, userAnswer string) (Question, error) {
 	repo, err := s.repo()
 	if err != nil {
@@ -60,7 +59,7 @@ func (s *Service) SubmitAnswer(attemptID, questionID int64, userAnswer string) (
 	if target.Type == ItemMultipleChoice {
 		return Question{}, ErrWrongQuestionType
 	}
-	target.Correct = answersMatch(target.Answer, userAnswer)
+	target.Correct = s.grade(target.Prompt, target.Answer, userAnswer)
 	target.UserAnswer = strings.TrimSpace(userAnswer)
 	if err := repo.saveAnswer(questionID, userAnswer, -1, target.Correct); err != nil {
 		return Question{}, err

@@ -17,7 +17,9 @@ import type {FlashcardDraft} from '../lib/flashcardDrafts';
 import {normalizeNoteSummary} from '../lib/noteSummary';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {MarkdownView} from './MarkdownView';
+import {GenerateQuizDialog} from './quiz/GenerateQuizDialog';
 import {QuizSuggestion} from './quiz/QuizSuggestion';
+import type {QuizItemType} from '../lib/quiz';
 import {startQuizGeneration, useQuizGeneration} from './quiz/quizGeneration';
 import {SideChat} from './SideChat';
 import {Icon} from './ui/Icon';
@@ -28,6 +30,8 @@ type AIPanelTab = 'study' | 'chat';
 /** Something the note screen asks the panel to run as it opens. */
 export type AIPanelRequest = {
   action: 'study' | 'chat' | 'summarize-selection' | 'flashcards' | 'quiz' | 'enem-quiz';
+  /** For `quiz`: the type of question to write. */
+  quizType?: QuizItemType;
   /** A new number for each request, so the same action can be asked twice. */
   nonce: number;
 };
@@ -202,12 +206,13 @@ export function AIPanel({
   const trimmedSelection = selection.trim();
   const generationDisabled = !ollamaReady || busy;
   const writingQuiz = useQuizGeneration(noteId).job !== '';
+  const [choosingQuiz, setChoosingQuiz] = useState(false);
 
   /** The quiz is written in the background; its preview shows up below. */
-  function generateQuiz(kind: 'general' | 'enem') {
+  function generateQuiz(kind: 'general' | 'enem', type?: QuizItemType) {
     if (!ollamaReady) return;
     setHint('');
-    void startQuizGeneration(noteId, kind);
+    void startQuizGeneration(noteId, kind, type);
   }
 
   /** Runs one model action; a reply from a run that was replaced is dropped. */
@@ -300,7 +305,7 @@ export function AIPanel({
     setActiveTab(request.action === 'chat' ? 'chat' : 'study');
     if (request.action === 'summarize-selection') selectionAction('summarize');
     if (request.action === 'flashcards') suggestFlashcards();
-    if (request.action === 'quiz') generateQuiz('general');
+    if (request.action === 'quiz') generateQuiz('general', request.quizType);
     if (request.action === 'enem-quiz') generateQuiz('enem');
     // Only a new request runs an action, not each render in between.
   }, [open, request?.nonce]);
@@ -502,7 +507,7 @@ export function AIPanel({
                 <Icon name="study" small />
                 {t('chat.generateFlashcards')}
               </button>
-              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => generateQuiz('general')}>
+              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => setChoosingQuiz(true)}>
                 <Icon name="quiz" small />
                 {t('chat.generateQuiz')}
               </button>
@@ -510,6 +515,15 @@ export function AIPanel({
           </section>
 
           <QuizSuggestion noteId={noteId} onStarted={onQuizStarted} onSaved={onQuizSaved} />
+          {choosingQuiz ? (
+            <GenerateQuizDialog
+              onCreate={(type) => {
+                setChoosingQuiz(false);
+                generateQuiz('general', type);
+              }}
+              onClose={() => setChoosingQuiz(false)}
+            />
+          ) : null}
 
           {selectionResult ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>

@@ -9,13 +9,14 @@ import {
 import {t as translate, useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, quizCountsLabel} from '../../lib/quiz';
-import type {QuizAttempt, QuizKind, QuizSummary} from '../../lib/quiz';
+import type {QuizAttempt, QuizItemType, QuizKind, QuizSummary} from '../../lib/quiz';
 import {ENEMQuizSection} from '../../ml/ENEMQuizSection';
 import {useENEMGeneration} from '../../ml/useENEMGeneration';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
 import {ENEMQuizDialog} from './ENEMQuizDialog';
+import {GenerateQuizDialog} from './GenerateQuizDialog';
 import {QuizEditor} from './QuizEditor';
 import type {QuizRunSource} from './QuizRun';
 
@@ -25,12 +26,12 @@ type QuizTabProps = {
   refreshKey?: unknown;
   onError?: (message: string) => void;
   /** Opens the AI panel to write a quiz of this kind. */
-  onGenerate?: (kind: QuizKind) => void;
+  onGenerate?: (kind: QuizKind, type?: QuizItemType) => void;
   /** Starts a quiz, or opens an old result. */
   onRun: (source: QuizRunSource) => void;
 };
 
-type OpenDialog = 'new' | 'enem' | {remove: {id: number; title: string}} | null;
+type OpenDialog = 'new' | 'generate' | 'enem' | {remove: {id: number; title: string}} | null;
 
 /**
  * The Quiz tab of a note: its saved quizzes, the two ways to have the model
@@ -122,6 +123,15 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
 
   const dialogs = (
     <>
+      {dialog === 'generate' ? (
+        <GenerateQuizDialog
+          onCreate={(type) => {
+            setDialog(null);
+            onGenerate?.('general', type);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {dialog === 'new' ? <NewQuizDialog onCreate={create} onClose={() => setDialog(null)} /> : null}
       {dialog === 'enem' ? (
         <ENEMQuizDialog
@@ -174,7 +184,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
         </div>
         {onGenerate ? (
           <>
-            <button className={`lb-btn${empty ? ' p' : ''}`} type="button" onClick={() => onGenerate('general')}>
+            <button className={`lb-btn${empty ? ' p' : ''}`} type="button" onClick={() => setDialog('generate')}>
               <Icon name="sparkle" small />
               {t('quiz.createQuiz')}
             </button>
@@ -212,6 +222,10 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
                   <b>
                     {quiz.title || t('quiz.untitledQuiz')}
                     {quiz.kind === 'enem' ? <span className="lb-fctag">ENEM</span> : null}
+                    {quiz.multipleChoiceCount > 0 ? (
+                      <span className="lb-fctag">{t('quiz.multipleChoice')}</span>
+                    ) : null}
+                    {quiz.typedCount > 0 ? <span className="lb-fctag">{t('quiz.openAnswer')}</span> : null}
                   </b>
                   <span className="lb-lbl">
                     {quizCountsLabel(quiz)} · {lastScoreLabel(quiz)}

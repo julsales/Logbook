@@ -25,8 +25,8 @@ type generatedQuestion struct {
 
 // offlineFallbackFromNoteBody builds deterministic one-word practice questions
 // from the note body when no typed model proposal is being confirmed. Fenced
-// code is ignored. The accepted answer is never readable from the prompt under
-// the same comparison used to score an attempt.
+// code is ignored. The answer itself is never readable from the prompt,
+// whatever its case, spacing or punctuation.
 func offlineFallbackFromNoteBody(body string) []generatedQuestion {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
 	questions := make([]generatedQuestion, 0, 10)
@@ -203,8 +203,4 @@ func truncateRunes(value string, max int) string {
 
 func normalizeAnswer(value string) string {
 	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(value)), " "))
-}
-
-func answersMatch(expected, actual string) bool {
-	return normalizeAnswer(expected) == normalizeAnswer(actual)
 }
