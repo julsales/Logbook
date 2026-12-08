@@ -258,13 +258,7 @@ describe('QuizTab AI buttons', () => {
 
   it('says the computer is below the minimum requirements and offers the original questions', async () => {
     mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
-    mocks.enemJudgeStatus.mockResolvedValue({
-      required: false,
-      unchecked: true,
-      belowMinimum: true,
-      tooLarge: 'llama3.1:8b',
-      memoryGb: 5.6,
-    });
+    mocks.enemJudgeStatus.mockResolvedValue({required: false, unchecked: true, belowMinimum: true});
     const user = userEvent.setup();
     const {onGenerate} = renderTab();
 
@@ -275,12 +269,29 @@ describe('QuizTab AI buttons', () => {
       'This computer does not meet the minimum requirements for the ENEM feature to work fully.',
     );
     expect(dialog).toHaveTextContent('original ENEM questions');
-    expect(dialog).toHaveTextContent('about 5.6 GB of graphics memory, or 12 GB of RAM');
-    expect(dialog).toHaveTextContent('llama3.1:8b');
+    expect(dialog).toHaveTextContent('The minimum is 16 GB of RAM.');
     expect(onGenerate).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', {name: 'Use the original questions'}));
     expect(onGenerate).toHaveBeenCalledWith('enem');
     expect(mocks.startModelPull).not.toHaveBeenCalled();
+  });
+
+  it('names the checker that needs more memory than the computer has', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({
+      required: false,
+      unchecked: true,
+      belowMinimum: true,
+      tooLarge: 'qwen3:14b',
+      memoryGb: 10.4,
+    });
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Minimum requirements not met'});
+    expect(dialog).toHaveTextContent('qwen3:14b, which needs about 10.4 GB');
   });
 
   it('says when the model has no checker for the selected model yet', async () => {

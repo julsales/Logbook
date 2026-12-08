@@ -53,7 +53,7 @@ type JudgeStatus struct {
 	BelowMinimum bool `json:"belowMinimum,omitempty"`
 	// TooLarge names the judge that could check, if it fit the memory.
 	TooLarge string `json:"tooLarge,omitempty"`
-	// MemoryGB is the graphics memory checking needs, when BelowMinimum.
+	// MemoryGB is what TooLarge needs once loaded.
 	MemoryGB float64 `json:"memoryGb,omitempty"`
 }
 
@@ -112,16 +112,10 @@ func (s *Service) judgeStatus(ctx context.Context, modelID string) (JudgeStatus,
 
 // uncheckedStatus says why nothing can check, with the memory it would take.
 func uncheckedStatus(pick judge.Pick) JudgeStatus {
-	status := JudgeStatus{Unchecked: true, BelowMinimum: pick.BelowMinimum, TooLarge: pick.TooLarge}
-	if !pick.BelowMinimum {
-		return status
+	return JudgeStatus{
+		Unchecked: true, BelowMinimum: pick.BelowMinimum, TooLarge: pick.TooLarge,
+		MemoryGB: math.Round(ai.LoadGB(pick.TooLarge)*10) / 10,
 	}
-	needed := pick.TooLarge
-	if needed == "" {
-		needed = judge.SmallestJudge
-	}
-	status.MemoryGB = math.Round(ai.LoadGB(needed)*10) / 10
-	return status
 }
 
 // requireJudge plans how a generation with modelID is checked, and refuses to

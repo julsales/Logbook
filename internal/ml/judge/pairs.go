@@ -11,9 +11,10 @@ import (
 // signal on the human labels, so none of them runs (ADR 0064).
 const minJudgeGB = 4.9
 
-// SmallestJudge sets the minimum requirements: a computer that cannot load it
-// alone cannot check new questions.
-const SmallestJudge = "llama3.1:8b"
+// minRAMGB is the minimum requirement, 16 GB of RAM, as a computer reports it:
+// the system and an integrated video chip keep part of it, while a 12 GB one
+// never reports this much.
+const minRAMGB = 13
 
 // Pick is the judge of one generator on one computer.
 type Pick struct {
@@ -23,30 +24,39 @@ type Pick struct {
 	// not fit this computer's memory, when Model is empty.
 	TooLarge string
 	// BelowMinimum is set, with Model empty, when this computer's memory is
-	// what stands in the way.
+	// what stands in the way: under 16 GB of RAM, or too little for TooLarge.
 	BelowMinimum bool
 }
 
 // For picks the judge of generator, the model the student selected, among the
 // judges the ENEM model has a classifier for, in its order of preference. It
 // is never of the generator's family, which is lenient with its own questions,
-// never smaller than 8B, and it has to fit the memory on its own, since it is
-// loaded alone (ADR 0064).
+// never smaller than 8B. The computer needs 16 GB of RAM, and the judge has to
+// fit on its own, since it is loaded alone (ADR 0064).
 func For(generator string, available []string, hw ai.Hardware) Pick {
+	if hw.RAMGB < minRAMGB {
+		return Pick{BelowMinimum: true}
+	}
 	var pick Pick
 	for _, candidate := range available {
 		if Family(candidate) == Family(generator) || tooWeak(candidate) {
 			continue
 		}
-		if ai.FitsMemory(candidate, hw) {
+		if fits(candidate, hw) {
 			return Pick{Model: candidate}
 		}
 		if pick.TooLarge == "" {
 			pick.TooLarge = candidate
 		}
 	}
-	pick.BelowMinimum = pick.TooLarge != "" || !ai.FitsMemory(SmallestJudge, hw)
+	pick.BelowMinimum = pick.TooLarge != ""
 	return pick
+}
+
+// fits accepts a model that fits the video memory or the share of RAM the app
+// lets a model use without one; Ollama splits it between the two.
+func fits(modelID string, hw ai.Hardware) bool {
+	return ai.FitsMemory(modelID, hw) || ai.FitsMemory(modelID, ai.Hardware{RAMGB: hw.RAMGB})
 }
 
 // tooWeak reports a catalog model smaller than 8B.

@@ -74,8 +74,8 @@ export default defineMessages({
     judgeMinimumTitle: 'Minimum requirements not met',
     judgeMinimum:
       'This computer does not meet the minimum requirements for the ENEM feature to work fully. You will get the original ENEM questions.',
-    judgeMinimumDetail: 'Checking new questions needs about {memory} GB of graphics memory, or {ram} GB of RAM without a graphics card.',
-    judgeMinimumModel: 'The checker is {judge}.',
+    judgeMinimumDetail: 'The minimum is 16 GB of RAM.',
+    judgeMinimumModel: 'The checker is {judge}, which needs about {memory} GB of memory for itself.',
     judgeNoneYet: 'A checker has to come from another model family than {generator}, and this ENEM model has none yet.',
     judgeUseOriginals: 'Use the original questions',
     enemSection: 'ENEM questions',
@@ -161,8 +161,8 @@ export default defineMessages({
     judgeMinimumTitle: 'Requisitos mínimos não atendidos',
     judgeMinimum:
       'Este computador não atende aos requisitos mínimos para a função do ENEM funcionar plenamente. Você receberá as questões originais do ENEM.',
-    judgeMinimumDetail: 'Conferir questões novas exige cerca de {memory} GB de memória de vídeo, ou {ram} GB de RAM sem placa de vídeo.',
-    judgeMinimumModel: 'O conferidor é o {judge}.',
+    judgeMinimumDetail: 'O mínimo é 16 GB de RAM.',
+    judgeMinimumModel: 'O conferidor é o {judge}, que precisa de cerca de {memory} GB de memória só para ele.',
     judgeNoneYet: 'O conferidor precisa ser de uma família diferente da de {generator}, e este modelo do ENEM ainda não tem um.',
     judgeUseOriginals: 'Usar as questões originais',
     enemSection: 'Questões do ENEM',

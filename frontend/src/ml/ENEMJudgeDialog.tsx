@@ -55,8 +55,9 @@ export function ENEMJudgeDialog({block, onCreate, onUseOriginals, onClose}: ENEM
         <>
           <p className="lb-lbl">{t('ml.judgeMinimum')}</p>
           <p className="lb-lbl">
-            {t('ml.judgeMinimumDetail', {memory: block.memoryGb, ram: Math.ceil(block.memoryGb * 2)})}
-            {block.tooLarge ? ` ${t('ml.judgeMinimumModel', {judge: block.tooLarge})}` : ''}
+            {block.tooLarge
+              ? t('ml.judgeMinimumModel', {judge: block.tooLarge, memory: block.memoryGb})
+              : t('ml.judgeMinimumDetail')}
           </p>
         </>
       ) : (

@@ -183,7 +183,7 @@ func judgedHarness(t *testing.T, client *judgeClient, installed ...string) *harn
 	h.service.SetJudging(Judging{
 		Runner:    &judge.Runner{Client: client},
 		Installed: func(context.Context) ([]string, error) { return installed, nil },
-		Hardware:  func() ai.Hardware { return ai.Hardware{VRAMGB: 16} },
+		Hardware:  func() ai.Hardware { return ai.Hardware{VRAMGB: 16, RAMGB: 31} },
 	})
 	return h
 }
@@ -221,9 +221,9 @@ func TestGeneratorAndJudgeTakeTurnsAndNeitherStaysLoaded(t *testing.T) {
 func TestAJudgeThatDoesNotFitServesTheOriginalsAndSaysWhy(t *testing.T) {
 	client := &judgeClient{}
 	h := judgedHarness(t, client)
-	h.service.judging.Hardware = func() ai.Hardware { return ai.Hardware{VRAMGB: 4} }
+	h.service.judging.Hardware = func() ai.Hardware { return ai.Hardware{VRAMGB: 4, RAMGB: 7.6} }
 	status, err := h.service.JudgeStatus(context.Background(), "qwen3:1.7b")
-	if err != nil || !status.Unchecked || status.Required || status.TooLarge != "llama3.1:8b" || !status.BelowMinimum || status.MemoryGB != 5.6 {
+	if err != nil || !status.Unchecked || status.Required || !status.BelowMinimum || status.TooLarge != "" || status.MemoryGB != 0 {
 		t.Fatalf("JudgeStatus() = %+v, %v", status, err)
 	}
 	h.generate(t)
