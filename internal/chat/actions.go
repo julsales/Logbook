@@ -23,7 +23,7 @@ const (
 	ActionStartQuiz          = "start_quiz"
 )
 
-const actionJobTimeout = 2 * time.Minute
+const actionJobTimeout = 4 * time.Minute
 
 // Proposal is a typed chat action result awaiting user confirmation or UI handoff.
 type Proposal struct {

@@ -14,12 +14,13 @@ func TestRecommend_prefersStrongestToolCallingAmongFits(t *testing.T) {
 		hw       Hardware
 		wantChat string
 	}{
-		{name: "4gb vram picks qwen3 4b", hw: Hardware{VRAMGB: 4, RAMGB: 16}, wantChat: "qwen3:4b"},
-		{name: "6gb vram picks qwen3 8b", hw: Hardware{VRAMGB: 6, RAMGB: 16}, wantChat: "qwen3:8b"},
+		{name: "4gb vram picks qwen2.5 3b", hw: Hardware{VRAMGB: 4, RAMGB: 16}, wantChat: "qwen2.5:3b"},
+		{name: "6gb vram picks qwen3 4b", hw: Hardware{VRAMGB: 6, RAMGB: 16}, wantChat: "qwen3:4b"},
+		{name: "6141 MiB laptop gpu picks qwen3 4b", hw: Hardware{VRAMGB: 6141.0 / 1024, RAMGB: 16}, wantChat: "qwen3:4b"},
 		{name: "8gb vram picks qwen3 8b not mistral", hw: Hardware{VRAMGB: 8, RAMGB: 16}, wantChat: "qwen3:8b"},
 		{name: "12gb vram picks qwen3 14b", hw: Hardware{VRAMGB: 12, RAMGB: 32}, wantChat: "qwen3:14b"},
 		{name: "24gb vram picks qwen3 30b", hw: Hardware{VRAMGB: 24, RAMGB: 64}, wantChat: "qwen3:30b"},
-		{name: "cpu 8gb ram picks qwen3 4b", hw: Hardware{VRAMGB: 0, RAMGB: 8}, wantChat: "qwen3:4b"},
+		{name: "cpu 8gb ram picks qwen2.5 3b", hw: Hardware{VRAMGB: 0, RAMGB: 8}, wantChat: "qwen2.5:3b"},
 		{name: "cpu 16gb ram picks qwen3 8b", hw: Hardware{VRAMGB: 0, RAMGB: 16}, wantChat: "qwen3:8b"},
 	}
 
@@ -69,12 +70,12 @@ func TestRecommend_compatibleOnlyModelsThatFit(t *testing.T) {
 			if !ok {
 				t.Fatalf("Compatible includes unknown id %q", id)
 			}
-			if estimatedLoadGB(entry.WeightGB) > budget {
-				t.Fatalf("hardware %+v: %q load %.2fGB exceeds budget %.2fGB", hw, id, estimatedLoadGB(entry.WeightGB), budget)
+			if estimatedLoadGB(entry) > budget {
+				t.Fatalf("hardware %+v: %q load %.2fGB exceeds budget %.2fGB", hw, id, estimatedLoadGB(entry), budget)
 			}
 		}
 		for _, entry := range catalog {
-			load := estimatedLoadGB(entry.WeightGB)
+			load := estimatedLoadGB(entry)
 			_, included := seen[entry.ID]
 			if load <= budget && !included {
 				t.Fatalf("hardware %+v: %q fits (%.2f <= %.2f) but missing from Compatible %v", hw, entry.ID, load, budget, rec.Compatible)
@@ -113,6 +114,17 @@ func TestRecommend_4gbExcludes7bAndLarger(t *testing.T) {
 	for _, id := range tooBig {
 		if slices.Contains(rec.Compatible, id) {
 			t.Fatalf("4GB VRAM must not include %q, got %v", id, rec.Compatible)
+		}
+	}
+}
+
+func TestRecommend_6gbExcludesModelsWhose8kContextOverflowsVRAM(t *testing.T) {
+	t.Parallel()
+
+	rec := Recommend(Hardware{VRAMGB: 6, RAMGB: 16})
+	for _, id := range []string{"qwen3:8b", "llama3.1:8b", "mistral:7b", "qwen2.5:7b"} {
+		if slices.Contains(rec.Compatible, id) {
+			t.Fatalf("6GB VRAM must not mark %q compatible (8k KV cache + overhead overflows 6GB), got %v", id, rec.Compatible)
 		}
 	}
 }

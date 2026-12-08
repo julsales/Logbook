@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"logbook/internal/ai"
@@ -96,8 +95,9 @@ func newApp(logger *slog.Logger) *App {
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	language := ai.NewLanguageService(workspaces)
-	// Probing runs nvidia-smi, so the context window reads it once per run.
-	contextWindow := ai.NewContextService(workspaces, sync.OnceValue(ai.ProbeHardware))
+	// ProbeHardware coalesces and caches nvidia-smi probes once settled, while
+	// still retrying after a transient GPU wake-up failure.
+	contextWindow := ai.NewContextService(workspaces, ai.ProbeHardware)
 	usedModels := &ai.UsedModels{}
 	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved, ContextTokens: contextWindow.TokensFor, Used: usedModels}
 	aiCompleter := chat.ChatClientAdapter{Client: completer}

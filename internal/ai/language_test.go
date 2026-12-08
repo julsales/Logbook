@@ -144,7 +144,7 @@ func TestLanguageMetadataAndRanking(t *testing.T) {
 	rec := RecommendForLanguage(Hardware{RAMGB: 4}, "ja")
 	for _, id := range rec.Compatible {
 		entry, _ := catalogEntry(id)
-		if estimatedLoadGB(entry.WeightGB) > memoryBudgetGB(Hardware{RAMGB: 4}) {
+		if estimatedLoadGB(entry) > memoryBudgetGB(Hardware{RAMGB: 4}) {
 			t.Fatal("language bypassed hardware budget")
 		}
 	}
