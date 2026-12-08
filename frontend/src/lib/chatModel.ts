@@ -1,3 +1,7 @@
+import {getLanguage, t} from '../i18n';
+import type {MessageKey} from '../i18n';
+import {catalog} from '../i18n/catalog';
+
 export const CHAT_MODEL_EVENT = 'logbook:chat-model';
 export const AI_LANGUAGE_EVENT = 'logbook:ai-language';
 
@@ -39,9 +43,38 @@ function gigabytes(gb: number): string {
  */
 export function fitText(choice: Pick<ChatModelChoice, 'compatible' | 'needsGB' | 'budgetGB' | 'budgetSource'>): string {
   const budget = choice.budgetGB ?? 0;
-  if (!(budget > 0)) return choice.compatible ? 'Fits this machine' : 'May not fit this machine';
-  const where = choice.budgetSource === 'gpu' ? `${gigabytes(budget)} GPU` : `${gigabytes(budget)} of memory`;
-  if (choice.compatible) return `Fits in ${where}`;
+  if (!(budget > 0)) return choice.compatible ? t('ai.fitsMachine') : t('ai.mayNotFitMachine');
+  const size = gigabytes(budget);
+  const where = choice.budgetSource === 'gpu' ? t('ai.gpu', {size}) : t('ai.ofMemory', {size});
+  if (choice.compatible) return t('ai.fitsIn', {where});
   const needs = choice.needsGB ?? 0;
-  return needs > 0 ? `Needs about ${gigabytes(Math.ceil(needs))}, more than the ${where}` : `May not fit in ${where}`;
+  return needs > 0 ? t('ai.needsMore', {needs: gigabytes(Math.ceil(needs)), where}) : t('ai.mayNotFitIn', {where});
+}
+
+/** What the model catalog says about a model, in the language of the app; the app sends it in English. */
+export function modelSummary(id: string, summary: string): string {
+  // The app writes it in English, so English shows it as it came.
+  if (getLanguage() === 'en') return summary;
+  const key = `ai.modelSummary_${id.replace(/[^a-z0-9]+/gi, '_')}`;
+  return key in catalog.en ? t(key as MessageKey) : summary;
+}
+
+const LANGUAGE_CODES: Record<string, string> = {
+  English: 'en',
+  Portuguese: 'pt',
+  Spanish: 'es',
+  French: 'fr',
+  German: 'de',
+  Italian: 'it',
+  Chinese: 'zh',
+  Japanese: 'ja',
+};
+
+/** "Portuguese: documented support", said in the language of the app. */
+export function languageFitLabel(fit: string): string {
+  const match = /^(\w+): (documented support|support not documented)$/.exec(fit);
+  const code = match ? LANGUAGE_CODES[match[1]] : undefined;
+  if (!match || !code) return fit;
+  const language = t(`ai.aiLanguage_${code}` as MessageKey);
+  return t(match[2] === 'documented support' ? 'ai.languageDocumented' : 'ai.languageNotDocumented', {language});
 }

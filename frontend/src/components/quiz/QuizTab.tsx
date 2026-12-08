@@ -6,6 +6,7 @@ import {
   ListQuizzes,
   QuizGenerationStatus,
 } from '../../../wailsjs/go/main/App';
+import {t as translate, useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, quizCountsLabel} from '../../lib/quiz';
 import type {QuizAttempt, QuizKind, QuizSummary} from '../../lib/quiz';
@@ -36,6 +37,7 @@ type OpenDialog = 'new' | 'enem' | {remove: {id: number; title: string}} | null;
  * write one, and the attempts already made, each with its score.
  */
 export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTabProps) {
+  const t = useT();
   const [quizList, setQuizList] = useState<QuizSummary[]>([]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       setQuizList(((listed ?? []) as unknown[]).map(normalizeQuizSummary));
       setAttempts(((attempted ?? []) as unknown[]).map(normalizeAttempt).filter((attempt) => attempt.completedAt));
     } catch (err) {
-      if (noteIdRef.current === requested) reportError(errorMessage(err, 'Could not load the quizzes.'));
+      if (noteIdRef.current === requested) reportError(errorMessage(err, translate('quiz.loadFailed')));
     } finally {
       if (noteIdRef.current === requested) setLoading(false);
     }
@@ -99,7 +101,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       setEditingId(Number(created?.id ?? 0) || null);
       await refresh();
     } catch (err) {
-      return errorMessage(err, 'Could not create the quiz.');
+      return errorMessage(err, translate('quiz.createFailed'));
     }
   }
 
@@ -110,7 +112,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       if (editingId === id) setEditingId(null);
       await refresh();
     } catch (err) {
-      return errorMessage(err, 'Could not delete the quiz.');
+      return errorMessage(err, translate('quiz.deleteFailed'));
     }
   }
 
@@ -132,13 +134,13 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       ) : null}
       {removing ? (
         <ConfirmDialog
-          title="Delete this quiz?"
-          confirmLabel="Delete quiz"
+          title={t('quiz.deleteTitle')}
+          confirmLabel={t('quiz.deleteConfirm')}
           icon="trash"
           onConfirm={() => remove(removing.id)}
           onClose={() => setDialog(null)}
         >
-          {removing.title || 'This quiz'} is deleted with its questions and every attempt made on it.
+          {t('quiz.deleteBody', {title: removing.title || t('quiz.thisQuiz')})}
         </ConfirmDialog>
       ) : null}
     </>
@@ -167,18 +169,18 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
     <>
       <header className="lb-ph">
         <div className="lb-pht">
-          <h1 className="lb-h1">Quiz</h1>
-          <p className="lb-lbl">Practice from this note. Your cards are not used.</p>
+          <h1 className="lb-h1">{t('quiz.title')}</h1>
+          <p className="lb-lbl">{t('quiz.practiceLead')}</p>
         </div>
         {onGenerate ? (
           <>
             <button className={`lb-btn${empty ? ' p' : ''}`} type="button" onClick={() => onGenerate('general')}>
               <Icon name="sparkle" small />
-              Create quiz
+              {t('quiz.createQuiz')}
             </button>
             <button className="lb-btn" type="button" disabled={checkingENEM} onClick={() => void createENEM()}>
               <Icon name="sparkle" small />
-              Create ENEM quiz
+              {t('quiz.createEnemQuiz')}
             </button>
           </>
         ) : null}
@@ -187,22 +189,20 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       <section className="lb-qsec" aria-labelledby={quizzesId}>
         <div className="lb-hsh">
           <h2 className="lb-h2" id={quizzesId}>
-            Quizzes
+            {t('quiz.quizzes')}
           </h2>
           <button className="lb-btn g" type="button" onClick={() => setDialog('new')}>
             <Icon name="plus" small />
-            New quiz
+            {t('quiz.newQuiz')}
           </button>
         </div>
         {loading ? (
           <p className="lb-lbl" role="status">
-            Loading quizzes…
+            {t('quiz.loadingQuizzes')}
           </p>
         ) : empty ? (
           <div className="lb-qzl">
-            <p className="lb-lbl lb-qempty">
-              No quizzes yet. Write one yourself with New quiz, or have the AI create one from this note.
-            </p>
+            <p className="lb-lbl lb-qempty">{t('quiz.noQuizzes')}</p>
           </div>
         ) : (
           <ul className="lb-qzl">
@@ -210,7 +210,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
               <li key={quiz.id}>
                 <div className="lb-qzt">
                   <b>
-                    {quiz.title || 'Untitled quiz'}
+                    {quiz.title || t('quiz.untitledQuiz')}
                     {quiz.kind === 'enem' ? <span className="lb-fctag">ENEM</span> : null}
                   </b>
                   <span className="lb-lbl">
@@ -221,19 +221,19 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
                   <button
                     className="lb-btn"
                     type="button"
-                    aria-label={`Start quiz: ${quiz.title}`}
+                    aria-label={t('quiz.startQuizNamed', {title: quiz.title})}
                     disabled={quiz.itemCount === 0}
-                    title={quiz.itemCount === 0 ? 'Add a question first' : undefined}
+                    title={quiz.itemCount === 0 ? t('quiz.addQuestionFirst') : undefined}
                     onClick={() => onRun({kind: 'quiz', quizId: quiz.id})}
                   >
                     <Icon name="quiz" small />
-                    Start
+                    {t('quiz.start')}
                   </button>
                   <button
                     className="lb-ib"
                     type="button"
-                    aria-label={`Edit quiz: ${quiz.title}`}
-                    title="Edit quiz"
+                    aria-label={t('quiz.editQuizNamed', {title: quiz.title})}
+                    title={t('quiz.editQuiz')}
                     onClick={() => setEditingId(quiz.id)}
                   >
                     <Icon name="pencil" small />
@@ -241,8 +241,8 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
                   <button
                     className="lb-ib del"
                     type="button"
-                    aria-label={`Delete quiz: ${quiz.title}`}
-                    title="Delete quiz"
+                    aria-label={t('quiz.deleteQuizNamed', {title: quiz.title})}
+                    title={t('quiz.deleteQuiz')}
                     onClick={() => setDialog({remove: {id: quiz.id, title: quiz.title}})}
                   >
                     <Icon name="trash" small />
@@ -254,7 +254,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
         )}
         <button className="lb-ln" type="button" onClick={() => onRun({kind: 'offline'})}>
           <Icon name="bolt" small />
-          Quick quiz: fill in the blanks
+          {t('quiz.quickQuiz')}
         </button>
         <ENEMQuizSection generation={enemGeneration} loading={false} onStartQuiz={() => onRun({kind: 'enem'})} />
       </section>
@@ -262,17 +262,22 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       {attempts.length > 0 ? (
         <section className="lb-qsec" aria-labelledby={attemptsId}>
           <h2 className="lb-h2" id={attemptsId}>
-            Past attempts
+            {t('quiz.pastAttempts')}
           </h2>
           <ul className="lb-rl">
             {attempts.map((attempt) => {
-              const title = titles.get(attempt.quizId) || 'Quiz';
+              const title = titles.get(attempt.quizId) || t('quiz.quizFallback');
               const date = shortDate(attempt.completedAt);
               return (
                 <li key={attempt.id}>
                   <button
                     type="button"
-                    aria-label={`${attempt.score} out of ${attempt.total}, ${title}${date ? `, ${date}` : ''}`}
+                    aria-label={t('quiz.attemptLabel', {
+                      score: attempt.score,
+                      total: attempt.total,
+                      title,
+                      date: date ? `, ${date}` : '',
+                    })}
                     onClick={() => onRun({kind: 'result', attemptId: attempt.id})}
                   >
                     <span className="lb-qsco">
@@ -300,6 +305,7 @@ function NewQuizDialog({
   onCreate: (title: string) => Promise<string | void>;
   onClose: () => void;
 }) {
+  const t = useT();
   const id = useId();
   const [title, setTitle] = useState('');
   const [error, setError] = useState('');
@@ -309,7 +315,7 @@ function NewQuizDialog({
     if (busy) return;
     const next = title.trim();
     if (!next) {
-      setError('Give the quiz a title.');
+      setError(translate('quiz.giveTitle'));
       return;
     }
     setBusy(true);
@@ -322,19 +328,25 @@ function NewQuizDialog({
     <Modal labelledBy={`${id}-title`} onClose={onClose} onSubmit={() => void submit()}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={`${id}-title`}>
-          New quiz
+          {t('quiz.newQuiz')}
         </h2>
-        <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
       <div className="lb-field">
-        <label htmlFor={`${id}-name`}>Title</label>
+        <label htmlFor={`${id}-name`}>{t('quiz.titleField')}</label>
         <input
           className="lb-in"
           id={`${id}-name`}
           type="text"
-          placeholder="Cell respiration, chapter 3"
+          placeholder={t('quiz.titlePlaceholder')}
           data-autofocus
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : `${id}-hint`}
@@ -351,16 +363,16 @@ function NewQuizDialog({
           </p>
         ) : (
           <p className="lb-lbl" id={`${id}-hint`}>
-            You write the questions next: multiple choice or typed answer.
+            {t('quiz.writeNext')}
           </p>
         )}
       </div>
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit" disabled={busy}>
-          Create quiz
+          {t('quiz.createQuiz')}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </Modal>

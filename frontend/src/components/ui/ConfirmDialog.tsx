@@ -1,6 +1,7 @@
 import {useId, useState} from 'react';
 import type {ReactNode} from 'react';
 import type {IconName} from './Icon';
+import {useT} from '../../i18n';
 import {Icon} from './Icon';
 import {Modal} from './Modal';
 
@@ -16,6 +17,7 @@ type ConfirmDialogProps = {
 
 /** Asks before something that cannot be undone. Focus starts on Cancel. */
 export function ConfirmDialog({title, children, confirmLabel, icon, onConfirm, onClose}: ConfirmDialogProps) {
+  const t = useT();
   const titleId = useId();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,7 @@ export function ConfirmDialog({title, children, confirmLabel, icon, onConfirm, o
           {confirmLabel}
         </button>
         <button className="lb-btn g" type="button" data-autofocus onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </Modal>

@@ -1,6 +1,6 @@
 import {useId, useState} from 'react';
+import {useT} from '../../i18n';
 import type {NotePlacement} from '../../lib/notebooks';
-import {LOOSE_NOTES} from '../../lib/notebooks';
 import type {NoteSummary} from '../types';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
@@ -19,6 +19,7 @@ type NotePickerDialogProps = {
 
 /** Flashcards belong to a note, so a card made from Study first asks which one. */
 export function NotePickerDialog({title, hint, action, notes, placements, onPick, onClose}: NotePickerDialogProps) {
+  const t = useT();
   const [noteId, setNoteId] = useState(notes[0]?.id ?? 0);
   const titleId = useId();
   const fieldId = useId();
@@ -29,12 +30,18 @@ export function NotePickerDialog({title, hint, action, notes, placements, onPick
         <h2 className="lb-h2" id={titleId}>
           {title}
         </h2>
-        <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
       <div className="lb-field">
-        <label htmlFor={fieldId}>Note</label>
+        <label htmlFor={fieldId}>{t('study.note')}</label>
         <select
           className="lb-in"
           id={fieldId}
@@ -44,7 +51,7 @@ export function NotePickerDialog({title, hint, action, notes, placements, onPick
         >
           {notes.map((note) => (
             <option key={note.id} value={note.id}>
-              {note.title} · {placements.get(note.id)?.title ?? LOOSE_NOTES}
+              {note.title} · {placements.get(note.id)?.title ?? t('common.looseNotes')}
             </option>
           ))}
         </select>
@@ -55,7 +62,7 @@ export function NotePickerDialog({title, hint, action, notes, placements, onPick
           {action}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </Modal>

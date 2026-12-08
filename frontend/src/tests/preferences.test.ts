@@ -1,21 +1,31 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {applyTextSize, initialTheme, loadPreferences, saveTextSize} from '../lib/preferences';
 
-const mocks = vi.hoisted(() => ({getPreferences: vi.fn(), setTextSize: vi.fn()}));
+const mocks = vi.hoisted(() => ({getPreferences: vi.fn(), setTextSize: vi.fn(), systemLanguage: vi.fn()}));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   GetPreferences: mocks.getPreferences,
   SetInterfaceLanguage: vi.fn(),
   SetTextSizePreference: mocks.setTextSize,
   SetThemePreference: vi.fn(),
+  SystemInterfaceLanguage: mocks.systemLanguage,
 }));
 
+beforeEach(() => {
+  mocks.systemLanguage.mockResolvedValue('');
+});
 afterEach(() => vi.clearAllMocks());
 
 describe('installation preferences', () => {
   it('reports the first launch only when the saved flag says so', async () => {
     mocks.getPreferences.mockResolvedValue({setupCompleted: false, theme: '', language: ''});
-    expect(await loadPreferences()).toEqual({setupCompleted: false, theme: '', language: 'en', textSize: 'medium'});
+    expect(await loadPreferences()).toEqual({
+      setupCompleted: false,
+      theme: '',
+      language: 'auto',
+      systemLanguage: '',
+      textSize: 'medium',
+    });
 
     mocks.getPreferences.mockResolvedValue({
       setupCompleted: true,
@@ -27,6 +37,7 @@ describe('installation preferences', () => {
       setupCompleted: true,
       theme: 'light',
       language: 'pt-BR',
+      systemLanguage: '',
       textSize: 'large',
     });
   });
@@ -42,9 +53,15 @@ describe('installation preferences', () => {
   });
 
   it('opens the first run on Light paper and keeps Dark desk for installs from before themes were saved', () => {
-    expect(initialTheme({setupCompleted: false, theme: '', language: 'en', textSize: 'medium'})).toBe('light');
-    expect(initialTheme({setupCompleted: true, theme: '', language: 'en', textSize: 'medium'})).toBe('dark');
-    expect(initialTheme({setupCompleted: true, theme: 'light', language: 'en', textSize: 'medium'})).toBe('light');
+    expect(
+      initialTheme({setupCompleted: false, theme: '', language: 'auto', systemLanguage: '', textSize: 'medium'}),
+    ).toBe('light');
+    expect(
+      initialTheme({setupCompleted: true, theme: '', language: 'auto', systemLanguage: '', textSize: 'medium'}),
+    ).toBe('dark');
+    expect(
+      initialTheme({setupCompleted: true, theme: 'light', language: 'en', systemLanguage: '', textSize: 'medium'}),
+    ).toBe('light');
   });
 
   it('reads an unknown or missing text size as medium', async () => {
@@ -61,5 +78,24 @@ describe('installation preferences', () => {
 
     saveTextSize('small');
     await vi.waitFor(() => expect(mocks.setTextSize).toHaveBeenCalledWith('small'));
+  });
+});
+
+describe('interface language preference', () => {
+  it('reads the language the computer reports next to the saved choice', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'auto', textSize: 'medium'});
+    mocks.systemLanguage.mockResolvedValue('pt-BR');
+    expect(await loadPreferences()).toMatchObject({language: 'auto', systemLanguage: 'pt-BR'});
+  });
+
+  it('keeps loading preferences when the computer cannot name its language', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'en', textSize: 'medium'});
+    mocks.systemLanguage.mockRejectedValue(new Error('not available'));
+    expect(await loadPreferences()).toMatchObject({language: 'en', systemLanguage: ''});
+  });
+
+  it('reads a language it does not know as Auto', async () => {
+    mocks.getPreferences.mockResolvedValue({setupCompleted: true, theme: 'dark', language: 'fr', textSize: 'medium'});
+    expect((await loadPreferences()).language).toBe('auto');
   });
 });

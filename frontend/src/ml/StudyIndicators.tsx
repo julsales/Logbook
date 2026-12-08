@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import {StudyIndicators as fetchStudyIndicators} from '../../wailsjs/go/main/App';
+import {useT} from '../i18n';
 import {areaLabel} from './enemQuestions';
 import {flashcardSurface} from '../components/studyClasses';
 import {MLBadge} from './MLBadge';
@@ -57,6 +58,7 @@ const head = 'px-3 py-2 text-left text-[0.625rem] font-semibold uppercase tracki
 
 /** RF12: learner indicators per ENEM area over the student's real use. Hidden until the ENEM model is downloaded. */
 export function StudyIndicators() {
+  const t = useT();
   const {installed} = useENEMModel();
   const [report, setReport] = useState<StudyReport | null>(null);
 
@@ -80,16 +82,16 @@ export function StudyIndicators() {
 
   const {fsrs} = report;
   return (
-    <section className={`${flashcardSurface} w-full max-w-[640px]`} aria-label="Study indicators">
-      <p className="m-0 mb-3 flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">ENEM progress · real use <MLBadge /></p>
+    <section className={`${flashcardSurface} w-full max-w-[640px]`} aria-label={t('ml.indicators')}>
+      <p className="m-0 mb-3 flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t('ml.indicatorsTitle')} <MLBadge /></p>
       {report.areas.length > 0 ? (
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-[var(--border)]">
-              <th className={head} scope="col">Area</th>
-              <th className={head} scope="col" title="Share of reviews recalled">Retention</th>
-              <th className={head} scope="col" title="Mean FSRS recall probability right now">Retrievability</th>
-              <th className={head} scope="col" title="Correct answers on ENEM quiz questions">Quiz accuracy</th>
+              <th className={head} scope="col">{t('ml.area')}</th>
+              <th className={head} scope="col" title={t('ml.retentionTitle')}>{t('ml.retention')}</th>
+              <th className={head} scope="col" title={t('ml.retrievabilityTitle')}>{t('ml.retrievability')}</th>
+              <th className={head} scope="col" title={t('ml.quizAccuracyTitle')}>{t('ml.quizAccuracy')}</th>
             </tr>
           </thead>
           <tbody>
@@ -97,7 +99,7 @@ export function StudyIndicators() {
               <tr className="border-b border-[var(--border)] last:border-b-0" key={area.area}>
                 <th className={`${cell} text-left font-semibold`} scope="row">{areaLabel(area.area)}</th>
                 <td className={cell}>{percent(area.retention, area.reviews)}<span className="text-[var(--text-muted)]"> · {area.reviews}</span></td>
-                <td className={cell}>{percent(area.meanRetrievability, area.reviews)}<span className="text-[var(--text-muted)]"> · {area.cards} cards</span></td>
+                <td className={cell}>{percent(area.meanRetrievability, area.reviews)}<span className="text-[var(--text-muted)]"> · {t('ml.cardsCount', {count: area.cards})}</span></td>
                 <td className={cell}>{percent(area.quizAccuracy, area.quizAnswered)}<span className="text-[var(--text-muted)]"> · {area.quizAnswered}</span></td>
               </tr>
             ))}
@@ -106,8 +108,13 @@ export function StudyIndicators() {
       ) : null}
       <p className="m-0 mt-3 text-[0.75rem] text-[var(--text-secondary)]">
         {fsrs.reviews > 0
-          ? `FSRS log loss ${fsrs.logLoss.toFixed(3)} vs constant ${fsrs.constantLogLoss.toFixed(3)} over ${fsrs.reviews} repeated review${fsrs.reviews === 1 ? '' : 's'}${fsrs.logLoss < fsrs.constantLogLoss ? ' — FSRS predicts better' : ''}.`
-          : 'FSRS log loss needs cards reviewed more than once.'}
+          ? t('ml.fsrsLoss', {
+              logLoss: fsrs.logLoss.toFixed(3),
+              constantLogLoss: fsrs.constantLogLoss.toFixed(3),
+              count: fsrs.reviews,
+              better: fsrs.logLoss < fsrs.constantLogLoss ? t('ml.fsrsBetter') : '',
+            })
+          : t('ml.fsrsNeeds')}
       </p>
     </section>
   );

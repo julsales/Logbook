@@ -3,7 +3,7 @@
  * renders in a plain browser. It runs inside the page before the app loads,
  * so it must not use anything from outside its own body.
  *
- * @param {{theme: 'light' | 'dark', firstRun?: boolean, empty?: boolean, ai?: boolean, quizzes?: boolean}} scenario
+ * @param {{theme: 'light' | 'dark', language?: 'en' | 'pt-BR', firstRun?: boolean, empty?: boolean, ai?: boolean, quizzes?: boolean}} scenario
  */
 export function installStubs(scenario) {
   const firstRun = Boolean(scenario.firstRun);
@@ -397,7 +397,13 @@ export function installStubs(scenario) {
       return finishedAttempt(id, '2026-11-03T10:00:00Z');
     },
     // The largest note text, so a sheet is measured where it has the least room.
-    GetPreferences: async () => ({setupCompleted: !firstRun, theme: scenario.theme, language: 'en', textSize: 'large'}),
+    GetPreferences: async () => ({
+      setupCompleted: !firstRun,
+      theme: scenario.theme,
+      language: scenario.language ?? 'en',
+      textSize: 'large',
+    }),
+    SystemInterfaceLanguage: async () => '',
     OpenDefaultWorkspace: async () => {
       if (!hasWorkspace) throw new Error('workspace is not open');
       return {Name: 'My study notes'};

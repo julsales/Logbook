@@ -1,5 +1,6 @@
+import {t} from '../i18n';
 import type {NotebookColor} from './notebooks';
-import {LOOSE_NOTES, countLabel, normalizeNotebook} from './notebooks';
+import {looseNotes, normalizeNotebook} from './notebooks';
 
 /** One row of the trash: a deleted note, or a notebook with everything in it. */
 export type TrashItem = {
@@ -39,7 +40,7 @@ export function normalizeTrashItem(raw: RawItem): TrashItem {
   return {
     id: raw.id ?? 0,
     kind: raw.kind === 'notebook' ? 'notebook' : 'note',
-    name: raw.name || 'Untitled',
+    name: raw.name || t('common.untitled'),
     notebook: raw.notebook ?? '',
     section: raw.section ?? '',
     color: normalizeNotebook({color: raw.color}).color,
@@ -54,7 +55,7 @@ export function normalizeRestored(raw: RawRestored): RestoredItem {
   return {
     itemId: raw.itemId ?? 0,
     kind: raw.kind === 'notebook' ? 'notebook' : 'note',
-    name: raw.name || 'Untitled',
+    name: raw.name || t('common.untitled'),
     notebook: raw.notebook ?? '',
     section: raw.section ?? '',
     noteIds: raw.noteIds ?? [],
@@ -64,13 +65,13 @@ export function normalizeRestored(raw: RawRestored): RestoredItem {
 
 /** "Biology › Cells", "Biology", or "Loose notes". */
 export function placeLabel(notebook: string, section = ''): string {
-  if (!notebook) return LOOSE_NOTES;
+  if (!notebook) return looseNotes();
   return section ? `${notebook} › ${section}` : notebook;
 }
 
 /** What the toast says after notes went to the trash. */
 export function trashedNotesLabel(count: number): string {
-  return count === 1 ? 'Note moved to trash' : `${count} notes moved to trash`;
+  return t('trash.notesTrashed', {count});
 }
 
 const DAY_MS = 86400000;
@@ -86,23 +87,23 @@ export function daysLeft(purgeAt: string, now = new Date()): number | undefined 
 export function purgeLabel(purgeAt: string, now = new Date()): string {
   const days = daysLeft(purgeAt, now);
   if (days === undefined) return '';
-  return days === 0 ? 'Deleted forever today' : `Deleted forever in ${countLabel(days, 'day')}`;
+  return days === 0 ? t('trash.purgeToday') : t('trash.purgeIn', {count: days});
 }
 
 /** Says where restored items went, and the new name of a notebook that was renamed. */
 export function restoredLabel(restored: RestoredItem[]): string {
-  if (restored.length === 0) return 'Nothing was restored';
+  if (restored.length === 0) return t('trash.nothingRestored');
   const renamed = restored
     .filter((item) => item.kind === 'notebook' && item.renamed)
-    .map((item) => `${item.name} renamed to ${item.notebook}`);
+    .map((item) => t('trash.renamedTo', {name: item.name, final: item.notebook}));
   if (restored.length > 1) {
-    return [`Restored ${restored.length} items`, ...renamed].join(' · ');
+    return [t('trash.restoredMany', {count: restored.length}), ...renamed].join(' · ');
   }
   const [item] = restored;
   if (item.kind === 'notebook') {
     return item.renamed
-      ? `Restored ${item.name}, renamed to ${item.notebook}`
-      : `Restored ${item.notebook || item.name}`;
+      ? t('trash.restoredNotebookRenamed', {name: item.name, final: item.notebook})
+      : t('trash.restoredNotebook', {name: item.notebook || item.name});
   }
-  return `Restored ${item.name} to ${placeLabel(item.notebook, item.section)}`;
+  return t('trash.restoredNote', {name: item.name, place: placeLabel(item.notebook, item.section)});
 }

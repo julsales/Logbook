@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {OllamaVersionStatus} from '../../wailsjs/go/main/App';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
+import {useT} from '../i18n';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {Dialog} from './Dialog';
 import {primaryButton, secondaryButton} from './classes';
@@ -16,6 +17,7 @@ type VersionStatus = {
 // Asks the user to update a system Ollama that is older than the app
 // supports. The app keeps using it; it never switches to its own Ollama.
 export function OllamaUpdateDialog() {
+  const t = useT();
   const [status, setStatus] = useState<VersionStatus | null>(null);
   const [dismissed, setDismissed] = useState(false);
   // An ollama:version event is newer than the status read on mount, which
@@ -53,17 +55,16 @@ export function OllamaUpdateDialog() {
   }
 
   return (
-    <Dialog title="Update Ollama" open={open} onClose={() => setDismissed(true)}>
+    <Dialog title={t('ai.updateOllamaTitle')} open={open} onClose={() => setDismissed(true)}>
       <p className="m-0 mb-4 text-[0.8125rem] leading-snug text-[var(--text-secondary)]">
-        Logbook is using the Ollama already installed on this computer, version {status?.version}.
-        It needs version {status?.minimum} or newer, so some models or features may not work.
+        {t('ai.updateOllamaBody', {version: status?.version ?? '', minimum: status?.minimum ?? ''})}
       </p>
       <div className="flex justify-end gap-2">
         <button className={secondaryButton} type="button" onClick={() => setDismissed(true)}>
-          Not now
+          {t('ai.notNow')}
         </button>
         <button className={primaryButton} type="button" onClick={openDownload}>
-          Update Ollama
+          {t('ai.updateOllama')}
         </button>
       </div>
     </Dialog>

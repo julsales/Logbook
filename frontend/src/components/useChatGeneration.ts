@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {CancelOperation} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {t} from '../i18n';
 
 type Status = 'idle' | 'starting' | 'generating' | 'stopping';
 type Terminal = {kind: 'done' | 'error' | 'operation'; message?: string};
@@ -28,7 +29,7 @@ export function useChatGeneration(scope: string) {
       if (current.current !== run || run.done || run.abandoned) return;
       run.stopping = false;
       setStatus('generating');
-      setError('Could not stop generation. Try again.');
+      setError(t('chat.stopGenerationFailed'));
     });
   }, []);
 

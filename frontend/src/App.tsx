@@ -37,7 +37,7 @@ import {TrashPage} from './components/trash/TrashPage';
 import {useLibraryActions} from './components/trash/useLibraryActions';
 import {Loading, Skeleton} from './components/ui/Skeleton';
 import {Toast} from './components/ui/Toast';
-import type {ToastMessage} from './components/ui/Toast';
+import type {ToastMessage, ToastText} from './components/ui/Toast';
 import {Today} from './components/today/Today';
 import {useDueCards} from './components/today/useDueCards';
 import {useModelDownload} from './components/today/useModelDownload';
@@ -54,12 +54,15 @@ import {Titlebar} from './components/Titlebar';
 import {WorkspaceGate} from './components/WorkspaceGate';
 import type {AppView, Note, NoteSummary, Tag, Theme} from './components/types';
 import {isWritableFileStatus} from './components/types';
+import {fileStatusLabel, t as translate, useT} from './i18n';
+import type {LanguagePreference, MessageKey, Params} from './i18n';
 import {errorMessage} from './lib/errors';
 import {onWailsEvent} from './lib/wailsEvents';
 import {WORKSPACE_ERROR, isFirstUseWorkspaceError, workspaceErrorCode} from './lib/workspaceErrors';
 import {CHAT_MODEL_INSTALL_EVENT} from './lib/chatModel';
 import {emitWorkspaceOpened} from './lib/workspaceEvents';
 import {
+  applyLanguagePreference,
   applyTextSize,
   cachedTheme,
   initialTheme,
@@ -70,7 +73,7 @@ import {
 } from './lib/preferences';
 import type {TextSize} from './lib/preferences';
 import type {Notebook, NotebookColor, NotePlacement} from './lib/notebooks';
-import {countLabel, notebookTitle, placementsByNote} from './lib/notebooks';
+import {notebookTitle, placementsByNote} from './lib/notebooks';
 
 type ImportProgressState = {
   current: number;
@@ -97,8 +100,10 @@ type PendingSave = {
 };
 
 function App() {
+  const t = useT();
   const [theme, setTheme] = useState<Theme>(cachedTheme);
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState<LanguagePreference>('auto');
+  const systemLanguage = useRef('');
   const [textSize, setTextSize] = useState<TextSize>('medium');
   // The setup belongs to the first launch ever. Once it starts it stays up
   // until it ends, even though a workspace appears halfway through it.
@@ -116,7 +121,8 @@ function App() {
   const [sourceFilter, setSourceFilter] = useState('all');
   const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // A notice keeps its message key, not the sentence, so it follows a language change.
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [loadingNote, setLoadingNote] = useState(false);
   /** False until the note list was read once: until then a screen is loading, not empty. */
   const [notesLoaded, setNotesLoaded] = useState(false);
@@ -183,6 +189,8 @@ function App() {
       if (!active) return;
       setTheme(initialTheme(preferences));
       setLanguage(preferences.language);
+      systemLanguage.current = preferences.systemLanguage;
+      applyLanguagePreference(preferences.language, preferences.systemLanguage);
       setTextSize(preferences.textSize);
       const state = await bootstrapWorkspace();
       if (!active) return;
@@ -212,8 +220,9 @@ function App() {
     applyTextSize(textSize);
   }, [textSize]);
 
-  function changeLanguage(code: string) {
+  function changeLanguage(code: LanguagePreference) {
     setLanguage(code);
+    applyLanguagePreference(code, systemLanguage.current);
     saveLanguage(code);
   }
 
@@ -278,14 +287,14 @@ function App() {
       setImportProgress({
         current: payload.imported,
         currentFile: '',
-        message: `Imported ${payload.imported} notes`,
+        message: translate('app.imported', {count: payload.imported}),
         total: payload.imported,
         visible: false,
       });
       void refreshNotes();
     });
     const unsubscribeError = onWailsEvent<{message: string}>('import:error', (payload) => {
-      setBannerError(payload.message || 'Import failed.');
+      setBannerError(payload.message || translate('app.importFailed'));
       setImportProgress({
         current: 0,
         currentFile: '',
@@ -306,13 +315,15 @@ function App() {
     transitionWorkspace('checking');
     try {
       const ws = await OpenDefaultWorkspace();
-      setWorkspaceName((ws as {Name?: string; name?: string}).Name ?? (ws as {name?: string}).name ?? 'Workspace');
+      setWorkspaceName(
+        (ws as {Name?: string; name?: string}).Name ?? (ws as {name?: string}).name ?? translate('app.workspace'),
+      );
       transitionWorkspace('open');
       setBannerError(null);
       await refreshNotes(false);
       return 'open';
     } catch (err) {
-      const message = errorMessage(err, 'Could not open workspace.');
+      const message = errorMessage(err, translate('app.openWorkspaceFailed'));
       if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         setWorkspaceName('');
@@ -336,7 +347,7 @@ function App() {
       }
       // The shelf settles too, so no screen waits for it forever.
       void shelf.refresh();
-      const message = errorMessage(err, 'Could not load notes.');
+      const message = errorMessage(err, translate('app.loadNotesFailed'));
       if (isFirstUseWorkspaceError(err)) {
         transitionWorkspace('none');
         return;
@@ -348,36 +359,36 @@ function App() {
   }
 
   function focusAfterLeavingNoteList() {
-    const title = document.querySelector<HTMLElement>('[aria-label="Note title"]');
+    const title = document.querySelector<HTMLElement>(`[aria-label="${translate('common.noteTitle')}"]`);
     if (title) {
       title.focus();
       return;
     }
     const selectedTab = document.querySelector<HTMLElement>(
-      '[aria-label="Note views"] [role="tab"][aria-selected="true"]',
+      `[aria-label="${translate('common.noteViews')}"] [role="tab"][aria-selected="true"]`,
     );
     if (selectedTab) {
       selectedTab.focus();
       return;
     }
-    document.querySelector<HTMLElement>('[aria-label="Notes"]')?.focus();
+    document.querySelector<HTMLElement>(`[aria-label="${translate('common.notes')}"]`)?.focus();
   }
 
   function moveFocusOutOfNoteList() {
-    const list = document.querySelector('[aria-label="Note list"]');
+    const list = document.querySelector(`[aria-label="${translate('common.noteList')}"]`);
     const active = document.activeElement;
     if (!(list && active instanceof Node && list.contains(active))) return;
     window.setTimeout(focusAfterLeavingNoteList, 0);
   }
 
   function closeNoteList() {
-    const list = document.querySelector('[aria-label="Note list"]');
+    const list = document.querySelector(`[aria-label="${translate('common.noteList')}"]`);
     const active = document.activeElement;
     const insideList = !!(list && active instanceof Node && list.contains(active));
     setNoteListOpen(false);
     if (!insideList) return;
     window.setTimeout(() => {
-      document.querySelector<HTMLElement>('[aria-label="Notes"]')?.focus();
+      document.querySelector<HTMLElement>(`[aria-label="${translate('common.notes')}"]`)?.focus();
     }, 0);
   }
 
@@ -385,15 +396,13 @@ function App() {
     if (selectedNote && noteSignature(selectedNote) !== lastPersistedNote.current) {
       if (!isWritableFileStatus(selectedNote.fileStatus)) {
         setSaveState('error');
-        setBannerError(
-          `Could not switch notes: the current note file is ${selectedNote.fileStatus.replaceAll('_', ' ')}.`,
-        );
+        setBannerError(t('app.switchBlocked', {status: fileStatusLabel(selectedNote.fileStatus)}));
         return;
       }
       try {
         await persistNoteNow(selectedNote);
       } catch (err) {
-        setBannerError(errorMessage(err, 'Could not save the previous note before switching.'));
+        setBannerError(errorMessage(err, t('app.saveBeforeSwitchFailed')));
         return;
       }
     }
@@ -413,11 +422,15 @@ function App() {
         moveFocusOutOfNoteList();
         setNoteListOpen(false);
       }
-      setBannerError(isWritableFileStatus(note.fileStatus) ? null : `Note is ${note.fileStatus.replaceAll('_', ' ')}.`);
+      setBannerError(
+        isWritableFileStatus(note.fileStatus)
+          ? null
+          : t('app.noteIsStatus', {status: fileStatusLabel(note.fileStatus)}),
+      );
     } catch (err) {
       if (loadID !== noteLoadGen.current) return;
       setLoadingNote(false);
-      setBannerError(errorMessage(err, 'Could not open note.'));
+      setBannerError(errorMessage(err, t('app.openNoteFailed')));
     }
   }
 
@@ -444,7 +457,7 @@ function App() {
   }
 
   /** Shows the toast; its action runs once and takes the toast away. */
-  function notify(text: string, action?: {label: string; run: () => void}) {
+  function notify(text: ToastText, action?: {label: ToastText; run: () => void}) {
     toastSeq.current += 1;
     setToast({
       id: toastSeq.current,
@@ -519,8 +532,8 @@ function App() {
     try {
       const created = normalizeNote(
         target?.notebook
-          ? await CreateNoteInNotebook(target.notebook, target.section, 'Untitled', '')
-          : await CreateNote('Untitled', ''),
+          ? await CreateNoteInNotebook(target.notebook, target.section, t('common.untitled'), '')
+          : await CreateNote(t('common.untitled'), ''),
       );
       setSelectedNote(created);
       setAppView('notes');
@@ -532,7 +545,7 @@ function App() {
       setBannerError(null);
       await refreshNotes();
     } catch (err) {
-      setBannerError(errorMessage(err, 'Could not create note. Open or create a workspace first.'));
+      setBannerError(errorMessage(err, t('app.createNoteFailed')));
     }
   }
 
@@ -578,7 +591,7 @@ function App() {
       await shelf.refresh();
       return {name: created.name};
     } catch (err) {
-      return {error: errorMessage(err, 'Could not create the notebook.')};
+      return {error: errorMessage(err, t('app.createNotebookFailed'))};
     }
   }
 
@@ -628,7 +641,7 @@ function App() {
       setNotebookDialog(null);
       await refreshNotes();
     } catch (err) {
-      return errorMessage(err, 'Could not save the notebook.');
+      return errorMessage(err, t('app.saveNotebookFailed'));
     }
   }
 
@@ -643,11 +656,12 @@ function App() {
     try {
       const exported = await ExportNotebook(notebook.name);
       if (!exported?.folder) return;
-      setNotice(
-        `Exported ${countLabel(exported.notes, 'note')} from ${notebookTitle(notebook)} to ${exported.folder}.`,
-      );
+      setNotice({
+        key: 'app.exported',
+        params: {count: exported.notes, notebook: notebookTitle(notebook), folder: exported.folder},
+      });
     } catch (err) {
-      setBannerError(errorMessage(err, 'Could not export the notebook.'));
+      setBannerError(errorMessage(err, t('app.exportNotebookFailed')));
     }
   }
 
@@ -656,7 +670,7 @@ function App() {
       await CreateNotebookSection(notebook.name, name);
       await shelf.refresh();
     } catch (err) {
-      return errorMessage(err, 'Could not add the section.');
+      return errorMessage(err, t('app.addSectionFailed'));
     }
   }
 
@@ -669,7 +683,7 @@ function App() {
     } catch (err) {
       if (loadID !== tagLoadGen.current) return;
       setSelectedTags([]);
-      setBannerError(errorMessage(err, 'Could not load tags.'));
+      setBannerError(errorMessage(err, t('app.loadTagsFailed')));
     }
   }
 
@@ -680,7 +694,7 @@ function App() {
       await AttachTag(selectedNote.id, tag.id);
       setSelectedTags((current) => (current.some((existing) => existing.id === tag.id) ? current : [...current, tag]));
     } catch (err) {
-      setBannerError(errorMessage(err, 'Could not create tag.'));
+      setBannerError(errorMessage(err, t('app.createTagFailed')));
     }
   }
 
@@ -690,7 +704,7 @@ function App() {
       await DetachTag(selectedNote.id, tagID);
       setSelectedTags((current) => current.filter((tag) => tag.id !== tagID));
     } catch (err) {
-      setBannerError(errorMessage(err, 'Could not remove tag.'));
+      setBannerError(errorMessage(err, t('app.removeTagFailed')));
     }
   }
 
@@ -752,8 +766,8 @@ function App() {
             : outcome;
         const message =
           fileStatus === 'missing'
-            ? 'Could not save: the note file is missing from the workspace.'
-            : `Could not save: the note file is ${fileStatus.replaceAll('_', ' ')}.`;
+            ? t('app.saveMissing')
+            : t('app.saveFileStatus', {status: fileStatusLabel(fileStatus)});
         if (isCurrentNote) {
           setSelectedNote((current) => (current?.id === updated.id ? {...current, fileStatus} : current));
           setSaveState('error');
@@ -777,9 +791,7 @@ function App() {
       if (isCurrentNote) {
         setSaveState('saved');
         if (outcome === 'conflict_resolved') {
-          setBannerError(
-            `An external edit was preserved as recovery snapshot ${recoverySnapshot || 'snapshot'}; your latest draft was saved.`,
-          );
+          setBannerError(t('app.conflictPreserved', {snapshot: recoverySnapshot || t('app.snapshot')}));
         } else {
           setBannerError(null);
         }
@@ -789,7 +801,7 @@ function App() {
     } catch (err) {
       if (selectedNoteID.current === note.id) {
         setSaveState('error');
-        setBannerError(errorMessage(err, 'Could not save note.'));
+        setBannerError(errorMessage(err, t('app.saveFailed')));
       }
       throw err;
     }
@@ -947,7 +959,7 @@ function App() {
           />
           <main className="lb-main">
             <ErrorBanner message={bannerError} onDismiss={() => setBannerError(null)} />
-            <NoticeBanner message={notice} onDismiss={() => setNotice(null)} />
+            <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />
             <ImportProgress progress={importProgress} />
             {/* The screen under the open drawer is out of reach, as under a dialog. */}
             <div className="lb-view" ref={viewRef} aria-hidden={noteListOpen ? true : undefined}>
@@ -957,10 +969,10 @@ function App() {
                   theme={theme}
                   workspaceLabel={
                     workspaceState === 'open'
-                      ? workspaceName || 'Workspace'
+                      ? workspaceName || t('app.workspace')
                       : workspaceState === 'checking'
-                        ? 'Opening workspace…'
-                        : 'No workspace open'
+                        ? t('app.openingWorkspace')
+                        : t('app.noWorkspace')
                   }
                   language={language}
                   textSize={textSize}
@@ -1072,7 +1084,7 @@ function App() {
                   placement={placements.get(selectedNote.id)}
                   studyRevision={studyRevision}
                   onStartReview={() =>
-                    startReview({label: selectedNote.title || 'this note', noteIds: [selectedNote.id]})
+                    startReview({label: selectedNote.title || t('common.thisNote'), noteIds: [selectedNote.id]})
                   }
                   newCardRequested={newCardNoteId === selectedNote.id}
                   onNewCardOpened={() => setNewCardNoteId(null)}
@@ -1166,17 +1178,14 @@ function App() {
       <OllamaUpdateDialog />
       {workspaceState === 'error' ? (
         <div className="lb-scrim">
-          <div className="lb-dlg" role="alertdialog" aria-label="Workspace error">
-            <p className="m-0">{bannerError || 'Could not open workspace.'}</p>
+          <div className="lb-dlg" role="alertdialog" aria-label={t('app.workspaceError')}>
+            <p className="m-0">{bannerError || t('app.openWorkspaceFailed')}</p>
             {workspaceErrorCode(bannerError ?? '') === WORKSPACE_ERROR.FILES_DIR_UNAVAILABLE ? (
-              <p className="lb-lbl">
-                Your workspace database exists, but its Markdown folder is missing or inaccessible. Choose a folder or
-                restore access, then retry.
-              </p>
+              <p className="lb-lbl">{t('app.filesDirUnavailable')}</p>
             ) : null}
             <div className="lb-dlga">
               <button className="lb-btn p" type="button" onClick={() => void bootstrapWorkspace()}>
-                Retry
+                {t('common.retry')}
               </button>
             </div>
           </div>
@@ -1187,26 +1196,30 @@ function App() {
 }
 
 function ErrorBanner({message, onDismiss}: {message: string | null; onDismiss: () => void}) {
+  const t = useT();
   if (!message) return null;
 
   return (
     <div className="lb-banner bad" role="alert">
       <span>{message}</span>
-      <button className="lb-btn g" type="button" aria-label="Dismiss error" onClick={onDismiss}>
-        Dismiss
+      <button className="lb-btn g" type="button" aria-label={t('app.dismissError')} onClick={onDismiss}>
+        {t('common.dismiss')}
       </button>
     </div>
   );
 }
 
-function NoticeBanner({message, onDismiss}: {message: string | null; onDismiss: () => void}) {
-  if (!message) return null;
+type Notice = {key: MessageKey; params?: Params};
+
+function NoticeBanner({notice, onDismiss}: {notice: Notice | null; onDismiss: () => void}) {
+  const t = useT();
+  if (!notice) return null;
 
   return (
     <div className="lb-banner" role="status">
-      <span>{message}</span>
-      <button className="lb-btn g" type="button" aria-label="Dismiss message" onClick={onDismiss}>
-        Dismiss
+      <span>{t(notice.key, notice.params)}</span>
+      <button className="lb-btn g" type="button" aria-label={t('app.dismissMessage')} onClick={onDismiss}>
+        {t('common.dismiss')}
       </button>
     </div>
   );
@@ -1218,13 +1231,14 @@ function countDue(notebook: Notebook, dueNoteIds: number[]): number {
 }
 
 function ImportProgress({progress}: {progress: ImportProgressState | null}) {
+  const t = useT();
   const current = progress?.current ?? 0;
   const total = progress?.total ?? 0;
   const ratio = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
 
   return (
     <div className={`lb-banner py-3 ${progress?.visible ? '' : 'hidden'}`} aria-live="polite">
-      <span className="!flex-none whitespace-nowrap">{progress?.message ?? `Importing ${current} / ${total}`}</span>
+      <span className="!flex-none whitespace-nowrap">{progress?.message ?? t('app.importing', {current, total})}</span>
       <div className="lb-progt">
         <span className="lb-progv" style={{width: `${ratio}%`}} />
       </div>
@@ -1246,9 +1260,10 @@ function sharedPlacement(noteIds: number[], placements: Map<number, NotePlacemen
 
 /** The sheet of a note that is being read from disk: a title and lines on the rules. */
 function NoteLoading() {
+  const t = useT();
   return (
     <div className="lb-nb">
-      <Loading label="Opening note…" className="lb-sheet holes">
+      <Loading label={t('app.openingNote')} className="lb-sheet holes">
         <Skeleton title lines={7} ruled />
       </Loading>
     </div>
@@ -1277,8 +1292,8 @@ function normalizeSummary(summary: {
 }): NoteSummary {
   return {
     id: summary.ID ?? summary.id ?? 0,
-    title: summary.Title ?? summary.title ?? 'Untitled',
-    preview: summary.Preview ?? summary.preview ?? 'Empty note',
+    title: summary.Title ?? summary.title ?? translate('common.untitled'),
+    preview: summary.Preview ?? summary.preview ?? translate('common.emptyNote'),
     updatedAt: summary.UpdatedAt ?? summary.updatedAt ?? '',
     source: summary.Source ?? summary.source ?? 'manual',
     sourcePath: summary.SourcePath ?? summary.sourcePath ?? '',
@@ -1309,7 +1324,7 @@ function normalizeNote(note: {
 }): Note {
   return {
     id: note.ID ?? note.id ?? 0,
-    title: note.Title ?? note.title ?? 'Untitled',
+    title: note.Title ?? note.title ?? translate('common.untitled'),
     bodyMarkdown: note.BodyMarkdown ?? note.bodyMarkdown ?? '',
     source: note.Source ?? note.source ?? 'manual',
     sourcePath: note.SourcePath ?? note.sourcePath ?? '',
@@ -1340,7 +1355,7 @@ function noteSignature(note: Pick<Note, 'id' | 'title' | 'bodyMarkdown'>): strin
 }
 
 function upsertOpenTab(current: OpenNoteTab[], note: Pick<Note, 'id' | 'title'>): OpenNoteTab[] {
-  const title = note.title || 'Untitled';
+  const title = note.title || translate('common.untitled');
   const existing = current.find((tab) => tab.id === note.id);
   if (existing) {
     if (existing.title === title) return current;

@@ -1,6 +1,7 @@
 import {useEffect, useId, useState} from 'react';
+import {useT} from '../../i18n';
 import type {Notebook} from '../../lib/notebooks';
-import {colorClass, countLabel, notebookNotes, notebookTitle, shortDate} from '../../lib/notebooks';
+import {colorClass, notebookNotes, notebookTitle, shortDate} from '../../lib/notebooks';
 import {useSelection} from '../../lib/useSelection';
 import {NoteActionsMenu} from '../note/NoteActionsMenu';
 import type {NoteSummary} from '../types';
@@ -53,6 +54,7 @@ export function NotebookPage({
   onDeleteNotes,
   onAddSection,
 }: NotebookPageProps) {
+  const t = useT();
   const [tab, setTab] = useState(ALL);
   const [adding, setAdding] = useState(false);
   const [sectionName, setSectionName] = useState('');
@@ -87,8 +89,8 @@ export function NotebookPage({
   }
 
   const summary = [
-    countLabel(notebook.noteCount, 'note'),
-    dueCount === undefined ? '' : countLabel(dueCount, 'card due', 'cards due'),
+    t('common.note', {count: notebook.noteCount}),
+    dueCount === undefined ? '' : t('common.cardDue', {count: dueCount}),
   ]
     .filter(Boolean)
     .join(', ');
@@ -98,7 +100,7 @@ export function NotebookPage({
       <div className="lb-page">
         <button className="lb-ln" type="button" onClick={onBack}>
           <Icon name="arrowLeft" small />
-          All notebooks
+          {t('library.allNotebooksBack')}
         </button>
         <header className="lb-ph">
           <div className="lb-pht">
@@ -111,9 +113,9 @@ export function NotebookPage({
           <FavoriteToggle name={title} favorite={notebook.favorite} onToggle={onToggleFavorite} />
           <button className="lb-btn p" type="button" onClick={() => onNewNote(section === ALL ? '' : section)}>
             <Icon name="plus" small />
-            New note
+            {t('library.newNote')}
           </button>
-          <Menu label="More actions">
+          <Menu label={t('library.moreActions')}>
             {(close) => (
               <>
                 {notebook.loose ? null : (
@@ -126,7 +128,7 @@ export function NotebookPage({
                     }}
                   >
                     <Icon name="pencil" small />
-                    Rename notebook
+                    {t('library.notebookRename')}
                   </button>
                 )}
                 <button
@@ -138,7 +140,7 @@ export function NotebookPage({
                   }}
                 >
                   <Icon name="upload" small />
-                  Export notebook
+                  {t('library.exportNotebook')}
                 </button>
                 {notebook.loose ? null : (
                   <button
@@ -150,7 +152,7 @@ export function NotebookPage({
                     }}
                   >
                     <Icon name="trash" small />
-                    Delete notebook
+                    {t('library.deleteNotebook')}
                   </button>
                 )}
               </>
@@ -158,11 +160,14 @@ export function NotebookPage({
           </Menu>
         </header>
 
-        <section className={colorClass(notebook.loose ? 'neutral' : notebook.color)} aria-label={`Notes in ${title}`}>
+        <section
+          className={colorClass(notebook.loose ? 'neutral' : notebook.color)}
+          aria-label={t('library.notesIn', {title})}
+        >
           {notebook.loose ? null : (
-            <div className="lb-dvs" role="tablist" aria-label="Sections">
+            <div className="lb-dvs" role="tablist" aria-label={t('library.sections')}>
               <SectionTab
-                label="All notes"
+                label={t('library.allNotes')}
                 selected={section === ALL}
                 controls={panelId}
                 onSelect={() => setTab(ALL)}
@@ -179,8 +184,8 @@ export function NotebookPage({
               <button
                 className="lb-dvt add"
                 type="button"
-                aria-label="New section"
-                title="New section"
+                aria-label={t('library.newSection')}
+                title={t('library.newSection')}
                 aria-expanded={adding}
                 onClick={() => setAdding((current) => !current)}
               >
@@ -191,7 +196,7 @@ export function NotebookPage({
           <div
             id={panelId}
             role={notebook.loose ? undefined : 'tabpanel'}
-            aria-label={notebook.loose ? undefined : 'Notes'}
+            aria-label={notebook.loose ? undefined : t('library.notesPanel')}
           >
             {adding ? (
               <form
@@ -202,13 +207,13 @@ export function NotebookPage({
                 }}
               >
                 <label className="lb-vh" htmlFor={`${panelId}-section`}>
-                  Section name
+                  {t('library.sectionName')}
                 </label>
                 <input
                   className="lb-in"
                   id={`${panelId}-section`}
                   type="text"
-                  placeholder="Section name"
+                  placeholder={t('library.sectionName')}
                   maxLength={80}
                   autoFocus
                   value={sectionName}
@@ -221,10 +226,10 @@ export function NotebookPage({
                   }}
                 />
                 <button className="lb-btn p" type="submit" disabled={!sectionName.trim()}>
-                  Add section
+                  {t('library.addSection')}
                 </button>
                 <button className="lb-btn g" type="button" onClick={() => setAdding(false)}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 {sectionError ? (
                   <p className="lb-lbl lb-tt2 basis-full" role="alert">
@@ -236,7 +241,7 @@ export function NotebookPage({
             {rows.length === 0 ? (
               <div className={`lb-rl${notebook.loose ? '' : ' dvl'}`}>
                 <p className="lb-lbl lb-rl-empty">
-                  {section === ALL ? 'No notes here yet. New note starts one.' : `No notes in ${section} yet.`}
+                  {section === ALL ? t('library.noNotesYet') : t('library.noNotesInSection', {section})}
                 </p>
               </div>
             ) : (
@@ -260,7 +265,7 @@ export function NotebookPage({
         <SelectionBar selection={selection}>
           <button className="lb-btn" type="button" onClick={() => onMoveNotes(selection.ids, selection.clear)}>
             <Icon name="folder" small />
-            Move to…
+            {t('library.moveTo')}
           </button>
           <button
             className="lb-btn"
@@ -271,7 +276,7 @@ export function NotebookPage({
             }}
           >
             <Icon name="trash" small />
-            Delete
+            {t('common.delete')}
           </button>
         </SelectionBar>
       </div>

@@ -618,6 +618,10 @@ export function SyncBodyTags(arg1, arg2) {
   return window['go']['main']['App']['SyncBodyTags'](arg1, arg2);
 }
 
+export function SystemInterfaceLanguage() {
+  return window['go']['main']['App']['SystemInterfaceLanguage']();
+}
+
 export function TrashNotebook(arg1) {
   return window['go']['main']['App']['TrashNotebook'](arg1);
 }

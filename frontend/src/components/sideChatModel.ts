@@ -1,4 +1,5 @@
 import type {QuizAttempt, QuizQuestion, QuizStart} from './types';
+import {t} from '../i18n';
 
 export type ChatMode = 'ask' | 'explain' | 'socratic';
 
@@ -69,7 +70,7 @@ export function eventToken(payload: ChatEventFields | null | undefined): string 
 }
 
 export function eventErrorMessage(payload: ChatEventFields | null | undefined): string {
-  return String(payload?.message ?? payload?.Message ?? '').trim() || 'Chat failed.';
+  return String(payload?.message ?? payload?.Message ?? '').trim() || t('chat.chatFailed');
 }
 
 export function eventJobId(payload: ChatEventFields | null | undefined): string {
@@ -322,10 +323,10 @@ export function normalizeQuizStart(raw: unknown): QuizStart | null {
 export function actionSelectionError(kind: string, selection: string, noteBody: string): string {
   const trimmedSelection = selection.trim();
   if (kind === ACTION_DRAFT && !trimmedSelection && !noteBody.trim()) {
-    return 'Select text in the note, or add note body, to draft flashcards.';
+    return t('chat.selectForFlashcards');
   }
   if ((kind === ACTION_SUMMARIZE || kind === ACTION_EXPLAIN) && !trimmedSelection) {
-    return 'Select text in the note to use selection actions.';
+    return t('chat.selectForActions');
   }
   return '';
 }

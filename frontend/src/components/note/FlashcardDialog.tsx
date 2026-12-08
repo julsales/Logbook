@@ -1,4 +1,5 @@
 import {useId, useState} from 'react';
+import {useT} from '../../i18n';
 import type {Flashcard} from '../types';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
@@ -29,6 +30,7 @@ export function FlashcardDialog({
   onDelete,
   onClose,
 }: FlashcardDialogProps) {
+  const t = useT();
   const titleId = useId();
   const frontId = useId();
   const backId = useId();
@@ -50,15 +52,15 @@ export function FlashcardDialog({
     <Modal labelledBy={titleId} onClose={onClose} onSubmit={() => void submit()}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={titleId}>
-          {card ? `Card ${index + 1} of ${total}` : 'New card'}
+          {card ? t('note.cardOf', {index: index + 1, total}) : t('note.newCard')}
         </h2>
         {card ? (
           <>
             <button
               className="lb-ib"
               type="button"
-              aria-label="Move card up"
-              title="Move card up"
+              aria-label={t('note.moveCardUp')}
+              title={t('note.moveCardUp')}
               disabled={index <= 0}
               onClick={() => onMove(-1)}
             >
@@ -67,8 +69,8 @@ export function FlashcardDialog({
             <button
               className="lb-ib"
               type="button"
-              aria-label="Move card down"
-              title="Move card down"
+              aria-label={t('note.moveCardDown')}
+              title={t('note.moveCardDown')}
               disabled={index >= total - 1}
               onClick={() => onMove(1)}
             >
@@ -76,30 +78,36 @@ export function FlashcardDialog({
             </button>
           </>
         ) : null}
-        <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
-      {placementLabel ? <p className="lb-lbl">This card belongs to this note, in {placementLabel}.</p> : null}
+      {placementLabel ? <p className="lb-lbl">{t('note.cardBelongsTo', {place: placementLabel})}</p> : null}
       <div className="lb-field">
-        <label htmlFor={frontId}>Front</label>
+        <label htmlFor={frontId}>{t('note.front')}</label>
         <textarea
           className="lb-in"
           id={frontId}
           rows={3}
-          placeholder="Question or prompt"
+          placeholder={t('note.frontPlaceholder')}
           data-autofocus
           value={front}
           onChange={(event) => setFront(event.target.value)}
         />
       </div>
       <div className="lb-field">
-        <label htmlFor={backId}>Back</label>
+        <label htmlFor={backId}>{t('note.back')}</label>
         <textarea
           className="lb-in"
           id={backId}
           rows={3}
-          placeholder="Answer"
+          placeholder={t('note.backPlaceholder')}
           value={back}
           onChange={(event) => setBack(event.target.value)}
         />
@@ -111,17 +119,17 @@ export function FlashcardDialog({
       ) : null}
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit" disabled={busy || !complete}>
-          Save
+          {t('common.save')}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
         {card ? (
           <button
             className="lb-ib lb-dlgx"
             type="button"
-            aria-label="Delete card"
-            title="Delete card"
+            aria-label={t('note.deleteCard')}
+            title={t('note.deleteCard')}
             onClick={onDelete}
           >
             <Icon name="trash" small />

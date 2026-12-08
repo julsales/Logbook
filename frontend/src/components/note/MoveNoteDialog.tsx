@@ -1,6 +1,7 @@
 import {useId, useState} from 'react';
+import {useT} from '../../i18n';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
-import {countLabel, notebookTitle} from '../../lib/notebooks';
+import {notebookTitle} from '../../lib/notebooks';
 import {placeLabel} from '../../lib/trash';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
 import {Icon} from '../ui/Icon';
@@ -36,6 +37,7 @@ export function MoveNoteDialog({
   onCreateNotebook,
   onClose,
 }: MoveNoteDialogProps) {
+  const t = useT();
   const titleId = useId();
   const groupName = useId();
   const nameId = useId();
@@ -96,7 +98,7 @@ export function MoveNoteDialog({
         <span>
           {notebook ? <NotebookIcon notebook={notebook} /> : null}
           <span className="lb-mvn">{label}</span>
-          {value === current ? <span className="lb-lbl">Current location</span> : null}
+          {value === current ? <span className="lb-lbl">{t('library.currentLocation')}</span> : null}
           <Icon name="check" small />
         </span>
       </label>
@@ -107,14 +109,20 @@ export function MoveNoteDialog({
     <Modal labelledBy={titleId} onClose={onClose} onSubmit={() => void submit()}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={titleId}>
-          {count === 1 ? 'Move note' : `Move ${countLabel(count, 'note')}`}
+          {t('library.moveNote', {count})}
         </h2>
-        <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
       <div className="lb-mv">
-        <div className="lb-mvt" role="radiogroup" aria-label="Move to">
+        <div className="lb-mvt" role="radiogroup" aria-label={t('library.moveToLabel')}>
           {notebooks.map((notebook) => {
             const name = notebook.loose ? '' : notebook.name;
             return [
@@ -127,13 +135,13 @@ export function MoveNoteDialog({
           creating ? (
             <div className="lb-mvnew">
               <label className="lb-vh" htmlFor={nameId}>
-                Notebook name
+                {t('library.notebookName')}
               </label>
               <input
                 className="lb-in"
                 id={nameId}
                 type="text"
-                placeholder="Notebook name"
+                placeholder={t('library.notebookName')}
                 maxLength={80}
                 autoFocus
                 value={newName}
@@ -159,13 +167,13 @@ export function MoveNoteDialog({
                 disabled={busy || !newName.trim()}
                 onClick={() => void createNotebook()}
               >
-                Create
+                {t('library.create')}
               </button>
               <button
                 className="lb-ib"
                 type="button"
-                aria-label="Cancel new notebook"
-                title="Cancel new notebook"
+                aria-label={t('library.cancelNewNotebook')}
+                title={t('library.cancelNewNotebook')}
                 onClick={() => setCreating(false)}
               >
                 <Icon name="close" small />
@@ -174,7 +182,7 @@ export function MoveNoteDialog({
           ) : (
             <button className="lb-ln" type="button" onClick={() => setCreating(true)}>
               <Icon name="plus" small />
-              New notebook
+              {t('library.newNotebook')}
             </button>
           )
         ) : null}
@@ -182,15 +190,15 @@ export function MoveNoteDialog({
       <p className={error ? 'lb-alert' : 'lb-lbl'} aria-live="polite">
         {error ||
           (picked
-            ? `${count === 1 ? 'The note file moves' : 'The note files move'} to ${placeLabel(picked.notebook, picked.section)}.`
-            : 'Pick a notebook or a section.')}
+            ? t('library.moveFilesTo', {count, place: placeLabel(picked.notebook, picked.section)})
+            : t('library.movePick'))}
       </p>
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit" disabled={busy || unchanged}>
-          Move
+          {t('library.move')}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </Modal>

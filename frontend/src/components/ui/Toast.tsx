@@ -1,13 +1,24 @@
 import {useEffect, useRef} from 'react';
+import {useT} from '../../i18n';
 import {Icon} from './Icon';
+
+/**
+ * What a toast says: the text, or a function that says it in the language of
+ * the app, so a toast on screen follows a language change.
+ */
+export type ToastText = string | (() => string);
 
 export type ToastMessage = {
   /** Changes with every message, so a new one restarts the timer. */
   id: number;
-  text: string;
+  text: ToastText;
   /** One action, such as Undo. It runs once and the toast leaves. */
-  action?: {label: string; run: () => void};
+  action?: {label: ToastText; run: () => void};
 };
+
+function say(text: ToastText): string {
+  return typeof text === 'function' ? text() : text;
+}
 
 type ToastProps = {
   toast: ToastMessage | null;
@@ -30,6 +41,7 @@ function typingSomewhere(target: EventTarget | null): boolean {
  * Ctrl+Z (Cmd+Z) when nobody is typing, so the keyboard reaches it at once.
  */
 export function Toast({toast, onDismiss, duration = TOAST_DURATION_MS}: ToastProps) {
+  const t = useT();
   const timer = useRef<number>();
   const held = useRef(false);
   const onDismissRef = useRef(onDismiss);
@@ -69,7 +81,13 @@ export function Toast({toast, onDismiss, duration = TOAST_DURATION_MS}: ToastPro
   }, [toast?.id, Boolean(toast?.action)]);
 
   return (
-    <div className="lb-toasts" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="true">
+    <div
+      className="lb-toasts"
+      role="region"
+      aria-label={t('common.notifications')}
+      aria-live="polite"
+      aria-atomic="true"
+    >
       {toast ? (
         <div
           className="lb-toast"
@@ -84,13 +102,19 @@ export function Toast({toast, onDismiss, duration = TOAST_DURATION_MS}: ToastPro
             onDismiss();
           }}
         >
-          <span>{toast.text}</span>
+          <span>{say(toast.text)}</span>
           {toast.action ? (
             <button className="lb-toasta" type="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={toast.action.run}>
-              {toast.action.label}
+              {say(toast.action.label)}
             </button>
           ) : null}
-          <button className="lb-ib" type="button" aria-label="Dismiss notification" title="Dismiss" onClick={onDismiss}>
+          <button
+            className="lb-ib"
+            type="button"
+            aria-label={t('common.dismissNotification')}
+            title={t('common.dismiss')}
+            onClick={onDismiss}
+          >
             <Icon name="close" small />
           </button>
         </div>

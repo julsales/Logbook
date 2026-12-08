@@ -1,4 +1,6 @@
 import {useId, useState} from 'react';
+import {useT} from '../../i18n';
+import type {MessageKey} from '../../i18n';
 import {
   MAX_ALTERNATIVES,
   MIN_ALTERNATIVES,
@@ -25,9 +27,9 @@ type QuizItemDialogProps = {
   onClose: () => void;
 };
 
-const TYPES: {value: QuizItemType; label: string}[] = [
-  {value: 'multiple_choice', label: 'Multiple choice'},
-  {value: 'typed', label: 'Typed answer'},
+const TYPES: {value: QuizItemType; label: MessageKey}[] = [
+  {value: 'multiple_choice', label: 'quiz.multipleChoice'},
+  {value: 'typed', label: 'quiz.typedAnswer'},
 ];
 
 /** A message under the field it is about. */
@@ -47,6 +49,7 @@ function FieldError({id, text}: {id: string; text?: string}) {
  * when Save is pressed, and then as the form changes.
  */
 export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, onClose}: QuizItemDialogProps) {
+  const t = useT();
   const id = useId();
   const [draft, setDraft] = useState<QuizItemDraft>(() => (item ? draftFromItem(item) : emptyItemDraft()));
   const [tried, setTried] = useState(false);
@@ -84,15 +87,15 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
     <Modal labelledBy={`${id}-title`} onClose={onClose} onSubmit={() => void submit()}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={`${id}-title`}>
-          {item ? `Question ${index + 1} of ${total}` : 'New question'}
+          {item ? t('quiz.questionOf', {index: index + 1, total}) : t('quiz.newQuestion')}
         </h2>
         {item ? (
           <>
             <button
               className="lb-ib"
               type="button"
-              aria-label="Move question up"
-              title="Move question up"
+              aria-label={t('quiz.moveQuestionUpDialog')}
+              title={t('quiz.moveQuestionUpDialog')}
               disabled={index <= 0}
               onClick={() => onMove(-1)}
             >
@@ -101,8 +104,8 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
             <button
               className="lb-ib"
               type="button"
-              aria-label="Move question down"
-              title="Move question down"
+              aria-label={t('quiz.moveQuestionDownDialog')}
+              title={t('quiz.moveQuestionDownDialog')}
               disabled={index >= total - 1}
               onClick={() => onMove(1)}
             >
@@ -110,12 +113,18 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
             </button>
           </>
         ) : null}
-        <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
 
-      <div className="lb-seg" role="radiogroup" aria-label="Question type">
+      <div className="lb-seg" role="radiogroup" aria-label={t('quiz.questionType')}>
         {TYPES.map((type) => (
           <label key={type.value}>
             <input
@@ -124,18 +133,18 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
               checked={draft.type === type.value}
               onChange={() => change({type: type.value})}
             />
-            {type.label}
+            {t(type.label)}
           </label>
         ))}
       </div>
 
       <div className="lb-field">
-        <label htmlFor={`${id}-prompt`}>Question</label>
+        <label htmlFor={`${id}-prompt`}>{t('quiz.question')}</label>
         <textarea
           className="lb-in"
           id={`${id}-prompt`}
           rows={3}
-          placeholder="What do you want to ask?"
+          placeholder={t('quiz.questionPlaceholder')}
           data-autofocus
           aria-invalid={errors.prompt ? true : undefined}
           aria-describedby={errors.prompt ? `${id}-prompt-error` : undefined}
@@ -147,16 +156,16 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
 
       {multipleChoice ? (
         <fieldset className="lb-qalts" aria-describedby={alternativesError ? `${id}-alternatives-error` : undefined}>
-          <legend>Alternatives. Select the letter of the correct one.</legend>
+          <legend>{t('quiz.alternativesLegend')}</legend>
           {draft.alternatives.map((entry, at) => {
             const letter = alternativeLetter(at);
             return (
               <div className="lb-qalt" key={at}>
-                <label className="lb-qmark" title={`Mark ${letter} as correct`}>
+                <label className="lb-qmark" title={t('quiz.markCorrect', {letter})}>
                   <input
                     type="radio"
                     name={`${id}-correct`}
-                    aria-label={`${letter} is the correct alternative`}
+                    aria-label={t('quiz.isCorrect', {letter})}
                     checked={entry.correct}
                     onChange={() => markCorrect(at)}
                   />
@@ -166,8 +175,8 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
                 </label>
                 <LineField
                   className="lb-in"
-                  aria-label={`Alternative ${letter}`}
-                  placeholder={`Alternative ${letter}`}
+                  aria-label={t('quiz.alternativeLabel', {letter})}
+                  placeholder={t('quiz.alternativeLabel', {letter})}
                   aria-invalid={errors.alternatives && !entry.text.trim() ? true : undefined}
                   value={entry.text}
                   onChange={(text) => changeAlternative(at, text)}
@@ -175,8 +184,8 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
                 <button
                   className="lb-ib"
                   type="button"
-                  aria-label={`Remove alternative ${letter}`}
-                  title="Remove alternative"
+                  aria-label={t('quiz.removeAlternative', {letter})}
+                  title={t('quiz.removeAlternativeTitle')}
                   disabled={draft.alternatives.length <= MIN_ALTERNATIVES}
                   onClick={() => change({alternatives: draft.alternatives.filter((_, position) => position !== at)})}
                 >
@@ -192,18 +201,18 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
               onClick={() => change({alternatives: [...draft.alternatives, {text: '', correct: false}]})}
             >
               <Icon name="plus" small />
-              Add alternative
+              {t('quiz.addAlternative')}
             </button>
           ) : null}
           <FieldError id={`${id}-alternatives-error`} text={alternativesError} />
         </fieldset>
       ) : (
         <div className="lb-field">
-          <label htmlFor={`${id}-answer`}>Answer</label>
+          <label htmlFor={`${id}-answer`}>{t('quiz.answer')}</label>
           <LineField
             className="lb-in"
             id={`${id}-answer`}
-            placeholder="Capitals and spacing do not matter when it is checked"
+            placeholder={t('quiz.answerPlaceholder')}
             aria-invalid={errors.answer ? true : undefined}
             aria-describedby={errors.answer ? `${id}-answer-error` : undefined}
             value={draft.answer}
@@ -214,12 +223,12 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
       )}
 
       <div className="lb-field">
-        <label htmlFor={`${id}-explanation`}>Explanation (optional)</label>
+        <label htmlFor={`${id}-explanation`}>{t('quiz.explanation')}</label>
         <textarea
           className="lb-in"
           id={`${id}-explanation`}
           rows={2}
-          placeholder="Shown after the answer is checked"
+          placeholder={t('quiz.explanationPlaceholder')}
           aria-invalid={errors.explanation ? true : undefined}
           aria-describedby={errors.explanation ? `${id}-explanation-error` : undefined}
           value={draft.explanation}
@@ -235,17 +244,17 @@ export function QuizItemDialog({item, index, total, onSave, onMove, onDelete, on
       ) : null}
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit" disabled={busy}>
-          Save
+          {t('common.save')}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
         {item ? (
           <button
             className="lb-ib lb-dlgx"
             type="button"
-            aria-label="Delete question"
-            title="Delete question"
+            aria-label={t('quiz.deleteQuestionButton')}
+            title={t('quiz.deleteQuestionButton')}
             onClick={onDelete}
           >
             <Icon name="trash" small />

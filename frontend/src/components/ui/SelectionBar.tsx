@@ -1,5 +1,6 @@
 import {useLayoutEffect, useRef} from 'react';
 import type {ReactNode} from 'react';
+import {useT} from '../../i18n';
 import type {Selection} from '../../lib/useSelection';
 import {Icon} from './Icon';
 
@@ -11,6 +12,7 @@ type SelectionBarProps = {
 
 /** "3 selected" with the actions on the selection. It shows once a row is selected. */
 export function SelectionBar({selection, children}: SelectionBarProps) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const shown = selection.count > 0;
 
@@ -27,22 +29,22 @@ export function SelectionBar({selection, children}: SelectionBarProps) {
 
   if (!shown) return null;
   return (
-    <div className="lb-selbar" role="toolbar" aria-label="Selection" ref={ref}>
+    <div className="lb-selbar" role="toolbar" aria-label={t('common.selection')} ref={ref}>
       <button
         className="lb-ib"
         type="button"
-        aria-label="Clear selection"
-        title="Clear selection (Esc)"
+        aria-label={t('common.clearSelection')}
+        title={t('common.clearSelectionEsc')}
         onClick={selection.clear}
       >
         <Icon name="close" small />
       </button>
       <span className="lb-selbarn" aria-live="polite">
-        {selection.count} selected
+        {t('common.selectedCount', {count: selection.count})}
       </span>
       {selection.all ? null : (
         <button className="lb-btn g" type="button" onClick={selection.selectAll}>
-          Select all
+          {t('common.selectAll')}
         </button>
       )}
       <span className="lb-selbara">{children}</span>
@@ -60,11 +62,12 @@ type RowCheckboxProps = {
 
 /** The checkbox of one row. Shift-click selects the rows in between. */
 export function RowCheckbox({name, checked, onToggle}: RowCheckboxProps) {
+  const t = useT();
   return (
     <label className="lb-ck">
       <input
         type="checkbox"
-        aria-label={`Select ${name}`}
+        aria-label={t('common.selectRow', {name})}
         checked={checked}
         // A checkbox changes on a click, so the event says whether Shift was held.
         onChange={(event) => onToggle(Boolean((event.nativeEvent as MouseEvent).shiftKey))}

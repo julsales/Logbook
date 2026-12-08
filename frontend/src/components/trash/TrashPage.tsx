@@ -1,8 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
 import {DeleteFromTrashForever, EmptyTrash, ListTrash, RestoreFromTrash} from '../../../wailsjs/go/main/App';
+import {tRich, useT} from '../../i18n';
 import {errorMessage} from '../../lib/errors';
 import type {Notebook} from '../../lib/notebooks';
-import {colorClass, countLabel, shortDate} from '../../lib/notebooks';
+import {colorClass, shortDate} from '../../lib/notebooks';
 import type {TrashItem} from '../../lib/trash';
 import {normalizeRestored, normalizeTrashItem, placeLabel, purgeLabel, restoredLabel} from '../../lib/trash';
 import {useSelection} from '../../lib/useSelection';
@@ -11,6 +12,7 @@ import {ConfirmDialog} from '../ui/ConfirmDialog';
 import {Icon} from '../ui/Icon';
 import {RowCheckbox, SelectionBar} from '../ui/SelectionBar';
 import {Loading, SkeletonRows} from '../ui/Skeleton';
+import type {ToastText} from '../ui/Toast';
 
 type TrashPageProps = {
   /** The shelf, for the colour of the notebook a deleted note was in. */
@@ -18,7 +20,7 @@ type TrashPageProps = {
   /** Something came back or was deleted forever: the library is read again. */
   onChanged: () => void;
   /** Says what happened, in the toast. */
-  onNotify: (text: string) => void;
+  onNotify: (text: ToastText) => void;
   onError: (message: string) => void;
   now?: Date;
   /** The notes drawer is open on top: Esc and Ctrl+A belong to its list. */
@@ -26,13 +28,14 @@ type TrashPageProps = {
 };
 
 /** What Delete forever is about to delete: some rows, or the whole trash. */
-type Pending = {ids: number[]; title: string; detail: string} | 'empty' | null;
+type Pending = {rows: TrashItem[]} | 'empty' | null;
 
 /**
  * The trash: deleted notebooks and notes, for 30 days. A row is restored or
  * deleted forever; a deleted notebook is one row and comes back whole.
  */
 export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}: TrashPageProps) {
+  const t = useT();
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   const load = useRef(0);
@@ -50,7 +53,7 @@ export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}
     } catch (err) {
       if (run !== load.current) return;
       setItems((current) => current ?? []);
-      onError(errorMessage(err, 'Could not read the trash.'));
+      onError(errorMessage(err, t('trash.readFailed')));
     }
   }
 
@@ -61,9 +64,9 @@ export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}
   async function restore(ids: number[]) {
     try {
       const restored = ((await RestoreFromTrash(ids)) ?? []).map(normalizeRestored);
-      onNotify(restoredLabel(restored));
+      onNotify(() => restoredLabel(restored));
     } catch (err) {
-      onError(errorMessage(err, 'Could not restore from the trash.'));
+      onError(errorMessage(err, t('trash.restoreFailed')));
     }
     selection.clear();
     await refresh();
@@ -75,11 +78,11 @@ export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}
       await DeleteFromTrashForever(ids);
     } catch (err) {
       await refresh();
-      return errorMessage(err, 'Could not delete forever.');
+      return errorMessage(err, t('trash.deleteForeverFailed'));
     }
     setPending(null);
     selection.clear();
-    onNotify(ids.length === 1 ? 'Deleted forever' : `${ids.length} items deleted forever`);
+    onNotify(() => t('trash.deletedForever', {count: ids.length}));
     await refresh();
     onChanged();
   }
@@ -89,26 +92,32 @@ export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}
       await EmptyTrash();
     } catch (err) {
       await refresh();
-      return errorMessage(err, 'Could not empty the trash.');
+      return errorMessage(err, t('trash.emptyFailed'));
     }
     setPending(null);
     selection.clear();
-    onNotify('Trash emptied');
+    onNotify(() => t('trash.emptied'));
     await refresh();
     onChanged();
   }
 
   function askDeleteForever(rows: TrashItem[]) {
     if (rows.length === 0) return;
+    setPending({rows});
+  }
+
+  // The confirmation is worded when it shows, so it follows a language change.
+  function confirmTitle(rows: TrashItem[]): string {
+    return rows.length === 1
+      ? t('trash.deleteOneTitle', {name: rows[0].name})
+      : t('trash.deleteManyTitle', {count: rows.length});
+  }
+
+  function confirmDetail(rows: TrashItem[]): string {
     const [first] = rows;
-    setPending({
-      ids: rows.map((row) => row.id),
-      title: rows.length === 1 ? `Delete ${first.name} forever?` : `Delete ${rows.length} items forever?`,
-      detail:
-        rows.length === 1 && first.kind === 'notebook'
-          ? `The notebook and its ${countLabel(first.noteCount, 'note')} are deleted with their files, summaries, flashcards and quizzes. This can't be undone.`
-          : `${rows.length === 1 ? 'The note is' : 'They are'} deleted with ${rows.length === 1 ? 'its' : 'their'} files, summaries, flashcards and quizzes. This can't be undone.`,
-    });
+    return rows.length === 1 && first.kind === 'notebook'
+      ? t('trash.deleteNotebookBody', {count: first.noteCount})
+      : t('trash.deleteItemsBody', {count: rows.length});
   }
 
   const loading = items === null;
@@ -120,33 +129,31 @@ export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}
       <div className="lb-page">
         <header className="lb-ph">
           <div className="lb-pht">
-            <p className="lb-eyebrow">Library</p>
-            <h1 className="lb-h1">Trash</h1>
-            <p className="lb-lbl">
-              Deleted notebooks and notes stay here for 30 days. After that they are deleted forever.
-            </p>
+            <p className="lb-eyebrow">{t('library.library')}</p>
+            <h1 className="lb-h1">{t('trash.title')}</h1>
+            <p className="lb-lbl">{t('trash.lead')}</p>
           </div>
           {rows.length > 0 ? (
             <button className="lb-btn" type="button" onClick={() => setPending('empty')}>
               <Icon name="trash" small />
-              Empty trash
+              {t('trash.emptyTrash')}
             </button>
           ) : null}
         </header>
         {loading ? (
-          <Loading label="Loading the trash…" className="lb-skbox">
+          <Loading label={t('trash.loading')} className="lb-skbox">
             <SkeletonRows rows={4} detail />
           </Loading>
         ) : rows.length === 0 ? (
           <div className="lb-rl">
             <p className="lb-lbl lb-rl-empty">
-              <strong className="lb-tt2">Trash is empty</strong>
+              <strong className="lb-tt2">{t('trash.emptyTitle')}</strong>
               <br />
-              Notebooks and notes you delete show up here, and you can restore them for 30 days.
+              {t('trash.emptyLead')}
             </p>
           </div>
         ) : (
-          <ul className="lb-rl sel trl" aria-label="Trash" data-selecting={selection.count > 0}>
+          <ul className="lb-rl sel trl" aria-label={t('trash.title')} data-selecting={selection.count > 0}>
             {rows.map((item) => (
               <TrashRow
                 key={item.id}
@@ -164,35 +171,34 @@ export function TrashPage({notebooks, onChanged, onNotify, onError, now, paused}
         <SelectionBar selection={selection}>
           <button className="lb-btn" type="button" onClick={() => void restore(selection.ids)}>
             <Icon name="undo" small />
-            Restore
+            {t('trash.restore')}
           </button>
           <button className="lb-btn" type="button" onClick={() => askDeleteForever(selectedRows)}>
             <Icon name="trash" small />
-            Delete forever
+            {t('trash.deleteForever')}
           </button>
         </SelectionBar>
       </div>
 
       {pending === 'empty' ? (
         <ConfirmDialog
-          title="Empty trash?"
-          confirmLabel="Empty trash"
+          title={t('trash.emptyConfirmTitle')}
+          confirmLabel={t('trash.emptyTrash')}
           icon="trash"
           onConfirm={emptyTrash}
           onClose={() => setPending(null)}
         >
-          {rows.length === 1 ? 'The item in the trash is' : `All ${rows.length} items in the trash are`} deleted
-          forever. This can&apos;t be undone.
+          {t('trash.emptyConfirmBody', {count: rows.length})}
         </ConfirmDialog>
       ) : pending ? (
         <ConfirmDialog
-          title={pending.title}
-          confirmLabel="Delete forever"
+          title={confirmTitle(pending.rows)}
+          confirmLabel={t('trash.deleteForever')}
           icon="trash"
-          onConfirm={() => deleteForever(pending.ids)}
+          onConfirm={() => deleteForever(pending.rows.map((row) => row.id))}
           onClose={() => setPending(null)}
         >
-          {pending.detail}
+          {confirmDetail(pending.rows)}
         </ConfirmDialog>
       ) : null}
     </div>
@@ -210,6 +216,7 @@ type TrashRowProps = {
 };
 
 function TrashRow({item, color, now, selected, onToggle, onRestore, onDeleteForever}: TrashRowProps) {
+  const t = useT();
   const isNotebook = item.kind === 'notebook';
   const deleted = shortDate(item.trashedAt, now);
   const purge = purgeLabel(item.purgeAt, now);
@@ -227,18 +234,18 @@ function TrashRow({item, color, now, selected, onToggle, onRestore, onDeleteFore
           <p>
             <b>{item.name}</b>{' '}
             <span className="lb-lbl">
-              <span className="lb-vh">{isNotebook ? 'Notebook' : 'Note'},</span>{' '}
-              {isNotebook ? countLabel(item.noteCount, 'note') : `from ${placeLabel(item.notebook, item.section)}`}
+              <span className="lb-vh">{isNotebook ? t('trash.kindNotebook') : t('trash.kindNote')},</span>{' '}
+              {isNotebook
+                ? t('common.note', {count: item.noteCount})
+                : t('trash.from', {place: placeLabel(item.notebook, item.section)})}
             </span>
           </p>
           <p className="lb-lbl">
-            {deleted ? (
-              <>
-                Deleted <time dateTime={item.trashedAt}>{deleted}</time>
-              </>
-            ) : (
-              'Deleted'
-            )}
+            {deleted
+              ? tRich(isNotebook ? 'trash.deletedNotebookOn' : 'trash.deletedNoteOn', {
+                  date: <time dateTime={item.trashedAt}>{deleted}</time>,
+                })
+              : t(isNotebook ? 'trash.deletedNotebook' : 'trash.deletedNote')}
             {purge ? ` · ${purge}` : ''}
           </p>
         </div>
@@ -247,22 +254,22 @@ function TrashRow({item, color, now, selected, onToggle, onRestore, onDeleteFore
         <button
           className="lb-btn g"
           type="button"
-          aria-label={`Restore ${item.name}`}
-          title="Restore"
+          aria-label={t('trash.restoreName', {name: item.name})}
+          title={t('trash.restore')}
           onClick={onRestore}
         >
           <Icon name="undo" small />
-          <span>Restore</span>
+          <span>{t('trash.restore')}</span>
         </button>
         <button
           className="lb-btn g"
           type="button"
-          aria-label={`Delete ${item.name} forever`}
-          title="Delete forever"
+          aria-label={t('trash.deleteNameForever', {name: item.name})}
+          title={t('trash.deleteForever')}
           onClick={onDeleteForever}
         >
           <Icon name="trash" small />
-          <span>Delete forever</span>
+          <span>{t('trash.deleteForever')}</span>
         </button>
       </div>
     </li>

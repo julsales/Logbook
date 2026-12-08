@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {CreateDefaultWorkspace, LogFilePath, OpenDefaultWorkspace} from '../../wailsjs/go/main/App';
-import {DEFAULT_WORKSPACE_NAME} from './firstrun/setupFlow';
+import {t as translate, useT} from '../i18n';
+import {defaultWorkspaceName} from './firstrun/setupFlow';
 import {Icon} from './ui/Icon';
 
 /**
@@ -9,6 +10,7 @@ import {Icon} from './ui/Icon';
  * offers just the two ways back to a workspace.
  */
 export function WorkspaceGate({onReady}: {onReady: () => void}) {
+  const t = useT();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,43 +41,41 @@ export function WorkspaceGate({onReady}: {onReady: () => void}) {
       <section className="lb-dlg" role="dialog" aria-modal="true" aria-labelledby="workspace-gate-title">
         <div className="flex flex-col gap-2">
           <h2 className="lb-h2 outline-none" id="workspace-gate-title" tabIndex={-1} ref={titleRef}>
-            No workspace open
+            {t('shell.gateTitle')}
           </h2>
-          <p className="lb-lbl">
-            Logbook could not find a workspace on this computer. Create one, or open the one in app data.
-          </p>
+          <p className="lb-lbl">{t('shell.gateBody')}</p>
         </div>
         <form
           className="lb-field"
           onSubmit={(event) => {
             event.preventDefault();
-            void run(() => CreateDefaultWorkspace(name.trim() || DEFAULT_WORKSPACE_NAME));
+            void run(() => CreateDefaultWorkspace(name.trim() || defaultWorkspaceName()));
           }}
         >
-          <label htmlFor="workspace-gate-name">Workspace name</label>
+          <label htmlFor="workspace-gate-name">{t('shell.workspaceName')}</label>
           <input
             className="lb-in"
             id="workspace-gate-name"
             type="text"
-            placeholder={DEFAULT_WORKSPACE_NAME}
+            placeholder={defaultWorkspaceName()}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-          <p className="lb-lbl">Logbook stores the workspace in app data automatically.</p>
+          <p className="lb-lbl">{t('shell.gateHint')}</p>
           {error ? (
             <div className="lb-alert" role="alert">
               <span>{error}</span>
-              {logPath ? <span className="lb-lbl">Log file: {logPath}</span> : null}
+              {logPath ? <span className="lb-lbl">{t('shell.logFile', {path: logPath})}</span> : null}
             </div>
           ) : null}
           <div className="lb-dlga mt-4">
             <button className="lb-btn p" type="submit" disabled={busy}>
               <Icon name="plus" small />
-              Create workspace
+              {t('shell.createWorkspace')}
             </button>
             <button className="lb-btn" type="button" disabled={busy} onClick={() => void run(OpenDefaultWorkspace)}>
               <Icon name="folder" small />
-              Open existing workspace
+              {t('shell.openWorkspace')}
             </button>
           </div>
         </form>
@@ -87,5 +87,5 @@ export function WorkspaceGate({onReady}: {onReady: () => void}) {
 function errorMessage(err: unknown): string {
   if (err instanceof Error && err.message.trim()) return err.message;
   if (typeof err === 'string' && err.trim()) return err;
-  return 'Workspace action failed.';
+  return translate('shell.workspaceActionFailed');
 }

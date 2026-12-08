@@ -2,6 +2,7 @@ import {useSyncExternalStore} from 'react';
 import {CancelOperation, StartENEMModelDownload} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {OPERATION_DONE_EVENT, OPERATION_PROGRESS_EVENT} from './enemQuestions';
+import {t} from '../i18n';
 
 type OperationPayload = {JobID?: string; Current?: number; Total?: number; DisplayLabel?: string; Status?: string};
 
@@ -40,7 +41,7 @@ function listen(job: string) {
     set({
       job: '',
       step: null,
-      error: payload.Status === 'error' ? 'Could not download the ENEM model. Check the internet connection and that the local AI runtime is running.' : '',
+      error: payload.Status === 'error' ? t('ml.enemDownloadFailed') : '',
     });
   });
   unsubscribeEvents = () => {
@@ -58,7 +59,7 @@ export async function startENEMModelDownload() {
     listen(job);
     set({job, step: null, error: ''});
   } catch (err) {
-    set({...idle, error: err instanceof Error ? err.message : 'Could not download the ENEM model.'});
+    set({...idle, error: err instanceof Error ? err.message : t('ml.enemDownloadFailedShort')});
   }
 }
 

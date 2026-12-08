@@ -6,13 +6,15 @@ import {
   TrashNotes,
   UndoMoveNotes,
 } from '../../../wailsjs/go/main/App';
+import {t} from '../../i18n';
 import {errorMessage} from '../../lib/errors';
 import type {Notebook} from '../../lib/notebooks';
 import {normalizeRestored, normalizeTrashItem, placeLabel, restoredLabel, trashedNotesLabel} from '../../lib/trash';
+import type {ToastText} from '../ui/Toast';
 
 type LibraryActionsOptions = {
   /** Shows the toast, with an action when the change can be undone. */
-  notify: (text: string, action?: {label: string; run: () => void}) => void;
+  notify: (text: ToastText, action?: {label: ToastText; run: () => void}) => void;
   onError: (message: string) => void;
   /** Reads the notes and the shelf again. */
   refresh: () => Promise<void>;
@@ -33,6 +35,9 @@ export type LibraryActions = {
   moveNotes: (noteIds: number[], notebook: string, section: string) => Promise<string | void>;
 };
 
+/** The toast's action, in the language of the app when the toast shows. */
+const undoLabel = () => t('trash.undo');
+
 /**
  * Delete and move as Google Drive does them: nothing asks first, the change
  * happens, and a toast offers Undo.
@@ -46,10 +51,10 @@ export function useLibraryActions(options: LibraryActionsOptions): LibraryAction
     try {
       const restored = ((await RestoreFromTrash(itemIds)) ?? []).map(normalizeRestored);
       await refresh();
-      notify(restoredLabel(restored));
+      notify(() => restoredLabel(restored));
     } catch (err) {
       await refresh();
-      onError(errorMessage(err, 'Could not undo the delete. Look for it in the trash.'));
+      onError(errorMessage(err, t('trash.undoDeleteFailed')));
     }
   }
 
@@ -63,10 +68,10 @@ export function useLibraryActions(options: LibraryActionsOptions): LibraryAction
       const itemIds = (batch?.items ?? []).map((item) => normalizeTrashItem(item).id);
       onTrashed(noteIds);
       await refresh();
-      notify(trashedNotesLabel(noteIds.length), {label: 'Undo', run: () => void undoTrash(itemIds)});
+      notify(() => trashedNotesLabel(noteIds.length), {label: undoLabel, run: () => void undoTrash(itemIds)});
     } catch (err) {
       await refresh();
-      onError(errorMessage(err, noteIds.length === 1 ? 'Could not delete the note.' : 'Could not delete the notes.'));
+      onError(errorMessage(err, t('trash.deleteNotesFailed', {count: noteIds.length})));
     }
   }
 
@@ -78,11 +83,11 @@ export function useLibraryActions(options: LibraryActionsOptions): LibraryAction
       const item = normalizeTrashItem(await TrashNotebook(notebook.name));
       onTrashed(noteIds);
       await refresh();
-      notify('Notebook moved to trash', {label: 'Undo', run: () => void undoTrash([item.id])});
+      notify(() => t('trash.notebookTrashed'), {label: undoLabel, run: () => void undoTrash([item.id])});
       return true;
     } catch (err) {
       await refresh();
-      onError(errorMessage(err, 'Could not delete the notebook.'));
+      onError(errorMessage(err, t('app.deleteNotebookFailed')));
       return false;
     }
   }
@@ -95,24 +100,24 @@ export function useLibraryActions(options: LibraryActionsOptions): LibraryAction
       const batch = await MoveNotesToNotebook(noteIds, notebook, section);
       await onMoved(noteIds);
       await refresh();
-      notify(`Moved to ${placeLabel(notebook, section)}`, {
-        label: 'Undo',
+      notify(() => t('trash.movedTo', {count: noteIds.length, place: placeLabel(notebook, section)}), {
+        label: undoLabel,
         run: () => {
           void (async () => {
             try {
               await UndoMoveNotes(batch);
               await latest.current.onMoved(noteIds);
               await refresh();
-              notify('Move undone');
+              notify(() => t('trash.moveUndone'));
             } catch (err) {
               await refresh();
-              onError(errorMessage(err, 'Could not undo the move.'));
+              onError(errorMessage(err, t('trash.undoMoveFailed')));
             }
           })();
         },
       });
     } catch (err) {
-      return errorMessage(err, noteIds.length === 1 ? 'Could not move the note.' : 'Could not move the notes.');
+      return errorMessage(err, t('trash.moveNotesFailed', {count: noteIds.length}));
     }
   }
 

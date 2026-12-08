@@ -1,4 +1,5 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {useT} from '../../i18n';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {shortDate} from '../../lib/notebooks';
 import {BlockEditor} from '../BlockEditor';
@@ -61,6 +62,7 @@ function fitToRules(field: HTMLTextAreaElement | null) {
  * narrow, so a long title is never cut off; Enter does not start a new line.
  */
 function NoteTitle({value, onChange}: {value: string; onChange: (title: string) => void}) {
+  const t = useT();
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => fitToRules(ref.current), [value]);
@@ -83,10 +85,10 @@ function NoteTitle({value, onChange}: {value: string; onChange: (title: string) 
     <textarea
       ref={ref}
       className="lb-ntitle"
-      aria-label="Note title"
+      aria-label={t('common.noteTitle')}
       rows={1}
       value={value}
-      placeholder="Untitled"
+      placeholder={t('common.untitled')}
       onChange={(event) => onChange(event.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.preventDefault();
@@ -107,6 +109,7 @@ export function NoteSheet({
   onSelectionAction,
   onOpenNotebook,
 }: NoteSheetProps) {
+  const t = useT();
   const [addingTag, setAddingTag] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [toolbar, setToolbar] = useState<{top: number; left: number} | null>(null);
@@ -144,7 +147,7 @@ export function NoteSheet({
   return (
     <div className="lb-nb">
       {placement ? (
-        <nav className="lb-crumb" aria-label="Notebook">
+        <nav className="lb-crumb" aria-label={t('note.notebook')}>
           <button type="button" onClick={() => onOpenNotebook?.({name: placement.notebook, loose: placement.loose})}>
             <NotebookIcon notebook={placement} />
             <span>{placement.title}</span>
@@ -161,12 +164,12 @@ export function NoteSheet({
             </>
           ) : null}
           <span aria-hidden="true">/</span>
-          <span aria-current="page">{note.title || 'Untitled'}</span>
+          <span aria-current="page">{note.title || t('common.untitled')}</span>
         </nav>
       ) : null}
-      <article className="lb-sheet holes" aria-label="Note content">
+      <article className="lb-sheet holes" aria-label={t('note.noteContent')}>
         {created ? (
-          <time className="lb-mline lb-hand" dateTime={note.createdAt} title={`Created ${created}`}>
+          <time className="lb-mline lb-hand" dateTime={note.createdAt} title={t('note.created', {date: created})}>
             {created}
           </time>
         ) : null}
@@ -177,8 +180,8 @@ export function NoteSheet({
               className="lb-t"
               type="button"
               key={tag.id}
-              aria-label={`Remove tag ${tag.name}`}
-              title={`Remove tag ${tag.name}`}
+              aria-label={t('note.removeTag', {name: tag.name})}
+              title={t('note.removeTag', {name: tag.name})}
               onClick={() => void onDetachTag(tag.id)}
             >
               <Icon name="tag" small />
@@ -189,20 +192,20 @@ export function NoteSheet({
           <button
             className="lb-t"
             type="button"
-            aria-label="Add tag"
+            aria-label={t('note.addTag')}
             aria-expanded={addingTag}
             onClick={() => setAddingTag(true)}
           >
             <Icon name="plus" small />
-            tag
+            {t('note.tagWord')}
           </button>
         </div>
         {addingTag ? (
           <div className="lb-tagadd">
             <input
               className="lb-in"
-              aria-label="New tag"
-              placeholder="Type a tag"
+              aria-label={t('note.newTag')}
+              placeholder={t('note.typeTag')}
               maxLength={TAG_NAME_MAX_LENGTH}
               autoFocus
               value={tagDraft}
@@ -216,7 +219,7 @@ export function NoteSheet({
               }}
             />
             <button className="lb-btn p" type="button" onClick={() => void createTag()}>
-              Create tag
+              {t('note.createTag')}
             </button>
             <button
               className="lb-btn g"
@@ -226,7 +229,7 @@ export function NoteSheet({
                 setTagDraft('');
               }}
             >
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         ) : null}
@@ -237,10 +240,10 @@ export function NoteSheet({
             onSelectionChange={selectionChanged}
           />
           {toolbar && onSelectionAction ? (
-            <div className="lb-seltb" role="toolbar" aria-label="Selection actions" style={toolbar}>
-              {selectionButton('summarize', 'Summarize selection', 'lines')}
-              {selectionButton('flashcards', 'Generate flashcards', 'study')}
-              {selectionButton('ask', 'Ask', 'chat')}
+            <div className="lb-seltb" role="toolbar" aria-label={t('note.selectionActions')} style={toolbar}>
+              {selectionButton('summarize', t('note.summarizeSelection'), 'lines')}
+              {selectionButton('flashcards', t('note.generateFlashcards'), 'study')}
+              {selectionButton('ask', t('note.ask'), 'chat')}
             </div>
           ) : null}
         </div>

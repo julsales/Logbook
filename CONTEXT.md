@@ -21,6 +21,7 @@ Do not add history, debugging guesses, or agent preferences here. `go test ./tes
 - [0048](docs/decisions/0048-a-notebook-is-a-folder.md) A notebook is a folder ([0054](docs/decisions/0054-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md))
 - [0054](docs/decisions/0054-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md) Deleted notebooks and notes go to a trash for 30 days
 - [0050](docs/decisions/0050-note-text-size-is-a-saved-preference.md) Note text size is a saved preference
+- [0054](docs/decisions/0054-the-interface-is-in-english-and-brazilian-portuguese.md) The interface is in English and Brazilian Portuguese
 
 **Study features**
 - [0006](docs/decisions/0006-agent-generated-study-artifacts.md) Agent-generated study artifacts

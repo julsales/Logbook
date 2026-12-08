@@ -1,3 +1,4 @@
+import {useT} from '../../i18n';
 import {Icon} from '../ui/Icon';
 import {Menu} from '../ui/Menu';
 
@@ -10,8 +11,9 @@ type NoteActionsMenuProps = {
 
 /** The three-dot menu of a note in a list: Move to… and Delete. */
 export function NoteActionsMenu({describedBy, onMove, onDelete}: NoteActionsMenuProps) {
+  const t = useT();
   return (
-    <Menu label="Note actions" describedBy={describedBy} floating>
+    <Menu label={t('library.noteActions')} describedBy={describedBy} floating>
       {(close) => (
         <>
           <button
@@ -23,7 +25,7 @@ export function NoteActionsMenu({describedBy, onMove, onDelete}: NoteActionsMenu
             }}
           >
             <Icon name="folder" small />
-            Move to…
+            {t('library.moveTo')}
           </button>
           <button
             type="button"
@@ -34,7 +36,7 @@ export function NoteActionsMenu({describedBy, onMove, onDelete}: NoteActionsMenu
             }}
           >
             <Icon name="trash" small />
-            Delete
+            {t('common.delete')}
           </button>
         </>
       )}

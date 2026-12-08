@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -100,5 +101,36 @@ func TestNoteTextSizeIsPersisted(t *testing.T) {
 	}
 	if prefs.TextSize != "small" {
 		t.Fatalf("TextSize = %q, want small", prefs.TextSize)
+	}
+}
+
+func TestSystemInterfaceLanguageFollowsTheSystemLocale(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the locale comes from the environment only on Linux")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	cases := map[string]string{"pt_BR.UTF-8": "pt-BR", "en_US.UTF-8": "en", "de_DE.UTF-8": "en", "": ""}
+	for locale, want := range cases {
+		t.Setenv("LC_ALL", locale)
+		t.Setenv("LC_MESSAGES", "")
+		t.Setenv("LANG", "")
+		if got := app.SystemInterfaceLanguage(); got != want {
+			t.Errorf("SystemInterfaceLanguage() with %q = %q, want %q", locale, got, want)
+		}
+	}
+}
+
+func TestAutoIsAnInterfaceLanguageThePersistedPreferenceKeeps(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := NewApp().SetInterfaceLanguage("auto"); err != nil {
+		t.Fatalf("SetInterfaceLanguage(auto) error = %v", err)
+	}
+	prefs, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if prefs.Language != "auto" {
+		t.Fatalf("Language = %q, want auto", prefs.Language)
 	}
 }

@@ -17,6 +17,7 @@ import {
   normalizeQuestionResult,
 } from '../../lib/quiz';
 import type {QuizAttempt, QuizAttemptStart, QuizQuestionResult} from '../../lib/quiz';
+import {t as translate, tRich, useT} from '../../i18n';
 import {areaLabel} from '../../ml/enemQuestions';
 import {Icon} from '../ui/Icon';
 import {QuizQuestion} from './QuizQuestion';
@@ -56,6 +57,7 @@ async function begin(noteId: number, source: QuizRunSource): Promise<unknown> {
  * choose an alternative and Enter checks it, then moves on.
  */
 export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunProps) {
+  const t = useT();
   const [run, setRun] = useState<QuizAttemptStart | null>(null);
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Record<number, QuizQuestionResult>>({});
@@ -107,12 +109,12 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
           return;
         }
         const started = normalizeAttemptStart(raw);
-        if (!started) throw new Error('The quiz started, but it has no questions.');
+        if (!started) throw new Error(translate('quiz.startedNoQuestions'));
         open(started);
       })
       .catch((err) => {
         if (!active) return;
-        const text = errorMessage(err, 'Could not start the quiz.');
+        const text = errorMessage(err, translate('quiz.startFailed'));
         setFailed(text);
         onErrorRef.current?.(text);
       })
@@ -161,9 +163,13 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
             : await SubmitQuizAnswer(run.attemptId, question.id, answer);
         const checked = normalizeQuestionResult(raw);
         setResults((current) => ({...current, [question.id]: checked}));
-        setAnnouncement(checked.correct ? 'Correct.' : `Not quite. The answer is ${checked.answer}.`);
+        setAnnouncement(
+          checked.correct
+            ? translate('quiz.announceCorrect')
+            : translate('quiz.announceWrong', {answer: checked.answer}),
+        );
       } catch (err) {
-        fail(err, 'Could not check the answer.');
+        fail(err, translate('quiz.checkFailed'));
       }
     });
   }, [run, question, canCheck, choice, answer, guarded, fail]);
@@ -187,7 +193,7 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
             : run.questions.map((entry) => results[entry.id]).filter(Boolean);
         setAttempt({...completed, quizId: completed.quizId || run.quizId, questions});
       } catch (err) {
-        fail(err, 'Could not finish the quiz.');
+        fail(err, translate('quiz.finishFailed'));
       }
     });
   }, [run, result, last, results, guarded, fail]);
@@ -198,10 +204,10 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
       try {
         const raw = quizId ? await StartQuizAttempt(quizId) : await begin(noteId, source);
         const started = normalizeAttemptStart(raw);
-        if (!started) throw new Error('The quiz has no questions.');
+        if (!started) throw new Error(translate('quiz.noQuestionsInQuiz'));
         open(started);
       } catch (err) {
-        fail(err, 'Could not start the quiz again.');
+        fail(err, translate('quiz.restartFailed'));
       }
     });
   }, [attempt, run, source, noteId, guarded, open, fail]);
@@ -236,7 +242,7 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
     return (
       <div className="lb-focus fdone">
         <p className="lb-lbl" role="status">
-          {past ? 'Opening the result…' : 'Starting the quiz…'}
+          {past ? t('quiz.openingResult') : t('quiz.startingQuiz')}
         </p>
       </div>
     );
@@ -253,13 +259,13 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
   if (!run || !question) {
     return (
       <div className="lb-focus fdone">
-        <h1 className="lb-h1">This quiz could not start</h1>
+        <h1 className="lb-h1">{t('quiz.couldNotStart')}</h1>
         <p className="lb-lbl" role="alert">
-          {failed || 'There are no questions to answer.'}
+          {failed || t('quiz.noQuestionsToAnswer')}
         </p>
         {onExit ? (
           <button className="lb-btn p" type="button" onClick={onExit}>
-            Back to the note
+            {t('quiz.backToNote')}
           </button>
         ) : null}
       </div>
@@ -269,23 +275,23 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
   const total = run.questions.length;
   const multipleChoice = question.type === 'multiple_choice';
   const count = question.alternatives.length;
-  const position = `Question ${index + 1} of ${total}`;
+  const position = t('quiz.questionOf', {index: index + 1, total});
 
   return (
     <div className="lb-focus">
-      <h1 className="lb-vh">Quiz</h1>
+      <h1 className="lb-vh">{t('quiz.quizHeading')}</h1>
       <div className="lb-fh">
         {onExit ? (
           <button className="lb-btn g" type="button" onClick={onExit}>
             <Icon name="close" small />
-            Exit
+            {t('quiz.exit')}
           </button>
         ) : (
           <span />
         )}
         <p className="lb-lbl">
           {position}
-          {question.area ? ` · ENEM ${areaLabel(question.area)}` : ''}
+          {question.area ? ` · ${t('ml.enemArea', {area: areaLabel(question.area)})}` : ''}
         </p>
       </div>
       <ol className="lb-qt" aria-hidden="true">
@@ -295,7 +301,7 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
           return <li className={state || undefined} key={entry.id} />;
         })}
       </ol>
-      <section className="lb-qcard" ref={cardRef} tabIndex={-1} aria-label={`Quiz question, ${position}`}>
+      <section className="lb-qcard" ref={cardRef} tabIndex={-1} aria-label={t('quiz.questionPosition', {position})}>
         <QuizQuestion
           key={question.id}
           question={question}
@@ -313,11 +319,11 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
           <div className="lb-qfb">
             <p className={`lb-qv ${result.correct ? 'ok' : 'no'}`}>
               <Icon name={result.correct ? 'check' : 'close'} small />
-              {result.correct ? 'Correct' : 'Not quite'}
+              {result.correct ? t('quiz.correct') : t('quiz.notQuite')}
             </p>
             {!multipleChoice ? (
               <p>
-                {result.correct ? 'Answer: ' : 'The answer is '}
+                {result.correct ? t('quiz.answerIs') : t('quiz.theAnswerIs')}
                 <b>{result.answer}</b>
               </p>
             ) : null}
@@ -325,27 +331,31 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
             {onOpenNote ? (
               <button className="lb-ln" type="button" onClick={onOpenNote}>
                 <Icon name="note" small />
-                See it in the note
+                {t('quiz.seeInNote')}
               </button>
             ) : null}
           </div>
         ) : multipleChoice ? (
           <p className="lb-lbl">
-            Press <kbd className="lb-kbd">1</kbd> to <kbd className="lb-kbd">{count}</kbd> or{' '}
-            <kbd className="lb-kbd">A</kbd> to <kbd className="lb-kbd">{alternativeLetter(count - 1)}</kbd> to choose,
-            then <kbd className="lb-kbd">Enter</kbd> to check.
+            {tRich('quiz.keysHint', {
+              one: <kbd className="lb-kbd">1</kbd>,
+              count: <kbd className="lb-kbd">{count}</kbd>,
+              a: <kbd className="lb-kbd">A</kbd>,
+              letter: <kbd className="lb-kbd">{alternativeLetter(count - 1)}</kbd>,
+              enter: <kbd className="lb-kbd">Enter</kbd>,
+            })}
           </p>
         ) : null}
 
         <div className="lb-sca">
           {result ? (
             <button ref={nextRef} className="lb-btn p" type="button" disabled={busy} onClick={advance}>
-              {last ? 'See result' : 'Next question'}
+              {last ? t('quiz.seeResult') : t('quiz.nextQuestion')}
               <Icon name={last ? 'check' : 'arrowRight'} small />
             </button>
           ) : (
             <button className="lb-btn p" type="button" disabled={busy || !canCheck} onClick={check}>
-              Check answer
+              {t('quiz.checkAnswer')}
             </button>
           )}
         </div>

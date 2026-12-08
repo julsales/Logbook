@@ -1,4 +1,5 @@
 import {useEffect, useId, useState} from 'react';
+import {useT} from '../../i18n';
 import type {Notebook, NotebookColor} from '../../lib/notebooks';
 import {NOTEBOOK_COLORS, colorClass} from '../../lib/notebooks';
 import {Icon} from '../ui/Icon';
@@ -17,6 +18,7 @@ type NotebookDialogProps = {
 
 /** Name and cover colour of a notebook, for a new one or an existing one. */
 export function NotebookDialog({notebook, availableName, onSubmit, onClose}: NotebookDialogProps) {
+  const t = useT();
   const titleId = useId();
   const nameId = useId();
   const [name, setName] = useState(notebook?.name ?? '');
@@ -63,19 +65,25 @@ export function NotebookDialog({notebook, availableName, onSubmit, onClose}: Not
       <div className="lb-dlgh">
         <NotebookIcon notebook={{color, loose: false}} size="m" />
         <h2 className="lb-h2" id={titleId}>
-          {creating ? 'New notebook' : 'Rename notebook'}
+          {creating ? t('library.newNotebook') : t('library.notebookRename')}
         </h2>
-        <button className="lb-ib" type="button" aria-label="Close" title="Close" onClick={onClose}>
+        <button
+          className="lb-ib"
+          type="button"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={onClose}
+        >
           <Icon name="close" small />
         </button>
       </div>
       <div className="lb-field">
-        <label htmlFor={nameId}>Name</label>
+        <label htmlFor={nameId}>{t('library.name')}</label>
         <input
           className="lb-in"
           id={nameId}
           type="text"
-          placeholder="Organic chemistry"
+          placeholder={t('library.namePlaceholder')}
           maxLength={80}
           autoComplete="off"
           data-autofocus
@@ -88,22 +96,18 @@ export function NotebookDialog({notebook, availableName, onSubmit, onClose}: Not
           }}
         />
         <p className="lb-lbl lb-tt2" id={`${nameId}-say`} aria-live="polite">
-          {error
-            ? error
-            : renamed
-              ? `You already have a ${trimmed} notebook, so this one will be called ${finalName}.`
-              : ''}
+          {error ? error : renamed ? t('library.nameTaken', {name: trimmed, final: finalName}) : ''}
         </p>
       </div>
       <fieldset className="lb-fs">
-        <legend className="lb-lbl">Cover</legend>
+        <legend className="lb-lbl">{t('library.cover')}</legend>
         <div className="lb-swts">
           {NOTEBOOK_COLORS.map((option) => (
-            <label className={`lb-swt ${colorClass(option.value)}`} key={option.value} title={option.label}>
+            <label className={`lb-swt ${colorClass(option.value)}`} key={option.value} title={t(option.label)}>
               <input
                 type="radio"
                 name={`${nameId}-cover`}
-                aria-label={option.label}
+                aria-label={t(option.label)}
                 checked={color === option.value}
                 onChange={() => setColor(option.value)}
               />
@@ -113,10 +117,10 @@ export function NotebookDialog({notebook, availableName, onSubmit, onClose}: Not
       </fieldset>
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit" disabled={!trimmed || busy}>
-          {creating ? 'Create notebook' : 'Save'}
+          {creating ? t('library.createNotebook') : t('common.save')}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
-          Cancel
+          {t('common.cancel')}
         </button>
       </div>
     </Modal>

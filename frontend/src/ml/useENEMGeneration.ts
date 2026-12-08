@@ -2,6 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {CancelOperation, SelectedChatModel, StartENEMGeneration} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {ENEM_GENERATION_DONE_EVENT, ENEM_GENERATION_ERROR_EVENT, loadDerivedQuestions} from './enemQuestions';
+import {t} from '../i18n';
 
 export type ENEMGeneration = {
   derivedCount: number;
@@ -38,7 +39,7 @@ export function useENEMGeneration(noteId: number, onError?: (message: string) =>
     const offError = onWailsEvent<{noteId?: number; message?: string}>(ENEM_GENERATION_ERROR_EVENT, (payload) => {
       if (Number(payload?.noteId) !== noteId) return;
       setJob(null);
-      if (payload?.message !== 'canceled') onError?.(payload?.message || 'ENEM question generation failed.');
+      if (payload?.message !== 'canceled') onError?.(payload?.message || t('ml.enemGenerationFailed'));
     });
     return () => {
       offDone();
@@ -51,7 +52,7 @@ export function useENEMGeneration(noteId: number, onError?: (message: string) =>
       const model = await SelectedChatModel();
       setJob(await StartENEMGeneration(noteId, model));
     } catch (err) {
-      onError?.(err instanceof Error ? err.message : 'Could not generate ENEM questions.');
+      onError?.(err instanceof Error ? err.message : t('ml.enemGenerateFailed'));
     }
   }, [noteId, onError]);
 

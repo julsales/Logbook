@@ -331,6 +331,8 @@ export function SummarizeSelection(arg1:number,arg2:string,arg3:string):Promise<
 
 export function SyncBodyTags(arg1:number,arg2:string):Promise<Array<tags.Tag>>;
 
+export function SystemInterfaceLanguage():Promise<string>;
+
 export function TrashNotebook(arg1:string):Promise<trash.Item>;
 
 export function TrashNotes(arg1:Array<number>):Promise<trash.Batch>;

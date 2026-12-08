@@ -3,6 +3,7 @@ import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {TrashPage} from '../components/trash/TrashPage';
+import {setLanguage} from '../i18n';
 import {daysLeft, purgeLabel, restoredLabel} from '../lib/trash';
 import {shelf} from './notebookFixtures';
 
@@ -71,6 +72,11 @@ function renderTrash(items: unknown[] = [chemistry, krebs, shopping]) {
   return handlers;
 }
 
+/** What the toasts said: a toast's text may be worded only when it shows. */
+function said(onNotify: ReturnType<typeof vi.fn>): string[] {
+  return onNotify.mock.calls.map(([text]) => (typeof text === 'function' ? text() : text));
+}
+
 async function rows() {
   return within(await screen.findByRole('list', {name: 'Trash'})).getAllByRole('listitem');
 }
@@ -105,6 +111,26 @@ describe('trash labels', () => {
         {...base, kind: 'note', name: 'Shopping', notebook: '', section: ''},
       ]),
     ).toBe('Restored 2 items · Biology renamed to Biology 2');
+  });
+
+  it('says them in Brazilian Portuguese when the app is in Portuguese', () => {
+    const base = {itemId: 1, noteIds: [], renamed: false};
+    setLanguage('pt-BR');
+    try {
+      expect(purgeLabel('2027-01-04T10:00:00Z', NOW)).toBe('Exclusão definitiva em 29 dias');
+      expect(purgeLabel('2026-12-06T09:00:00Z', NOW)).toBe('Exclusão definitiva hoje');
+      expect(restoredLabel([{...base, kind: 'note', name: 'Ciclo de Krebs', notebook: '', section: ''}])).toBe(
+        'Ciclo de Krebs voltou para Notas soltas',
+      );
+      expect(
+        restoredLabel([
+          {...base, kind: 'notebook', name: 'Biologia', notebook: 'Biologia 2', section: '', renamed: true},
+          {...base, kind: 'note', name: 'Compras', notebook: '', section: ''},
+        ]),
+      ).toBe('2 itens restaurados · Biologia agora se chama Biologia 2');
+    } finally {
+      setLanguage('en');
+    }
   });
 });
 
@@ -156,7 +182,7 @@ describe('TrashPage', () => {
 
     expect(mocks.restoreFromTrash).toHaveBeenCalledWith([2]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(handlers.onNotify).toHaveBeenCalledWith('Restored Krebs cycle to Biology › Cells'));
+    await waitFor(() => expect(said(handlers.onNotify)).toContain('Restored Krebs cycle to Biology › Cells'));
     await waitFor(() => expect(handlers.onChanged).toHaveBeenCalled());
     expect(mocks.listTrash).toHaveBeenCalledTimes(2);
   });
@@ -170,7 +196,7 @@ describe('TrashPage', () => {
 
     await user.click(await screen.findByRole('button', {name: 'Restore Chemistry'}));
 
-    await waitFor(() => expect(handlers.onNotify).toHaveBeenCalledWith('Restored Chemistry, renamed to Chemistry 2'));
+    await waitFor(() => expect(said(handlers.onNotify)).toContain('Restored Chemistry, renamed to Chemistry 2'));
   });
 
   it('deletes a row forever only after the confirmation', async () => {
@@ -196,7 +222,7 @@ describe('TrashPage', () => {
 
     expect(mocks.deleteFromTrashForever).toHaveBeenCalledWith([1]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(handlers.onNotify).toHaveBeenCalledWith('Deleted forever');
+    expect(said(handlers.onNotify)).toContain('Deleted forever');
     expect(handlers.onChanged).toHaveBeenCalled();
   });
 
@@ -231,7 +257,7 @@ describe('TrashPage', () => {
 
     expect(mocks.emptyTrash).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Trash is empty')).toBeInTheDocument();
-    expect(handlers.onNotify).toHaveBeenCalledWith('Trash emptied');
+    expect(said(handlers.onNotify)).toContain('Trash emptied');
   });
 
   it('selects rows, with Shift for a range, and restores or deletes the selection as one action', async () => {
@@ -261,6 +287,6 @@ describe('TrashPage', () => {
 
     await user.click(within(bar).getByRole('button', {name: 'Restore'}));
     expect(mocks.restoreFromTrash).toHaveBeenCalledWith([1, 2, 3]);
-    await waitFor(() => expect(handlers.onNotify).toHaveBeenCalledWith('Restored 3 items'));
+    await waitFor(() => expect(said(handlers.onNotify)).toContain('Restored 3 items'));
   });
 });
