@@ -45,7 +45,7 @@ import {QuizPanel} from './components/QuizPanel';
 import {ReviewSession} from './components/ReviewSession';
 import type {ReviewProgress} from './components/ReviewSession';
 import {StudyHub} from './components/study/StudyHub';
-import type {PausedReview, ReviewScope} from './lib/review';
+import {dueInNotebook, totalDue, type PausedReview, type ReviewScope} from './lib/review';
 import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
 import {Titlebar} from './components/Titlebar';
@@ -831,7 +831,7 @@ function App() {
 
   const libraryLoading = workspaceState === 'checking' || (workspaceState === 'open' && !notesLoaded);
   const shelfLoading = libraryLoading || (workspaceState === 'open' && !shelf.loaded);
-  const dueNoteIds = useDueCards(workspaceState === 'open' && (view === 'today' || view === 'notebook'), view);
+  const dueCounts = useDueCards(workspaceState === 'open' && (view === 'today' || view === 'notebook'), view);
 
   if (firstRun) {
     return (
@@ -958,7 +958,7 @@ function App() {
                   notes={notes}
                   notebooks={shelf.notebooks}
                   placements={placements}
-                  dueCount={dueNoteIds?.length}
+                  dueCount={dueCounts ? totalDue(dueCounts) : undefined}
                   modelDownload={modelDownload}
                   onNewNote={() => void createNote()}
                   onImport={importFlow.openDialog}
@@ -980,7 +980,7 @@ function App() {
                 <NotebookPage
                   notebook={currentNotebook}
                   notes={notes}
-                  dueCount={dueNoteIds ? countDue(currentNotebook, dueNoteIds) : undefined}
+                  dueCount={dueCounts ? dueInNotebook(currentNotebook, dueCounts) : undefined}
                   onBack={showShelf}
                   onOpenNote={(id) => void openNote(id, {collapseList: true})}
                   onNewNote={(section) => void createNote({notebook: currentNotebook.name, section})}
@@ -1152,11 +1152,6 @@ function NoticeBanner({message, onDismiss}: {message: string | null; onDismiss: 
       </button>
     </div>
   );
-}
-
-function countDue(notebook: Notebook, dueNoteIds: number[]): number {
-  const inNotebook = new Set([...notebook.noteIds, ...notebook.sections.flatMap((section) => section.noteIds)]);
-  return dueNoteIds.filter((noteId) => inNotebook.has(noteId)).length;
 }
 
 function ImportProgress({progress}: {progress: ImportProgressState | null}) {

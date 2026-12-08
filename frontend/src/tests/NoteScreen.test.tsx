@@ -29,6 +29,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ENEMModelStatus: vi.fn(async () => ({published: true, installed: false, questions: 0})),
   GetNoteSummary: mocks.getNoteSummary,
   ListDueCards: vi.fn(async () => []),
+  ListDueCardsForNotes: vi.fn(async () => []),
   ListENEMDerivedQuestions: vi.fn(async () => []),
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: vi.fn(async () => []),

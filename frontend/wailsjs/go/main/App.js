@@ -46,6 +46,10 @@ export function ConfirmENEMFlashcards(arg1, arg2) {
   return window['go']['main']['App']['ConfirmENEMFlashcards'](arg1, arg2);
 }
 
+export function CountDueCardsByNote() {
+  return window['go']['main']['App']['CountDueCardsByNote']();
+}
+
 export function CreateDefaultWorkspace(arg1) {
   return window['go']['main']['App']['CreateDefaultWorkspace'](arg1);
 }

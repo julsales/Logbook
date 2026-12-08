@@ -63,6 +63,7 @@ const mocks = vi.hoisted(() => ({
   startImport: vi.fn(async () => 'job'),
   listFlashcards: vi.fn(async () => []),
   listReviewHistory: vi.fn(async () => []),
+  countDueCardsByNote: vi.fn(async () => ({})),
   listDueCards: vi.fn(async () => []),
   listDueCardsForNotes: vi.fn(async () => []),
   rateCard: vi.fn(async () => ({})),
@@ -178,6 +179,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   SetNotebookFavorite: mocks.setNotebookFavorite,
   ListFlashcards: mocks.listFlashcards,
   ListReviewHistory: mocks.listReviewHistory,
+  CountDueCardsByNote: mocks.countDueCardsByNote,
   ListDueCards: mocks.listDueCards,
   ListDueCardsForNotes: mocks.listDueCardsForNotes,
   RateCard: mocks.rateCard,
@@ -2040,7 +2042,7 @@ describe('Logbook app shell', () => {
         },
       ]);
       mocks.listNotebooks.mockResolvedValue([biology, loose]);
-      mocks.listDueCards.mockResolvedValue([{noteId: 41}, {noteId: 41}, {noteId: 42}] as never);
+      mocks.countDueCardsByNote.mockResolvedValue({41: 2, 42: 1});
     }
 
     it('opens on Today, which has its own place in the rail', async () => {
@@ -2063,6 +2065,17 @@ describe('Logbook app shell', () => {
       expect(within(rail).getByRole('button', {name: 'Today'})).not.toHaveAttribute('aria-current');
       await user.click(within(rail).getByRole('button', {name: 'Today'}));
       expect(await screen.findByRole('heading', {level: 1, name: 'Today'})).toBeInTheDocument();
+    });
+
+    it('counts every due card on Today and in the notebook, beyond what a review lists', async () => {
+      withShelf();
+      mocks.countDueCardsByNote.mockResolvedValue({41: 700, 42: 30});
+      const user = userEvent.setup();
+      render(<App />);
+
+      expect(await screen.findByRole('button', {name: 'Review 730 cards due Start'})).toBeInTheDocument();
+      await user.click(await screen.findByRole('button', {name: 'Biology'}));
+      expect(await screen.findByText('1 note, 700 cards due')).toBeInTheDocument();
     });
 
     it('opens a notebook from Today and starts a note in the open section', async () => {
@@ -2345,6 +2358,7 @@ describe('Logbook app shell', () => {
       async function openStudy(user: ReturnType<typeof userEvent.setup>) {
         withShelf();
         mocks.listDueCards.mockResolvedValue(due as never);
+        mocks.countDueCardsByNote.mockResolvedValue({41: 2, 42: 1});
         render(<App />);
         await screen.findByRole('heading', {level: 1, name: 'Today'});
         await user.click(screen.getByRole('button', {name: 'Study'}));
@@ -2384,6 +2398,7 @@ describe('Logbook app shell', () => {
         await user.click(screen.getByRole('button', {name: /Next card/}));
         await screen.findByText('1 done, 2 left');
         mocks.listDueCards.mockResolvedValue(due.slice(1) as never);
+        mocks.countDueCardsByNote.mockResolvedValue({41: 1, 42: 1});
 
         await user.click(screen.getByRole('button', {name: 'Exit'}));
         expect(await screen.findByText(/Last session: 1 of 3 done\./)).toBeInTheDocument();

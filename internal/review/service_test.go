@@ -248,3 +248,34 @@ func TestListDueForNotesWithNoNotesIsEmpty(t *testing.T) {
 		t.Fatalf("due cards = %#v, want an empty list", due)
 	}
 }
+
+func TestCountDueByNoteCountsEveryDueCardWithoutALimit(t *testing.T) {
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	reviewService := NewService(provider)
+	noteService := notes.NewService(provider)
+
+	counts := map[string]int{"Cells": 3, "Plants": 1}
+	noteIDs := map[string]int64{}
+	for _, title := range []string{"Cells", "Plants", "Empty"} {
+		note, err := noteService.Create(title, "Body")
+		if err != nil {
+			t.Fatalf("Create() note error = %v", err)
+		}
+		noteIDs[title] = note.ID
+		for i := 0; i < counts[title]; i++ {
+			flashcardID := insertFlashcard(t, fixture, note.ID, title+" front", "Back")
+			if _, err := reviewService.CreateForFlashcard(note.ID, flashcardID, fixture.DB()); err != nil {
+				t.Fatalf("CreateForFlashcard() error = %v", err)
+			}
+		}
+	}
+
+	got, err := reviewService.CountDueByNote()
+	if err != nil {
+		t.Fatalf("CountDueByNote() error = %v", err)
+	}
+	if len(got) != 2 || got[noteIDs["Cells"]] != 3 || got[noteIDs["Plants"]] != 1 {
+		t.Fatalf("CountDueByNote() = %v, want Cells 3 and Plants 1 only", got)
+	}
+}

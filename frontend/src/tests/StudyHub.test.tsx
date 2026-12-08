@@ -8,6 +8,7 @@ import {dueByNotebook, startWith} from '../lib/review';
 import {notes, shelf} from './notebookFixtures';
 
 const mocks = vi.hoisted(() => ({
+  countDueCardsByNote: vi.fn(),
   listDueCards: vi.fn(),
   listDueCardsForNotes: vi.fn(),
   studyIndicators: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
+  CountDueCardsByNote: mocks.countDueCardsByNote,
   ListDueCards: mocks.listDueCards,
   ListDueCardsForNotes: mocks.listDueCardsForNotes,
   StudyIndicators: mocks.studyIndicators,
@@ -42,6 +44,13 @@ const due = [
   card(15, 9, 'Which book comes first?'),
 ];
 
+/** What the count binding answers for a list of due cards. */
+function countsOf(cards: {noteId: number}[]): Record<number, number> {
+  const counts: Record<number, number> = {};
+  for (const {noteId} of cards) counts[noteId] = (counts[noteId] ?? 0) + 1;
+  return counts;
+}
+
 const placements = placementsByNote(shelf);
 
 function renderHub(props: Partial<Parameters<typeof StudyHub>[0]> = {}) {
@@ -58,6 +67,7 @@ function renderHub(props: Partial<Parameters<typeof StudyHub>[0]> = {}) {
 
 beforeEach(() => {
   mocks.listDueCards.mockResolvedValue(due);
+  mocks.countDueCardsByNote.mockResolvedValue(countsOf(due));
   mocks.studyIndicators.mockResolvedValue({
     areas: [],
     fsrs: {reviews: 0, logLoss: 0, constantLogLoss: 0, real: true},
@@ -78,7 +88,7 @@ afterEach(() => {
 
 describe('due cards by notebook', () => {
   it('counts the due cards of each notebook, in shelf order, and leaves out the ones with none', () => {
-    expect(dueByNotebook(shelf, due).map((entry) => [entry.notebook.name, entry.count])).toEqual([
+    expect(dueByNotebook(shelf, countsOf(due)).map((entry) => [entry.notebook.name, entry.count])).toEqual([
       ['Biology', 3],
       ['History', 1],
       ['', 1],
@@ -133,9 +143,9 @@ describe('StudyHub', () => {
   });
 
   it('lists the first twelve cards and counts the rest', async () => {
-    mocks.listDueCards.mockResolvedValue(
-      Array.from({length: 15}, (_, index) => card(index + 1, 1, `Question ${index + 1}`)),
-    );
+    const fifteen = Array.from({length: 15}, (_, index) => card(index + 1, 1, `Question ${index + 1}`));
+    mocks.listDueCards.mockResolvedValue(fifteen);
+    mocks.countDueCardsByNote.mockResolvedValue(countsOf(fifteen));
     renderHub();
 
     const rows = within(await screen.findByRole('region', {name: 'To review'}));
@@ -161,8 +171,26 @@ describe('StudyHub', () => {
     expect(screen.queryByRole('button', {name: 'Continue'})).not.toBeInTheDocument();
   });
 
+  it('counts every due card and notebook when the list of cards is capped', async () => {
+    // The list holds the oldest 500, all of Biology's note 1; History's note 5 is past the cap.
+    const capped = Array.from({length: 500}, (_, index) => card(index + 1, 1, `Question ${index + 1}`));
+    mocks.listDueCards.mockResolvedValue(capped);
+    mocks.countDueCardsByNote.mockResolvedValue({1: 700, 5: 30});
+    renderHub();
+
+    expect(await screen.findByLabelText('Cards due')).toHaveTextContent('730');
+    const list = await screen.findByRole('list', {name: 'Notebooks available'});
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Review Biology, 700 cards due', 'Review History, 30 cards due']);
+    expect(screen.getByText(/And 718 more cards\./)).toBeInTheDocument();
+  });
+
   it('says so and holds Start review when nothing is due', async () => {
     mocks.listDueCards.mockResolvedValue([]);
+    mocks.countDueCardsByNote.mockResolvedValue({});
     renderHub();
 
     expect(await screen.findByText('Nothing to review right now.')).toBeInTheDocument();

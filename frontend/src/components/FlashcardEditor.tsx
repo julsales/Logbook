@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   CreateFlashcard,
   DeleteFlashcard,
-  ListDueCards,
+  ListDueCardsForNotes,
   ListFlashcards,
   ListReviewHistory,
   ReorderFlashcards,
@@ -63,11 +63,10 @@ function message(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
-/** How many of the due cards belong to this note; undefined when unknown. */
+/** How many cards of this note are due; undefined when unknown. */
 async function countDue(noteId: number): Promise<number | undefined> {
   try {
-    const due = ((await ListDueCards(DUE_LIMIT)) ?? []) as unknown as {noteId?: number; NoteID?: number}[];
-    return due.filter((card) => Number(card.noteId ?? card.NoteID ?? 0) === noteId).length;
+    return ((await ListDueCardsForNotes([noteId], DUE_LIMIT)) ?? []).length;
   } catch {
     return undefined;
   }
