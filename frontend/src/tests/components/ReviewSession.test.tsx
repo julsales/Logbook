@@ -74,7 +74,7 @@ describe('ReviewSession', () => {
 
     expect(await screen.findByRole('heading', {name: /No cards due right now/})).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Back to Study'}));
-    expect(onExit).toHaveBeenCalledWith({reviewed: 0, remaining: 0});
+    expect(onExit).toHaveBeenCalledWith({reviewed: 0, remaining: 0, queue: []});
   });
 
   it('reads only the cards of the notes under review', async () => {
@@ -226,7 +226,7 @@ describe('ReviewSession', () => {
     expect(await screen.findByRole('heading', {name: 'Session complete'})).toBeInTheDocument();
     expect(screen.getByText('Reviewed 2 cards')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Done'}));
-    expect(onExit).toHaveBeenCalledWith({reviewed: 2, remaining: 0});
+    expect(onExit).toHaveBeenCalledWith({reviewed: 2, remaining: 0, queue: []});
   });
 
   it('reports how far the session went when the reader exits midway', async () => {
@@ -242,7 +242,7 @@ describe('ReviewSession', () => {
 
     await user.click(screen.getByRole('button', {name: 'Exit'}));
 
-    expect(onExit).toHaveBeenCalledWith({reviewed: 4, remaining: 1});
+    expect(onExit).toHaveBeenCalledWith({reviewed: 4, remaining: 1, queue: [secondCard]});
   });
 
   it('keeps the card and its answer when the rating cannot be saved', async () => {

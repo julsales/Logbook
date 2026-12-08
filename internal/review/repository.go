@@ -149,6 +149,37 @@ LIMIT ?
 	return cards, nil
 }
 
+// countDueByNote counts every due card per note, with no limit. Notes with
+// no due card are absent.
+func (r *repository) countDueByNote(now string) (map[int64]int, error) {
+	rows, err := r.db.Query(`
+SELECT ri.note_id, COUNT(*)
+FROM review_items ri
+INNER JOIN flashcards f ON f.id = json_extract(ri.payload_json, '$.flashcard_id')
+WHERE ri.item_type = ? AND COALESCE(ri.due_at, '') <= ?
+  AND ri.note_id NOT IN (SELECT id FROM notes WHERE trash_item_id IS NOT NULL)
+GROUP BY ri.note_id
+`, itemTypeFlashcard, now)
+	if err != nil {
+		return nil, fmt.Errorf("count due cards: %w", err)
+	}
+	defer rows.Close()
+
+	counts := map[int64]int{}
+	for rows.Next() {
+		var noteID int64
+		var count int
+		if err := rows.Scan(&noteID, &count); err != nil {
+			return nil, fmt.Errorf("scan due count: %w", err)
+		}
+		counts[noteID] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate due counts: %w", err)
+	}
+	return counts, nil
+}
+
 func (r *repository) listHistoryForNote(noteID int64) ([]HistoryEntry, error) {
 	rows, err := r.db.Query(`
 SELECT rl.id, rl.review_item_id, f.id, f.front, rl.result, rl.reviewed_at, f.enem_area

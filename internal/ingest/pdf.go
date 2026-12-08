@@ -23,13 +23,16 @@ import (
 var ErrUnsupportedWithoutOCR = fmt.Errorf("unsupported_without_ocr")
 
 const (
-	MaxPDFFileBytes          int64 = 32 << 20
-	MaxPDFPages                    = 200
-	MaxPDFPageBytes          int64 = 8 << 20
-	maxPDFExtractedTextBytes       = 16 << 20
-	maxPDFPages                    = MaxPDFPages
-	maxPDFPageContentBytes         = MaxPDFPageBytes
+	MaxPDFFileBytes        int64 = 32 << 20
+	MaxPDFPages                  = 200
+	MaxPDFPageBytes        int64 = 8 << 20
+	maxPDFPages                  = MaxPDFPages
+	maxPDFPageContentBytes       = MaxPDFPageBytes
 )
+
+// maxPDFExtractedTextBytes bounds the text read from one PDF, counted while
+// its pages are read. A variable so tests can lower it.
+var maxPDFExtractedTextBytes = 16 << 20
 
 var (
 	pdfTextLiteral = regexp.MustCompile(`\((?:\\.|[^\\])*\)`)
@@ -174,7 +177,8 @@ func ExtractPDFTextBytes(payload []byte) (string, error) {
 }
 
 // extractPDFPages returns the text of each page, empty for a page without
-// selectable text.
+// selectable text. The total text limit is enforced while pages are read, so
+// a stream reused by many pages cannot pile up text past it.
 func extractPDFPages(payload []byte) ([]string, error) {
 	if int64(len(payload)) > MaxPDFFileBytes {
 		return nil, fmt.Errorf("PDF exceeds %d byte limit", MaxPDFFileBytes)
@@ -184,16 +188,25 @@ func extractPDFPages(payload []byte) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read PDF: %w", err)
 	}
+	// ReadContext leaves PageCount at 0; without this no page is read and the
+	// page limit never applies.
+	if err := ctx.EnsurePageCount(); err != nil {
+		return nil, fmt.Errorf("read PDF page count: %w", err)
+	}
 	if err := checkPDFPageLimit(ctx.PageCount); err != nil {
 		return nil, err
 	}
 	pages := make([]string, 0, ctx.PageCount)
+	total := 0
 	for i := 1; i <= ctx.PageCount; i++ {
 		r, err := pdfcpu.ExtractPageContent(ctx, i)
 		if err != nil {
 			return nil, fmt.Errorf("extract PDF page %d: %w", i, err)
 		}
 		if r == nil {
+			if total += pageTextBytes(""); total > maxPDFExtractedTextBytes {
+				return nil, errPDFTextTooLarge()
+			}
 			pages = append(pages, "")
 			continue
 		}
@@ -204,6 +217,9 @@ func extractPDFPages(payload []byte) ([]string, error) {
 		pageText, err := extractPDFTextLiterals(raw)
 		if err != nil {
 			return nil, fmt.Errorf("decode PDF page %d text: %w", i, err)
+		}
+		if total += pageTextBytes(pageText); total > maxPDFExtractedTextBytes {
+			return nil, errPDFTextTooLarge()
 		}
 		pages = append(pages, pageText)
 	}
@@ -257,9 +273,22 @@ func checkPDFPageLimit(pageCount int) error {
 	return nil
 }
 
+// pageTextBytes is what a page adds to the joined text of ExtractPDFTextBytes:
+// its text and a space when it has any, then a blank line.
+func pageTextBytes(pageText string) int {
+	if pageText == "" {
+		return 2
+	}
+	return len(pageText) + 3
+}
+
+func errPDFTextTooLarge() error {
+	return fmt.Errorf("extracted PDF text exceeds %d byte limit", maxPDFExtractedTextBytes)
+}
+
 func appendExtractedText(dst *strings.Builder, pageText string) error {
 	if dst.Len()+len(pageText) > maxPDFExtractedTextBytes {
-		return fmt.Errorf("extracted PDF text exceeds %d byte limit", maxPDFExtractedTextBytes)
+		return errPDFTextTooLarge()
 	}
 	dst.WriteString(pageText)
 	return nil

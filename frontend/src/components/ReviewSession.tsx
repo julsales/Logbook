@@ -14,6 +14,8 @@ export {formatIntervalLabel};
 export type ReviewProgress = {
   reviewed: number;
   remaining: number;
+  /** The cards left, in order, with the ones rated Again back in. */
+  queue: DueCard[];
 };
 
 type ReviewSessionProps = {
@@ -23,6 +25,8 @@ type ReviewSessionProps = {
   firstReviewItemId?: number;
   /** Cards already done in a session that is being continued. */
   initialReviewed?: number;
+  /** The cards left in a session that is being continued; they are not loaded again. */
+  initialQueue?: DueCard[];
   onError?: (message: string) => void;
   onExit?: (progress: ReviewProgress) => void;
 };
@@ -59,14 +63,16 @@ export function ReviewSession({
   scope = null,
   firstReviewItemId,
   initialReviewed = 0,
+  initialQueue,
   onError,
   onExit,
 }: ReviewSessionProps) {
   const t = useT();
-  const [queue, setQueue] = useState<DueCard[]>([]);
+  const resumedRef = useRef(initialQueue);
+  const [queue, setQueue] = useState<DueCard[]>(initialQueue ?? []);
   const [flipped, setFlipped] = useState(false);
   const [rating, setRating] = useState<ReviewRating>('good');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialQueue);
   const [reviewed, setReviewed] = useState(initialReviewed);
   const [saving, setSaving] = useState(false);
   const [intervals, setIntervals] = useState<Partial<Record<ReviewRating, string>>>({});
@@ -86,6 +92,7 @@ export function ReviewSession({
   const currentId = current?.reviewItemId;
 
   useEffect(() => {
+    if (resumedRef.current) return;
     let active = true;
     setLoading(true);
     listDueCards(scope)
@@ -193,7 +200,7 @@ export function ReviewSession({
   }, [current, flipped, rating, flip, rate]);
 
   function exit() {
-    onExit?.({reviewed, remaining: queue.length});
+    onExit?.({reviewed, remaining: queue.length, queue});
   }
 
   if (loading) {

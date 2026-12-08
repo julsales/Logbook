@@ -24,7 +24,7 @@ The decision is [0048](../../docs/decisions/0048-a-notebook-is-a-folder.md).
 
 ## Trash
 
-The decision is [0054](../../docs/decisions/0054-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md).
+The decision is [0056](../../docs/decisions/0056-deleted-notebooks-and-notes-go-to-a-trash-for-30-days.md).
 
 - Deleting a notebook moves it, with its sections, notes and other files, to the trash as one item; deleting a note or a selection of notes moves each note there, in one action. Both can be undone and need no confirmation.
 - Trashed notes are not in the note lists, the shelf, search, the general chat, review or notebook exports. Their flashcards, summaries and quizzes come back with them.

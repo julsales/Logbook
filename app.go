@@ -674,6 +674,11 @@ func (a *App) ListDueCardsForNotes(noteIDs []int64, limit int) ([]review.DueCard
 	return a.review.ListDueForNotes(noteIDs, limit)
 }
 
+// CountDueCardsByNote counts the due cards of each note, however many there are.
+func (a *App) CountDueCardsByNote() (map[int64]int, error) {
+	return a.review.CountDueByNote()
+}
+
 func (a *App) RateCard(reviewItemID int64, rating string) (review.DueCard, error) {
 	return a.review.Rate(reviewItemID, rating)
 }

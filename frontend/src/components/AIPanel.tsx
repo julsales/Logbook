@@ -104,7 +104,6 @@ export function AIPanel({
 }: AIPanelProps) {
   const t = useT();
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
-  const [modelID, setModelID] = useState('gemma3:4b');
   const [busy, setBusy] = useState(false);
   const [progressText, setProgressText] = useState('');
   const [hint, setHint] = useState('');
@@ -118,13 +117,18 @@ export function AIPanel({
   const [unreadCards, setUnreadCards] = useState('');
   const panelRef = useRef<HTMLElement>(null);
   const suggestionSeq = useRef(0);
-  const noteIdRef = useRef(noteId);
+  // Counts the model runs: a reply from any run but the latest is dropped.
+  const runSeq = useRef(0);
+  // The saved model is read from the backend: actions wait for that read.
+  const modelIDRef = useRef('gemma3:4b');
+  const modelLoading = useRef<Promise<void>>(Promise.resolve());
   const handledRequest = useRef(0);
   const tabsId = useId();
-  noteIdRef.current = noteId;
 
   // What the model wrote belongs to one note: none of it follows to the next.
+  // Closing the panel keeps it, and a run still going finishes into it.
   useEffect(() => {
+    runSeq.current += 1;
     setDraft(null);
     setEditingDraft(false);
     setSavedNotice('');
@@ -135,7 +139,7 @@ export function AIPanel({
     setErrorText('');
     setProgressText('');
     setBusy(false);
-  }, [noteId, open]);
+  }, [noteId]);
 
   useEffect(() => {
     if (!open) return;
@@ -145,9 +149,9 @@ export function AIPanel({
   useEffect(() => {
     if (!open || noteId <= 0) return;
     let current = true;
-    void SelectedChatModel()
+    modelLoading.current = SelectedChatModel()
       .then((model) => {
-        if (current && model) setModelID(model);
+        if (model) modelIDRef.current = model;
       })
       .catch(() => {});
     void GetNoteSummary(noteId)
@@ -165,7 +169,7 @@ export function AIPanel({
   useEffect(() => {
     function onChanged(event: Event) {
       const id = String((event as CustomEvent<string>).detail ?? '');
-      if (id) setModelID(id);
+      if (id) modelIDRef.current = id;
     }
     window.addEventListener(CHAT_MODEL_EVENT, onChanged);
     return () => window.removeEventListener(CHAT_MODEL_EVENT, onChanged);
@@ -206,22 +210,28 @@ export function AIPanel({
     void startQuizGeneration(noteId, kind);
   }
 
-  /** Runs one model action; a result that arrives for another note is dropped. */
-  async function run<T>(label: string, failure: string, action: () => Promise<T>, done: (value: T) => void) {
+  /** Runs one model action; a reply from a run that was replaced is dropped. */
+  async function run<T>(
+    label: string,
+    failure: string,
+    action: (model: string) => Promise<T>,
+    done: (value: T) => void,
+  ) {
     if (generationDisabled) return;
-    const startedFor = noteId;
+    const startedRun = ++runSeq.current;
     setBusy(true);
     setHint('');
     setErrorText('');
     setSavedNotice('');
     setProgressText(label);
     try {
-      const value = await action();
-      if (noteIdRef.current === startedFor) done(value);
+      await modelLoading.current;
+      const value = await action(modelIDRef.current);
+      if (runSeq.current === startedRun) done(value);
     } catch (err) {
-      if (noteIdRef.current === startedFor) setErrorText(message(err, failure));
+      if (runSeq.current === startedRun) setErrorText(message(err, failure));
     } finally {
-      if (noteIdRef.current === startedFor) {
+      if (runSeq.current === startedRun) {
         setBusy(false);
         setProgressText('');
       }
@@ -232,7 +242,7 @@ export function AIPanel({
     void run(
       phaseLabel('generate_summary') ?? '',
       translate('chat.summaryFailed'),
-      () => DraftNoteSummary(noteId, modelID),
+      (model) => DraftNoteSummary(noteId, model),
       (raw) => {
         const summary = normalizeNoteSummary(raw);
         setDraft({markdown: summary.markdown, sourceHash: summary.sourceHash});
@@ -251,10 +261,10 @@ export function AIPanel({
     void run(
       (summarize ? phaseLabel('summarize_selection') : phaseLabel('explain_selection')) ?? '',
       translate('chat.studyActionFailed'),
-      () =>
+      (model) =>
         summarize
-          ? SummarizeSelection(noteId, modelID, trimmedSelection)
-          : ExplainSelection(noteId, modelID, trimmedSelection),
+          ? SummarizeSelection(noteId, model, trimmedSelection)
+          : ExplainSelection(noteId, model, trimmedSelection),
       (raw) =>
         setSelectionResult({
           title: summarize ? translate('chat.selectionSummary') : translate('chat.explanation'),
@@ -273,7 +283,7 @@ export function AIPanel({
     void run(
       phaseLabel('draft_flashcards') ?? '',
       translate('chat.suggestFailed'),
-      () => DraftFlashcards(noteId, modelID, source),
+      (model) => DraftFlashcards(noteId, model, source),
       (raw) => {
         const markdown = raw?.Markdown ?? '';
         const cards = parseFlashcardDrafts(markdown);

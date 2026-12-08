@@ -86,3 +86,24 @@ func TestENEMQuizNeedsTheModelAndReportsFailures(t *testing.T) {
 		t.Fatalf("StartQuizGeneration() error = %v, want ErrNoModel", err)
 	}
 }
+
+// leakingThirdReply has a third question that passes the RF06 filter but
+// gives its answer away in the prompt, so the quiz checks drop it.
+const leakingThirdReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","alternativas":["Fotossíntese", "Respiração", "Fermentação", "Transpiração", "Osmose"],"correta":"A"},{"pergunta":"Onde ocorre a fotossíntese?","alternativas":["Mitocôndria", "Núcleo", "Cloroplasto", "Ribossomo", "Vacúolo"],"correta":"C"},{"pergunta":"A fotossíntese consome dióxido de carbono? Qual gás ela consome?","alternativas":["Oxigênio", "Nitrogênio", "Hidrogênio", "Metano", "Dióxido de carbono"],"correta":"E"}]`
+
+func TestENEMQuizCountsQuestionsDroppedByTheQuizChecksAsRejected(t *testing.T) {
+	h := newPayloadHarness(t, leakingThirdReply, rejectSecond{})
+	if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+		t.Fatalf("StartQuizGeneration() error = %v", err)
+	}
+	if err := h.jobs.wait(t); err != nil {
+		t.Fatalf("job error = %v", err)
+	}
+	done := h.payloads[0].(quizgen.GenerationDone)
+	if len(done.Draft.Items) != 1 {
+		t.Fatalf("draft items = %d, want only the first question", len(done.Draft.Items))
+	}
+	if done.Rejected != 2 {
+		t.Fatalf("done.Rejected = %d, want 2: one by the filter, one by the quiz checks", done.Rejected)
+	}
+}

@@ -337,6 +337,67 @@ describe('AIPanel summary draft', () => {
     expect(screen.queryByRole('region', {name: 'Summary'})).not.toBeInTheDocument();
   });
 
+  it('keeps the draft, its edits and the suggested cards while the panel is closed', async () => {
+    const user = userEvent.setup();
+    const props = {noteId: 41, ollamaReady: true, selection: 'Selected', onClose: () => {}};
+    const {rerender} = render(<AIPanel {...props} open />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    const draft = await screen.findByRole('region', {name: 'Summary'});
+    await user.click(within(draft).getByRole('button', {name: 'Edit summary'}));
+    const box = within(draft).getByLabelText('Summary draft');
+    await user.clear(box);
+    await user.type(box, 'My words');
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+    await screen.findByRole('group', {name: 'Suggested card: Term'});
+
+    rerender(<AIPanel {...props} open={false} />);
+    rerender(<AIPanel {...props} open />);
+
+    expect(screen.getByLabelText('Summary draft')).toHaveValue('My words');
+    expect(screen.getByRole('group', {name: 'Suggested card: Term'})).toBeInTheDocument();
+  });
+
+  it('keeps a reply that arrives while the panel is closed and does not start a second run', async () => {
+    let resolve!: (value: {NoteID: number; Markdown: string; SourceHash: string}) => void;
+    mocks.draftNoteSummary.mockReturnValue(new Promise((r) => (resolve = r)));
+    const user = userEvent.setup();
+    const props = {noteId: 41, ollamaReady: true, onClose: () => {}};
+    const {rerender} = render(<AIPanel {...props} open />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    rerender(<AIPanel {...props} open={false} />);
+    rerender(<AIPanel {...props} open />);
+
+    expect(screen.getByRole('button', {name: 'Summarize note'})).toBeDisabled();
+
+    resolve({NoteID: 41, Markdown: 'Late draft', SourceHash: 'h2'});
+    expect(await screen.findByText('Late draft')).toBeInTheDocument();
+  });
+
+  it('drops the reply of an earlier run once the note changed and a newer run has started', async () => {
+    let resolveOld!: (value: {NoteID: number; Markdown: string; SourceHash: string}) => void;
+    mocks.draftNoteSummary
+      .mockReturnValueOnce(new Promise((r) => (resolveOld = r)))
+      .mockResolvedValueOnce({NoteID: 41, Markdown: 'New draft', SourceHash: 'h2'});
+    const user = userEvent.setup();
+    const props = {ollamaReady: true, onClose: () => {}};
+    const {rerender} = render(<AIPanel {...props} noteId={41} open />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    rerender(<AIPanel {...props} noteId={42} open />);
+    rerender(<AIPanel {...props} noteId={41} open />);
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+    expect(await screen.findByText('New draft')).toBeInTheDocument();
+
+    resolveOld({NoteID: 41, Markdown: 'Old draft', SourceHash: 'h1'});
+    await waitFor(() => expect(mocks.draftNoteSummary).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+
+    expect(screen.getByText('New draft')).toBeInTheDocument();
+    expect(screen.queryByText('Old draft')).not.toBeInTheDocument();
+  });
+
   it('shows the error when the summary cannot be written', async () => {
     mocks.draftNoteSummary.mockRejectedValue(new Error('Model is not installed.'));
     const user = userEvent.setup();
@@ -391,6 +452,32 @@ describe('AIPanel selection actions', () => {
 
     await waitFor(() => expect(mocks.summarizeSelection).toHaveBeenCalledWith(41, 'gemma3:4b', 'ATP powers cells'));
     expect(mocks.summarizeSelection).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['summarize-selection', () => mocks.summarizeSelection],
+    ['flashcards', () => mocks.draftFlashcards],
+  ] as const)('waits for the saved model before a first-open %s request', async (action, target) => {
+    let resolveModel!: (model: string) => void;
+    mocks.selectedChatModel.mockReturnValue(new Promise<string>((r) => (resolveModel = r)));
+    render(
+      <AIPanel
+        noteId={41}
+        open
+        ollamaReady
+        selection="ATP powers cells"
+        request={{action, nonce: 1}}
+        onClose={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(mocks.selectedChatModel).toHaveBeenCalled());
+    expect(target()).not.toHaveBeenCalled();
+
+    resolveModel('qwen3:8b');
+
+    await waitFor(() => expect(target()).toHaveBeenCalledWith(41, 'qwen3:8b', 'ATP powers cells'));
+    expect(target()).toHaveBeenCalledTimes(1);
   });
 
   it('opens on the chat tab, with focus on it, when the toolbar asks to chat', async () => {

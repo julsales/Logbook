@@ -1,4 +1,4 @@
--- A quiz is a saved artifact of a note (ADR 0050): a title, a kind and its
+-- A quiz is a saved artifact of a note (ADR 0052): a title, a kind and its
 -- items. A generated quiz waits as a draft until the user confirms it.
 CREATE TABLE IF NOT EXISTS quizzes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -3,10 +3,13 @@ package notes
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+
+	"logbook/internal/platform"
 )
 
 // ErrFolderExists is returned when a folder cannot take a name that is in use.
@@ -143,21 +146,43 @@ func (s *Service) MoveToFolder(id int64, folder string) (Note, error) {
 		return Note{}, fmt.Errorf("note file cannot be moved: not a regular file")
 	}
 
-	destRelative, err := freePath(repo, metadata.FilesPath, path.Join(folder, path.Base(sourceRelative)))
+	destRelative, destFull, err := moveToFreePath(repo, metadata.FilesPath, sourceFull, path.Join(folder, path.Base(sourceRelative)))
 	if err != nil {
 		return Note{}, err
-	}
-	destFull, err := prepareMarkdownPath(metadata.FilesPath, filepath.FromSlash(destRelative))
-	if err != nil {
-		return Note{}, err
-	}
-	if err := os.Rename(sourceFull, destFull); err != nil {
-		return Note{}, fmt.Errorf("move note file: %w", err)
 	}
 	if err := repo.movePath(id, destRelative); err != nil {
-		return Note{}, recoverMutation(err, os.Rename(destFull, sourceFull))
+		return Note{}, recoverMutation(err, renameNoReplace(destFull, sourceFull))
 	}
 	return repo.get(id)
+}
+
+// renameNoReplace is platform.RenameNoReplace; tests swap it to make a file
+// appear at the destination at the worst moment.
+var renameNoReplace = platform.RenameNoReplace
+
+// moveToFreePath moves sourceFull to the first free numbered variant of
+// wanted. A file that appears at the chosen name after the check is never
+// replaced: the move fails there and the next free name is tried.
+func moveToFreePath(repo *repository, filesDir string, sourceFull string, wanted string) (string, string, error) {
+	const attempts = 20
+	for range attempts {
+		destRelative, err := freePath(repo, filesDir, wanted)
+		if err != nil {
+			return "", "", err
+		}
+		destFull, err := prepareMarkdownPath(filesDir, filepath.FromSlash(destRelative))
+		if err != nil {
+			return "", "", err
+		}
+		err = renameNoReplace(sourceFull, destFull)
+		if err == nil {
+			return destRelative, destFull, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", "", fmt.Errorf("move note file: %w", err)
+		}
+	}
+	return "", "", fmt.Errorf("move note file: no free name for %q", wanted)
 }
 
 func folderOrDot(folder string) string {
