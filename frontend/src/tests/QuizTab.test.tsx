@@ -8,8 +8,12 @@ import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
   cancelOperation: vi.fn(),
+  cancelModelPull: vi.fn(),
   createQuiz: vi.fn(),
   deleteQuiz: vi.fn(),
+  enemJudgeStatus: vi.fn(),
+  startModelPull: vi.fn(),
+  startENEMGeneration: vi.fn(),
   enemModelStatus: vi.fn(),
   getQuiz: vi.fn(),
   listENEMDerivedQuestions: vi.fn(),
@@ -26,10 +30,12 @@ vi.mock('../lib/wailsEvents', async () => {
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   AddQuizItem: vi.fn(),
+  CancelModelPull: mocks.cancelModelPull,
   CancelOperation: mocks.cancelOperation,
   CreateQuiz: mocks.createQuiz,
   DeleteQuiz: mocks.deleteQuiz,
   DeleteQuizItem: vi.fn(),
+  ENEMJudgeStatus: mocks.enemJudgeStatus,
   ENEMModelStatus: mocks.enemModelStatus,
   GetQuiz: mocks.getQuiz,
   ListENEMDerivedQuestions: mocks.listENEMDerivedQuestions,
@@ -39,7 +45,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   RenameQuiz: vi.fn(),
   ReorderQuizItems: vi.fn(),
   SelectedChatModel: vi.fn(async () => 'gemma3:4b'),
-  StartENEMGeneration: vi.fn(),
+  StartENEMGeneration: mocks.startENEMGeneration,
+  StartModelPull: mocks.startModelPull,
   StartENEMModelDownload: mocks.startENEMModelDownload,
   UpdateQuizItem: vi.fn(),
 }));
@@ -101,6 +108,9 @@ beforeEach(() => {
   mocks.createQuiz.mockResolvedValue({id: 9, noteId: 41, title: 'By hand', kind: 'general', items: []});
   mocks.getQuiz.mockResolvedValue({id: 9, noteId: 41, title: 'By hand', kind: 'general', items: []});
   mocks.deleteQuiz.mockResolvedValue(undefined);
+  mocks.enemJudgeStatus.mockResolvedValue({required: false});
+  mocks.startModelPull.mockResolvedValue('job-judge');
+  mocks.startENEMGeneration.mockResolvedValue('job-enem');
   setENEMModel(false);
 });
 
@@ -195,6 +205,46 @@ describe('QuizTab AI buttons', () => {
 
     await waitFor(() => expect(onGenerate).toHaveBeenCalledWith('enem'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks for the judge model before writing ENEM questions and downloads it', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Download the judge model first'});
+    expect(mocks.enemJudgeStatus).toHaveBeenCalledWith('gemma3:4b');
+    expect(dialog).toHaveTextContent('llama3.1:8b');
+    expect(dialog).toHaveTextContent('4.9 GB');
+    expect(onGenerate).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', {name: 'Download llama3.1:8b'}));
+    expect(mocks.startModelPull).toHaveBeenCalledWith('llama3.1:8b');
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'downloading', completed: 1, total: 4}));
+    expect(within(dialog).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'done'}));
+    const ready = await screen.findByRole('dialog', {name: 'The judge model is ready'});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: true, model: 'llama3.1:8b', sizeGb: 4.9});
+    await user.click(within(ready).getByRole('button', {name: 'Create ENEM questions'}));
+
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledWith('enem'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks for the judge model before generating from ENEM questions too', async () => {
+    setENEMModel(true);
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(await screen.findByRole('button', {name: 'Generate from ENEM questions'}));
+
+    expect(await screen.findByRole('dialog', {name: 'Download the judge model first'})).toBeInTheDocument();
+    expect(mocks.startENEMGeneration).not.toHaveBeenCalled();
   });
 
   it('explains the ENEM model and offers its download when it is missing', async () => {
