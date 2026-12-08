@@ -311,6 +311,32 @@ describe('AIPanel selection actions', () => {
     expect(mocks.summarizeSelection).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['summarize-selection', () => mocks.summarizeSelection],
+    ['flashcards', () => mocks.draftFlashcards],
+  ] as const)('waits for the saved model before a first-open %s request', async (action, target) => {
+    let resolveModel!: (model: string) => void;
+    mocks.selectedChatModel.mockReturnValue(new Promise<string>((r) => (resolveModel = r)));
+    render(
+      <AIPanel
+        noteId={41}
+        open
+        ollamaReady
+        selection="ATP powers cells"
+        request={{action, nonce: 1}}
+        onClose={() => {}}
+      />,
+    );
+
+    await waitFor(() => expect(mocks.selectedChatModel).toHaveBeenCalled());
+    expect(target()).not.toHaveBeenCalled();
+
+    resolveModel('qwen3:8b');
+
+    await waitFor(() => expect(target()).toHaveBeenCalledWith(41, 'qwen3:8b', 'ATP powers cells'));
+    expect(target()).toHaveBeenCalledTimes(1);
+  });
+
   it('opens on the chat tab, with focus on it, when the toolbar asks to chat', async () => {
     render(<AIPanel noteId={41} open ollamaReady request={{action: 'chat', nonce: 2}} onClose={() => {}} />);
 
