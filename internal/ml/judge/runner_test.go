@@ -43,29 +43,24 @@ func items(n int) []Item {
 
 func TestRunnerKeepsOneModelInMemoryAtATime(t *testing.T) {
 	client := &fakeClient{}
-	runner := &Runner{Client: client}
 	var progress []int
-	opinions, err := runner.Run(context.Background(), []string{"llama3.1:8b", "gemma3:4b"}, "qwen3:8b", items(2), func(done, total int) {
-		if total != 4 {
-			t.Fatalf("total = %d, want 4", total)
+	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", items(2), func(done, total int) {
+		if total != 2 {
+			t.Fatalf("total = %d, want 2", total)
 		}
 		progress = append(progress, done)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{
-		"unload qwen3:8b", "judge llama3.1:8b", "judge llama3.1:8b",
-		"unload llama3.1:8b", "judge gemma3:4b", "judge gemma3:4b",
-		"unload gemma3:4b",
-	}
+	want := []string{"unload qwen3:8b", "judge llama3.1:8b", "judge llama3.1:8b", "unload llama3.1:8b"}
 	if !slices.Equal(client.calls, want) {
 		t.Fatalf("calls = %v, want %v", client.calls, want)
 	}
-	if len(opinions) != 2 || len(opinions[1]) != 2 || opinions[1][1].Judge != "gemma3:4b" || opinions[1][1].Verdict == nil || !opinions[1][1].Verdict.Passes {
-		t.Fatalf("opinions = %+v", opinions)
+	if len(verdicts) != 2 || verdicts[1] == nil || !verdicts[1].Passes {
+		t.Fatalf("verdicts = %+v", verdicts)
 	}
-	if !slices.Equal(progress, []int{1, 2, 3, 4}) {
+	if !slices.Equal(progress, []int{1, 2}) {
 		t.Fatalf("progress = %v", progress)
 	}
 }
@@ -81,12 +76,12 @@ func TestRunnerLeavesNoVerdictForABadReplyOrAnUnreadablePair(t *testing.T) {
 	}}
 	all := items(3)
 	all[2].Pair.Alternatives = nil
-	opinions, err := (&Runner{Client: client}).Run(context.Background(), []string{"llama3.1:8b"}, "qwen3:8b", all, nil)
+	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", all, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opinions[0][0].Verdict != nil || opinions[1][0].Verdict == nil || opinions[2][0].Verdict != nil {
-		t.Fatalf("opinions = %+v", opinions)
+	if verdicts[0] != nil || verdicts[1] == nil || verdicts[2] != nil {
+		t.Fatalf("verdicts = %+v", verdicts)
 	}
 	if calls != 2 {
 		t.Fatalf("calls = %d, want none for the pair without alternatives", calls)
@@ -95,7 +90,7 @@ func TestRunnerLeavesNoVerdictForABadReplyOrAnUnreadablePair(t *testing.T) {
 
 func TestRunnerStopsWhenTheJudgeDoesNotAnswer(t *testing.T) {
 	client := &fakeClient{reply: func(string, string) (string, error) { return "", errors.New("model not found") }}
-	_, err := (&Runner{Client: client}).Run(context.Background(), []string{"llama3.1:8b"}, "qwen3:8b", items(6), nil)
+	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", items(6), nil)
 	if !errors.Is(err, ErrNoAnswer) || !strings.Contains(err.Error(), "llama3.1:8b") {
 		t.Fatalf("Run() error = %v, want ErrNoAnswer naming the judge", err)
 	}
@@ -111,7 +106,7 @@ func TestRunnerUnloadsTheJudgeWhenCanceled(t *testing.T) {
 		cancel()
 		return "", context.Canceled
 	}
-	_, err := (&Runner{Client: client}).Run(ctx, []string{"llama3.1:8b"}, "qwen3:8b", items(3), nil)
+	_, err := (&Runner{Client: client}).Run(ctx, "llama3.1:8b", "qwen3:8b", items(3), nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run() error = %v", err)
 	}

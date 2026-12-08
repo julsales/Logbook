@@ -20,6 +20,7 @@ import (
 	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/enemmodel"
+	"logbook/internal/ml/judge"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/workspace"
@@ -87,6 +88,9 @@ type GenerationDone struct {
 	Stored   int    `json:"stored"`
 	Rejected int    `json:"rejected"`
 	Failed   int    `json:"failed"`
+	// Originals counts base questions served as they are, because no
+	// candidate passed.
+	Originals int `json:"originals"`
 }
 
 // GenerationError is the payload of EventGenerationError.
@@ -109,6 +113,7 @@ type Service struct {
 	release    enemmodel.Release
 	emit       func(event string, payload any)
 	logger     *slog.Logger
+	judging    Judging
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, dataset Dataset, generator derived.Generator, filter Filter, cards *flashcards.Service, quizService *quizzes.Service, logger *slog.Logger) *Service {
@@ -222,8 +227,8 @@ func (s *Service) storedQuestions() (int, error) {
 // StartGeneration derives questions for noteID with modelID in a background
 // job. Results arrive through EventGenerationDone / EventGenerationError.
 func (s *Service) StartGeneration(noteID int64, modelID string) (string, error) {
-	return s.startNoteJob(noteID, modelID, "derive", func(ctx context.Context, id string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
-		done, _, err := s.generate(ctx, db, note, modelID, emit)
+	return s.startNoteJob(noteID, modelID, "derive", func(ctx context.Context, id, judgeModel string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
+		done, _, err := s.generate(ctx, db, note, modelID, judgeModel, emit)
 		if err != nil {
 			s.emitEvent(EventGenerationError, GenerationError{JobID: id, NoteID: noteID, Message: publicMessage(err)})
 			return "", err
@@ -235,9 +240,9 @@ func (s *Service) StartGeneration(noteID int64, modelID string) (string, error) 
 }
 
 // startNoteJob checks what every ENEM generation needs (jobs, a valid model
-// id, the note and the installed ENEM model) and runs run in a background job
-// with the job id and the workspace captured now.
-func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ctx context.Context, id string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error)) (string, error) {
+// id, the note, the installed ENEM model and the judge it needs) and runs run
+// in a background job with the job id and the workspace captured now.
+func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ctx context.Context, id, judgeModel string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error)) (string, error) {
 	if s.jobs == nil {
 		return "", ErrNoJobs
 	}
@@ -255,6 +260,10 @@ func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ct
 	if s.model == nil || !s.model.Installed() {
 		return "", ErrNoModel
 	}
+	judgeModel, err := s.requireJudge(context.Background(), modelID)
+	if err != nil {
+		return "", err
+	}
 	db := current.DB()
 	idCh := make(chan string, 1)
 	jobID, err := s.jobs.Start("enem", format, func(ctx context.Context, emit func(int, int, string)) (string, error) {
@@ -264,7 +273,7 @@ func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ct
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
-		return run(ctx, id, db, note, emit)
+		return run(ctx, id, judgeModel, db, note, emit)
 	})
 	if err != nil {
 		return "", err
@@ -273,76 +282,120 @@ func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ct
 	return jobID, nil
 }
 
-// quizCandidates are the approved and unfiltered questions of a generation
-// as multiple-choice quiz items, and how many of them the quiz checks dropped.
+// quizCandidates are the questions a generation served as multiple-choice
+// quiz items, and how many of them the quiz checks dropped.
 type quizCandidates struct {
 	items   []quizzes.ItemInput
 	dropped int
 }
 
-// generate derives, filters and stores questions for note. It also returns
-// the approved and unfiltered questions as multiple-choice quiz items.
-func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, modelID string, emit func(int, int, string)) (GenerationDone, quizCandidates, error) {
-	var done GenerationDone
-	var candidates quizCandidates
-	done.NoteID = note.ID
-	// A workspace opened after the download gets the model's questions now.
-	if _, err := s.prepareWorkspace(ctx, func(int, int, string) {}); err != nil {
-		return done, quizCandidates{}, err
-	}
-	hits, err := s.dataset.Retrieve(ctx, truncateRunes(note.BodyMarkdown, queryRunes), baseQuestionsPerNote, enem.Filter{})
+// generate derives N candidates per base question, has them judged when the
+// classifier needs it, and stores for each base question the best candidate or
+// the original (Best-of-N). It also returns what it served as multiple-choice
+// quiz items.
+func (s *Service) generate(ctx context.Context, db *sql.DB, note notes.Note, modelID, judgeModel string, emit func(int, int, string)) (GenerationDone, quizCandidates, error) {
+	done := GenerationDone{NoteID: note.ID}
+	bases, err := s.derive(ctx, note, modelID, &done, emit)
 	if err != nil {
 		return done, quizCandidates{}, err
 	}
-	if len(hits) == 0 {
-		return done, quizCandidates{}, ErrNoDataset
+	if judgeModel != "" {
+		if err := s.judgeAll(ctx, judgeModel, modelID, bases, emit); err != nil {
+			return done, quizCandidates{}, err
+		}
 	}
+	var candidates quizCandidates
+	for _, d := range bases {
+		if err := s.serve(ctx, db, note.ID, modelID, d, judgeModel != "", &done, &candidates); err != nil {
+			return done, quizCandidates{}, err
+		}
+	}
+	if done.Stored == 0 {
+		return done, quizCandidates{}, errors.New("the model produced no usable ENEM questions")
+	}
+	s.log("enem generation finished", "stored", done.Stored, "originals", done.Originals, "rejected", done.Rejected, "failed", done.Failed)
+	return done, candidates, nil
+}
+
+// derive asks the generator for the candidates of every base question the note
+// retrieves. A reply with a bad format counts as failed and yields nothing.
+func (s *Service) derive(ctx context.Context, note notes.Note, modelID string, done *GenerationDone, emit func(int, int, string)) ([]derivation, error) {
+	// A workspace opened after the download gets the model's questions now.
+	if _, err := s.prepareWorkspace(ctx, func(int, int, string) {}); err != nil {
+		return nil, err
+	}
+	hits, err := s.dataset.Retrieve(ctx, truncateRunes(note.BodyMarkdown, queryRunes), baseQuestionsPerNote, enem.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	if len(hits) == 0 {
+		return nil, ErrNoDataset
+	}
+	var bases []derivation
 	for i, hit := range hits {
 		emit(i, len(hits), "deriving ENEM questions")
 		generation, err := s.generator.Generate(ctx, hit.Question, "app", modelID)
 		if err != nil {
-			return done, quizCandidates{}, err
+			return nil, err
 		}
 		if !generation.FormatValid {
 			done.Failed++
 			continue
 		}
-		verdicts, err := s.filter.Check(ctx, hit.Question, generation.Pairs)
-		if err != nil {
-			return done, quizCandidates{}, err
-		}
-		if len(verdicts) != len(generation.Pairs) {
-			return done, quizCandidates{}, fmt.Errorf("filter returned %d verdicts for %d pairs", len(verdicts), len(generation.Pairs))
-		}
-		rows := make([]DerivedQuestion, 0, len(generation.Pairs))
-		for j, pair := range generation.Pairs {
-			row := DerivedQuestion{Area: string(hit.Question.Area), Model: modelID, Question: pair.Question, Answer: pair.Answer, FilterDecision: verdicts[j].Decision, FilterModel: verdicts[j].Model}
-			if verdicts[j].Decision != DecisionUnfiltered {
-				p := verdicts[j].PInvalid
-				row.PInvalid = &p
-			}
-			if verdicts[j].Decision == DecisionRejected {
-				done.Rejected++
-			} else {
-				done.Stored++
-				if item, ok := quizItem(pair, string(hit.Question.Area)); ok {
-					candidates.items = append(candidates.items, item)
-				} else {
-					candidates.dropped++
-				}
-			}
-			rows = append(rows, row)
-		}
-		if err := storeForBase(db, note.ID, hit.Question.ID, rows); err != nil {
-			return done, quizCandidates{}, err
-		}
+		bases = append(bases, derivation{base: hit.Question, pairs: generation.Pairs})
 	}
 	emit(len(hits), len(hits), "deriving ENEM questions")
-	if done.Stored == 0 {
-		return done, quizCandidates{}, errors.New("the model produced no usable ENEM questions")
+	return bases, nil
+}
+
+// serve scores the candidates of one base question and stores the rejected
+// ones, kept for audit, and the one question the student gets.
+func (s *Service) serve(ctx context.Context, db *sql.DB, noteID int64, modelID string, d derivation, judged bool, done *GenerationDone, candidates *quizCandidates) error {
+	verdicts, err := s.filter.Check(ctx, d.base, d.pairs, d.judged...)
+	if err != nil {
+		return err
 	}
-	s.log("enem generation finished", "stored", done.Stored, "rejected", done.Rejected, "failed", done.Failed)
-	return done, candidates, nil
+	if len(verdicts) != len(d.pairs) {
+		return fmt.Errorf("filter returned %d verdicts for %d pairs", len(verdicts), len(d.pairs))
+	}
+	area := string(d.base.Area)
+	best := bestCandidate(verdicts, judged)
+	var rows []DerivedQuestion
+	for i, pair := range d.pairs {
+		rejected := verdicts[i].Decision == DecisionRejected
+		if rejected {
+			done.Rejected++
+		}
+		if !rejected && i != best {
+			continue
+		}
+		row := DerivedQuestion{Area: area, Model: modelID, Question: pair.Question, Answer: pair.Answer, FilterDecision: verdicts[i].Decision, FilterModel: verdicts[i].Model}
+		if verdicts[i].Decision != DecisionUnfiltered {
+			p := verdicts[i].PInvalid
+			row.PInvalid = &p
+		}
+		rows = append(rows, row)
+	}
+	var item quizzes.ItemInput
+	var ok bool
+	if best >= 0 {
+		item, ok = quizItem(d.pairs[best], area)
+	} else {
+		correct, err := d.base.CorrectAlternative()
+		if err != nil {
+			return err
+		}
+		rows = append(rows, DerivedQuestion{Area: area, Model: originalModel, Question: d.base.Stem, Answer: correct, FilterDecision: DecisionUnfiltered})
+		item, ok = originalItem(d.base)
+		done.Originals++
+	}
+	done.Stored++
+	if ok {
+		candidates.items = append(candidates.items, item)
+	} else {
+		candidates.dropped++
+	}
+	return storeForBase(db, noteID, d.base.ID, rows)
 }
 
 func storeForBase(db *sql.DB, noteID int64, baseID string, rows []DerivedQuestion) error {
@@ -452,6 +505,8 @@ func publicMessage(err error) string {
 		return ErrNoModel.Error()
 	case errors.Is(err, context.Canceled):
 		return "canceled"
+	case errors.Is(err, judge.ErrNoAnswer):
+		return judgeMessage(err)
 	default:
 		return "ENEM question generation failed"
 	}

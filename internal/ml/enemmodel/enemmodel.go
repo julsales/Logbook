@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"logbook/internal/ml/enem"
+	"logbook/internal/ml/judge"
 	"logbook/internal/ml/validity"
 )
 
@@ -115,6 +116,11 @@ func Decode(r io.Reader) (Bundle, error) {
 	checked, err := validity.LoadClassifier(raw)
 	if err != nil {
 		return Bundle{}, fmt.Errorf("ENEM model classifier: %w", err)
+	}
+	if checked.NeedsJudge() {
+		if err := judge.Check(*checked.Judge); err != nil {
+			return Bundle{}, fmt.Errorf("ENEM model judge: %w", err)
+		}
 	}
 	b.Classifier = &checked
 	if len(b.Questions) == 0 {

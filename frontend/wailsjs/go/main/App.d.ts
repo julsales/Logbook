@@ -49,7 +49,7 @@ export function ConfirmENEMFlashcards(arg1:number,arg2:Array<number>):Promise<Ar
 
 export function ConfirmQuizDraft(arg1:number):Promise<quizzes.QuizSummary>;
 
-export function CountDueCardsByNote():Promise<{[key: number]: number}>;
+export function CountDueCardsByNote():Promise<Record<number, number>>;
 
 export function CreateDefaultWorkspace(arg1:string):Promise<workspace.WorkspaceMetadata>;
 
@@ -92,6 +92,8 @@ export function DismissQuizDraft(arg1:number):Promise<void>;
 export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
 
 export function DraftNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
+
+export function ENEMJudgeStatus(arg1:string):Promise<enemstudy.JudgeStatus>;
 
 export function ENEMModelStatus():Promise<enemstudy.Status>;
 

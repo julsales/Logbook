@@ -1,0 +1,387 @@
+{
+ "names": [
+  "juiz_consistente_gabarito",
+  "juiz_mesmo_conteudo",
+  "juiz_independente",
+  "juiz_resposta_unica",
+  "juiz_concorda_comando",
+  "juiz_mantem_area",
+  "juiz_copia_texto",
+  "juiz_qualidade",
+  "juiz_n_corretas",
+  "juiz_chave_correta",
+  "juiz_sem_veredito"
+ ],
+ "cases": [
+  {
+   "name": "pinned in test_run.py",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": true,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": true
+    },
+    "concordaComComando": true,
+    "mantemAArea": true,
+    "copiaTexto": false,
+    "qualidade": 3,
+    "corretas": [
+     "B"
+    ]
+   },
+   "key": "B",
+   "want": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    0.2,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "00167b8addac",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": false,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": true
+    },
+    "concordaComComando": true,
+    "mantemAArea": true,
+    "copiaTexto": false,
+    "corretas": [
+     "E"
+    ],
+    "qualidade": 1
+   },
+   "key": "E",
+   "want": [
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    0.3333333333333333,
+    0.2,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "00796d8777bb",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": false,
+     "mesmo_conteudo": false,
+     "independente": true,
+     "resposta_unica": true
+    },
+    "concordaComComando": true,
+    "mantemAArea": false,
+    "copiaTexto": false,
+    "corretas": [
+     "C"
+    ],
+    "qualidade": 1
+   },
+   "key": "C",
+   "want": [
+    0.0,
+    0.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    0.0,
+    0.3333333333333333,
+    0.2,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "0091002470bb",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": false,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": false
+    },
+    "concordaComComando": true,
+    "mantemAArea": false,
+    "copiaTexto": false,
+    "corretas": [],
+    "qualidade": 1
+   },
+   "key": "E",
+   "want": [
+    0.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.3333333333333333,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "00cd8cae76e8",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": true,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": true
+    },
+    "concordaComComando": true,
+    "mantemAArea": true,
+    "copiaTexto": false,
+    "corretas": [
+     "A"
+    ],
+    "qualidade": 3
+   },
+   "key": "A",
+   "want": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    0.2,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "01fc10a59b60",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": false,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": false
+    },
+    "concordaComComando": true,
+    "mantemAArea": false,
+    "copiaTexto": false,
+    "corretas": [
+     "C"
+    ],
+    "qualidade": 1
+   },
+   "key": "D",
+   "want": [
+    0.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.3333333333333333,
+    0.2,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "0280756f5cce",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": false,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": false
+    },
+    "concordaComComando": true,
+    "mantemAArea": false,
+    "copiaTexto": false,
+    "corretas": [
+     "B",
+     "E"
+    ],
+    "qualidade": 1
+   },
+   "key": "E",
+   "want": [
+    0.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    0.0,
+    0.0,
+    0.3333333333333333,
+    0.4,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "067fd10e802b",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": true,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": true
+    },
+    "concordaComComando": true,
+    "mantemAArea": false,
+    "copiaTexto": false,
+    "corretas": [
+     "D"
+    ],
+    "qualidade": 3
+   },
+   "key": "D",
+   "want": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    0.0,
+    1.0,
+    0.2,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "0d0e7d70747f",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": true,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": true
+    },
+    "concordaComComando": true,
+    "mantemAArea": false,
+    "copiaTexto": false,
+    "corretas": [
+     "D"
+    ],
+    "qualidade": 2
+   },
+   "key": "D",
+   "want": [
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    0.0,
+    0.6666666666666666,
+    0.2,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "13c447a05a2a",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": true,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": false
+    },
+    "concordaComComando": true,
+    "mantemAArea": true,
+    "copiaTexto": false,
+    "corretas": [
+     "B",
+     "D"
+    ],
+    "qualidade": 1
+   },
+   "key": "D",
+   "want": [
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    0.0,
+    0.3333333333333333,
+    0.4,
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "28499124b992",
+   "verdict": {
+    "criterios": {
+     "consistente_gabarito": true,
+     "mesmo_conteudo": true,
+     "independente": true,
+     "resposta_unica": false
+    },
+    "concordaComComando": true,
+    "mantemAArea": true,
+    "copiaTexto": false,
+    "corretas": [
+     "B"
+    ],
+    "qualidade": 1
+   },
+   "key": "A",
+   "want": [
+    1.0,
+    1.0,
+    1.0,
+    0.0,
+    1.0,
+    1.0,
+    0.0,
+    0.3333333333333333,
+    0.2,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "the judge failed",
+   "verdict": null,
+   "key": "B",
+   "want": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  }
+ ]
+}

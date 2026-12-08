@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 	"logbook/internal/notes"
 	"logbook/internal/quizgen"
 	"logbook/internal/quizzes"
@@ -26,8 +27,8 @@ func (s *Service) QuizAvailable() bool {
 // quizgen.EventGenerationDone / quizgen.EventGenerationError, the events of
 // the general quiz generation.
 func (s *Service) StartQuizGeneration(noteID int64, modelID string) (string, error) {
-	return s.startNoteJob(noteID, modelID, "quiz", func(ctx context.Context, id string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
-		preview, rejected, err := s.generateQuiz(ctx, db, note, modelID, emit)
+	return s.startNoteJob(noteID, modelID, "quiz", func(ctx context.Context, id, judgeModel string, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
+		preview, rejected, err := s.generateQuiz(ctx, db, note, modelID, judgeModel, emit)
 		if err != nil {
 			s.emitEvent(quizgen.EventGenerationError, quizgen.GenerationError{JobID: id, NoteID: noteID, Kind: quizzes.KindENEM, Message: publicMessage(err)})
 			return "", err
@@ -39,8 +40,8 @@ func (s *Service) StartQuizGeneration(noteID int64, modelID string) (string, err
 
 // generateQuiz returns the draft and how many derived questions were left
 // out of it: rejected by the RF06 filter or dropped by the quiz checks.
-func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note, modelID string, emit func(int, int, string)) (quizzes.DraftPreview, int, error) {
-	done, candidates, err := s.generate(ctx, db, note, modelID, emit)
+func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note, modelID, judgeModel string, emit func(int, int, string)) (quizzes.DraftPreview, int, error) {
+	done, candidates, err := s.generate(ctx, db, note, modelID, judgeModel, emit)
 	if err != nil {
 		return quizzes.DraftPreview{}, 0, err
 	}
@@ -68,6 +69,17 @@ func quizItem(pair derived.Pair, area string) (quizzes.ItemInput, bool) {
 		alternatives[i] = quizzes.Alternative{Text: text, Correct: i == key}
 	}
 	item, err := quizzes.ValidateGenerated(quizzes.ItemInput{Type: quizzes.ItemMultipleChoice, Prompt: pair.Question, Alternatives: alternatives, Area: area})
+	return item, err == nil
+}
+
+// originalItem is the ENEM question itself as a multiple-choice item. It is
+// not model output, so only the size limits of a quiz item apply.
+func originalItem(base enem.Question) (quizzes.ItemInput, bool) {
+	alternatives := make([]quizzes.Alternative, len(base.Alternatives))
+	for i, text := range base.Alternatives {
+		alternatives[i] = quizzes.Alternative{Text: text, Correct: i < len(enem.AlternativeLetters) && enem.AlternativeLetters[i] == base.AnswerKey}
+	}
+	item, err := quizzes.NormalizeItem(quizzes.ItemInput{Type: quizzes.ItemMultipleChoice, Prompt: base.Stem, Alternatives: alternatives, Area: string(base.Area)})
 	return item, err == nil
 }
 

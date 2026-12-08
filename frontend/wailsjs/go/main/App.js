@@ -142,6 +142,10 @@ export function DraftNoteSummary(arg1, arg2) {
   return window['go']['main']['App']['DraftNoteSummary'](arg1, arg2);
 }
 
+export function ENEMJudgeStatus(arg1) {
+  return window['go']['main']['App']['ENEMJudgeStatus'](arg1);
+}
+
 export function ENEMModelStatus() {
   return window['go']['main']['App']['ENEMModelStatus']();
 }

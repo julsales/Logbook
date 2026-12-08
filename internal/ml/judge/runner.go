@@ -36,16 +36,14 @@ type Item struct {
 	Pair derived.Pair
 }
 
-// Opinion is what one judge said about one item. Verdict is nil when the judge
-// gave nothing usable.
-type Opinion struct {
-	Judge   string
-	Verdict *Verdict
+// Judgeable reports whether a pair has what the judge reads: five
+// alternatives and a key.
+func Judgeable(pair derived.Pair) bool {
+	return len(pair.Alternatives) == derived.Alternatives && pair.Key != ""
 }
 
-// Runner asks the judges one model at a time: a judge answers every item
-// before the next is loaded, and the previous model is unloaded first, so two
-// of them never compete for the GPU.
+// Runner asks the judge with one model in memory at a time: the generator is
+// unloaded before the judge is loaded, and the judge after its last item.
 type Runner struct {
 	Client Client
 	// Timeout bounds one request (0 = none).
@@ -56,55 +54,45 @@ type Runner struct {
 	mu sync.Mutex
 }
 
-// Run returns, for each item, one opinion per judge, in the order of judges.
-// generator is the model that wrote the items and is loaded when Run starts.
-// progress, when set, is called after each item with the requests done.
-func (r *Runner) Run(ctx context.Context, judges []string, generator string, items []Item, progress func(done, total int)) ([][]Opinion, error) {
+// Run returns the verdict of judge on each item, nil where it gave nothing
+// usable. generator is the model that wrote the items and is loaded when Run
+// starts. progress, when set, is called after each item.
+func (r *Runner) Run(ctx context.Context, judge, generator string, items []Item, progress func(done, total int)) ([]*Verdict, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	opinions := make([][]Opinion, len(items))
-	total, done := len(items)*len(judges), 0
-	loaded := generator
-	// The generator stays loaded for the student's chat; a judge does not.
-	defer func() {
-		if loaded != generator {
-			r.unload(ctx, loaded)
+	if judge != generator {
+		r.unload(ctx, generator)
+		// The generator stays loaded for the student's chat; the judge does not.
+		defer r.unload(ctx, judge)
+	}
+	verdicts := make([]*Verdict, len(items))
+	answered, failed := false, 0
+	for i, item := range items {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-	}()
-	for _, judge := range judges {
-		if judge != loaded {
-			r.unload(ctx, loaded)
-			loaded = judge
+		verdict, err := r.ask(ctx, judge, item)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
 		}
-		answered, failed := false, 0
-		for i, item := range items {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			verdict, err := r.ask(ctx, judge, item)
-			switch {
-			case err == nil:
-				answered = true
-			case errors.Is(err, ErrNoAnswer):
-				failed++
-			}
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return nil, ctxErr
-			}
-			if !answered && failed >= giveUpAfter {
-				return nil, fmt.Errorf("%w: %s", ErrNoAnswer, judge)
-			}
-			opinions[i] = append(opinions[i], Opinion{Judge: judge, Verdict: verdict})
-			done++
-			if progress != nil {
-				progress(done, total)
-			}
+		switch {
+		case err == nil:
+			answered = true
+		case errors.Is(err, ErrNoAnswer):
+			failed++
 		}
-		if !answered && failed > 0 {
-			return nil, fmt.Errorf("%w: %s", ErrNoAnswer, judge)
+		if !answered && failed >= giveUpAfter {
+			break
+		}
+		verdicts[i] = verdict
+		if progress != nil {
+			progress(i+1, len(items))
 		}
 	}
-	return opinions, nil
+	if !answered && failed > 0 {
+		return nil, fmt.Errorf("%w: %s", ErrNoAnswer, judge)
+	}
+	return verdicts, nil
 }
 
 var errUnreadable = errors.New("derived question has no five alternatives or no key")
@@ -112,7 +100,7 @@ var errUnreadable = errors.New("derived question has no five alternatives or no 
 // ask returns ErrNoAnswer when the request failed and another error when there
 // is nothing to judge or the reply could not be read.
 func (r *Runner) ask(ctx context.Context, judge string, item Item) (*Verdict, error) {
-	if len(item.Pair.Alternatives) != derived.Alternatives || item.Pair.Key == "" {
+	if !Judgeable(item.Pair) {
 		return nil, errUnreadable
 	}
 	if r.Timeout > 0 {

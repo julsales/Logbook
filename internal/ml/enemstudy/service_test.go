@@ -69,7 +69,9 @@ const validReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","alterna
 // rejectSecond mimics the RF06 classifier: the second pair is rejected.
 type rejectSecond struct{}
 
-func (rejectSecond) Check(_ context.Context, _ enem.Question, pairs []derived.Pair) ([]Verdict, error) {
+func (rejectSecond) Judge() (string, bool) { return "", false }
+
+func (rejectSecond) Check(_ context.Context, _ enem.Question, pairs []derived.Pair, _ ...map[string]float64) ([]Verdict, error) {
 	verdicts := make([]Verdict, len(pairs))
 	for i := range pairs {
 		verdicts[i] = Verdict{Decision: DecisionApproved, PInvalid: 0.1, Model: "logreg"}
@@ -86,6 +88,19 @@ type harness struct {
 	flashcards *flashcards.Service
 	noteID     int64
 	events     []string
+	payloads   []any
+}
+
+// done is the payload of the last finished generation.
+func (h *harness) done(t *testing.T) GenerationDone {
+	t.Helper()
+	for i := len(h.payloads) - 1; i >= 0; i-- {
+		if done, ok := h.payloads[i].(GenerationDone); ok {
+			return done
+		}
+	}
+	t.Fatalf("no generation finished: %v", h.events)
+	return GenerationDone{}
 }
 
 func newHarness(t *testing.T, reply string, filter Filter) *harness {
@@ -110,7 +125,10 @@ func newHarness(t *testing.T, reply string, filter Filter) *harness {
 	service.SetJobStarter(jobs)
 	service.SetModel(&fakeModel{installed: true, bundle: modelBundle(nil)}, enemmodel.Release{})
 	h := &harness{fixture: fixture, service: service, jobs: jobs, review: reviewService, flashcards: cards, noteID: note.ID}
-	service.SetEmit(func(event string, _ any) { h.events = append(h.events, event) })
+	service.SetEmit(func(event string, payload any) {
+		h.events = append(h.events, event)
+		h.payloads = append(h.payloads, payload)
+	})
 	return h
 }
 
@@ -135,8 +153,8 @@ func TestQuizServesOnlyUnrejectedENEMQuestionsWithoutFlashcards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListUsable() error = %v", err)
 	}
-	if len(usable) != 2 {
-		t.Fatalf("usable = %+v, want the two approved pairs", usable)
+	if len(usable) != 1 {
+		t.Fatalf("usable = %+v, want the best of the approved pairs", usable)
 	}
 	for _, q := range usable {
 		if q.FilterDecision != DecisionApproved || q.Area != "natureza" || !q.Synthetic || q.PInvalid == nil || q.Question == "Onde ocorre a fotossíntese?" {
@@ -148,7 +166,7 @@ func TestQuizServesOnlyUnrejectedENEMQuestionsWithoutFlashcards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartQuiz() error = %v", err)
 	}
-	if len(started.Questions) != 2 {
+	if len(started.Questions) != 1 {
 		t.Fatalf("quiz questions = %+v", started.Questions)
 	}
 	for _, q := range started.Questions {
@@ -167,8 +185,8 @@ func TestQuizServesOnlyUnrejectedENEMQuestionsWithoutFlashcards(t *testing.T) {
 	// Regenerating replaces the pending rows instead of piling them up.
 	h.generate(t)
 	usable, _ = h.service.ListUsable(h.noteID)
-	if len(usable) != 2 {
-		t.Fatalf("after regeneration usable = %d, want 2", len(usable))
+	if len(usable) != 1 {
+		t.Fatalf("after regeneration usable = %d, want 1", len(usable))
 	}
 }
 
@@ -176,8 +194,8 @@ func TestFlashcardsOnlyAfterConfirmationAndHistoryKeepsArea(t *testing.T) {
 	h := newHarness(t, validReply, nil)
 	h.generate(t)
 	usable, err := h.service.ListUsable(h.noteID)
-	if err != nil || len(usable) != 3 {
-		t.Fatalf("ListUsable() = %+v, %v; want three unfiltered pairs", usable, err)
+	if err != nil || len(usable) != 1 {
+		t.Fatalf("ListUsable() = %+v, %v; want one unfiltered pair", usable, err)
 	}
 	if usable[0].FilterDecision != DecisionUnfiltered || usable[0].PInvalid != nil {
 		t.Fatalf("unfiltered verdict stored as %+v", usable[0])
@@ -186,12 +204,12 @@ func TestFlashcardsOnlyAfterConfirmationAndHistoryKeepsArea(t *testing.T) {
 		t.Fatalf("flashcards created before confirmation: %+v", cards)
 	}
 
-	created, err := h.service.ConfirmFlashcards(h.noteID, []int64{usable[0].ID, usable[2].ID, 9999})
+	created, err := h.service.ConfirmFlashcards(h.noteID, []int64{usable[0].ID, 9999})
 	if err != nil {
 		t.Fatalf("ConfirmFlashcards() error = %v", err)
 	}
-	if len(created) != 2 {
-		t.Fatalf("created = %+v, want 2 cards", created)
+	if len(created) != 1 {
+		t.Fatalf("created = %+v, want 1 card", created)
 	}
 	for _, card := range created {
 		if card.ENEMArea != "natureza" || card.ENEMBaseQuestionID != baseQuestion.ID || card.ReviewItemID == 0 {
@@ -203,8 +221,8 @@ func TestFlashcardsOnlyAfterConfirmationAndHistoryKeepsArea(t *testing.T) {
 	if err != nil || len(again) != 0 {
 		t.Fatalf("second confirmation = %+v, %v; want no duplicates", again, err)
 	}
-	if cards, _ := h.flashcards.ListByNote(h.noteID); len(cards) != 2 {
-		t.Fatalf("flashcards after double confirm = %d, want 2", len(cards))
+	if cards, _ := h.flashcards.ListByNote(h.noteID); len(cards) != 1 {
+		t.Fatalf("flashcards after double confirm = %d, want 1", len(cards))
 	}
 
 	if _, err := h.review.Rate(created[0].ReviewItemID, "good"); err != nil {

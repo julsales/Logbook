@@ -2,52 +2,58 @@ package validity
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 )
 
-// judgeNames registers placeholder judge features for one test. The real
-// names come from Logbook-ML and are listed in JudgeNames.
-func judgeNames(t *testing.T, names ...string) {
-	t.Helper()
-	previous := JudgeNames
-	JudgeNames = names
-	t.Cleanup(func() { JudgeNames = previous })
-}
-
-// judgeTree rejects a pair when its judge feature is at or below 0.5.
+// judgeTree rejects a pair when the named feature is at or below 0.5.
 func judgeTree(name string) Classifier {
 	return Classifier{
 		Family: "decision_tree", Params: "judge", Threshold: 0.5, FeatureNames: []string{"cos_answer_correct", name},
-		Tree: &Tree{Root: &TreeNode{Feature: 1, Threshold: 0.5, Left: &TreeNode{Proba: 0.9}, Right: &TreeNode{Proba: 0.1}}},
+		Judge: &JudgeSpec{Name: "llama-3.1-8b", Ollama: "llama3.1:8b", Prompt: "80bc54e98576"},
+		Tree:  &Tree{Root: &TreeNode{Feature: 1, Threshold: 0.5, Left: &TreeNode{Proba: 0.9}, Right: &TreeNode{Proba: 0.1}}},
 	}
 }
 
-func TestClassifierAcceptsRegisteredJudgeFeaturesByName(t *testing.T) {
-	classifier := judgeTree("juiz_test_ok")
-	if err := classifier.checkFeatures(); err == nil || !strings.Contains(err.Error(), "newer app") {
-		t.Fatalf("checkFeatures() before registering = %v, want the newer-app refusal", err)
+func load(t *testing.T, c Classifier) (Classifier, error) {
+	t.Helper()
+	data, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
 	}
-	judgeNames(t, "juiz_test_ok")
-	if err := classifier.checkFeatures(); err != nil {
-		t.Fatalf("checkFeatures() = %v", err)
+	return LoadClassifier(data)
+}
+
+func TestClassifierReadsJudgeFeaturesByNameAndItsJudgeBlock(t *testing.T) {
+	loaded, err := load(t, judgeTree("juiz_chave_correta"))
+	if err != nil {
+		t.Fatalf("LoadClassifier() = %v", err)
 	}
-	if !classifier.NeedsJudge() || classifier.NeedsLexical() {
-		t.Fatalf("NeedsJudge() = %v, NeedsLexical() = %v", classifier.NeedsJudge(), classifier.NeedsLexical())
+	if !loaded.NeedsJudge() || loaded.NeedsLexical() || loaded.Judge.Ollama != "llama3.1:8b" {
+		t.Fatalf("classifier = %+v", loaded)
 	}
 	embeddingOnly := answerKeyTree()
 	if embeddingOnly.NeedsJudge() {
 		t.Fatal("an embedding-only model asks for a judge")
 	}
+	// A panel model (study only) names the judge in every feature.
+	if _, err := load(t, judgeTree("juiz_qwen3_14b_chave_correta")); err == nil || !strings.Contains(err.Error(), "newer app") {
+		t.Fatalf("panel feature error = %v, want the newer-app refusal", err)
+	}
+	unnamed := judgeTree("juiz_chave_correta")
+	unnamed.Judge = nil
+	if _, err := load(t, unnamed); err == nil || !strings.Contains(err.Error(), "juiz") {
+		t.Fatalf("missing judge block error = %v", err)
+	}
 }
 
 func TestFilterScoresJudgeFeaturesByNameAndSkipsUnjudgedPairs(t *testing.T) {
-	judgeNames(t, "juiz_test_ok")
-	classifier := judgeTree("juiz_test_ok")
+	classifier := judgeTree("juiz_chave_correta")
 	judged := []map[string]float64{
-		{"juiz_test_ok": 1, "juiz_not_read": 7},
-		{"juiz_test_ok": 0},
-		nil, // the judge gave nothing for this pair
+		{"juiz_chave_correta": 1, "juiz_qualidade": 7},
+		{"juiz_chave_correta": 0},
+		nil, // a pair no judge can read
 	}
 	verdicts, err := NewFilter(&classifier, keyEmbedder()).Check(context.Background(), filterBase(), filterPairs, judged...)
 	if err != nil {

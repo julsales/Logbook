@@ -149,6 +149,7 @@ func newApp(logger *slog.Logger) *App {
 		trash:         trash.NewService(noteService, notebookService),
 		workspaces:    workspaces,
 	}
+	connectENEMJudges(enemStudy, completer, app.runtime, logger)
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetTypedStudyTools(completer, studytoolsService)
 	chatService.SetEmit(func(event string, payload any) {

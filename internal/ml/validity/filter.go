@@ -36,9 +36,16 @@ func NewFilter(classifier *Classifier, embedder Embedder) *Filter {
 	return &Filter{classifier: classifier, embedder: embedder}
 }
 
-// NeedsJudge reports whether scoring needs the verdicts of a local judge.
-func (f *Filter) NeedsJudge() bool {
-	return f.classifier != nil && f.classifier.NeedsJudge()
+// Judge reports whether scoring needs the verdict of a local judge, and the
+// Ollama model the classifier was trained with.
+func (f *Filter) Judge() (trained string, needed bool) {
+	if f.classifier == nil || !f.classifier.NeedsJudge() {
+		return "", false
+	}
+	if f.classifier.Judge != nil {
+		trained = f.classifier.Judge.Ollama
+	}
+	return trained, true
 }
 
 // Check returns one verdict per pair, in the order of pairs. A missing

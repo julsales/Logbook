@@ -26,14 +26,20 @@ const (
 // reach the quiz or the flashcard proposal; approved and unfiltered ones do.
 // *validity.Filter implements it.
 type Filter interface {
-	Check(ctx context.Context, base enem.Question, pairs []derived.Pair) ([]Verdict, error)
+	// Judge reports whether scoring needs the verdict of a local judge, and
+	// which Ollama model the classifier was trained with.
+	Judge() (trained string, needed bool)
+	// Check scores pairs; judged holds their judge features, in order.
+	Check(ctx context.Context, base enem.Question, pairs []derived.Pair, judged ...map[string]float64) ([]Verdict, error)
 }
 
 // Unfiltered serves every pair, marked unfiltered. It is the fallback when no
 // filter is given or the model's classifier cannot be loaded.
 type Unfiltered struct{}
 
-func (Unfiltered) Check(_ context.Context, _ enem.Question, pairs []derived.Pair) ([]Verdict, error) {
+func (Unfiltered) Judge() (string, bool) { return "", false }
+
+func (Unfiltered) Check(_ context.Context, _ enem.Question, pairs []derived.Pair, _ ...map[string]float64) ([]Verdict, error) {
 	verdicts := make([]Verdict, len(pairs))
 	for i := range verdicts {
 		verdicts[i] = Verdict{Decision: DecisionUnfiltered}
@@ -51,7 +57,19 @@ type ModelFilter struct {
 	Logger   *slog.Logger
 }
 
-func (f ModelFilter) Check(ctx context.Context, base enem.Question, pairs []derived.Pair) ([]Verdict, error) {
+// Judge reads the installed model, so a download takes effect at once.
+func (f ModelFilter) Judge() (string, bool) {
+	if f.Model == nil || !f.Model.Installed() {
+		return "", false
+	}
+	bundle, err := f.Model.Load()
+	if err != nil {
+		return "", false
+	}
+	return validity.NewFilter(bundle.Classifier, f.Embedder).Judge()
+}
+
+func (f ModelFilter) Check(ctx context.Context, base enem.Question, pairs []derived.Pair, judged ...map[string]float64) ([]Verdict, error) {
 	if f.Model == nil || !f.Model.Installed() {
 		return Unfiltered{}.Check(ctx, base, pairs)
 	}
@@ -62,5 +80,5 @@ func (f ModelFilter) Check(ctx context.Context, base enem.Question, pairs []deri
 		}
 		return Unfiltered{}.Check(ctx, base, pairs)
 	}
-	return validity.NewFilter(bundle.Classifier, f.Embedder).Check(ctx, base, pairs)
+	return validity.NewFilter(bundle.Classifier, f.Embedder).Check(ctx, base, pairs, judged...)
 }

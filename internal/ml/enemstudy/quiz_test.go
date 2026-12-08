@@ -38,8 +38,8 @@ func TestENEMQuizDraftIsMultipleChoiceFromTheSiblingGenerator(t *testing.T) {
 		t.Fatalf("events = %v, want %s", h.events, quizgen.EventGenerationDone)
 	}
 	done := h.payloads[0].(quizgen.GenerationDone)
-	if done.Kind != quizzes.KindENEM || done.JobID != "job-1" || len(done.Draft.Items) != 2 {
-		t.Fatalf("done = %+v, want an ENEM draft with the two approved questions", done)
+	if done.Kind != quizzes.KindENEM || done.JobID != "job-1" || len(done.Draft.Items) != 1 {
+		t.Fatalf("done = %+v, want an ENEM draft with the best question", done)
 	}
 	for _, item := range done.Draft.Items {
 		if item.Type != quizzes.ItemMultipleChoice || len(item.Alternatives) != 5 || item.Area != "natureza" || item.Prompt == "Onde ocorre a fotossíntese?" {
@@ -87,23 +87,19 @@ func TestENEMQuizNeedsTheModelAndReportsFailures(t *testing.T) {
 	}
 }
 
-// leakingThirdReply has a third question that passes the RF06 filter but
+// leakingThirdReply has a third question that is the best candidate but
 // gives its answer away in the prompt, so the quiz checks drop it.
 const leakingThirdReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","alternativas":["Fotossíntese", "Respiração", "Fermentação", "Transpiração", "Osmose"],"correta":"A"},{"pergunta":"Onde ocorre a fotossíntese?","alternativas":["Mitocôndria", "Núcleo", "Cloroplasto", "Ribossomo", "Vacúolo"],"correta":"C"},{"pergunta":"A fotossíntese consome dióxido de carbono? Qual gás ela consome?","alternativas":["Oxigênio", "Nitrogênio", "Hidrogênio", "Metano", "Dióxido de carbono"],"correta":"E"}]`
 
-func TestENEMQuizCountsQuestionsDroppedByTheQuizChecksAsRejected(t *testing.T) {
-	h := newPayloadHarness(t, leakingThirdReply, rejectSecond{})
+func TestENEMQuizDropsTheBestCandidateWhenItFailsTheQuizChecks(t *testing.T) {
+	h := newPayloadHarness(t, leakingThirdReply, scoredFilter{0.9, 0.9, 0.1})
 	if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
 		t.Fatalf("StartQuizGeneration() error = %v", err)
 	}
-	if err := h.jobs.wait(t); err != nil {
-		t.Fatalf("job error = %v", err)
+	if err := h.jobs.wait(t); err == nil {
+		t.Fatal("job succeeded with only a question the quiz checks drop")
 	}
-	done := h.payloads[0].(quizgen.GenerationDone)
-	if len(done.Draft.Items) != 1 {
-		t.Fatalf("draft items = %d, want only the first question", len(done.Draft.Items))
-	}
-	if done.Rejected != 2 {
-		t.Fatalf("done.Rejected = %d, want 2: one by the filter, one by the quiz checks", done.Rejected)
+	if len(h.events) != 1 || h.events[0] != quizgen.EventGenerationError {
+		t.Fatalf("events = %v", h.events)
 	}
 }

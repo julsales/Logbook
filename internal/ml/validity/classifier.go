@@ -17,22 +17,36 @@ import (
 // embeddings and one that adds the other features both load. A name this build does not know is refused,
 // because that model was trained for a newer app.
 type Classifier struct {
-	Family       string    `json:"family"`
-	Params       string    `json:"params"`
-	Threshold    float64   `json:"threshold"`
-	FeatureNames []string  `json:"featureNames"`
-	Logistic     *Logistic `json:"logistic,omitempty"`
-	KNN          *KNN      `json:"knn,omitempty"`
-	Tree         *Tree     `json:"tree,omitempty"`
-	Forest       *Forest   `json:"forest,omitempty"`
-	Boosting     *Boosting `json:"boosting,omitempty"`
+	Family       string   `json:"family"`
+	Params       string   `json:"params"`
+	Threshold    float64  `json:"threshold"`
+	FeatureNames []string `json:"featureNames"`
+	// Judge says which local judge the judge features were trained with; set
+	// exactly when the model reads them.
+	Judge    *JudgeSpec `json:"juiz,omitempty"`
+	Logistic *Logistic  `json:"logistic,omitempty"`
+	KNN      *KNN       `json:"knn,omitempty"`
+	Tree     *Tree      `json:"tree,omitempty"`
+	Forest   *Forest    `json:"forest,omitempty"`
+	Boosting *Boosting  `json:"boosting,omitempty"`
 }
 
-// JudgeNames are the juiz_* features this build can compute from the verdicts
-// of local judge models (internal/ml/judge). Logbook-ML names them; the list
-// stays empty until it publishes the names, so a model that reads judge
-// features is refused as trained for a newer app.
-var JudgeNames []string
+// JudgeSpec is the "juiz" block Logbook-ML writes in the exported model.
+type JudgeSpec struct {
+	Name   string   `json:"nome"`
+	Ollama string   `json:"ollama"`
+	Prompt string   `json:"prompt"` // first 12 hex of the SHA-256 of the judge instructions
+	Fields []string `json:"campos,omitempty"`
+}
+
+// JudgeNames are the features this build computes from the verdict of a local
+// judge (internal/ml/judge), named by Logbook-ML src/enem/atributos_juiz.py.
+// They do not carry the judge, so any paired judge fills them.
+var JudgeNames = []string{
+	"juiz_consistente_gabarito", "juiz_mesmo_conteudo", "juiz_independente", "juiz_resposta_unica",
+	"juiz_concorda_comando", "juiz_mantem_area", "juiz_copia_texto", "juiz_qualidade",
+	"juiz_n_corretas", "juiz_chave_correta", "juiz_sem_veredito",
+}
 
 // featureColumns maps every feature this build computes to its column in the
 // full vector: the embedding features, then the lexical ones.
@@ -55,6 +69,9 @@ func LoadClassifier(data []byte) (Classifier, error) {
 	}
 	if err := c.checkFeatures(); err != nil {
 		return Classifier{}, err
+	}
+	if c.NeedsJudge() && (c.Judge == nil || c.Judge.Ollama == "") {
+		return Classifier{}, fmt.Errorf(`classifier reads judge features but has no "juiz" block naming the judge`)
 	}
 	if err := c.validate(len(c.FeatureNames)); err != nil {
 		return Classifier{}, err

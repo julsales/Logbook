@@ -141,3 +141,25 @@ func TestPublishedModelComesFromHuggingFace(t *testing.T) {
 		t.Fatalf("Published.URL = %q, want the Hugging Face repo %s", Published.URL, HFRepo)
 	}
 }
+
+func TestDecodeKeepsTheJudgeBlockAndRefusesAnotherPrompt(t *testing.T) {
+	for _, c := range []struct {
+		prompt string
+		ok     bool
+	}{{"80bc54e98576", true}, {"000000000000", false}} {
+		b := sampleBundle()
+		b.Classifier.FeatureNames = []string{"cos_question_stem", "juiz_chave_correta"}
+		b.Classifier.Judge = &validity.JudgeSpec{Name: "llama-3.1-8b", Ollama: "llama3.1:8b", Prompt: c.prompt}
+		var buf bytes.Buffer
+		if err := Encode(&buf, b); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Decode(&buf)
+		if c.ok && (err != nil || got.Classifier.Judge == nil || got.Classifier.Judge.Ollama != "llama3.1:8b") {
+			t.Fatalf("Decode() = %+v, %v", got.Classifier, err)
+		}
+		if !c.ok && err == nil {
+			t.Fatal("a model trained with another judge prompt was accepted")
+		}
+	}
+}
