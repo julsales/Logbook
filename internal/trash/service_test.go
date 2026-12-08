@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -254,5 +255,69 @@ func TestPurgeExpiredDeletesOnlyItemsOlderThanThirtyDays(t *testing.T) {
 	items, _ := f.trash.List()
 	if len(items) != 1 || items[0].Name != "Recent" {
 		t.Fatalf("trash = %+v, want only the recent item", items)
+	}
+}
+
+// switchingWorkspaceProvider hands out the first workspace once it is armed,
+// then the second one: the user opened another workspace while a purge that
+// started in the first was still running.
+type switchingWorkspaceProvider struct {
+	current *workspace.Workspace
+	next    *workspace.Workspace
+	armed   bool
+}
+
+func (p *switchingWorkspaceProvider) Current() (*workspace.Workspace, error) {
+	current := p.current
+	if p.armed {
+		p.current, p.armed = p.next, false
+	}
+	return current, nil
+}
+
+func TestPurgeExpiredStaysInTheWorkspaceItStartedIn(t *testing.T) {
+	first := dbtest.NewWorkspace(t)
+	second := dbtest.NewWorkspace(t)
+	provider := &switchingWorkspaceProvider{current: first.Workspace}
+	noteService := notes.NewService(provider)
+	shelf := notebooks.NewService(provider, noteService)
+	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	service := NewService(noteService, shelf)
+	service.now = func() time.Time { return now }
+
+	old, _ := noteService.Create("Old", "a")
+	oldBatch, err := service.TrashNotes([]int64{old.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(35 * 24 * time.Hour)
+	provider.current = second.Workspace
+	fresh, _ := noteService.Create("Fresh", "b")
+	freshBatch, err := service.TrashNotes([]int64{fresh.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if oldBatch.Items[0].ID != freshBatch.Items[0].ID {
+		t.Fatalf("item ids = %d and %d, want the same id in both workspaces", oldBatch.Items[0].ID, freshBatch.Items[0].ID)
+	}
+
+	provider.current, provider.next, provider.armed = first.Workspace, second.Workspace, true
+	purged, err := service.PurgeExpired()
+	if err != nil || purged != 1 {
+		t.Fatalf("PurgeExpired() = %d, %v, want 1", purged, err)
+	}
+
+	provider.current = second.Workspace
+	items, err := service.List()
+	if err != nil || len(items) != 1 || items[0].Name != "Fresh" {
+		t.Fatalf("second workspace trash = %+v, %v, want the fresh item kept", items, err)
+	}
+	itemDir := filepath.Join(second.FilesDir, notes.TrashFolder, strconv.FormatInt(freshBatch.Items[0].ID, 10))
+	if entries, err := os.ReadDir(itemDir); err != nil || len(entries) != 1 {
+		t.Fatalf("fresh item folder = %v, %v, want its note file kept", entries, err)
+	}
+	provider.current = first.Workspace
+	if items, err := service.List(); err != nil || len(items) != 0 {
+		t.Fatalf("first workspace trash = %+v, %v, want the expired item purged", items, err)
 	}
 }

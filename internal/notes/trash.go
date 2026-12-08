@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -316,13 +317,57 @@ func (s *Service) TrashItem(itemID int64) (TrashItem, error) {
 	return newRepository(current.DB()).trashItem(itemID)
 }
 
-// TrashItemsBefore lists the ids of the items deleted before cutoff.
-func (s *Service) TrashItemsBefore(cutoff time.Time) ([]int64, error) {
-	current, _, err := s.currentWorkspace()
+// PurgeTrashBefore deletes forever the items deleted before cutoff. It works
+// on the workspace that is current when it starts, to the end: an id listed
+// there is never looked up in a workspace opened since, where it may name a
+// fresh item. Each item is checked again inside the transaction that deletes
+// it, so an item restored meanwhile is skipped. If the workspace is closed
+// midway, the remaining deletions fail and wait for the next purge.
+func (s *Service) PurgeTrashBefore(cutoff time.Time) (int, error) {
+	current, metadata, err := s.currentWorkspace()
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	return newRepository(current.DB()).trashItemsBefore(cutoff)
+	expired, err := newRepository(current.DB()).trashItemsBefore(cutoff)
+	if err != nil {
+		return 0, err
+	}
+	purged := 0
+	for _, itemID := range expired {
+		deleted, err := s.purgeExpiredTrashItem(current.DB(), metadata.FilesPath, itemID, cutoff)
+		if err != nil {
+			return purged, err
+		}
+		if deleted {
+			purged++
+		}
+	}
+	return purged, nil
+}
+
+func (s *Service) purgeExpiredTrashItem(db *sql.DB, filesDir string, itemID int64, cutoff time.Time) (bool, error) {
+	s.saveMu.Lock()
+	defer s.saveMu.Unlock()
+	s.pathMu.Lock()
+	defer s.pathMu.Unlock()
+
+	tx, err := db.Begin()
+	if err != nil {
+		return false, fmt.Errorf("begin purge: %w", err)
+	}
+	defer tx.Rollback()
+	txRepo := newRepository(tx)
+	if expired, err := txRepo.trashItemExpired(itemID, cutoff); err != nil || !expired {
+		return false, err
+	}
+	if err := txRepo.purgeTrashItem(itemID); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit purge: %w", err)
+	}
+	s.changed()
+	return true, removeTrashItemDir(filesDir, itemID)
 }
 
 // RestoreNote brings a trashed note back to the folder it was in. When that

@@ -95,6 +95,20 @@ func (r *repository) trashItemsBefore(cutoff time.Time) ([]int64, error) {
 	return ids, rows.Err()
 }
 
+// trashItemExpired reports whether an item is still in the trash and was
+// deleted before cutoff.
+func (r *repository) trashItemExpired(itemID int64, cutoff time.Time) (bool, error) {
+	var found int
+	err := r.db.QueryRow(`SELECT 1 FROM trash_items WHERE id = ? AND trashed_at < ?`, itemID, formatTrashTime(cutoff)).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check expired trash item: %w", err)
+	}
+	return true, nil
+}
+
 func (r *repository) trashedNoteIDs(itemID int64) ([]int64, error) {
 	rows, err := r.db.Query(`SELECT id FROM notes WHERE trash_item_id = ? ORDER BY id`, itemID)
 	if err != nil {

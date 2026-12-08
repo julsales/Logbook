@@ -72,7 +72,7 @@ type noteTrash interface {
 	TrashFolder(folder string, name string, metadata string, at time.Time) (notes.TrashItem, error)
 	TrashItems() ([]notes.TrashItem, error)
 	TrashItem(itemID int64) (notes.TrashItem, error)
-	TrashItemsBefore(cutoff time.Time) ([]int64, error)
+	PurgeTrashBefore(cutoff time.Time) (int, error)
 	RestoreNote(itemID int64) (notes.Note, error)
 	RestoreFolder(itemID int64, folder string) error
 	DeleteTrashItem(itemID int64) error
@@ -248,13 +248,10 @@ func (s *Service) Empty() (int, error) {
 }
 
 // PurgeExpired deletes forever the items that have been in the trash longer
-// than Retention.
+// than Retention, all in the workspace that was open when it started: it may
+// run in the background while the user opens another workspace.
 func (s *Service) PurgeExpired() (int, error) {
-	expired, err := s.notes.TrashItemsBefore(s.now().Add(-Retention))
-	if err != nil {
-		return 0, err
-	}
-	return s.DeleteForever(expired)
+	return s.notes.PurgeTrashBefore(s.now().Add(-Retention))
 }
 
 func toItem(trashed notes.TrashItem) Item {
