@@ -12,7 +12,7 @@ import (
 const (
 	decisionsDir = "../docs/decisions"
 	// contextMaxBytes keeps CONTEXT.md an index: history belongs in ADRs.
-	contextMaxBytes = 8000
+	contextMaxBytes = 10000
 )
 
 var (

@@ -19,7 +19,7 @@ Historical task specs are reference material, not current requirements. Current 
 
 Explicit decisions from the user/maintainer are first-class project input ([0027](docs/decisions/0027-record-decisions-as-adrs.md)).
 
-- A new durable decision (product behavior, UX, architecture, scope, repository workflow, or terminology) is a **new ADR** in `docs/decisions/`, copied from `docs/decisions/template.md` with the next number, plus a one-line entry in `CONTEXT.md` and in `docs/decisions/README.md`.
+- A new durable decision (product behavior, UX, architecture, scope, repository workflow, or terminology) is a **new ADR** in `docs/decisions/`, copied from `docs/decisions/template.md` with the next number, plus an entry with its number and title in `CONTEXT.md` (no summary, [0046](docs/decisions/0046-context-lists-decisions-by-title.md)) and a row in `docs/decisions/README.md`.
 - Never append history or long text to `CONTEXT.md`. A decision that changes gets a new ADR; mark the old one `Superseded by` the new one and drop it from `CONTEXT.md`.
 - Reconcile the affected focused spec in the same change.
 - Never invent a user decision, and do not record debugging guesses or agent preferences. When an explicit current user decision conflicts with stale documentation, the user decision wins; fix the documentation in the same change.
