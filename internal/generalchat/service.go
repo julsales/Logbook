@@ -174,7 +174,7 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	var hits []rag.Hit
 	document := noWordsDocument
 	if hasWords(trimmed) {
-		hits, err = s.retrieveHits(ctx, retrievalQuery(trimmed, history))
+		hits, err = s.retrieveHits(ctx, retrievalQuery(trimmed, history, recall.LastReply))
 		if err != nil {
 			if s.logger != nil {
 				s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
@@ -346,16 +346,17 @@ func (s *Service) ListMessages() ([]Message, error) {
 // through up to followUpTurns user messages and stops at the first one of at
 // least shortFollowUpRunes, the question the follow-up is about, or once the
 // joined text reaches shortFollowUpRunes. "tem ctz?" after "nenhuma delas?"
-// still finds the question both refer to. The latest assistant reply goes
-// just before the message: "sim" or "começa" accepts an offer that only that
-// reply names. Its end is kept, where small models put the offer. A longer
-// message is searched on its own.
-func retrievalQuery(message string, history []ai.Turn) string {
+// still finds the question both refer to. lastReply, the whole latest
+// assistant reply (history cuts long ones), goes just before the message:
+// "sim" or "começa" accepts an offer that only that reply names. Its end is
+// kept, where small models put the offer. A longer message is searched on its
+// own.
+func retrievalQuery(message string, history []ai.Turn, lastReply string) string {
 	if len([]rune(message)) >= shortFollowUpRunes {
 		return message
 	}
 	parts := []string{message}
-	if reply := lastAssistantReply(history); reply != "" {
+	if reply := strings.TrimSpace(lastReply); reply != "" {
 		parts = append([]string{tailRunes(reply, rag.MaxChunkRunes)}, parts...)
 	}
 	size := len([]rune(message))
@@ -374,15 +375,6 @@ func retrievalQuery(message string, history []ai.Turn) string {
 		}
 	}
 	return strings.Join(parts, "\n")
-}
-
-// lastAssistantReply is the latest assistant turn of the history, when the
-// history ends with one.
-func lastAssistantReply(history []ai.Turn) string {
-	if len(history) == 0 || history[len(history)-1].Role != ai.RoleAssistant {
-		return ""
-	}
-	return strings.TrimSpace(history[len(history)-1].Content)
 }
 
 // tailRunes keeps the last limit runes of text.

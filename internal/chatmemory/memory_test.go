@@ -183,3 +183,26 @@ func TestLimitsFor_growsHistoryWithTheContextWindow(t *testing.T) {
 		}
 	}
 }
+
+// History cuts each message to MessageRunes, but an offer at the end of a
+// long reply must still reach the search for "sim".
+func TestRecall_keepsTheWholeLatestReply(t *testing.T) {
+	reply := strings.Repeat("a", MessageRunes+200) + " Quer saber da Batalha de Estalingrado?"
+	got, err := Memory{Completer: &summaryCompleter{}}.Recall(context.Background(), exchanges(1, reply), "m", ai.MinContextTokens)
+	if err != nil {
+		t.Fatalf("Recall() error = %v", err)
+	}
+	if got.LastReply != reply {
+		t.Fatalf("LastReply = %d runes, want the whole reply of %d", len([]rune(got.LastReply)), len([]rune(reply)))
+	}
+	if last := got.History[len(got.History)-1].Content; strings.Contains(last, "Estalingrado") {
+		t.Fatalf("history kept the reply uncut: %d runes", len([]rune(last)))
+	}
+
+	store := exchanges(1, "a")
+	store.messages = append(store.messages, Message{ID: 3, Role: ai.RoleUser, Body: "u2"})
+	got, err = Memory{Completer: &summaryCompleter{}}.Recall(context.Background(), store, "m", ai.MinContextTokens)
+	if err != nil || got.LastReply != "" {
+		t.Fatalf("LastReply = %q, %v; want none when the user wrote last", got.LastReply, err)
+	}
+}

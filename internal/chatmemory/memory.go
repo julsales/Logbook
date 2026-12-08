@@ -69,8 +69,12 @@ type Recall struct {
 	// stores its exchange there even if another thread becomes current.
 	ThreadID int64
 	Summary  string
-	// History holds the earlier messages after the summary, oldest first.
+	// History holds the earlier messages after the summary, oldest first,
+	// each cut to MessageRunes.
 	History []ai.Turn
+	// LastReply is the whole newest message when the assistant wrote it, so
+	// an offer at the end of a long reply is not lost to the cut.
+	LastReply string
 }
 
 // Recall compacts the thread when it passed the limits for the window and
@@ -89,6 +93,7 @@ func (m Memory) Recall(ctx context.Context, store Store, modelID string, context
 		return Recall{}, err
 	}
 	limits := LimitsFor(contextTokens)
+	lastReply := latestReply(messages)
 	summary := state.Summary
 	if needsCompaction(messages, limits) {
 		older := messages[:len(messages)-verbatimTail(messages, limits)]
@@ -97,7 +102,15 @@ func (m Memory) Recall(ctx context.Context, store Store, modelID string, context
 			messages = messages[len(older):]
 		}
 	}
-	return Recall{ThreadID: state.ThreadID, Summary: summary, History: recentTurns(messages, limits)}, nil
+	return Recall{ThreadID: state.ThreadID, Summary: summary, History: recentTurns(messages, limits), LastReply: lastReply}, nil
+}
+
+// latestReply is the body of the newest message when the assistant wrote it.
+func latestReply(messages []Message) string {
+	if len(messages) == 0 || messages[len(messages)-1].Role != ai.RoleAssistant {
+		return ""
+	}
+	return strings.TrimSpace(messages[len(messages)-1].Body)
 }
 
 func (m Memory) summarize(ctx context.Context, store Store, modelID string, state State, older []Message) (string, bool) {

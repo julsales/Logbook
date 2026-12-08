@@ -24,28 +24,37 @@ func userTurns(messages ...string) []ai.Turn {
 	return turns
 }
 
+// lastReply is what chatmemory.Recall gives as LastReply for a history that
+// keeps whole messages.
+func lastReply(history []ai.Turn) string {
+	if len(history) == 0 || history[len(history)-1].Role != ai.RoleAssistant {
+		return ""
+	}
+	return history[len(history)-1].Content
+}
+
 func TestRetrievalQuery_walksBackToTheQuestionAFollowUpRefersTo(t *testing.T) {
 	const question = "e a guerra mundial tem a ver com banana?"
 	history := userTurns("massa", "kkkkkkkkkkkkkkkkkkkkkkkkk", question, "nenhuma delas?")
-	if got, want := retrievalQuery("tem ctz?", history), question+"\nnenhuma delas?\nresposta\ntem ctz?"; got != want {
+	if got, want := retrievalQuery("tem ctz?", history, lastReply(history)), question+"\nnenhuma delas?\nresposta\ntem ctz?"; got != want {
 		t.Fatalf("retrievalQuery(tem ctz?) = %q, want %q", got, want)
 	}
 	history = append(history, userTurns("tem ctz?")...)
-	if got, want := retrievalQuery("e eu perguntei?", history), question+"\nnenhuma delas?\ntem ctz?\nresposta\ne eu perguntei?"; got != want {
+	if got, want := retrievalQuery("e eu perguntei?", history, lastReply(history)), question+"\nnenhuma delas?\ntem ctz?\nresposta\ne eu perguntei?"; got != want {
 		t.Fatalf("retrievalQuery(e eu perguntei?) = %q, want %q", got, want)
 	}
 }
 
 func TestRetrievalQuery_stopsAtTheBudgetOrThreeEarlierMessages(t *testing.T) {
 	history := userTurns("primeira", "segunda", "terceira", "quarta", "quinta")
-	if got := retrievalQuery("e?", history); got != "terceira\nquarta\nquinta\nresposta\ne?" {
+	if got := retrievalQuery("e?", history, lastReply(history)); got != "terceira\nquarta\nquinta\nresposta\ne?" {
 		t.Fatalf("retrievalQuery = %q, want the three earlier messages", got)
 	}
 	long := userTurns("qual é a função da mitocôndria na célula eucarionte?", "outra pergunta")
-	if got := retrievalQuery("e a membrana?", long); got != "qual é a função da mitocôndria na célula eucarionte?\noutra pergunta\nresposta\ne a membrana?" {
+	if got := retrievalQuery("e a membrana?", long, lastReply(long)); got != "qual é a função da mitocôndria na célula eucarionte?\noutra pergunta\nresposta\ne a membrana?" {
 		t.Fatalf("retrievalQuery = %q", got)
 	}
-	if got := retrievalQuery("explique a fase clara da fotossíntese em detalhes", long); got != "explique a fase clara da fotossíntese em detalhes" {
+	if got := retrievalQuery("explique a fase clara da fotossíntese em detalhes", long, lastReply(long)); got != "explique a fase clara da fotossíntese em detalhes" {
 		t.Fatalf("long message must be searched alone, got %q", got)
 	}
 }
@@ -59,19 +68,19 @@ func TestRetrievalQuery_includesTheReplyAFollowUpAnswers(t *testing.T) {
 		{Role: ai.RoleUser, Content: "pt-br"},
 		{Role: ai.RoleAssistant, Content: offer},
 	}
-	if got, want := retrievalQuery("sim", history), "pt-br\n"+offer+"\nsim"; got != want {
+	if got, want := retrievalQuery("sim", history, lastReply(history)), "pt-br\n"+offer+"\nsim"; got != want {
 		t.Fatalf("retrievalQuery(sim) = %q, want %q", got, want)
 	}
 	long := strings.Repeat("a", rag.MaxChunkRunes) + " Começamos pela Batalha de Estalingrado."
 	history = append(history, ai.Turn{Role: ai.RoleUser, Content: "sim"}, ai.Turn{Role: ai.RoleAssistant, Content: long})
-	got := retrievalQuery("começa", history)
+	got := retrievalQuery("começa", history, lastReply(history))
 	if !strings.HasSuffix(got, "Começamos pela Batalha de Estalingrado.\ncomeça") {
 		t.Fatalf("retrievalQuery(começa) = %q, want the end of the previous reply before the message", got)
 	}
 	if len([]rune(got)) > rag.MaxChunkRunes+len("pt-br\nsim\ncomeça")+3 {
 		t.Fatalf("previous reply was not capped: %d runes", len([]rune(got)))
 	}
-	if got := retrievalQuery("explique a fase clara da fotossíntese em detalhes", history); got != "explique a fase clara da fotossíntese em detalhes" {
+	if got := retrievalQuery("explique a fase clara da fotossíntese em detalhes", history, lastReply(history)); got != "explique a fase clara da fotossíntese em detalhes" {
 		t.Fatalf("long message must be searched alone, got %q", got)
 	}
 }
