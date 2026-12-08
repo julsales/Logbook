@@ -351,23 +351,37 @@ func (s *Service) purgeExpiredTrashItem(db *sql.DB, filesDir string, itemID int6
 	s.pathMu.Lock()
 	defer s.pathMu.Unlock()
 
+	return s.deleteTrashItemOn(db, filesDir, itemID, func(repo *repository) (bool, error) {
+		return repo.trashItemExpired(itemID, cutoff)
+	})
+}
+
+// deleteTrashItemOn deletes a trash item forever on one workspace's database
+// and files folder, when shouldDelete agrees inside the deleting transaction.
+// The files go first: when they cannot be removed (a locked file, a read-only
+// folder) the item stays in the trash, so the deletion can be retried. The
+// caller holds saveMu and pathMu.
+func (s *Service) deleteTrashItemOn(db *sql.DB, filesDir string, itemID int64, shouldDelete func(*repository) (bool, error)) (bool, error) {
 	tx, err := db.Begin()
 	if err != nil {
-		return false, fmt.Errorf("begin purge: %w", err)
+		return false, fmt.Errorf("begin delete forever: %w", err)
 	}
 	defer tx.Rollback()
 	txRepo := newRepository(tx)
-	if expired, err := txRepo.trashItemExpired(itemID, cutoff); err != nil || !expired {
+	if ok, err := shouldDelete(txRepo); err != nil || !ok {
+		return false, err
+	}
+	if err := removeTrashItemDir(filesDir, itemID); err != nil {
 		return false, err
 	}
 	if err := txRepo.purgeTrashItem(itemID); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit purge: %w", err)
+		return false, fmt.Errorf("commit delete forever: %w", err)
 	}
 	s.changed()
-	return true, removeTrashItemDir(filesDir, itemID)
+	return true, nil
 }
 
 // RestoreNote brings a trashed note back to the folder it was in. When that
@@ -554,9 +568,8 @@ func (s *Service) RestoreFolder(itemID int64, folder string) error {
 }
 
 // DeleteTrashItem deletes a trash item forever: its notes, with their
-// flashcards, summaries and quizzes, and every file in its trash folder. The
-// files go first: when they cannot be removed (a locked file, a read-only
-// folder) the item stays in the trash, so the deletion can be retried.
+// flashcards, summaries and quizzes, and every file in its trash folder. When
+// the files cannot be removed the item stays in the trash.
 func (s *Service) DeleteTrashItem(itemID int64) error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
@@ -567,23 +580,9 @@ func (s *Service) DeleteTrashItem(itemID int64) error {
 	if err != nil {
 		return err
 	}
-	if _, err := newRepository(current.DB()).trashItem(itemID); err != nil {
-		return err
-	}
-	if err := removeTrashItemDir(metadata.FilesPath, itemID); err != nil {
-		return err
-	}
-	tx, err := current.DB().Begin()
-	if err != nil {
-		return fmt.Errorf("begin delete forever: %w", err)
-	}
-	defer tx.Rollback()
-	if err := newRepository(tx).purgeTrashItem(itemID); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit delete forever: %w", err)
-	}
-	s.changed()
-	return nil
+	_, err = s.deleteTrashItemOn(current.DB(), metadata.FilesPath, itemID, func(repo *repository) (bool, error) {
+		_, err := repo.trashItem(itemID)
+		return err == nil, err
+	})
+	return err
 }
