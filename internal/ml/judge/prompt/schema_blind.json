@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "properties": {
+    "corretas": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E"
+        ]
+      }
+    },
+    "melhor_letra": {
+      "type": "string"
+    },
+    "confianca_unica": {
+      "type": "number"
+    },
+    "mesmo_conteudo": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "independente": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "concorda_comando": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "mantem_area": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "copia_texto": {
+      "type": "integer",
+      "enum": [
+        0,
+        1
+      ]
+    },
+    "qualidade": {
+      "type": "integer",
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
+    "p_invalida": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "corretas",
+    "melhor_letra",
+    "confianca_unica",
+    "mesmo_conteudo",
+    "independente",
+    "concorda_comando",
+    "mantem_area",
+    "copia_texto",
+    "qualidade",
+    "p_invalida"
+  ],
+  "additionalProperties": false
+}

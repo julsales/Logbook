@@ -23,7 +23,7 @@ var (
 
 // JudgeRunner asks one local judge about derived questions (*judge.Runner).
 type JudgeRunner interface {
-	Run(ctx context.Context, judgeModel string, reasoning bool, generator string, items []judge.Item, progress func(done, total int)) ([]*judge.Verdict, error)
+	Run(ctx context.Context, judgeModel string, reasoning, blind bool, generator string, items []judge.Item, progress func(done, total int)) ([]*judge.Verdict, error)
 	// Release frees the models from memory.
 	Release(ctx context.Context, modelIDs ...string) error
 }
@@ -66,6 +66,7 @@ type checker interface {
 type plan struct {
 	judge     string  // empty when no judge runs
 	reasoning bool    // the judge reasons, as in the training
+	blind     bool    // the judge solves without seeing the generator's key
 	check     checker // the classifier fitted on that judge's verdicts
 	unchecked bool    // serve the original questions only
 }
@@ -108,7 +109,7 @@ func (s *Service) judgeStatus(ctx context.Context, modelID string) (JudgeStatus,
 	}
 	status.Installed = slices.Contains(installed, status.Model)
 	chosen := judges[slices.Index(available, pick.Model)]
-	return status, plan{judge: pick.Model, reasoning: chosen.Reasoning, check: chosen.Filter}, nil
+	return status, plan{judge: pick.Model, reasoning: chosen.Reasoning, blind: chosen.Blind, check: chosen.Filter}, nil
 }
 
 // uncheckedStatus says why nothing can check, with the memory it would take.
@@ -146,7 +147,7 @@ func (s *Service) judgeAll(ctx context.Context, checking plan, generator string,
 	if len(items) == 0 {
 		return nil
 	}
-	verdicts, err := s.judging.Runner.Run(ctx, checking.judge, checking.reasoning, generator, items, func(done, total int) {
+	verdicts, err := s.judging.Runner.Run(ctx, checking.judge, checking.reasoning, checking.blind, generator, items, func(done, total int) {
 		emit(done, total, "checking ENEM questions")
 	})
 	if err != nil {

@@ -43,7 +43,7 @@ func (f *fakeClient) UnloadModel(_ context.Context, model string) error {
 
 func TestRunnerNeverLoadsTheJudgeNextToAGeneratorThatStays(t *testing.T) {
 	client := &fakeClient{stuck: "qwen3:8b"}
-	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.2:3b", false, "qwen3:8b", items(2), nil)
+	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.2:3b", false, false, "qwen3:8b", items(2), nil)
 	if !errors.Is(err, ErrNotFreed) {
 		t.Fatalf("Run() error = %v, want ErrNotFreed", err)
 	}
@@ -64,7 +64,7 @@ func items(n int) []Item {
 func TestRunnerKeepsOneModelInMemoryAtATime(t *testing.T) {
 	client := &fakeClient{}
 	var progress []int
-	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", items(2), func(done, total int) {
+	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, false, "qwen3:8b", items(2), func(done, total int) {
 		if total != 2 {
 			t.Fatalf("total = %d, want 2", total)
 		}
@@ -96,7 +96,7 @@ func TestRunnerLeavesNoVerdictForABadReplyOrAnUnreadablePair(t *testing.T) {
 	}}
 	all := items(3)
 	all[2].Pair.Alternatives = nil
-	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", all, nil)
+	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, false, "qwen3:8b", all, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestRunnerLeavesNoVerdictForABadReplyOrAnUnreadablePair(t *testing.T) {
 
 func TestRunnerStopsWhenTheJudgeDoesNotAnswer(t *testing.T) {
 	client := &fakeClient{reply: func(string, string) (string, error) { return "", errors.New("model not found") }}
-	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", items(6), nil)
+	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, false, "qwen3:8b", items(6), nil)
 	if !errors.Is(err, ErrNoAnswer) || !strings.Contains(err.Error(), "llama3.1:8b") {
 		t.Fatalf("Run() error = %v, want ErrNoAnswer naming the judge", err)
 	}
@@ -126,7 +126,7 @@ func TestRunnerUnloadsTheJudgeWhenCanceled(t *testing.T) {
 		cancel()
 		return "", context.Canceled
 	}
-	_, err := (&Runner{Client: client}).Run(ctx, "llama3.1:8b", false, "qwen3:8b", items(3), nil)
+	_, err := (&Runner{Client: client}).Run(ctx, "llama3.1:8b", false, false, "qwen3:8b", items(3), nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -143,7 +143,7 @@ func TestRunnerShowsTheJudgeAlternativesInTheTrainingStyle(t *testing.T) {
 	}}
 	one := items(1)
 	one[0].Pair.Alternatives = []string{"oxigênio", "nitrogênio;", "B) hidrogênio", "metano", "12"}
-	if _, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", one, nil); err != nil {
+	if _, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, false, "qwen3:8b", one, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(sent, "A) Oxigênio.\nB) Nitrogênio.\nC) Hidrogênio.\nD) Metano.\nE) 12\nGabarito marcado pelo modelo: A\n") {
@@ -153,15 +153,41 @@ func TestRunnerShowsTheJudgeAlternativesInTheTrainingStyle(t *testing.T) {
 
 func TestRunnerAsksAReasoningJudgeToReasonAndStopsWhenItDoesNot(t *testing.T) {
 	client := &fakeClient{}
-	if _, err := (&Runner{Client: client}).Run(context.Background(), "qwen3:14b", true, "gemma3:4b", items(2), nil); err != nil {
+	if _, err := (&Runner{Client: client}).Run(context.Background(), "qwen3:14b", true, false, "gemma3:4b", items(2), nil); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(client.think, []bool{true, true}) {
 		t.Fatalf("think = %v", client.think)
 	}
 	client = &fakeClient{reply: func(string, string) (string, error) { return "", ai.ErrNoReasoning }}
-	_, err := (&Runner{Client: client}).Run(context.Background(), "qwen3:14b", true, "gemma3:4b", items(5), nil)
+	_, err := (&Runner{Client: client}).Run(context.Background(), "qwen3:14b", true, false, "gemma3:4b", items(5), nil)
 	if !errors.Is(err, ai.ErrNoReasoning) || len(client.think) != 1 {
 		t.Fatalf("Run() = %v after %d requests, want to stop at the first", err, len(client.think))
+	}
+}
+
+func TestRunnerRunsBlindJudgeWithoutLeakingKeyAndTakesTurnsInMemory(t *testing.T) {
+	var sentUser string
+	const blindReply = `{"corretas":["A"],"melhor_letra":"A","confianca_unica":0.95,"mesmo_conteudo":1,"independente":1,"concorda_comando":1,"mantem_area":1,"copia_texto":0,"qualidade":3,"p_invalida":0.05}`
+	client := &fakeClient{reply: func(_, user string) (string, error) {
+		sentUser = user
+		return blindReply, nil
+	}}
+	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "gemma4:e4b", true, true, "qwen3:4b", items(2), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCalls := []string{"unload qwen3:4b", "judge gemma4:e4b", "judge gemma4:e4b", "unload gemma4:e4b"}
+	if !slices.Equal(client.calls, wantCalls) {
+		t.Fatalf("calls = %v, want %v", client.calls, wantCalls)
+	}
+	if !slices.Equal(client.think, []bool{true, true}) {
+		t.Fatalf("think = %v, want [true true]", client.think)
+	}
+	if strings.Contains(sentUser, "Gabarito marcado pelo modelo") {
+		t.Fatalf("blind document leaked derived key: %q", sentUser)
+	}
+	if len(verdicts) != 2 || verdicts[0] == nil || !verdicts[0].Passes {
+		t.Fatalf("verdicts = %+v", verdicts)
 	}
 }

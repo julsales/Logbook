@@ -43,9 +43,26 @@ func number(ok bool) float64 {
 	return 0
 }
 
-// PromptVersion is how Logbook-ML names the judge instructions.
+// PromptVersion is how Logbook-ML names the standard judge instructions.
 func PromptVersion() string {
-	sum := sha256.Sum256([]byte(instructions))
+	return promptHash(instructions)
+}
+
+// BlindPromptVersion is how Logbook-ML names the blind judge instructions.
+func BlindPromptVersion() string {
+	return promptHash(instructionsBlind)
+}
+
+// PromptVersionFor returns the prompt hash for standard or blind mode.
+func PromptVersionFor(blind bool) string {
+	if blind {
+		return BlindPromptVersion()
+	}
+	return PromptVersion()
+}
+
+func promptHash(text string) string {
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])[:12]
 }
 
@@ -53,8 +70,9 @@ func PromptVersion() string {
 // other instructions, a judge the app cannot download, or no word on whether a
 // reasoning judge reasoned.
 func Check(spec validity.JudgeSpec) error {
-	if spec.Prompt != PromptVersion() {
-		return fmt.Errorf("the model was trained with judge prompt %q and this build sends %q", spec.Prompt, PromptVersion())
+	wantPrompt := PromptVersionFor(spec.Blind)
+	if spec.Prompt != wantPrompt {
+		return fmt.Errorf("the model was trained with judge prompt %q and this build sends %q", spec.Prompt, wantPrompt)
 	}
 	if err := ai.ValidateModelID(spec.Ollama); err != nil {
 		return fmt.Errorf("the model's judge %q is not a model this build can download: %w", spec.Ollama, err)

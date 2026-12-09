@@ -66,3 +66,33 @@ func TestAQwenOnlyClassifierChecksOtherFamiliesOnBigEnoughComputers(t *testing.T
 		}
 	}
 }
+
+func TestGemma4E4BChecksQwenOnModest16GBHardware(t *testing.T) {
+	both := []string{"qwen3:14b", "gemma4:e4b"}
+	cases := []struct {
+		generator string
+		hw        ai.Hardware
+		want      Pick
+	}{
+		// Qwen generators pair with gemma4:e4b even on 8 GB VRAM or 16 GB RAM CPU-only.
+		{"qwen3:14b", ai.Hardware{VRAMGB: 16, RAMGB: 31}, Pick{Model: "gemma4:e4b"}},
+		{"qwen3:8b", ai.Hardware{VRAMGB: 8, RAMGB: 15.4}, Pick{Model: "gemma4:e4b"}},
+		{"qwen3:4b", ai.Hardware{RAMGB: 13.8}, Pick{Model: "gemma4:e4b"}},
+		// Llama on 8 GB VRAM falls back from qwen3:14b (too large) to gemma4:e4b.
+		{"llama3.2:3b", ai.Hardware{VRAMGB: 8, RAMGB: 15.4}, Pick{Model: "gemma4:e4b"}},
+		// Gemma never judges itself.
+		{"gemma3:4b", ai.Hardware{VRAMGB: 16, RAMGB: 31}, Pick{}},
+	}
+	for i, c := range cases {
+		avail := both
+		if i == 4 {
+			avail = []string{"gemma4:e4b"}
+		}
+		if got := For(c.generator, avail, c.hw); got != c.want {
+			t.Errorf("case %d: For(%s, %v, %+v) = %+v, want %+v", i, c.generator, avail, c.hw, got, c.want)
+		}
+	}
+	if !canReason("gemma4:e4b") {
+		t.Error("gemma4:e4b must be recognized as a reasoning judge")
+	}
+}

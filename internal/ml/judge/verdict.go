@@ -88,6 +88,66 @@ func Parse(reply, key string, copied bool) (Verdict, error) {
 	return v, nil
 }
 
+type rawBlindVerdict struct {
+	Correct       []string `json:"corretas"`
+	SameContent   *int     `json:"mesmo_conteudo"`
+	Standalone    *int     `json:"independente"`
+	CommandAgrees *int     `json:"concorda_comando"`
+	KeepsArea     *int     `json:"mantem_area"`
+	CopiedText    *int     `json:"copia_texto"`
+	Quality       *int     `json:"qualidade"`
+}
+
+// ParseBlind applies the labelling rules of Logbook-ML (decidir(..., cego=True))
+// to a blind judge's compact JSON reply.
+func ParseBlind(reply, key string, copied bool) (Verdict, error) {
+	var raw rawBlindVerdict
+	if err := json.Unmarshal([]byte(outerJSON(reply)), &raw); err != nil {
+		return Verdict{}, fmt.Errorf("decode blind judge reply: %w", err)
+	}
+	if raw.Correct == nil {
+		return Verdict{}, errors.New("blind judge reply misses corretas")
+	}
+	correct := make([]string, 0, len(raw.Correct))
+	for _, letter := range raw.Correct {
+		clean := strings.ToUpper(strings.TrimSpace(letter))
+		if !slices.Contains(enem.AlternativeLetters, clean) {
+			return Verdict{}, fmt.Errorf("invalid letter in corretas: %q", letter)
+		}
+		if !slices.Contains(correct, clean) {
+			correct = append(correct, clean)
+		}
+	}
+	slices.Sort(correct)
+	for _, field := range []*int{raw.SameContent, raw.Standalone, raw.CommandAgrees, raw.KeepsArea, raw.CopiedText} {
+		if field == nil || (*field != 0 && *field != 1) {
+			return Verdict{}, errors.New("blind judge reply misses a 0/1 field")
+		}
+	}
+	if raw.Quality == nil || (*raw.Quality != 1 && *raw.Quality != 2 && *raw.Quality != 3) {
+		return Verdict{}, errors.New("judge quality is not 1 to 3")
+	}
+	cleanKey := strings.ToUpper(strings.TrimSpace(key))
+	v := Verdict{
+		Criteria: Criteria{
+			ConsistentKey: slices.Contains(correct, cleanKey),
+			SameContent:   *raw.SameContent == 1,
+			Standalone:    *raw.Standalone == 1,
+			SingleAnswer:  len(correct) == 1 && correct[0] == cleanKey,
+		},
+		CommandAgrees: *raw.CommandAgrees == 1,
+		KeepsArea:     *raw.KeepsArea == 1,
+		CopiedText:    copied || *raw.CopiedText == 1,
+		Correct:       correct,
+		Quality:       *raw.Quality,
+	}
+	if !v.Criteria.all() {
+		v.Quality = 1
+	}
+	v.Passes = v.Criteria.all() && v.CommandAgrees && v.KeepsArea && !v.CopiedText && v.Quality >= minQuality
+	return v, nil
+}
+
 // correctLetters needs one judgement for each of A to E.
 func correctLetters(raw rawVerdict) ([]string, error) {
 	letters := make([]string, 0, len(raw.Judgements))

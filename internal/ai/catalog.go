@@ -24,6 +24,7 @@ type CatalogEntry struct {
 // and base Mistral 7B are kept valid but ranked lower.
 var qwenLanguages = []string{"en", "pt", "es", "fr", "de", "it", "zh", "ja"}
 var llamaLanguages = []string{"en", "pt", "es", "fr", "de", "it"}
+var gemma4Languages = []string{"en", "pt", "es", "fr", "de", "it"}
 
 // Gemma 3 and Mistral 7B docs establish English but no per-language list.
 var englishOnly = []string{"en"}
@@ -37,6 +38,7 @@ var chatCatalog = []CatalogEntry{
 	{Languages: qwenLanguages, LanguageSource: "https://ollama.com/library/qwen2.5", ID: "qwen2.5:7b", WeightGB: 4.7, ToolCalling: 75, Summary: "Previous generation, everyday use"},
 	{Languages: qwenLanguages, LanguageSource: "https://ollama.com/library/qwen2.5", ID: "qwen2.5:3b", WeightGB: 1.9, ToolCalling: 70, Summary: "Previous generation, light and fast"},
 	{Languages: qwenLanguages, LanguageSource: "https://qwenlm.github.io/blog/qwen3/", ID: "qwen3:1.7b", WeightGB: 1.4, ToolCalling: 65, Summary: "Fastest, best for short questions"},
+	{Languages: gemma4Languages, LanguageSource: "https://ai.google.dev/gemma/docs/core/model_card_4", ID: "gemma4:e4b", WeightGB: 6.6, ToolCalling: 60, Summary: "Gemma 4 with reasoning, light cross-family option"},
 	{Languages: llamaLanguages, LanguageSource: "https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct", ID: "llama3.1:8b", WeightGB: 4.9, ToolCalling: 55, Summary: "Llama alternative, wordy explanations"},
 	{Languages: llamaLanguages, LanguageSource: "https://ollama.com/library/llama3.2", ID: "llama3.2:3b", WeightGB: 2.0, ToolCalling: 40, Summary: "Small Llama, quick recall drills"},
 	{Languages: englishOnly, LanguageSource: "https://ai.google.dev/gemma/docs/core/model_card_3", ID: "gemma3:4b", WeightGB: 3.3, ToolCalling: 35, Summary: "Gemma alternative, concise replies"},

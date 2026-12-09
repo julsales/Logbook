@@ -38,8 +38,11 @@ type JudgeSpec struct {
 	Prompt string `json:"prompt"` // first 12 hex of the SHA-256 of the judge instructions
 	// Reasoning says whether the training verdicts were produced with the
 	// judge reasoning; nil when the model does not say.
-	Reasoning *bool    `json:"raciocinio,omitempty"`
-	Fields    []string `json:"campos,omitempty"`
+	Reasoning *bool `json:"raciocinio,omitempty"`
+	// Blind says whether the training verdicts used the blind prompt without
+	// showing the generator's answer key.
+	Blind  bool     `json:"cego,omitempty"`
+	Fields []string `json:"campos,omitempty"`
 }
 
 // JudgeNames are the features this build computes from the verdict of a local

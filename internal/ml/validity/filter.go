@@ -41,6 +41,7 @@ func NewFilter(classifier *Classifier, embedder Embedder) *Filter {
 type ForJudge struct {
 	Model     string // the judge's Ollama id
 	Reasoning bool   // the judge reasons before answering
+	Blind     bool   // the judge solves without seeing the generator's key
 	Filter    *Filter
 }
 
@@ -51,7 +52,7 @@ func (f *Filter) Judges() []ForJudge {
 		return nil
 	}
 	spec := f.classifier.Judge
-	return []ForJudge{{Model: spec.Ollama, Reasoning: spec.Reasoning != nil && *spec.Reasoning, Filter: f}}
+	return []ForJudge{{Model: spec.Ollama, Reasoning: spec.Reasoning != nil && *spec.Reasoning, Blind: spec.Blind, Filter: f}}
 }
 
 // Check returns one verdict per pair, in the order of pairs. A missing

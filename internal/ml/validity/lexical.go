@@ -79,6 +79,17 @@ func CopiesBase(stem string, alternatives []string) bool {
 	return copiedFrom(foldedWords(stem), alternatives)
 }
 
+// SplitStem splits a base question stem into its base text and command,
+// matching Logbook-ML texto.separar_enunciado.
+func SplitStem(statement string) (text, command string) {
+	return splitStem(statement)
+}
+
+// StripOptionLabel removes a leading alternative label ("A) ", "B. ", ...).
+func StripOptionLabel(option string) string {
+	return strings.TrimSpace(optionLabel.ReplaceAllString(option, ""))
+}
+
 // LexicalFeatures computes the lexical features of one derived question
 // against its base question. The pair needs its five alternatives and its key;
 // a pair without them cannot be scored this way and returns an error.

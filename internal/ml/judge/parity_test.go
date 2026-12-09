@@ -18,31 +18,42 @@ import (
 // with the other parity fixtures of the classifier.
 const parityFile = "../validity/testdata/juiz-paridade.json"
 
+type parityCase struct {
+	Name string `json:"caso"`
+	Item struct {
+		Question     string   `json:"question"`
+		Alternatives []string `json:"alternatives"`
+		DerivedKey   string   `json:"derivedKey"`
+	} `json:"item"`
+	Base     enem.Question `json:"base"`
+	Document string        `json:"documento"`
+	Reply    any           `json:"respostaDoModelo"`
+	Copied   bool          `json:"copiaTexto"`
+	Verdict  *Verdict      `json:"veredito"`
+	Features []float64     `json:"atributos"`
+}
+
+type parityStored struct {
+	ItemID   string    `json:"itemId"`
+	Key      string    `json:"derivedKey"`
+	Verdict  *Verdict  `json:"veredito"`
+	Features []float64 `json:"atributos"`
+}
+
 type parity struct {
 	Instructions string          `json:"instrucoes"`
 	Prompt       string          `json:"prompt"`
 	Schema       json.RawMessage `json:"esquema"`
 	Names        []string        `json:"nomes"`
-	Cases        []struct {
-		Name string `json:"caso"`
-		Item struct {
-			Question     string   `json:"question"`
-			Alternatives []string `json:"alternatives"`
-			DerivedKey   string   `json:"derivedKey"`
-		} `json:"item"`
-		Base     enem.Question `json:"base"`
-		Document string        `json:"documento"`
-		Reply    any           `json:"respostaDoModelo"`
-		Copied   bool          `json:"copiaTexto"`
-		Verdict  *Verdict      `json:"veredito"`
-		Features []float64     `json:"atributos"`
-	} `json:"casos"`
-	Stored []struct {
-		ItemID   string    `json:"itemId"`
-		Key      string    `json:"derivedKey"`
-		Verdict  *Verdict  `json:"veredito"`
-		Features []float64 `json:"atributos"`
-	} `json:"vereditosReais"`
+	Cases        []parityCase    `json:"casos"`
+	Stored       []parityStored  `json:"vereditosReais"`
+	Blind        *struct {
+		Instructions string          `json:"instrucoes"`
+		Prompt       string          `json:"prompt"`
+		Schema       json.RawMessage `json:"esquema"`
+		Cases        []parityCase    `json:"casos"`
+		Stored       []parityStored  `json:"vereditosReais"`
+	} `json:"cego"`
 }
 
 func loadParity(t *testing.T) parity {
@@ -197,5 +208,72 @@ func TestStoredRealVerdictsGiveTheSameFeatures(t *testing.T) {
 	p := loadParity(t)
 	for _, c := range p.Stored {
 		sameFeatures(t, c.ItemID, p.Names, Features(c.Verdict, c.Key), c.Features)
+	}
+}
+
+func TestBlindPromptSchemaVerdictsAndGemma4FeaturesMatchLogbookML(t *testing.T) {
+	p := loadParity(t)
+	if p.Blind == nil || len(p.Blind.Cases) == 0 || len(p.Blind.Stored) == 0 {
+		t.Fatal("missing blind parity section in juiz-paridade.json")
+	}
+	if BlindInstructions() != p.Blind.Instructions {
+		t.Fatal("the embedded blind instructions differ from Logbook-ML's")
+	}
+	if BlindPromptVersion() != p.Blind.Prompt {
+		t.Fatalf("BlindPromptVersion() = %s, want %s", BlindPromptVersion(), p.Blind.Prompt)
+	}
+	var sent, trained any
+	if err := json.Unmarshal(BlindSchema(), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(p.Blind.Schema, &trained); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(sent, strict(trained)) {
+		t.Fatalf("blind schema = %v\nwant %v", sent, strict(trained))
+	}
+	if got, want := propertyOrder(t, BlindSchema()), propertyOrder(t, p.Blind.Schema); !slices.Equal(got, want) {
+		t.Fatalf("blind field order = %v, want %v", got, want)
+	}
+	for _, c := range p.Blind.Cases {
+		pair := derived.Pair{Question: c.Item.Question, Alternatives: c.Item.Alternatives, Key: c.Item.DerivedKey}
+		if got := BlindDocument(c.Base, pair); got != c.Document {
+			t.Errorf("%s: blind document =\n%q\nwant\n%q", c.Name, got, c.Document)
+		}
+		copied := validity.CopiesBase(c.Base.Stem, pair.Alternatives)
+		if copied != c.Copied {
+			t.Errorf("%s: copied = %v, want %v", c.Name, copied, c.Copied)
+		}
+		var verdict *Verdict
+		if c.Reply != nil {
+			reply, ok := c.Reply.(string)
+			if !ok {
+				encoded, err := json.Marshal(c.Reply)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reply = string(encoded)
+			}
+			parsed, err := ParseBlind(reply, pair.Key, copied)
+			if err != nil {
+				t.Fatalf("%s: ParseBlind() = %v", c.Name, err)
+			}
+			verdict = &parsed
+		}
+		if !reflect.DeepEqual(verdict, c.Verdict) {
+			t.Errorf("%s: verdict = %+v, want %+v", c.Name, verdict, c.Verdict)
+		}
+		sameFeatures(t, c.Name, p.Names, Features(verdict, pair.Key), c.Features)
+	}
+	for _, c := range p.Blind.Stored {
+		sameFeatures(t, c.ItemID, p.Names, Features(c.Verdict, c.Key), c.Features)
+	}
+	// Check accepts a gemma4:e4b blind classifier with reasoning enabled.
+	reasoning := true
+	if err := Check(validity.JudgeSpec{
+		Name: "gemma4-e4b", Ollama: "gemma4:e4b", Prompt: BlindPromptVersion(),
+		Reasoning: &reasoning, Blind: true,
+	}); err != nil {
+		t.Fatalf("Check(gemma4:e4b blind) = %v", err)
 	}
 }

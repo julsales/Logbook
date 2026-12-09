@@ -17,8 +17,8 @@ const minJudgeGB = 4.9
 const minRAMGB = 13
 
 // minModelGB is what any computer above that minimum holds, whatever the
-// estimate of a model's memory says at the edge: enough for an 8B judge.
-const minModelGB = 7
+// estimate of a model's memory says at the edge: enough for an 8B or gemma4:e4b judge.
+const minModelGB = 8
 
 // Pick is the judge of one generator on one computer.
 type Pick struct {
@@ -58,7 +58,9 @@ func For(generator string, available []string, hw ai.Hardware) Pick {
 }
 
 // canReason reports a judge family with a reasoning mode.
-func canReason(modelID string) bool { return strings.HasPrefix(modelID, "qwen3") }
+func canReason(modelID string) bool {
+	return strings.HasPrefix(modelID, "qwen3") || strings.HasPrefix(modelID, "gemma4")
+}
 
 // NeedGB is the memory modelID needs loaded as a judge. A judge that can
 // reason is counted with the longer window reasoning takes.
