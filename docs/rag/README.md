@@ -16,7 +16,7 @@ go run ./cmd/logbook-ml enem-import -dir ../Logbook-ML/data/enem
 go run ./cmd/logbook-ml rag-index -dir /caminho/da/pasta-de-notas
 ```
 
-O corpus do chat é uma pasta de anotações em Markdown que a equipe tenha o direito de usar; o repositório não traz nenhuma. Precisa render pelo menos 20 trechos distintos de 120 caracteres ou mais. `rag-index` reutiliza a importação com proteção de caminhos e o indexador/embedding do app. Sem `-dir`, reindexa as notas já presentes no experimento. Fontes KB já aprovadas e indexadas nesse workspace também entram na avaliação. O ENEM fica separado.
+O corpus do chat é uma pasta de anotações em Markdown que a equipe tenha o direito de usar. Para reproduzir a rodada de 2026-12-08, use as três notas versionadas no Logbook-ML (`reports/relatorio-sbc/rag-corpus/`) e as consultas de `reports/relatorio-sbc/consultas-rag/`, que trazem o passo a passo: mantenha o nome da pasta `rag-corpus`, porque o nome da pasta importada entra na identidade dos trechos. Uma pasta própria precisa render pelo menos 20 trechos distintos de 120 caracteres ou mais. `rag-index` reutiliza a importação com proteção de caminhos e o indexador/embedding do app. Sem `-dir`, reindexa as notas já presentes no experimento. Fontes KB já aprovadas e indexadas nesse workspace também entram na avaliação. O ENEM fica separado.
 
 Confira o total importado/embutido, a origem e a versão do dataset. O avaliador registra o total real; não altera a seleção para fabricar uma contagem esperada. Registre também a versão do Ollama, o digest dos modelos e a configuração de geração junto aos artefatos da execução; a CLI registra os ids dos modelos.
 
