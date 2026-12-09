@@ -33,10 +33,13 @@ type Classifier struct {
 
 // JudgeSpec is the "juiz" block Logbook-ML writes in the exported model.
 type JudgeSpec struct {
-	Name   string   `json:"nome"`
-	Ollama string   `json:"ollama"`
-	Prompt string   `json:"prompt"` // first 12 hex of the SHA-256 of the judge instructions
-	Fields []string `json:"campos,omitempty"`
+	Name   string `json:"nome"`
+	Ollama string `json:"ollama"`
+	Prompt string `json:"prompt"` // first 12 hex of the SHA-256 of the judge instructions
+	// Reasoning says whether the training verdicts were produced with the
+	// judge reasoning; nil when the model does not say.
+	Reasoning *bool    `json:"raciocinio,omitempty"`
+	Fields    []string `json:"campos,omitempty"`
 }
 
 // JudgeNames are the features this build computes from the verdict of a local

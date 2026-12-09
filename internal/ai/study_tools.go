@@ -68,6 +68,7 @@ type studyToolFunctionSchema struct {
 type studyToolChatResponse struct {
 	Message struct {
 		Content   string `json:"content"`
+		Thinking  string `json:"thinking"`
 		ToolCalls []struct {
 			Function struct {
 				Name      string          `json:"name"`

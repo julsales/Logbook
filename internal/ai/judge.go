@@ -13,7 +13,14 @@ import (
 )
 
 const (
-	// judgeMaxTokens bounds one judge answer, as in the training run.
+	// JudgeContextTokens is the window of a judge that does not reason: it
+	// reads one question, and a larger window costs memory.
+	JudgeContextTokens = MinContextTokens
+	// ReasoningJudgeContextTokens leaves room for the reasoning and the answer
+	// beside the question.
+	ReasoningJudgeContextTokens = 2 * MinContextTokens
+	// judgeMaxTokens bounds one judge answer, reasoning included, as in the
+	// training run.
 	judgeMaxTokens = 8000
 	// unloadPoll is how often UnloadModel looks whether the model is gone.
 	unloadPoll = 100 * time.Millisecond
@@ -23,35 +30,50 @@ const (
 // as when another request keeps it busy.
 var ErrStillLoaded = errors.New("model is still loaded")
 
+// ErrNoReasoning means a judge asked to reason answered without doing so, as
+// an Ollama that drops reasoning under a reply schema would. Such a verdict is
+// not the one the classifier was trained on.
+var ErrNoReasoning = errors.New("the judge model did not reason; update Ollama")
+
 // CompleteJudge asks a local model to check generated content: the system and
 // user messages are sent as given (no output language directive, which would
-// change what the judge was measured with), with temperature 0, no thinking
-// and the reply constrained by schema, sent as written because the model
-// answers the fields in that order. The window stays at MinContextTokens: a
-// judge reads one question, and a larger window costs memory. Only aggregate
-// metrics are logged.
-func (c *ChatClient) CompleteJudge(ctx context.Context, modelID, system, user string, schema json.RawMessage) (string, error) {
+// change what the judge was measured with), with temperature 0, reasoning on or
+// off as the classifier was trained, and the reply constrained by schema, sent
+// as written because the model answers the fields in that order. It returns the
+// answer without the reasoning. Only aggregate metrics are logged.
+func (c *ChatClient) CompleteJudge(ctx context.Context, modelID, system, user string, schema json.RawMessage, think bool) (string, error) {
 	if err := ValidateModelID(modelID); err != nil {
 		return "", err
 	}
-	think := false
+	window := JudgeContextTokens
+	if think {
+		window = ReasoningJudgeContextTokens
+	}
 	payload := studyToolChatRequest{
 		Model:     modelID,
 		Messages:  []chatCompletionMessage{{Role: "system", Content: system}, {Role: "user", Content: user}},
 		Stream:    false,
 		Think:     &think,
 		Format:    schema,
-		Options:   studyToolOptions{Temperature: 0, NumCtx: MinContextTokens, NumPredict: judgeMaxTokens},
+		Options:   studyToolOptions{Temperature: 0, NumCtx: window, NumPredict: judgeMaxTokens},
 		KeepAlive: ChatKeepAlive,
 	}
 	response, _, err := c.doStudyToolRequest(ctx, modelID, "judge", payload)
 	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(response.Message.Content) == "" {
+	answer, reasoned := response.Message.Content, strings.TrimSpace(response.Message.Thinking) != ""
+	// Older versions leave the reasoning inside the content.
+	if _, after, found := strings.Cut(answer, "</think>"); found {
+		answer, reasoned = strings.TrimSpace(after), true
+	}
+	if strings.TrimSpace(answer) == "" {
 		return "", ErrStudyToolInvalidResponse
 	}
-	return response.Message.Content, nil
+	if think && !reasoned {
+		return "", ErrNoReasoning
+	}
+	return answer, nil
 }
 
 // UnloadModel frees modelID (keep_alive 0) and returns once Ollama no longer

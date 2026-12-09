@@ -65,6 +65,18 @@ func LoadGB(modelID string) float64 {
 	return estimatedLoadGB(entry.WeightGB)
 }
 
+// LoadGBAt estimates the memory modelID needs loaded with a window of tokens:
+// weights, KV cache and buffers, as AutoContextTokens counts them. 0 when the
+// model is unknown.
+func LoadGBAt(modelID string, tokens int) float64 {
+	entry, ok := catalogEntry(modelID)
+	info, known := modelContexts[modelID]
+	if !ok || !known {
+		return 0
+	}
+	return entry.WeightGB + float64(tokens*info.kvBytesPerToken)/(1<<30) + contextOverheadGB
+}
+
 // FitsMemory reports whether the catalog model modelID can be loaded in h's
 // memory budget, by the estimate Recommend uses.
 func FitsMemory(modelID string, h Hardware) bool {

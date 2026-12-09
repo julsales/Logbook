@@ -57,12 +57,24 @@ func For(generator string, available []string, hw ai.Hardware) Pick {
 	return pick
 }
 
+// canReason reports a judge family with a reasoning mode.
+func canReason(modelID string) bool { return strings.HasPrefix(modelID, "qwen3") }
+
+// NeedGB is the memory modelID needs loaded as a judge. A judge that can
+// reason is counted with the longer window reasoning takes.
+func NeedGB(modelID string) float64 {
+	if canReason(modelID) {
+		return ai.LoadGBAt(modelID, ai.ReasoningJudgeContextTokens)
+	}
+	return ai.LoadGB(modelID)
+}
+
 // fits accepts a model that fits the video memory or the share of RAM the app
 // lets a model use without one (Ollama splits it between the two), on a
 // computer that already meets the minimum.
 func fits(modelID string, hw ai.Hardware) bool {
-	share := ai.Hardware{RAMGB: max(hw.RAMGB, 2*minModelGB)}
-	return ai.FitsMemory(modelID, hw) || ai.FitsMemory(modelID, share)
+	need := NeedGB(modelID)
+	return need > 0 && need <= max(hw.VRAMGB, max(hw.RAMGB/2, minModelGB))
 }
 
 // tooWeak reports a catalog model smaller than 8B.

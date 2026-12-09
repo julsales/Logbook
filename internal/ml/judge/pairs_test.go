@@ -54,6 +54,8 @@ func TestAQwenOnlyClassifierChecksOtherFamiliesOnBigEnoughComputers(t *testing.T
 		{"gemma3:4b", ai.Hardware{VRAMGB: 16, RAMGB: 31}, Pick{Model: "qwen3:14b"}},
 		{"llama3.2:3b", ai.Hardware{RAMGB: 31}, Pick{Model: "qwen3:14b"}},
 		{"gemma3:4b", ai.Hardware{VRAMGB: 8, RAMGB: 15.4}, Pick{TooLarge: "qwen3:14b", BelowMinimum: true}},
+		// Reasoning needs a longer window: a 12 GB card is not enough alone.
+		{"gemma3:4b", ai.Hardware{VRAMGB: 12, RAMGB: 15.4}, Pick{TooLarge: "qwen3:14b", BelowMinimum: true}},
 		// Qwen generators never judge themselves, whatever the computer.
 		{"qwen3:14b", ai.Hardware{VRAMGB: 24, RAMGB: 63}, Pick{}},
 		{"qwen3:4b", ai.Hardware{RAMGB: 15.4}, Pick{}},

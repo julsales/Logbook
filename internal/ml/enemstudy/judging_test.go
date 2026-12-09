@@ -106,6 +106,7 @@ func TestENEMQuizServesTheOriginalAsMultipleChoice(t *testing.T) {
 // judgeClient answers as Ollama would: a candidate whose command is in good
 // passes, every other one fails.
 type judgeClient struct {
+	think     []bool
 	good      string
 	broken    bool
 	calls     []string
@@ -133,8 +134,9 @@ func (c *judgeClient) count(prefix string) int {
 	return n
 }
 
-func (c *judgeClient) CompleteJudge(_ context.Context, model, _, user string, _ json.RawMessage) (string, error) {
+func (c *judgeClient) CompleteJudge(_ context.Context, model, _, user string, _ json.RawMessage, think bool) (string, error) {
 	c.calls = append(c.calls, model)
+	c.think = append(c.think, think)
 	c.note("judge " + model)
 	if c.onJudge != nil {
 		c.onJudge()
@@ -431,5 +433,25 @@ func TestAQwenGeneratorWithAQwenOnlyClassifierGetsTheOriginals(t *testing.T) {
 	usable := usableQuestions(t, h)
 	if len(usable) != 1 || usable[0].Synthetic || len(client.sequence) != 0 {
 		t.Fatalf("usable = %+v, models used = %v; want the original and no model", usable, client.sequence)
+	}
+}
+
+func TestTheModelSaysWhetherItsJudgeReasons(t *testing.T) {
+	yes := true
+	client := &judgeClient{}
+	h := judgedHarness(t, client, "qwen3:14b")
+	h.service.filter = validity.NewFilter(&validity.Classifier{
+		Family: "decision_tree", Params: "judge", Threshold: 0.5, FeatureNames: []string{"juiz_consistente_gabarito"},
+		Judge: &validity.JudgeSpec{Name: "qwen3-14b", Ollama: "qwen3:14b", Prompt: judge.PromptVersion(), Reasoning: &yes},
+		Tree:  &validity.Tree{Root: &validity.TreeNode{Proba: 0.1}},
+	}, answerEmbedder{})
+	if _, err := h.service.StartGeneration(h.noteID, "gemma3:4b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.jobs.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(client.think, []bool{true, true, true}) {
+		t.Fatalf("think = %v", client.think)
 	}
 }

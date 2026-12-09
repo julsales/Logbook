@@ -45,7 +45,7 @@ func TestChatClient_CompleteJudge_sendsTheMessagesAsGivenWithoutSamplingOrThinki
 	client.ContextTokens = func(string) int { return 32768 }
 
 	schema := json.RawMessage(`{"type":"object","properties":{"zeta":{},"alpha":{}}}`)
-	got, err := client.CompleteJudge(context.Background(), "qwen3:14b", "system as given", "user as given", schema)
+	got, err := client.CompleteJudge(context.Background(), "qwen3:14b", "system as given", "user as given", schema, false)
 	if err != nil || got != `{"ok":true}` {
 		t.Fatalf("CompleteJudge() = %q, %v", got, err)
 	}
@@ -70,10 +70,10 @@ func TestChatClient_CompleteJudge_sendsTheMessagesAsGivenWithoutSamplingOrThinki
 func TestChatClient_CompleteJudge_rejectsAnUnknownModelAndAnEmptyReply(t *testing.T) {
 	var requests []map[string]any
 	client := judgeServer(t, "  ", &requests)
-	if _, err := client.CompleteJudge(context.Background(), "other:7b", "s", "u", nil); !errors.Is(err, ErrUnknownModel) {
+	if _, err := client.CompleteJudge(context.Background(), "other:7b", "s", "u", nil, false); !errors.Is(err, ErrUnknownModel) {
 		t.Fatalf("unknown model error = %v", err)
 	}
-	if _, err := client.CompleteJudge(context.Background(), "qwen3:14b", "s", "u", nil); err == nil {
+	if _, err := client.CompleteJudge(context.Background(), "qwen3:14b", "s", "u", nil, false); err == nil {
 		t.Fatal("empty reply accepted")
 	}
 }
@@ -140,5 +140,47 @@ func TestChatClient_UnloadModel_leavesAModelThatIsNotLoadedAlone(t *testing.T) {
 	client := psServer(t, "gemma3:4b", 0, &unloads)
 	if err := client.UnloadModel(context.Background(), "llama3.1:8b"); err != nil || unloads != 0 {
 		t.Fatalf("UnloadModel() = %v, %d requests; want nothing sent", err, unloads)
+	}
+}
+
+// thinkingServer answers one chat request with the given message.
+func thinkingServer(t *testing.T, message map[string]any, request *map[string]any) *ChatClient {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/chat" {
+			_ = json.NewDecoder(r.Body).Decode(request)
+			writeJSON(t, w, map[string]any{"message": message})
+			return
+		}
+		writeJSON(t, w, map[string]any{"models": []any{}})
+	}))
+	t.Cleanup(server.Close)
+	return &ChatClient{Host: strings.TrimPrefix(server.URL, "http://")}
+}
+
+func TestChatClient_CompleteJudge_reasonsWhenAskedAndReturnsOnlyTheAnswer(t *testing.T) {
+	for name, message := range map[string]map[string]any{
+		"separate field": {"thinking": "the key is {wrong}", "content": `{"ok":true}`},
+		"inline block":   {"content": "<think>the key is {wrong}</think>\n" + `{"ok":true}`},
+	} {
+		var request map[string]any
+		client := thinkingServer(t, message, &request)
+		got, err := client.CompleteJudge(context.Background(), "qwen3:14b", "s", "u", nil, true)
+		if err != nil || got != `{"ok":true}` {
+			t.Fatalf("%s: CompleteJudge() = %q, %v", name, got, err)
+		}
+		options := request["options"].(map[string]any)
+		// The reasoning and the answer need room beside the question.
+		if request["think"] != true || options["temperature"] != float64(0) || options["num_ctx"] != float64(ReasoningJudgeContextTokens) {
+			t.Fatalf("%s: request = %#v", name, request)
+		}
+	}
+}
+
+func TestChatClient_CompleteJudge_refusesAnAnswerWithoutTheReasoningItAskedFor(t *testing.T) {
+	var request map[string]any
+	client := thinkingServer(t, map[string]any{"content": `{"ok":true}`}, &request)
+	if _, err := client.CompleteJudge(context.Background(), "qwen3:14b", "s", "u", nil, true); !errors.Is(err, ErrNoReasoning) {
+		t.Fatalf("CompleteJudge() error = %v, want ErrNoReasoning", err)
 	}
 }

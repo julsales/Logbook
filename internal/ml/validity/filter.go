@@ -39,8 +39,9 @@ func NewFilter(classifier *Classifier, embedder Embedder) *Filter {
 // ForJudge is the filter whose classifier was fitted on one judge's verdicts.
 // Weights and calibration belong to that judge, so it only scores them.
 type ForJudge struct {
-	Model  string // the judge's Ollama id
-	Filter *Filter
+	Model     string // the judge's Ollama id
+	Reasoning bool   // the judge reasons before answering
+	Filter    *Filter
 }
 
 // Judges lists the judge this filter scores the verdicts of; empty when the
@@ -49,7 +50,8 @@ func (f *Filter) Judges() []ForJudge {
 	if f.classifier == nil || !f.classifier.NeedsJudge() || f.classifier.Judge == nil {
 		return nil
 	}
-	return []ForJudge{{Model: f.classifier.Judge.Ollama, Filter: f}}
+	spec := f.classifier.Judge
+	return []ForJudge{{Model: spec.Ollama, Reasoning: spec.Reasoning != nil && *spec.Reasoning, Filter: f}}
 }
 
 // Check returns one verdict per pair, in the order of pairs. A missing

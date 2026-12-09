@@ -32,7 +32,7 @@ var (
 
 // Client is what judging needs from Ollama (*ai.ChatClient).
 type Client interface {
-	CompleteJudge(ctx context.Context, modelID, system, user string, schema json.RawMessage) (string, error)
+	CompleteJudge(ctx context.Context, modelID, system, user string, schema json.RawMessage, think bool) (string, error)
 	// UnloadModel returns once the model is no longer in memory.
 	UnloadModel(ctx context.Context, modelID string) error
 }
@@ -63,9 +63,9 @@ type Runner struct {
 }
 
 // Run returns the verdict of judge on each item, nil where it gave nothing
-// usable. generator is the model that wrote the items and is loaded when Run
+// usable. reasoning is how the classifier's training ran the judge. generator is the model that wrote the items and is loaded when Run
 // starts. progress, when set, is called after each item.
-func (r *Runner) Run(ctx context.Context, judge, generator string, items []Item, progress func(done, total int)) ([]*Verdict, error) {
+func (r *Runner) Run(ctx context.Context, judge string, reasoning bool, generator string, items []Item, progress func(done, total int)) ([]*Verdict, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if judge != generator {
@@ -80,9 +80,13 @@ func (r *Runner) Run(ctx context.Context, judge, generator string, items []Item,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		verdict, err := r.ask(ctx, judge, item)
+		verdict, err := r.ask(ctx, judge, reasoning, item)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
+		}
+		// Every other request would answer the same way.
+		if errors.Is(err, ai.ErrNoReasoning) {
+			return nil, err
 		}
 		switch {
 		case err == nil:
@@ -108,7 +112,7 @@ var errUnreadable = errors.New("derived question has no five alternatives or no 
 
 // ask returns ErrNoAnswer when the request failed and another error when there
 // is nothing to judge or the reply could not be read.
-func (r *Runner) ask(ctx context.Context, judge string, item Item) (*Verdict, error) {
+func (r *Runner) ask(ctx context.Context, judge string, reasoning bool, item Item) (*Verdict, error) {
 	if !Judgeable(item.Pair) {
 		return nil, errUnreadable
 	}
@@ -121,7 +125,7 @@ func (r *Runner) ask(ctx context.Context, judge string, item Item) (*Verdict, er
 	// generator; the app's generator does not apply it.
 	shown := item.Pair
 	shown.Alternatives = validity.TrainingStyle(item.Pair.Alternatives)
-	reply, err := r.Client.CompleteJudge(ctx, judge, SystemPrompt(), UserMessage(Document(item.Base, shown)), Schema())
+	reply, err := r.Client.CompleteJudge(ctx, judge, SystemPrompt(), UserMessage(Document(item.Base, shown)), Schema(), reasoning)
 	if err != nil {
 		r.log("judge request failed", "judge", judge, "error", err)
 		return nil, fmt.Errorf("%w: %w", ErrNoAnswer, err)

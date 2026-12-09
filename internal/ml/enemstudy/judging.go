@@ -23,7 +23,7 @@ var (
 
 // JudgeRunner asks one local judge about derived questions (*judge.Runner).
 type JudgeRunner interface {
-	Run(ctx context.Context, judgeModel, generator string, items []judge.Item, progress func(done, total int)) ([]*judge.Verdict, error)
+	Run(ctx context.Context, judgeModel string, reasoning bool, generator string, items []judge.Item, progress func(done, total int)) ([]*judge.Verdict, error)
 	// Release frees the models from memory.
 	Release(ctx context.Context, modelIDs ...string) error
 }
@@ -65,6 +65,7 @@ type checker interface {
 // plan is how one generation checks its questions.
 type plan struct {
 	judge     string  // empty when no judge runs
+	reasoning bool    // the judge reasons, as in the training
 	check     checker // the classifier fitted on that judge's verdicts
 	unchecked bool    // serve the original questions only
 }
@@ -107,14 +108,14 @@ func (s *Service) judgeStatus(ctx context.Context, modelID string) (JudgeStatus,
 	}
 	status.Installed = slices.Contains(installed, status.Model)
 	chosen := judges[slices.Index(available, pick.Model)]
-	return status, plan{judge: pick.Model, check: chosen.Filter}, nil
+	return status, plan{judge: pick.Model, reasoning: chosen.Reasoning, check: chosen.Filter}, nil
 }
 
 // uncheckedStatus says why nothing can check, with the memory it would take.
 func uncheckedStatus(pick judge.Pick) JudgeStatus {
 	return JudgeStatus{
 		Unchecked: true, BelowMinimum: pick.BelowMinimum, TooLarge: pick.TooLarge,
-		MemoryGB: math.Round(ai.LoadGB(pick.TooLarge)*10) / 10,
+		MemoryGB: math.Round(judge.NeedGB(pick.TooLarge)*10) / 10,
 	}
 }
 
@@ -135,7 +136,7 @@ func (s *Service) requireJudge(ctx context.Context, modelID string) (plan, error
 // judgeAll returns the judge features of every candidate of every generation,
 // aligned with generations and their pairs. The judge reads all of them in one
 // pass, so the models are swapped once. A pair it cannot read gets none.
-func (s *Service) judgeAll(ctx context.Context, judgeModel, generator string, bases []derivation, emit func(int, int, string)) error {
+func (s *Service) judgeAll(ctx context.Context, checking plan, generator string, bases []derivation, emit func(int, int, string)) error {
 	var items []judge.Item
 	for _, d := range bases {
 		for _, pair := range d.pairs {
@@ -145,7 +146,7 @@ func (s *Service) judgeAll(ctx context.Context, judgeModel, generator string, ba
 	if len(items) == 0 {
 		return nil
 	}
-	verdicts, err := s.judging.Runner.Run(ctx, judgeModel, generator, items, func(done, total int) {
+	verdicts, err := s.judging.Runner.Run(ctx, checking.judge, checking.reasoning, generator, items, func(done, total int) {
 		emit(done, total, "checking ENEM questions")
 	})
 	if err != nil {

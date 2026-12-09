@@ -375,7 +375,7 @@ func (s *Service) checkAndServe(ctx context.Context, db *sql.DB, noteID int64, m
 	}
 	emit(len(hits), len(hits), "deriving ENEM questions")
 	if checking.judge != "" {
-		if err := s.judgeAll(ctx, checking.judge, modelID, bases, emit); err != nil {
+		if err := s.judgeAll(ctx, checking, modelID, bases, emit); err != nil {
 			return err
 		}
 	}
@@ -556,6 +556,8 @@ func publicMessage(err error) string {
 		return "canceled"
 	case errors.Is(err, judge.ErrNoAnswer):
 		return judgeMessage(err)
+	case errors.Is(err, ai.ErrNoReasoning):
+		return ai.ErrNoReasoning.Error()
 	case errors.Is(err, judge.ErrNotFreed):
 		return judge.ErrNotFreed.Error()
 	default:

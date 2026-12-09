@@ -50,13 +50,20 @@ func PromptVersion() string {
 }
 
 // Check refuses a model whose judge this build cannot run as it was trained:
-// other instructions, or a judge the app cannot download.
+// other instructions, a judge the app cannot download, or no word on whether a
+// reasoning judge reasoned.
 func Check(spec validity.JudgeSpec) error {
 	if spec.Prompt != PromptVersion() {
 		return fmt.Errorf("the model was trained with judge prompt %q and this build sends %q", spec.Prompt, PromptVersion())
 	}
 	if err := ai.ValidateModelID(spec.Ollama); err != nil {
 		return fmt.Errorf("the model's judge %q is not a model this build can download: %w", spec.Ollama, err)
+	}
+	if canReason(spec.Ollama) && spec.Reasoning == nil {
+		return fmt.Errorf("the model does not say whether %s reasoned when it judged the training questions", spec.Ollama)
+	}
+	if !canReason(spec.Ollama) && spec.Reasoning != nil && *spec.Reasoning {
+		return fmt.Errorf("the model asks %s to reason, which it cannot", spec.Ollama)
 	}
 	return nil
 }

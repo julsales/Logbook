@@ -169,6 +169,10 @@ func TestDecodeKeepsOneClassifierPerJudge(t *testing.T) {
 		c := *sampleBundle().Classifier
 		c.FeatureNames = []string{"cos_question_stem", "juiz_chave_correta"}
 		c.Judge = &validity.JudgeSpec{Ollama: model, Prompt: "80bc54e98576"}
+		if model == "qwen3:4b" {
+			reasoning := true
+			c.Judge.Reasoning = &reasoning
+		}
 		return &c
 	}
 	b := sampleBundle()

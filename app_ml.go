@@ -29,8 +29,9 @@ import (
 // enemDeriveTimeout bounds one base question on the 30 s minimum-hardware target.
 const enemDeriveTimeout = 2 * time.Minute
 
-// enemJudgeTimeout bounds one judged question, model load included.
-const enemJudgeTimeout = 5 * time.Minute
+// enemJudgeTimeout bounds one judged question, model load included. A judge
+// that reasons takes about 20 s on a 16 GB card and far longer without one.
+const enemJudgeTimeout = 10 * time.Minute
 
 // newENEMStudy wires the ENEM features to the downloadable ENEM model, kept in
 // the app data folder so every workspace shares one download.

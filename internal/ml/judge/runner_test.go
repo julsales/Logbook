@@ -19,12 +19,14 @@ const goodReply = `{"julgamentos":[{"letra":"A","correta":true,"motivo":"m"},{"l
 // fakeClient records what the runner asks of Ollama.
 type fakeClient struct {
 	calls []string
+	think []bool
 	reply func(model, user string) (string, error)
 	stuck string // a model that cannot be unloaded
 }
 
-func (f *fakeClient) CompleteJudge(_ context.Context, model, _, user string, _ json.RawMessage) (string, error) {
+func (f *fakeClient) CompleteJudge(_ context.Context, model, _, user string, _ json.RawMessage, think bool) (string, error) {
 	f.calls = append(f.calls, "judge "+model)
+	f.think = append(f.think, think)
 	if f.reply == nil {
 		return goodReply, nil
 	}
@@ -41,7 +43,7 @@ func (f *fakeClient) UnloadModel(_ context.Context, model string) error {
 
 func TestRunnerNeverLoadsTheJudgeNextToAGeneratorThatStays(t *testing.T) {
 	client := &fakeClient{stuck: "qwen3:8b"}
-	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.2:3b", "qwen3:8b", items(2), nil)
+	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.2:3b", false, "qwen3:8b", items(2), nil)
 	if !errors.Is(err, ErrNotFreed) {
 		t.Fatalf("Run() error = %v, want ErrNotFreed", err)
 	}
@@ -62,7 +64,7 @@ func items(n int) []Item {
 func TestRunnerKeepsOneModelInMemoryAtATime(t *testing.T) {
 	client := &fakeClient{}
 	var progress []int
-	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", items(2), func(done, total int) {
+	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", items(2), func(done, total int) {
 		if total != 2 {
 			t.Fatalf("total = %d, want 2", total)
 		}
@@ -94,7 +96,7 @@ func TestRunnerLeavesNoVerdictForABadReplyOrAnUnreadablePair(t *testing.T) {
 	}}
 	all := items(3)
 	all[2].Pair.Alternatives = nil
-	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", all, nil)
+	verdicts, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", all, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +110,7 @@ func TestRunnerLeavesNoVerdictForABadReplyOrAnUnreadablePair(t *testing.T) {
 
 func TestRunnerStopsWhenTheJudgeDoesNotAnswer(t *testing.T) {
 	client := &fakeClient{reply: func(string, string) (string, error) { return "", errors.New("model not found") }}
-	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", items(6), nil)
+	_, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", items(6), nil)
 	if !errors.Is(err, ErrNoAnswer) || !strings.Contains(err.Error(), "llama3.1:8b") {
 		t.Fatalf("Run() error = %v, want ErrNoAnswer naming the judge", err)
 	}
@@ -124,7 +126,7 @@ func TestRunnerUnloadsTheJudgeWhenCanceled(t *testing.T) {
 		cancel()
 		return "", context.Canceled
 	}
-	_, err := (&Runner{Client: client}).Run(ctx, "llama3.1:8b", "qwen3:8b", items(3), nil)
+	_, err := (&Runner{Client: client}).Run(ctx, "llama3.1:8b", false, "qwen3:8b", items(3), nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -141,10 +143,25 @@ func TestRunnerShowsTheJudgeAlternativesInTheTrainingStyle(t *testing.T) {
 	}}
 	one := items(1)
 	one[0].Pair.Alternatives = []string{"oxigênio", "nitrogênio;", "B) hidrogênio", "metano", "12"}
-	if _, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", "qwen3:8b", one, nil); err != nil {
+	if _, err := (&Runner{Client: client}).Run(context.Background(), "llama3.1:8b", false, "qwen3:8b", one, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(sent, "A) Oxigênio.\nB) Nitrogênio.\nC) Hidrogênio.\nD) Metano.\nE) 12\nGabarito marcado pelo modelo: A\n") {
 		t.Fatalf("user message = %q", sent)
+	}
+}
+
+func TestRunnerAsksAReasoningJudgeToReasonAndStopsWhenItDoesNot(t *testing.T) {
+	client := &fakeClient{}
+	if _, err := (&Runner{Client: client}).Run(context.Background(), "qwen3:14b", true, "gemma3:4b", items(2), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(client.think, []bool{true, true}) {
+		t.Fatalf("think = %v", client.think)
+	}
+	client = &fakeClient{reply: func(string, string) (string, error) { return "", ai.ErrNoReasoning }}
+	_, err := (&Runner{Client: client}).Run(context.Background(), "qwen3:14b", true, "gemma3:4b", items(5), nil)
+	if !errors.Is(err, ai.ErrNoReasoning) || len(client.think) != 1 {
+		t.Fatalf("Run() = %v after %d requests, want to stop at the first", err, len(client.think))
 	}
 }

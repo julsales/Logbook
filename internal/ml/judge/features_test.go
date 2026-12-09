@@ -25,3 +25,21 @@ func TestCheckRefusesAnotherPromptOrAJudgeTheAppCannotDownload(t *testing.T) {
 		t.Fatal("a judge outside the catalog accepted")
 	}
 }
+
+func TestCheckNeedsTheReasoningSettingOfAReasoningJudge(t *testing.T) {
+	yes, no := true, false
+	spec := validity.JudgeSpec{Ollama: "qwen3:14b", Prompt: PromptVersion()}
+	if err := Check(spec); err == nil {
+		t.Fatal("a qwen3 judge without the reasoning setting accepted")
+	}
+	for _, setting := range []*bool{&yes, &no} {
+		spec.Reasoning = setting
+		if err := Check(spec); err != nil {
+			t.Fatalf("Check() = %v", err)
+		}
+	}
+	llama := validity.JudgeSpec{Ollama: "llama3.1:8b", Prompt: PromptVersion(), Reasoning: &yes}
+	if err := Check(llama); err == nil {
+		t.Fatal("reasoning asked of a judge that cannot")
+	}
+}
