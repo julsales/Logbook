@@ -70,7 +70,7 @@ export default defineMessages({
     judgeCreate: 'Create ENEM questions',
     judgeUncheckedTitle: 'New questions cannot be checked here',
     judgeUnchecked:
-      'This ENEM model has no checker that can run on this computer for questions written by {generator}. You will get the original ENEM questions instead.',
+      'This ENEM model cannot check questions written by {generator}. You will get the original ENEM questions instead.',
     judgeMinimumTitle: 'Minimum requirements not met',
     judgeMinimum:
       'This computer does not meet the minimum requirements for the ENEM feature to work fully. You will get the original ENEM questions.',
@@ -157,7 +157,7 @@ export default defineMessages({
     judgeCreate: 'Criar questões do ENEM',
     judgeUncheckedTitle: 'Aqui não dá para conferir questões novas',
     judgeUnchecked:
-      'Este modelo do ENEM não tem um conferidor que rode neste computador para questões escritas por {generator}. Você receberá as questões originais do ENEM.',
+      'Este modelo do ENEM não consegue conferir questões escritas por {generator}. Você receberá as questões originais do ENEM.',
     judgeMinimumTitle: 'Requisitos mínimos não atendidos',
     judgeMinimum:
       'Este computador não atende aos requisitos mínimos para a função do ENEM funcionar plenamente. Você receberá as questões originais do ENEM.',

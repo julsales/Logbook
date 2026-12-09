@@ -38,7 +38,9 @@ The app also kept or dropped each candidate on its own, which is not the Best-of
 
 - A generation now serves at most one question per base question (four for a note) instead of up to twelve.
 - Judging takes one request per candidate, twelve for a note, plus two model loads. A trial with one base question took 42 s to write three candidates with `qwen3:14b` and about 19 s to judge them with `llama3.1:8b` on an RTX 5060 Ti 16 GB.
-- Logbook-ML trains one judge classifier today, for `llama3.1:8b`. Qwen, Gemma and Mistral generators are checked by it. Llama generators, and computers that cannot load an 8B judge, get the original questions until a classifier for `qwen3:14b` or `ministral-3:8b` exists. `ministral-3:8b` is not in the app's model catalog, so a model carrying its classifier needs it added first.
+- The judge is the one the model's `juiz` block names, so the app follows the classifier Logbook-ML publishes. With a `llama3.1:8b` classifier, Qwen, Gemma and Mistral generators are checked. With a `qwen3:14b` classifier only, Qwen generators, the app's default family, are never checked and get the original questions; Gemma, Mistral and Llama generators are checked on computers that can load it (about 10 GB).
+- `ministral-3:8b` is not in the app's model catalog, so a model carrying its classifier needs it added first.
+- Fields Logbook-ML adds to describe the training (the threshold rule and accept rate) are ignored; the app reads `threshold`.
 - Packing a model with several judges: `enem-model-pack -classifier a.json -judge-classifier b.json`, in order of preference.
 - A chat during a judged generation still loads the chat model next to the judge; Ollama decides what stays. A chat that keeps the generator busy for more than 30 seconds when the judge should load fails the generation.
 - Timing was measured on one graphics card only (16 GB). A 16 GB computer without one passes, and an 8B judge on the processor is expected to be much slower.

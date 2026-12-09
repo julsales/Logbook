@@ -76,3 +76,26 @@ func TestFilterScoresJudgeFeaturesByNameAndSkipsUnjudgedPairs(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifierIgnoresTheFieldsThatOnlyDescribeTraining(t *testing.T) {
+	data, err := json.Marshal(judgeTree("juiz_chave_correta"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var model map[string]any
+	if err := json.Unmarshal(data, &model); err != nil {
+		t.Fatal(err)
+	}
+	model["thresholdRule"] = "aceite-alvo"
+	model["acceptRateTarget"] = 0.5
+	model["dev"] = map[string]any{"acceptRate": 0.5, "invalidServedRate": 0.2}
+	model["juiz"].(map[string]any)["extra"] = "x"
+	data, err = json.Marshal(model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadClassifier(data)
+	if err != nil || loaded.Threshold != 0.5 || loaded.Judge.Ollama != "llama3.1:8b" {
+		t.Fatalf("LoadClassifier() = %+v, %v", loaded, err)
+	}
+}

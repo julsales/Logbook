@@ -337,7 +337,9 @@ describe('QuizTab AI buttons', () => {
     await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
 
     const dialog = await screen.findByRole('dialog', {name: 'New questions cannot be checked here'});
+    expect(dialog).toHaveTextContent('This ENEM model cannot check questions written by gemma3:4b.');
     expect(dialog).toHaveTextContent('another model family than gemma3:4b');
+    expect(dialog).not.toHaveTextContent('on this computer');
     expect(dialog).not.toHaveTextContent('minimum requirements');
   });
 

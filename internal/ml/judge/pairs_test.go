@@ -42,3 +42,25 @@ func TestPicksTheFirstJudgeOfAnotherFamilyThatFits(t *testing.T) {
 		t.Error("the Socratic model is a Qwen fine-tune")
 	}
 }
+
+// A model whose only classifier was fitted on qwen3:14b.
+func TestAQwenOnlyClassifierChecksOtherFamiliesOnBigEnoughComputers(t *testing.T) {
+	qwen := []string{"qwen3:14b"}
+	cases := []struct {
+		generator string
+		hw        ai.Hardware
+		want      Pick
+	}{
+		{"gemma3:4b", ai.Hardware{VRAMGB: 16, RAMGB: 31}, Pick{Model: "qwen3:14b"}},
+		{"llama3.2:3b", ai.Hardware{RAMGB: 31}, Pick{Model: "qwen3:14b"}},
+		{"gemma3:4b", ai.Hardware{VRAMGB: 8, RAMGB: 15.4}, Pick{TooLarge: "qwen3:14b", BelowMinimum: true}},
+		// Qwen generators never judge themselves, whatever the computer.
+		{"qwen3:14b", ai.Hardware{VRAMGB: 24, RAMGB: 63}, Pick{}},
+		{"qwen3:4b", ai.Hardware{RAMGB: 15.4}, Pick{}},
+	}
+	for _, c := range cases {
+		if got := For(c.generator, qwen, c.hw); got != c.want {
+			t.Errorf("For(%s, %+v) = %+v, want %+v", c.generator, c.hw, got, c.want)
+		}
+	}
+}

@@ -414,3 +414,22 @@ func mustPlan(t *testing.T, h *harness) plan {
 	}
 	return planned
 }
+
+func TestAQwenGeneratorWithAQwenOnlyClassifierGetsTheOriginals(t *testing.T) {
+	client := &judgeClient{}
+	h := judgedHarness(t, client, "qwen3:14b")
+	h.service.filter = validity.NewFilter(&validity.Classifier{
+		Family: "decision_tree", Params: "judge", Threshold: 0.5, FeatureNames: []string{"juiz_consistente_gabarito"},
+		Judge: &validity.JudgeSpec{Name: "qwen3-14b", Ollama: "qwen3:14b", Prompt: judge.PromptVersion()},
+		Tree:  &validity.Tree{Root: &validity.TreeNode{Proba: 0.1}},
+	}, answerEmbedder{})
+	status, err := h.service.JudgeStatus(context.Background(), "qwen3:1.7b")
+	if err != nil || !status.Unchecked || status.BelowMinimum || status.TooLarge != "" {
+		t.Fatalf("JudgeStatus() = %+v, %v", status, err)
+	}
+	h.generate(t)
+	usable := usableQuestions(t, h)
+	if len(usable) != 1 || usable[0].Synthetic || len(client.sequence) != 0 {
+		t.Fatalf("usable = %+v, models used = %v; want the original and no model", usable, client.sequence)
+	}
+}
