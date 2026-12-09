@@ -565,12 +565,13 @@ still).
   fill and an ink outline. Colour is never the only mark: each has an icon, a
   name and its key.
 - `toast` (`ui/Toast.tsx`): what just happened, with at most one action
-  (Undo). An inverted bar (`text` fill, `bg` text) at the bottom left of the
-  screen, beside the open Notes drawer and above a selection bar. It is a
-  polite live region, leaves after 8 seconds, waits while the pointer or the
-  focus is on it, and its action also answers Ctrl+Z when nobody is typing.
-  It rises 8px in `--t-view`, only when motion is allowed. Moving to the
-  trash and moving notes never ask first: the toast undoes them.
+  (Undo). A compact `card` bar (`elevated` in Dark desk) with a `border`,
+  `s2` shadow, 3px petrol left edge and petrol action button at the bottom
+  right of the screen, beside the open AI panel and above a selection bar. It
+  is a polite live region, leaves after 8 seconds, waits while the pointer or
+  the focus is on it, and its action also answers Ctrl+Z when nobody is
+  typing. It rises 8px in `--t-view`, only when motion is allowed. Moving to
+  the trash and moving notes never ask first: the toast undoes them.
 - Row selection (`ui/SelectionBar.tsx`): a native checkbox in `primary` at
   the start of a note row, shown under the pointer or the focus and on every
   row once one is selected (always where nothing hovers); a selected row

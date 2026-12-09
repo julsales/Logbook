@@ -70,7 +70,7 @@ func ListChatModelChoicesForLanguage(h Hardware, language string) []ChatModelCho
 			Recommended:       entry.ID == rec.ChatModel,
 			Summary:           entry.Summary,
 			WeightGB:          entry.WeightGB,
-			NeedsGB:           estimatedLoadGB(entry.WeightGB),
+			NeedsGB:           estimatedLoadGB(entry),
 			BudgetGB:          budget,
 			BudgetSource:      source,
 		}

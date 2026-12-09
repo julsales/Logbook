@@ -247,8 +247,8 @@ func TestEveryCatalogModelDocumentsEnglish(t *testing.T) {
 }
 
 // A 16 GB graphics card with 31 GB of system memory: the budget is the card,
-// qwen3:14b (9.3 GB, about 10.4 GB loaded) is the best model that fits and
-// qwen3:30b (about 21.1 GB loaded) does not fit.
+// qwen3:14b (9.3 GB weights + 1.25 GB 8k KV cache + 1.0 GB overhead ≈ 11.6 GB)
+// is the best model that fits and qwen3:30b (≈ 20.8 GB loaded) does not fit.
 func TestChatModelChoicesSayWhyAModelFits(t *testing.T) {
 	choices := ListChatModelChoicesFor(Hardware{VRAMGB: 16, RAMGB: 31})
 	byID := map[string]ChatModelChoice{}
@@ -262,8 +262,8 @@ func TestChatModelChoicesSayWhyAModelFits(t *testing.T) {
 		}
 	}
 	best := byID["qwen3:14b"]
-	if !best.Recommended || !best.Compatible || best.NeedsGB < 10.4 || best.NeedsGB > 10.5 {
-		t.Fatalf("qwen3:14b = %+v, want the recommended fit at about 10.4 GB", best)
+	if !best.Recommended || !best.Compatible || best.NeedsGB < 11.5 || best.NeedsGB > 11.6 {
+		t.Fatalf("qwen3:14b = %+v, want the recommended fit at about 11.6 GB", best)
 	}
 	if big := byID["qwen3:30b"]; big.Compatible || big.Recommended || big.NeedsGB <= 16 {
 		t.Fatalf("qwen3:30b = %+v, want it not to fit in 16 GB", big)

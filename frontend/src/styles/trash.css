@@ -12,55 +12,61 @@
     right: 16px;
     bottom: 16px;
     display: flex;
-    justify-content: flex-start;
+    justify-content: flex-end;
     pointer-events: none;
   }
-  /* Beside the open drawer when there is room, and above a selection bar.
+  /* Beside the open AI panel when there is room, and above a selection bar.
      No :has() on the page here: it restyles the whole view whenever anything
      in it changes, which lifts the text of the note sheet off its rules for
      a frame (SelectionBar sets data-selbar instead). */
-  .lb-drawer[data-state='open'] ~ .lb-toasts {
-    left: 336px;
+  .lb-panel ~ .lb-toasts {
+    right: 356px;
   }
   .lb-main[data-selbar] > .lb-toasts {
     bottom: 84px;
   }
   .lb-toast {
-    max-width: min(480px, 100%);
-    min-height: 52px;
+    max-width: min(360px, 100%);
+    min-height: 40px;
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 4px 4px 16px;
+    padding: 4px 6px 4px 14px;
+    border: 1px solid var(--border);
     border-radius: var(--r-box);
-    background: var(--text);
-    box-shadow: var(--s3);
-    color: var(--bg);
-    font: 400 16px/1.4 var(--ui);
+    background: var(--card);
+    box-shadow:
+      inset 3px 0 0 var(--primary),
+      var(--s2);
+    color: var(--text);
+    font: 400 14px/1.35 var(--ui);
     pointer-events: auto;
     position: relative;
     overflow: hidden;
   }
+  [data-theme='dark'] .lb-toast {
+    background: var(--elevated);
+  }
   .lb-toast > span {
     min-width: 0;
-    padding: 6px 12px 6px 0;
+    padding: 4px 8px 4px 0;
     overflow-wrap: anywhere;
   }
   .lb-toasta {
-    min-height: 44px;
+    min-height: 32px;
     flex: none;
-    padding: 0 12px;
+    padding: 0 10px;
     border: 0;
     border-radius: var(--r-ctl);
     background: transparent;
-    color: inherit;
-    font: 600 16px var(--ui);
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    color: var(--primary);
+    font: 600 14px var(--ui);
     cursor: pointer;
   }
   .lb-toast .lb-ib {
-    color: inherit;
+    width: 32px;
+    height: 32px;
+    color: var(--text2);
   }
   /* Time left before the toast leaves; shown only where motion is allowed. */
   .lb-toastb {
@@ -69,20 +75,26 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 3px;
-    background: color-mix(in srgb, var(--bg) 55%, transparent);
+    height: 2px;
+    background: color-mix(in srgb, var(--primary) 55%, transparent);
     transform-origin: left center;
   }
-  .lb-toasta:hover,
+  .lb-toasta:hover {
+    background: color-mix(in srgb, var(--primary) 11%, transparent);
+    color: var(--primary);
+  }
   .lb-toast .lb-ib:hover {
-    background: color-mix(in srgb, var(--bg) 16%, transparent);
-    color: inherit;
+    background: var(--elevated);
+    color: var(--text);
+  }
+  [data-theme='dark'] .lb-toast .lb-ib:hover {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
   }
   .lb-toasta:active {
     transform: translateY(1px);
   }
   .lb-toast :focus-visible {
-    outline-color: var(--bg);
+    outline-color: var(--ring);
   }
 
   /* ---------- Row checkbox and row menu ---------- */
@@ -348,10 +360,12 @@
       display: none;
     }
   }
-  @media (max-width: 640px) {
-    .lb-drawer[data-state='open'] ~ .lb-toasts {
-      left: 16px;
+  @media (max-width: 760px) {
+    .lb-panel ~ .lb-toasts {
+      right: 16px;
     }
+  }
+  @media (max-width: 640px) {
     .lb-selbar {
       bottom: 8px;
     }

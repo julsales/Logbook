@@ -147,4 +147,11 @@ describe('Toast', () => {
     expect(css.slice(0, allowedAt)).toMatch(/\.lb-toastb\s*\{[^}]*display: none/);
     expect(css.slice(allowedAt)).toMatch(/\.lb-toastb\s*\{[^}]*animation: lb-toast-time/);
   });
+
+  it('sits compactly at the bottom right with the card and petrol palette', () => {
+    expect(css).toMatch(/\.lb-toasts\s*\{[^}]*justify-content:\s*flex-end/);
+    expect(css).toMatch(/\.lb-toast\s*\{[^}]*max-width:\s*min\(360px,\s*100%\)/);
+    expect(css).toMatch(/\.lb-toast\s*\{[^}]*background:\s*var\(--card\)/);
+    expect(css).toMatch(/\.lb-toasta\s*\{[^}]*color:\s*var\(--primary\)/);
+  });
 });

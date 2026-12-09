@@ -109,8 +109,8 @@ func TestAIStudyResultsProgressAndPrivacy(t *testing.T) {
 					}
 				})
 				coordinator := NewAIStudy(ops, summaries.NewService(provider, noteService, completer, nil), studyactions.NewService(provider, noteService, completer, nil), func(_ string, payload any) { progress <- payload.(map[string]string) })
-				if coordinator.timeout != AIRequestTimeout || AIRequestTimeout <= 0 {
-					t.Fatal("missing production timeout")
+				if coordinator.timeout != AIRequestTimeout || AIRequestTimeout < 4*time.Minute {
+					t.Fatalf("production timeout = %v, want at least 4m", AIRequestTimeout)
 				}
 				if outcome == "deadline" {
 					coordinator.timeout = 20 * time.Millisecond

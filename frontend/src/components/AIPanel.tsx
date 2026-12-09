@@ -12,6 +12,7 @@ import {
 import {t as translate, useT} from '../i18n';
 import type {MessageKey} from '../i18n';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {aiErrorMessage} from '../lib/errors';
 import {parseFlashcardDrafts} from '../lib/flashcardDrafts';
 import type {FlashcardDraft} from '../lib/flashcardDrafts';
 import {normalizeNoteSummary} from '../lib/noteSummary';
@@ -79,7 +80,7 @@ function phaseLabel(phase: string): string | undefined {
 }
 
 function message(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
+  return aiErrorMessage(err, fallback);
 }
 
 /**

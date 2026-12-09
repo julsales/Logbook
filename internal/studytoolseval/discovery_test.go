@@ -94,7 +94,7 @@ func TestDiscoverModelsFiltersModelsIncompatibleWithCPUOnly(t *testing.T) {
 		_, _ = w.Write([]byte(`{"models":[{"name":"qwen3:8b"},{"name":"gemma3:4b"}]}`))
 	}))
 
-	got, err := DiscoverModels(t.Context(), srv.URL, srv.Client(), ai.Hardware{RAMGB: 8})
+	got, err := DiscoverModels(t.Context(), srv.URL, srv.Client(), ai.Hardware{RAMGB: 12})
 	if err != nil {
 		t.Fatalf("DiscoverModels() error = %v", err)
 	}

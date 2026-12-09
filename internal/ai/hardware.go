@@ -39,7 +39,7 @@ func compatibleEntries(h Hardware) []CatalogEntry {
 	budget := memoryBudgetGB(h)
 	var fits []CatalogEntry
 	for _, entry := range chatCatalog {
-		if estimatedLoadGB(entry.WeightGB) <= budget {
+		if estimatedLoadGB(entry) <= budget {
 			fits = append(fits, entry)
 		}
 	}
@@ -62,7 +62,7 @@ func LoadGB(modelID string) float64 {
 	if !ok {
 		return 0
 	}
-	return estimatedLoadGB(entry.WeightGB)
+	return estimatedLoadGB(entry)
 }
 
 // LoadGBAt estimates the memory modelID needs loaded with a window of tokens:
@@ -81,15 +81,20 @@ func LoadGBAt(modelID string, tokens int) float64 {
 // memory budget, by the estimate Recommend uses.
 func FitsMemory(modelID string, h Hardware) bool {
 	entry, ok := catalogEntry(modelID)
-	return ok && estimatedLoadGB(entry.WeightGB) <= memoryBudgetGB(h)
+	return ok && estimatedLoadGB(entry) <= memoryBudgetGB(h)
 }
 
-// estimatedLoadGB is a conservative on-disk-to-runtime estimate: default
-// Ollama tag size plus 10% runtime overhead and a small KV-cache floor.
-// Inspired by desktop loaders that budget weights + KV + overhead; it is
-// not a copy of any vendor formula.
-func estimatedLoadGB(weightGB float64) float64 {
-	return weightGB*1.10 + 0.2
+// estimatedLoadGB estimates the runtime memory a catalog model needs at the
+// app's minimum context window (MinContextTokens): weights plus its f16 KV
+// cache plus contextOverheadGB for compute buffers and embeddings. Matches
+// AutoContextTokens so a recommended model fits in GPU memory instead of
+// spilling layers onto CPU.
+func estimatedLoadGB(entry CatalogEntry) float64 {
+	if info, ok := modelContexts[entry.ID]; ok {
+		kvGB := float64(MinContextTokens*info.kvBytesPerToken) / (1 << 30)
+		return entry.WeightGB + kvGB + contextOverheadGB
+	}
+	return entry.WeightGB*1.10 + 0.2
 }
 
 func memoryBudgetGB(h Hardware) float64 {

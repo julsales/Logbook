@@ -21,7 +21,7 @@ const (
 	prepromptSettingKey = "chat.preprompt"
 	noSourcesDocument   = "No indexed sources were retrieved for this question."
 	noWordsDocument     = "No notes were searched: the latest message has no words."
-	requestTimeout      = 2 * time.Minute
+	requestTimeout      = 4 * time.Minute
 	// shortFollowUpRunes: a latest message shorter than this ("explica melhor
 	// isso") is searched together with the previous user message, so the
 	// follow-up retrieves the notes of the question it refers to.
