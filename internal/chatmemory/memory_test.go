@@ -195,8 +195,12 @@ func TestRecall_keepsTheWholeLatestReply(t *testing.T) {
 	if got.LastReply != reply {
 		t.Fatalf("LastReply = %d runes, want the whole reply of %d", len([]rune(got.LastReply)), len([]rune(reply)))
 	}
-	if last := got.History[len(got.History)-1].Content; strings.Contains(last, "Estalingrado") {
-		t.Fatalf("history kept the reply uncut: %d runes", len([]rune(last)))
+	last := got.History[len(got.History)-1].Content
+	if len([]rune(last)) > MessageRunes {
+		t.Fatalf("history exceeded MessageRunes: %d > %d", len([]rune(last)), MessageRunes)
+	}
+	if !strings.Contains(last, "Estalingrado") {
+		t.Fatalf("history dropped closing offer from latest assistant reply: %q", last)
 	}
 
 	store := exchanges(1, "a")

@@ -158,10 +158,33 @@ func recentTurns(messages []Message, limits Limits) []ai.Turn {
 		start = i
 	}
 	turns := make([]ai.Turn, 0, len(messages)-start)
-	for _, m := range messages[start:] {
-		turns = append(turns, ai.Turn{Role: m.Role, Content: TruncateRunes(m.Body, MessageRunes)})
+	slice := messages[start:]
+	for i, m := range slice {
+		content := TruncateRunes(m.Body, MessageRunes)
+		if i == len(slice)-1 && m.Role == ai.RoleAssistant {
+			content = truncateMiddleRunes(m.Body, MessageRunes)
+		}
+		turns = append(turns, ai.Turn{Role: m.Role, Content: content})
 	}
 	return turns
+}
+
+// truncateMiddleRunes keeps both the start and the closing tail (e.g. an offer
+// or follow-up question) of a long assistant reply within the rune budget.
+func truncateMiddleRunes(s string, maxRunes int) string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	const ellipsis = "\n...\n"
+	sep := []rune(ellipsis)
+	if maxRunes <= len(sep)+2 {
+		return string(runes[:maxRunes])
+	}
+	budget := maxRunes - len(sep)
+	head := budget * 2 / 5
+	tail := budget - head
+	return string(runes[:head]) + ellipsis + string(runes[len(runes)-tail:])
 }
 
 // verbatimTail is how many of the newest messages stay out of the summary:
