@@ -49,7 +49,7 @@ var migration013 string
 //go:embed 014_trash.sql
 var migration014 string
 
-//go:embed 015_review_choice.sql
+//go:embed 016_review_choice.sql
 var migration015 string
 
 var Migrations = []Migration{
@@ -67,5 +67,5 @@ var Migrations = []Migration{
 	{Version: 12, SQL: migration012},
 	{Version: 13, SQL: migration013},
 	{Version: 14, SQL: migration014},
-	{Version: 15, SQL: migration015},
+	{Version: 16, SQL: migration015},
 }
