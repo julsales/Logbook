@@ -8,7 +8,7 @@ import {
 } from '../../../wailsjs/go/main/App';
 import {quizgen} from '../../../wailsjs/go/models';
 import {errorMessage, normalizeQuizDraft, normalizeQuizSummary} from '../../lib/quiz';
-import type {QuizDraft, QuizKind, QuizSummary} from '../../lib/quiz';
+import type {QuizDraft, QuizItemType, QuizKind, QuizSummary} from '../../lib/quiz';
 import {onWailsEvent} from '../../lib/wailsEvents';
 import {t} from '../../i18n';
 
@@ -31,6 +31,8 @@ export type QuizGeneration = {
 };
 
 const STARTING = 'starting';
+/** A general quiz is written with this many questions of the chosen type. */
+const QUESTIONS_PER_QUIZ = 8;
 const IDLE: QuizGeneration = {job: '', kind: 'general', draft: null, rejected: 0, error: ''};
 
 // Writing a quiz takes a while and its draft waits for an answer, so the
@@ -86,8 +88,13 @@ function listen() {
   };
 }
 
-/** Asks the model for a quiz of this note; the draft arrives by event. */
-export async function startQuizGeneration(noteId: number, kind: QuizKind) {
+/** Asks the model for a quiz of this note, or of the selected text; the draft arrives by event. */
+export async function startQuizGeneration(
+  noteId: number,
+  kind: QuizKind,
+  type: QuizItemType = 'multiple_choice',
+  selection = '',
+) {
   const current = read(noteId);
   if (current.job) return;
   listen();
@@ -101,7 +108,14 @@ export async function startQuizGeneration(noteId: number, kind: QuizKind) {
     const modelId = await SelectedChatModel();
     if (stopped()) return;
     const job = await StartQuizGeneration(
-      quizgen.Request.createFrom({noteId, modelId, kind, multipleChoice: 0, typed: 0}),
+      quizgen.Request.createFrom({
+        noteId,
+        modelId,
+        kind,
+        multipleChoice: type === 'multiple_choice' ? QUESTIONS_PER_QUIZ : 0,
+        typed: type === 'typed' ? QUESTIONS_PER_QUIZ : 0,
+        selection,
+      }),
     );
     if (stopped()) {
       if (job) abandon(job);

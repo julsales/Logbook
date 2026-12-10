@@ -194,8 +194,24 @@ describe('QuizTab AI buttons', () => {
     const {onGenerate} = renderTab();
 
     await user.click(screen.getByRole('button', {name: 'Create quiz'}));
-    expect(onGenerate).toHaveBeenCalledWith('general');
+    const dialog = screen.getByRole('dialog', {name: 'Create quiz'});
+    expect(within(dialog).getByRole('radio', {name: 'Multiple choice'})).toBeChecked();
+    await user.click(within(dialog).getByRole('button', {name: 'Create quiz'}));
+
+    expect(onGenerate).toHaveBeenCalledWith('general', 'multiple_choice');
     expect(mocks.quizGenerationStatus).not.toHaveBeenCalled();
+  });
+
+  it('asks for open-answer questions when that type is chosen', async () => {
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create quiz'}));
+    const dialog = screen.getByRole('dialog', {name: 'Create quiz'});
+    await user.click(within(dialog).getByRole('radio', {name: 'Open answer'}));
+    await user.click(within(dialog).getByRole('button', {name: 'Create quiz'}));
+
+    expect(onGenerate).toHaveBeenCalledWith('general', 'typed');
   });
 
   it('generates the ENEM quiz when the ENEM model is installed', async () => {

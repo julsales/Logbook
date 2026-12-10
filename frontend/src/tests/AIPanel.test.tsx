@@ -159,8 +159,11 @@ describe('AIPanel suggested quiz', () => {
     );
 
     await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    await user.click(screen.getByRole('button', {name: 'Create quiz'}));
     expect(await screen.findByText('Writing a quiz…')).toBeInTheDocument();
-    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(expect.objectContaining({noteId: 41, kind: 'general'}));
+    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({noteId: 41, kind: 'general', multipleChoice: 8, typed: 0}),
+    );
     expect(screen.getByRole('button', {name: 'Generate quiz'})).toBeDisabled();
 
     act(() => emitWailsEvent('quiz:generation:done', {jobId: 'job-quiz', noteId: 41, draft, rejected: 1}));
@@ -249,6 +252,57 @@ describe('AIPanel panel', () => {
 
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {from: 'the chat button', ask: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    }},
+    {from: 'a typed command', ask: async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.type(screen.getByPlaceholderText('Ask about this note…'), 'crie um quiz{Enter}');
+    }},
+  ])('writes the quiz asked from $from like the Study tab does, from the selection', async ({ask}) => {
+    mocks.startQuizGeneration.mockResolvedValue('job-chat');
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="  ATP  " onClose={() => {}} />);
+
+    await user.click(screen.getByRole('tab', {name: 'Chat'}));
+    await ask(user);
+    const dialog = screen.getByRole('dialog', {name: 'Create quiz'});
+    expect(within(dialog).getByRole('radio', {name: 'Multiple choice'})).toBeChecked();
+    await user.click(within(dialog).getByRole('radio', {name: 'Open answer'}));
+    await user.click(within(dialog).getByRole('button', {name: 'Create quiz'}));
+
+    expect(await screen.findByRole('region', {name: 'Suggested quiz'})).toBeInTheDocument();
+    expect(screen.getByRole('tab', {name: 'Study'})).toHaveAttribute('aria-selected', 'true');
+    expect(mocks.startQuizGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({noteId: 41, kind: 'general', typed: 8, multipleChoice: 0, selection: 'ATP'}),
+    );
+  });
+
+  it('drops the quiz type dialog and its selection when the note changes', async () => {
+    const user = userEvent.setup();
+    const {rerender} = render(<AIPanel noteId={41} open ollamaReady selection="ATP" onClose={() => {}} />);
+    await user.click(screen.getByRole('tab', {name: 'Chat'}));
+    await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    expect(screen.getByRole('dialog', {name: 'Create quiz'})).toBeInTheDocument();
+
+    rerender(<AIPanel noteId={42} open ollamaReady selection="" onClose={() => {}} />);
+
+    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    expect(mocks.startQuizGeneration).not.toHaveBeenCalled();
+  });
+
+  it('closes only the quiz type dialog on Esc', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={onClose} />);
+
+    await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('moves between the tabs with the arrow keys', async () => {

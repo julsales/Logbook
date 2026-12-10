@@ -355,7 +355,7 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
             </button>
           ) : (
             <button className="lb-btn p" type="button" disabled={busy || !canCheck} onClick={check}>
-              {t('quiz.checkAnswer')}
+              {busy ? t('quiz.checking') : t('quiz.checkAnswer')}
             </button>
           )}
         </div>

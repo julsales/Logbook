@@ -175,6 +175,7 @@ func newApp(logger *slog.Logger) *App {
 	enemStudy.SetEmit(app.emitEvent)
 	app.quizgen.SetJobStarter(app.ops)
 	app.quizgen.SetEmit(app.emitEvent)
+	quizService.SetJudge(quizgen.Judge{Client: completer, Model: app.SelectedChatModel})
 	app.quizgen.SetENEM(enemStudy)
 	generalChatService.SetJobStarter(app.ops)
 	app.aiStudy = appinfra.NewAIStudy(app.ops, app.summaries, studyactionsService, app.emitEvent)

@@ -30,11 +30,16 @@ type workspaceProvider interface {
 
 type Service struct {
 	workspaces workspaceProvider
+	judge      AnswerJudge
 }
 
 func NewService(workspaces workspaceProvider) *Service {
 	return &Service{workspaces: workspaces}
 }
+
+// SetJudge adds the judge of typed answers worded differently from the
+// expected one. Without it only the text comparison runs.
+func (s *Service) SetJudge(judge AnswerJudge) { s.judge = judge }
 
 // Start saves the offline fill-in-the-blank quiz of the reconciled note and starts it.
 func (s *Service) Start(noteID int64) (StartResult, error) {

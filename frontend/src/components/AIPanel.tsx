@@ -18,7 +18,9 @@ import type {FlashcardDraft} from '../lib/flashcardDrafts';
 import {normalizeNoteSummary} from '../lib/noteSummary';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {MarkdownView} from './MarkdownView';
+import {GenerateQuizDialog} from './quiz/GenerateQuizDialog';
 import {QuizSuggestion} from './quiz/QuizSuggestion';
+import type {QuizItemType} from '../lib/quiz';
 import {startQuizGeneration, useQuizGeneration} from './quiz/quizGeneration';
 import {SideChat} from './SideChat';
 import {Icon} from './ui/Icon';
@@ -29,6 +31,8 @@ type AIPanelTab = 'study' | 'chat';
 /** Something the note screen asks the panel to run as it opens. */
 export type AIPanelRequest = {
   action: 'study' | 'chat' | 'summarize-selection' | 'flashcards' | 'quiz' | 'enem-quiz';
+  /** For `quiz`: the type of question to write. */
+  quizType?: QuizItemType;
   /** A new number for each request, so the same action can be asked twice. */
   nonce: number;
 };
@@ -116,6 +120,8 @@ export function AIPanel({
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(null);
   const [suggestions, setSuggestions] = useState<CardSuggestion[]>([]);
   const [unreadCards, setUnreadCards] = useState('');
+  /** Set while the quiz type is being chosen: the selected text to quiz on, or '' for the whole note. */
+  const [quizSource, setQuizSource] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const suggestionSeq = useRef(0);
   // Counts the model runs: a reply from any run but the latest is dropped.
@@ -140,6 +146,7 @@ export function AIPanel({
     setErrorText('');
     setProgressText('');
     setBusy(false);
+    setQuizSource(null);
   }, [noteId]);
 
   useEffect(() => {
@@ -205,10 +212,16 @@ export function AIPanel({
   const writingQuiz = useQuizGeneration(noteId).job !== '';
 
   /** The quiz is written in the background; its preview shows up below. */
-  function generateQuiz(kind: 'general' | 'enem') {
+  function generateQuiz(kind: 'general' | 'enem', type?: QuizItemType, source?: string) {
     if (!ollamaReady) return;
     setHint('');
-    void startQuizGeneration(noteId, kind);
+    void startQuizGeneration(noteId, kind, type, source);
+  }
+
+  /** A quiz asked from the chat is written like any other and previewed on the Study tab. */
+  function askForChatQuiz() {
+    if (writingQuiz) setActiveTab('study');
+    else setQuizSource(selection.trim());
   }
 
   /** Runs one model action; a reply from a run that was replaced is dropped. */
@@ -301,7 +314,7 @@ export function AIPanel({
     setActiveTab(request.action === 'chat' ? 'chat' : 'study');
     if (request.action === 'summarize-selection') selectionAction('summarize');
     if (request.action === 'flashcards') suggestFlashcards();
-    if (request.action === 'quiz') generateQuiz('general');
+    if (request.action === 'quiz') generateQuiz('general', request.quizType);
     if (request.action === 'enem-quiz') generateQuiz('enem');
     // Only a new request runs an action, not each render in between.
   }, [open, request?.nonce]);
@@ -349,8 +362,8 @@ export function AIPanel({
       aria-label={t('chat.studyWithAi')}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
-        // An open menu inside the panel takes the first Esc.
-        if (panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+        // An open menu or dialog inside the panel takes the first Esc.
+        if (quizSource !== null || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
         onClose();
       }}
     >
@@ -503,7 +516,7 @@ export function AIPanel({
                 <Icon name="study" small />
                 {t('chat.generateFlashcards')}
               </button>
-              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => generateQuiz('general')}>
+              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => setQuizSource('')}>
                 <Icon name="quiz" small />
                 {t('chat.generateQuiz')}
               </button>
@@ -580,6 +593,17 @@ export function AIPanel({
         </div>
       ) : null}
 
+      {quizSource !== null ? (
+        <GenerateQuizDialog
+          onCreate={(type) => {
+            setQuizSource(null);
+            setActiveTab('study');
+            generateQuiz('general', type, quizSource);
+          }}
+          onClose={() => setQuizSource(null)}
+        />
+      ) : null}
+
       <SideChat
         noteId={noteId}
         open={open}
@@ -588,7 +612,7 @@ export function AIPanel({
         noteBody={noteBody}
         composerOnly={activeTab === 'study'}
         onSent={() => setActiveTab('chat')}
-        onQuizStarted={onQuizStarted}
+        onGenerateQuiz={askForChatQuiz}
       />
     </aside>
   );

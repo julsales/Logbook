@@ -11,6 +11,7 @@ import {NoteSheet} from './note/NoteSheet';
 import type {SelectionAction} from './note/NoteSheet';
 import {SummariesTab} from './note/SummariesTab';
 import {QuizRun} from './quiz/QuizRun';
+import type {QuizItemType} from '../lib/quiz';
 import type {QuizRunSource} from './quiz/QuizRun';
 import {QuizTab} from './quiz/QuizTab';
 import {isWritableFileStatus, type Note, type Tag} from './types';
@@ -90,7 +91,7 @@ type NoteEditorProps = {
   /** Opens the AI panel, optionally on what the selection toolbar asked for. */
   onOpenAI?: (action?: SelectionAction) => void;
   /** Opens the AI panel to write a quiz of this kind. */
-  onGenerateQuiz?: (kind: 'general' | 'enem') => void;
+  onGenerateQuiz?: (kind: 'general' | 'enem', type?: QuizItemType) => void;
   /** Runs a quiz on its own screen; without it the quiz runs inside the tab. */
   onRunQuiz?: (source: QuizRunSource) => void;
   onSelectionChange?: (selection: string) => void;

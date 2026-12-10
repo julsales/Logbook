@@ -1824,6 +1824,9 @@ describe('Logbook app shell', () => {
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(screen.getByRole('tab', {name: 'Quiz'}));
     await user.click(await screen.findByRole('button', {name: 'Create quiz'}));
+    await user.click(
+      within(screen.getByRole('dialog', {name: 'Create quiz'})).getByRole('button', {name: 'Create quiz'}),
+    );
 
     const panel = await screen.findByRole('complementary', {name: 'Study with AI'});
     expect(await within(panel).findByText('Writing a quiz…')).toBeInTheDocument();

@@ -724,14 +724,14 @@
     inset: 0;
     z-index: 60;
     display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 72px 16px 16px;
+    padding: 16px;
     background: var(--scrim);
     overflow: auto;
   }
   .lb-dlg {
     width: min(640px, 100%);
+    /* Centred in the window; a dialog taller than it still scrolls from its top. */
+    margin: auto;
     display: flex;
     flex-direction: column;
     gap: 24px;

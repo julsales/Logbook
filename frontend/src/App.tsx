@@ -44,6 +44,7 @@ import {useModelDownload} from './components/today/useModelDownload';
 import {OllamaUpdateDialog} from './components/OllamaUpdateDialog';
 import {QuizRun} from './components/quiz/QuizRun';
 import type {QuizRunSource} from './components/quiz/QuizRun';
+import type {QuizItemType} from './lib/quiz';
 import {ReviewSession} from './components/ReviewSession';
 import type {ReviewProgress} from './components/ReviewSession';
 import {StudyHub} from './components/study/StudyHub';
@@ -571,9 +572,9 @@ function App() {
   }
 
   /** Opens the AI panel and has it write a quiz of the note. */
-  function openQuizGeneration(kind: 'general' | 'enem') {
+  function openQuizGeneration(kind: 'general' | 'enem', quizType?: QuizItemType) {
     aiRequestSeq.current += 1;
-    setAiRequest({action: kind === 'enem' ? 'enem-quiz' : 'quiz', nonce: aiRequestSeq.current});
+    setAiRequest({action: kind === 'enem' ? 'enem-quiz' : 'quiz', quizType, nonce: aiRequestSeq.current});
     setAiPanelOpen(true);
   }
 

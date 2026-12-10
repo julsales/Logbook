@@ -476,6 +476,11 @@
   .lb-rl-empty {
     padding: 24px 16px;
   }
+  /* The words of an empty list start where a row would: without this they take
+     the right alignment of a row's label. */
+  .lb-rl .lb-rl-empty {
+    margin: 0;
+  }
 
   /* ---------- One notebook: section tabs over the list ---------- */
   .lb-dvs {
