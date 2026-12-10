@@ -282,6 +282,7 @@ export const SCREENS = [
       ['heading', 'Flashcards'],
       ['button', 'Generate'],
       ['button', 'Review due'],
+      ['checkbox', 'Include this note in review'],
       ['button', 'Add flashcard'],
     ],
   },
@@ -487,6 +488,18 @@ export const SCREENS = [
       ['button', 'New flashcards'],
       ['button', 'Manage flashcards'],
       ['button', 'Start review'],
+    ],
+  },
+  {
+    name: 'study-choose',
+    steps: [
+      ['button', 'Study'],
+      ['button', 'Show the notes of Biology'],
+    ],
+    visible: [
+      ['heading', 'What to review'],
+      ['checkbox', 'Biology'],
+      ['checkbox', /^Cell respiration/],
     ],
   },
   {

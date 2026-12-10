@@ -90,7 +90,11 @@ export function NotebookPage({
 
   const summary = [
     t('common.note', {count: notebook.noteCount}),
-    dueCount === undefined ? '' : t('common.cardDue', {count: dueCount}),
+    notebook.outOfReview
+      ? t('library.outOfReview')
+      : dueCount === undefined
+        ? ''
+        : t('common.cardDue', {count: dueCount}),
   ]
     .filter(Boolean)
     .join(', ');

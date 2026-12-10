@@ -38,6 +38,12 @@ func (a *App) SetNotebookFavorite(name string, favorite bool) error {
 	return a.notebooks.SetFavorite(name, favorite)
 }
 
+// SetNotebookInReview puts a notebook, or Loose notes (the empty name), in or
+// out of the flashcard review.
+func (a *App) SetNotebookInReview(name string, inReview bool) error {
+	return a.notebooks.SetInReview(name, inReview)
+}
+
 func (a *App) CreateNotebookSection(notebook string, section string) error {
 	return a.notebooks.CreateSection(notebook, section)
 }

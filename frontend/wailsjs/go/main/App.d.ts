@@ -177,6 +177,8 @@ export function ListNotebooks():Promise<Array<notebooks.Notebook>>;
 
 export function ListNotes():Promise<Array<notes.Summary>>;
 
+export function ListNotesOutOfReview():Promise<Array<number>>;
+
 export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
 
 export function ListQuizAttempts(arg1:number):Promise<Array<quizzes.Attempt>>;
@@ -202,6 +204,8 @@ export function MoveNoteToNotebook(arg1:number,arg2:string,arg3:string):Promise<
 export function MoveNotesToNotebook(arg1:Array<number>,arg2:string,arg3:string):Promise<notebooks.MoveBatch>;
 
 export function NewGeneralChat():Promise<void>;
+
+export function NoteReviewChoice(arg1:number):Promise<review.NoteChoice>;
 
 export function OllamaReady():Promise<boolean>;
 
@@ -279,9 +283,13 @@ export function SetChatPreprompt(arg1:string):Promise<void>;
 
 export function SetInterfaceLanguage(arg1:string):Promise<void>;
 
+export function SetNoteInReview(arg1:number,arg2:boolean):Promise<void>;
+
 export function SetNotebookColor(arg1:string,arg2:string):Promise<void>;
 
 export function SetNotebookFavorite(arg1:string,arg2:boolean):Promise<void>;
+
+export function SetNotebookInReview(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetSelectedChatModel(arg1:string):Promise<void>;
 

@@ -2,6 +2,7 @@
 
 - AI flashcard generation normally produces a bounded set appropriate to the note; the established default contract is 3–10 cards per generation request unless a focused UI/feature decision changes it.
 - Users may add, edit, delete, and reorder flashcards.
+- Leaving a notebook or note out of review hides its cards from the general queue and never changes or deletes their schedule or history.
 - Current FSRS scheduling is card-level. Note/topic scheduling is a separate expansion layer, not an excuse to create hidden additional flashcards.
 - A quiz is a saved, editable artifact of its note; an attempt is its practice record and is never edited.
 - Quiz questions come from the note body, the current selection, or a confirmed model proposal. They are not copied from flashcards.

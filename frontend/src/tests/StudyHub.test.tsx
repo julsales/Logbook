@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
   listDueCardsForNotes: vi.fn(),
   studyIndicators: vi.fn(),
   enemModelStatus: vi.fn(),
+  listNotesOutOfReview: vi.fn(),
+  setNoteInReview: vi.fn(),
 }));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
@@ -21,6 +23,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListDueCardsForNotes: mocks.listDueCardsForNotes,
   StudyIndicators: mocks.studyIndicators,
   ENEMModelStatus: mocks.enemModelStatus,
+  ListNotesOutOfReview: mocks.listNotesOutOfReview,
+  SetNoteInReview: mocks.setNoteInReview,
 }));
 
 function card(reviewItemId: number, noteId: number, front: string) {
@@ -59,6 +63,7 @@ function renderHub(props: Partial<Parameters<typeof StudyHub>[0]> = {}) {
     onContinue: vi.fn(),
     onNewFlashcards: vi.fn(),
     onManageFlashcards: vi.fn(),
+    onSetInReview: vi.fn(async () => {}),
     onError: vi.fn(),
   };
   render(<StudyHub notes={notes} notebooks={shelf} placements={placements} {...handlers} {...props} />);
@@ -66,6 +71,8 @@ function renderHub(props: Partial<Parameters<typeof StudyHub>[0]> = {}) {
 }
 
 beforeEach(() => {
+  mocks.listNotesOutOfReview.mockResolvedValue([]);
+  mocks.setNoteInReview.mockResolvedValue(undefined);
   mocks.listDueCards.mockResolvedValue(due);
   mocks.countDueCardsByNote.mockResolvedValue(countsOf(due));
   mocks.studyIndicators.mockResolvedValue({
@@ -126,7 +133,8 @@ describe('StudyHub', () => {
     ).toEqual(['Review Biology, 3 cards due', 'Review History, 1 card due', 'Review Loose notes, 1 card due']);
 
     await user.click(within(list).getByRole('button', {name: /Review Biology/}));
-    expect(handlers.onStartReview).toHaveBeenCalledWith({label: 'Biology', noteIds: [4, 1, 3, 2]});
+    // Only the notes with cards in the queue: a note left out of review stays out.
+    expect(handlers.onStartReview).toHaveBeenCalledWith({label: 'Biology', noteIds: [1, 3]});
   });
 
   it('lists the cards to review with where each one lives, and reviews the note of the one picked', async () => {
@@ -206,6 +214,116 @@ describe('StudyHub', () => {
 
     await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('workspace is not open'));
     expect(screen.getByRole('button', {name: 'Start review'})).toBeDisabled();
+  });
+
+  it('shows what is reviewed on the page, with every notebook ticked', async () => {
+    renderHub();
+
+    const choice = within(await screen.findByRole('region', {name: 'What to review'}));
+    const boxes = choice.getAllByRole('checkbox');
+    expect(boxes).toHaveLength(shelf.length);
+    for (const box of boxes) expect(box).toBeChecked();
+    expect(choice.getByRole('checkbox', {name: 'Loose notes'})).toBeInTheDocument();
+    expect(screen.queryByText(/Out of review:/)).not.toBeInTheDocument();
+  });
+
+  it('leaves a notebook out and reads the due cards again', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+    await screen.findByRole('list', {name: 'Notebooks available'});
+
+    await user.click(screen.getByRole('checkbox', {name: 'History'}));
+
+    expect(handlers.onSetInReview).toHaveBeenCalledWith(shelf[1], false);
+    await waitFor(() => expect(mocks.countDueCardsByNote).toHaveBeenCalledTimes(2));
+    expect(mocks.listDueCards).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens a notebook to leave one of its notes out', async () => {
+    const user = userEvent.setup();
+    renderHub();
+    await screen.findByRole('list', {name: 'Notebooks available'});
+
+    const toggle = screen.getByRole('button', {name: 'Show the notes of Biology'});
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    mocks.listNotesOutOfReview.mockResolvedValue([3]);
+    await user.click(screen.getByRole('checkbox', {name: 'Mitochondria'}));
+
+    expect(mocks.setNoteInReview).toHaveBeenCalledWith(3, false);
+    await waitFor(() => expect(screen.getByRole('checkbox', {name: 'Mitochondria'})).not.toBeChecked());
+    expect(screen.getByRole('checkbox', {name: 'Biology'})).toBePartiallyChecked();
+    expect(screen.getByText('Out of review: 1 note.')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.countDueCardsByNote).toHaveBeenCalledTimes(2));
+  });
+
+  it('ticks every note of a partly ticked notebook in one click', async () => {
+    const user = userEvent.setup();
+    mocks.listNotesOutOfReview.mockResolvedValue([1, 3]);
+    const handlers = renderHub();
+    const box = await screen.findByRole('checkbox', {name: 'Biology'});
+    await waitFor(() => expect(box).toBePartiallyChecked());
+
+    mocks.listNotesOutOfReview.mockResolvedValue([]);
+    await user.click(box);
+
+    await waitFor(() => expect(box).not.toBePartiallyChecked());
+    expect(box).toBeChecked();
+    expect(mocks.setNoteInReview.mock.calls).toEqual([
+      [1, true],
+      [3, true],
+    ]);
+    expect(handlers.onSetInReview).not.toHaveBeenCalled();
+  });
+
+  it('drops the old queue when the cards cannot be read after a choice', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+    await screen.findByRole('list', {name: 'Notebooks available'});
+
+    mocks.listDueCards.mockRejectedValue(new Error('database is locked'));
+    await user.click(screen.getByRole('checkbox', {name: 'History'}));
+
+    await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('database is locked'));
+    expect(screen.getByRole('button', {name: 'Start review'})).toBeDisabled();
+    expect(screen.queryByRole('list', {name: 'Notebooks available'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /When did the Estates General meet\?/})).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Cards due')).toHaveTextContent('–');
+  });
+
+  it('shows no tick per note, and says so, when the notes left out cannot be read', async () => {
+    mocks.listNotesOutOfReview.mockRejectedValue(new Error('database is locked'));
+    const handlers = renderHub();
+
+    await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('database is locked'));
+    expect(screen.getByRole('button', {name: 'Show the notes of Biology'})).toBeDisabled();
+  });
+
+  it('closes the notes of a notebook when a later read of the notes left out fails', async () => {
+    const user = userEvent.setup();
+    const handlers = renderHub();
+    await screen.findByRole('list', {name: 'Notebooks available'});
+    await user.click(screen.getByRole('button', {name: 'Show the notes of Biology'}));
+
+    mocks.listNotesOutOfReview.mockRejectedValue(new Error('database is locked'));
+    await user.click(screen.getByRole('checkbox', {name: 'Mitochondria'}));
+
+    await waitFor(() => expect(handlers.onError).toHaveBeenCalledWith('database is locked'));
+    expect(screen.queryByRole('checkbox', {name: 'Mitochondria'})).not.toBeInTheDocument();
+  });
+
+  it('says what is out of review next to the cards due, and holds the notes of a notebook that is out', async () => {
+    const user = userEvent.setup();
+    // Note 7 is in Math, which is out: it is not counted a second time.
+    mocks.listNotesOutOfReview.mockResolvedValue([7, 3]);
+    renderHub({notebooks: shelf.map((entry) => (entry.name === 'Math' ? {...entry, outOfReview: true} : entry))});
+
+    expect(await screen.findByText('Out of review: 1 notebook, 1 note.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', {name: 'Math'})).not.toBeChecked();
+    await user.click(screen.getByRole('button', {name: 'Show the notes of Math'}));
+    const box = screen.getByRole('checkbox', {name: 'Vectors and matrices'});
+    expect(box).toBeDisabled();
+    expect(box).not.toBeChecked();
   });
 
   it('asks which note new cards go to, and opens it', async () => {

@@ -15,6 +15,8 @@ export type Notebook = {
   color: NotebookColor;
   favorite: boolean;
   loose: boolean;
+  /** The general review skips the notes of this notebook. */
+  outOfReview?: boolean;
   noteCount: number;
   /** Notes directly in the notebook, outside any section. */
   noteIds: number[];
@@ -70,6 +72,7 @@ type RawNotebook = {
   color?: string;
   favorite?: boolean;
   loose?: boolean;
+  outOfReview?: boolean;
   noteCount?: number;
   noteIds?: number[] | null;
   sections?: RawSection[] | null;
@@ -82,6 +85,7 @@ export function normalizeNotebook(raw: RawNotebook): Notebook {
     color,
     favorite: Boolean(raw.favorite),
     loose: Boolean(raw.loose),
+    outOfReview: raw.outOfReview || undefined,
     noteCount: raw.noteCount ?? 0,
     noteIds: raw.noteIds ?? [],
     sections: (raw.sections ?? []).map((section) => ({name: section.name ?? '', noteIds: section.noteIds ?? []})),

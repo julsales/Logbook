@@ -10,6 +10,7 @@ type metadata struct {
 	color       string
 	favorite    bool
 	favoritedAt string
+	outOfReview bool
 }
 
 type database interface {
@@ -22,7 +23,7 @@ type repository struct {
 }
 
 func (r repository) all() (map[string]metadata, error) {
-	rows, err := r.db.Query(`SELECT folder, color, favorite, favorited_at FROM notebooks`)
+	rows, err := r.db.Query(`SELECT folder, color, favorite, favorited_at, out_of_review FROM notebooks`)
 	if err != nil {
 		return nil, fmt.Errorf("list notebook metadata: %w", err)
 	}
@@ -32,7 +33,7 @@ func (r repository) all() (map[string]metadata, error) {
 	for rows.Next() {
 		var folder string
 		var entry metadata
-		if err := rows.Scan(&folder, &entry.color, &entry.favorite, &entry.favoritedAt); err != nil {
+		if err := rows.Scan(&folder, &entry.color, &entry.favorite, &entry.favoritedAt, &entry.outOfReview); err != nil {
 			return nil, fmt.Errorf("scan notebook metadata: %w", err)
 		}
 		result[folder] = entry
@@ -75,6 +76,16 @@ func (r repository) setFavorite(folder string, color string, favorite bool) erro
 	return nil
 }
 
+func (r repository) setOutOfReview(folder string, color string, out bool) error {
+	if err := r.ensure(folder, color); err != nil {
+		return err
+	}
+	if _, err := r.db.Exec(`UPDATE notebooks SET out_of_review = ? WHERE folder = ?`, out, folder); err != nil {
+		return fmt.Errorf("store notebook review choice: %w", err)
+	}
+	return nil
+}
+
 func (r repository) rename(oldFolder string, newFolder string, color string) error {
 	if err := r.ensure(oldFolder, color); err != nil {
 		return err
@@ -99,7 +110,7 @@ func (r repository) restore(folder string, saved Metadata) error {
 	if err := r.ensure(folder, saved.Color); err != nil {
 		return err
 	}
-	if _, err := r.db.Exec(`UPDATE notebooks SET color = ?, favorite = ?, favorited_at = ? WHERE folder = ?`, saved.Color, saved.Favorite, saved.FavoritedAt, folder); err != nil {
+	if _, err := r.db.Exec(`UPDATE notebooks SET color = ?, favorite = ?, favorited_at = ?, out_of_review = ? WHERE folder = ?`, saved.Color, saved.Favorite, saved.FavoritedAt, saved.OutOfReview, folder); err != nil {
 		return fmt.Errorf("restore notebook metadata: %w", err)
 	}
 	return nil

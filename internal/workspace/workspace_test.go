@@ -1054,3 +1054,59 @@ PRAGMA user_version = 12;
 		t.Fatalf("migrated result = %q %d %q, want the old answer kept", userAnswer, correct, itemType)
 	}
 }
+
+// A database records only the last version it reached, so two migrations with
+// the same number, or one numbered below an earlier one, would be skipped on
+// some workspaces. This catches two branches taking the same number.
+func TestMigrationVersionsOnlyGoUp(t *testing.T) {
+	previous := 0
+	for _, migration := range sqlitemigrations.Migrations {
+		if migration.Version <= previous {
+			t.Fatalf("migration v%d comes after v%d", migration.Version, previous)
+		}
+		previous = migration.Version
+	}
+}
+
+func TestOpenWorkspaceKeepsEverythingInReviewOnUpgrade(t *testing.T) {
+	workspacePath := filepath.Join(t.TempDir(), "version14.sqlite3")
+	db, err := sql.Open(sqliteDriverName, workspacePath)
+	if err != nil {
+		t.Fatalf("sql.Open() error = %v", err)
+	}
+	for _, migration := range sqlitemigrations.Migrations {
+		if migration.Version > 14 {
+			break
+		}
+		if _, err := db.Exec(migration.SQL); err != nil {
+			t.Fatalf("apply migration %d: %v", migration.Version, err)
+		}
+	}
+	if _, err := db.Exec(`
+INSERT INTO workspaces (id, name, path, files_path) VALUES (1, 'Existing', 'version14.sqlite3', 'files');
+INSERT INTO notes (id, title, body_markdown, source_type, source_path) VALUES (7, 'Cells', 'body', 'manual', 'Biology/7-cells.md');
+INSERT INTO notebooks (folder, color, created_at) VALUES ('Biology', 'moss', '2026-12-01T00:00:00Z');
+PRAGMA user_version = 14;
+`); err != nil {
+		t.Fatalf("prepare version 14 data: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+
+	workspace, err := OpenWorkspace(workspacePath)
+	if err != nil {
+		t.Fatalf("OpenWorkspace() error = %v", err)
+	}
+	defer workspace.Close()
+
+	var notesOut, notebooksOut int
+	if err := workspace.DB().QueryRow(
+		`SELECT (SELECT COUNT(*) FROM notes WHERE out_of_review != 0), (SELECT COUNT(*) FROM notebooks WHERE out_of_review != 0)`,
+	).Scan(&notesOut, &notebooksOut); err != nil {
+		t.Fatalf("read review choice: %v", err)
+	}
+	if notesOut != 0 || notebooksOut != 0 {
+		t.Fatalf("upgrade left %d notes and %d notebooks out of review", notesOut, notebooksOut)
+	}
+}

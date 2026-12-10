@@ -1,5 +1,5 @@
 import {useCallback, useRef, useState} from 'react';
-import {ListNotebooks, SetNotebookFavorite} from '../../../wailsjs/go/main/App';
+import {ListNotebooks, SetNotebookFavorite, SetNotebookInReview} from '../../../wailsjs/go/main/App';
 import type {Notebook} from '../../lib/notebooks';
 import {t} from '../../i18n';
 import {normalizeNotebook} from '../../lib/notebooks';
@@ -11,6 +11,7 @@ export type NotebooksState = {
   /** Reads the shelf again. It keeps the last shelf when the read fails. */
   refresh: () => Promise<void>;
   toggleFavorite: (notebook: Notebook) => Promise<void>;
+  setInReview: (notebook: Notebook, inReview: boolean) => Promise<void>;
 };
 
 /** The shelf of the open workspace. */
@@ -49,5 +50,17 @@ export function useNotebooks(onError: (message: string) => void): NotebooksState
     [refresh],
   );
 
-  return {notebooks, loaded, refresh, toggleFavorite};
+  const setInReview = useCallback(
+    async (notebook: Notebook, inReview: boolean) => {
+      try {
+        await SetNotebookInReview(notebook.name, inReview);
+      } catch (err) {
+        onErrorRef.current(err instanceof Error && err.message ? err.message : t('library.changeReviewFailed'));
+      }
+      await refresh();
+    },
+    [refresh],
+  );
+
+  return {notebooks, loaded, refresh, toggleFavorite, setInReview};
 }

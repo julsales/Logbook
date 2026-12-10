@@ -107,6 +107,12 @@ function renderPage(overrides: Partial<Parameters<typeof NotebookPage>[0]> = {})
 }
 
 describe('NotebookPage', () => {
+  it('says a notebook is out of review instead of counting its due cards', () => {
+    renderPage({notebook: {...shelf[0], outOfReview: true}, dueCount: 0});
+
+    expect(screen.getByText('4 notes, out of review')).toBeInTheDocument();
+  });
+
   it('shows the notebook, its counts and all its notes with their section', () => {
     renderPage();
 
