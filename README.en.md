@@ -7,6 +7,8 @@
 
 Your paperlike study log. Import notes, keep them editable as Markdown, and turn them into local-first study loops.
 
+**Download:** the latest Linux (AppImage) and Windows (installer) builds are on [Releases](https://github.com/julsales/Logbook/releases/latest).
+
 Logbook is a desktop app built with **Wails v2**, a **Go** backend, **React/TypeScript** frontend, and **SQLite** for app-managed state. Note bodies remain Markdown files; SQLite stores indexes, tags, imports, flashcards, review history, AI caches, retrieval data, and settings.
 
 ## What lives in each repository

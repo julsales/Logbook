@@ -5,9 +5,11 @@
 
 <p align="center"><strong>Português (Brasil)</strong> · <a href="./README.en.md">English</a></p>
 
-Seu diário de estudos com cara de papel. Importe anotações, mantenha-as editáveis em Markdown e transforme-as em ciclos de estudo locais.
+Seu caderno de estudos com cara de papel. Importe suas anotações, continue editando tudo em Markdown e transforme o conteúdo em revisões, flashcards e quizzes que rodam no seu computador.
 
-O Logbook é um aplicativo de desktop feito com **Wails v2**, backend em **Go**, frontend em **React/TypeScript** e **SQLite** para o estado gerenciado pelo app. O corpo das notas continua em arquivos Markdown; o SQLite guarda índices, tags, importações, flashcards, histórico de revisão, caches de IA, dados de recuperação e configurações.
+**Baixar:** a versão mais recente para Linux (AppImage) e Windows (instalador) está em [Releases](https://github.com/julsales/Logbook/releases/latest).
+
+O Logbook é um app de desktop feito com **Wails v2**, com backend em **Go**, frontend em **React/TypeScript** e **SQLite**. O texto das notas fica em arquivos Markdown; o SQLite guarda o resto: índices, tags, importações, flashcards, histórico de revisão, caches de IA, dados de recuperação e configurações.
 
 ## O que fica em cada repositório
 
@@ -26,23 +28,22 @@ Os dois repositórios se encontram em arquivos, não em código. O Logbook-ML tr
 
 ## Funcionalidades atuais
 
-O plano original por fases já foi concluído o suficiente para que o repositório documente o produto por funcionalidade, e não por fase de implementação.
-
-- Workspaces locais com CRUD de notas em Markdown, tags, reconciliação e recuperação.
-- Cadernos: cada pasta da pasta de Markdown do workspace é um caderno, suas subpastas são seções, com cores, favoritos e uma tela Hoje.
-- Importação de Obsidian/Markdown, TXT e PDF com texto selecionável; uma pasta vira cadernos.
-- Compatibilidade com TXT, PDF e Anki TSV, e exportação real para `.apkg`.
-- Flashcards editáveis, agendamento de revisão FSRS e histórico com escolha dos cadernos e notas revisados, e quizzes salvos por nota (múltipla escolha ou resposta digitada, editados à mão ou gerados pelo modelo local como rascunho que você confirma).
-- Gerenciamento de modelos locais do Ollama com recomendações de modelo conforme o hardware.
-- Resumos de notas e ações de estudo com IA no escopo da nota.
-- Chat de Perguntar / Explicar / Socrático específico da nota.
-- Chat RAG entre notas com citações e documentos complementares de base de conhecimento.
-- Dois modelos preditivos opcionais para download (trilha de ML): o modelo ENEM, que traz quizzes e flashcards derivados do ENEM, e o modelo socrático, usado pelo modo socrático quando instalado (sem ele, o modo usa o modelo de chat selecionado com a instrução socrática).
-- Empacotamento em AppImage para Linux e NSIS para Windows, além de GitHub Releases por tag de versão.
+- Workspaces locais: criar, editar e apagar notas em Markdown, com tags, reconciliação e recuperação.
+- Cadernos: cada pasta dentro da pasta de Markdown do workspace vira um caderno, e as subpastas viram seções. Há cores, favoritos e uma tela Hoje.
+- Importação de Obsidian/Markdown, TXT e PDF com texto selecionável; uma pasta importada vira cadernos.
+- Exportação para TXT, PDF e TSV do Anki, além de `.apkg` de verdade.
+- Flashcards editáveis com revisão espaçada (FSRS) e histórico; você escolhe quais cadernos e notas entram na revisão.
+- Quizzes salvos por nota, de múltipla escolha ou resposta digitada. Você escreve à mão ou pede ao modelo local um rascunho, que só é salvo depois de você confirmar.
+- Gerenciamento dos modelos locais do Ollama, com sugestão de modelo de acordo com o seu hardware.
+- Resumos de notas e ações de estudo com IA dentro de cada nota.
+- Chat de cada nota nos modos Perguntar, Explicar e Socrático.
+- Chat RAG sobre todas as notas, com citações e documentos extras de base de conhecimento.
+- Dois modelos opcionais para baixar (trilha de ML): o modelo ENEM, que traz quizzes e flashcards a partir de questões do ENEM, e o modelo socrático, usado pelo modo Socrático quando instalado. Sem ele, o modo usa o modelo de chat escolhido com a instrução socrática.
+- Pacotes AppImage para Linux e instalador NSIS para Windows, publicados como GitHub Releases a cada tag de versão.
 
 ## Onde encontrar as regras
 
-Regras do repositório: [`AGENTS.md`](./AGENTS.md). Mapa da documentação: [`docs/README.md`](./docs/README.md). Especificações duráveis de produto e arquitetura ficam em [`specs/`](./specs/). Tokens de design: [`docs/DESIGN.md`](./docs/DESIGN.md).
+Regras do repositório: [`AGENTS.md`](./AGENTS.md). Mapa da documentação: [`docs/README.md`](./docs/README.md). Especificações de produto e arquitetura ficam em [`specs/`](./specs/). Tokens de design: [`docs/DESIGN.md`](./docs/DESIGN.md).
 
 ## Pré-requisitos
 
@@ -64,7 +65,7 @@ Com CGO disponível, o Logbook usa `go-sqlite3`; com `CGO_ENABLED=0`, usa o fall
 .\scripts\install.ps1
 ```
 
-Os dois scripts são idempotentes. Passe `--no-run` / `-NoRun` para compilar sem abrir o app, e `--clean` / `-Clean` para remover artefatos de build antes.
+Os dois scripts podem ser rodados várias vezes sem problema. Use `--no-run` / `-NoRun` para compilar sem abrir o app, e `--clean` / `-Clean` para remover artefatos de build antes.
 
 ## Desenvolver
 
@@ -154,7 +155,7 @@ go tool wails build -skipbindings -nosyncgomod -nsis
 scripts/smoke-windows-exe.sh
 ```
 
-O Wails gera `logbook.exe` e `logbook-amd64-installer.exe`. O instalador instala o WebView2 quando necessário.
+O Wails gera `logbook.exe` e `logbook-amd64-installer.exe`. O instalador baixa o WebView2 quando necessário.
 
 ### Releases estáveis
 
@@ -176,18 +177,18 @@ Depois de alterar métodos exportados de `App`, regenere os bindings do frontend
 go tool wails generate module
 ```
 
-A versão da CLI do Wails está fixada em `go.mod`; usar `go tool wails` evita depender de uma versão instalada globalmente. A geração de bindings atualiza `frontend/wailsjs/` para que o TypeScript continue alinhado com a API do backend. Os builds normais pulam essa geração e a sincronização dos módulos Go, para não deixar bindings gerados ou o `go.mod` modificados na árvore de trabalho.
+A versão da CLI do Wails está fixada em `go.mod`; usar `go tool wails` evita depender de uma versão instalada globalmente. A geração de bindings atualiza `frontend/wailsjs/` para que o TypeScript continue alinhado com a API do backend. Os builds normais pulam essa geração e a sincronização dos módulos Go, para não deixar bindings gerados nem o `go.mod` alterados no seu working tree.
 
 ## Estrutura do repositório
 
 ```text
-app.go, main.go, wails.json   Entrada do Wails e bindings finos
+app.go, main.go, wails.json   Entrada do Wails e bindings enxutos
 app_ml.go                     Métodos Wails e ligação das funcionalidades da trilha de ML
-internal/                     Pacotes Go focados de domínio/serviço
+internal/                     Pacotes Go de domínio e serviço
 internal/ml/                  Pacotes da trilha de ML: download de modelos, inferência, estudo do ENEM, avaliação
 migrations/sqlite/            Migrations SQLite ordenadas
 frontend/                     Frontend React + Vite (testes em frontend/src/tests/; telas de ML em frontend/src/ml/)
-specs/                        Contratos duráveis de produto/negócio/técnicos
+specs/                        Especificações de produto, negócio e técnicas
 docs/                         Documentação para contribuidores e operação
 tests/ci/                     Scripts de teste da CI (pull de modelo, limpeza de artefatos)
 tests/docs/                   Verificações de consistência de documentação/specs
@@ -196,13 +197,13 @@ cmd/logbook-ml/               Comandos offline de ML que precisam do código do 
 scripts/                      Utilitários de CI, empacotamento, release e smoke tests
 ```
 
-## Comportamento da importação
+## Como a importação funciona
 
-- **Pastas Obsidian / Markdown:** seletor de pastas nativo; só importa, o vault de origem nunca é alterado. A pasta é copiada para cadernos novos (um por subpasta, ou um para a pasta inteira) e nunca é mesclada a um caderno existente.
+- **Pastas Obsidian / Markdown:** seletor de pastas nativo; só importa, sem nunca alterar o vault de origem. A pasta é copiada para cadernos novos (um por subpasta, ou um para a pasta inteira) e nunca é mesclada a um caderno existente.
 - **Arquivos TXT / Markdown:** seletor de arquivos nativo; o conteúdo importado vira uma nota editável.
 - **PDF:** PDFs com texto selecionável podem virar Markdown editável ou documentos complementares de IA, conforme o fluxo. PDFs só com imagem continuam sem suporte, pois não há OCR.
 
-## Dicas de memória para IA local
+## Economizando memória com IA local
 
 O chat envia uma janela de contexto dimensionada para o seu modelo e a sua GPU (Configurações, Tamanho do contexto; Automático por padrão). Se você executa o Ollama por conta própria e quer janelas maiores em uma GPU pequena, inicie-o com `OLLAMA_FLASH_ATTENTION=1` e `OLLAMA_KV_CACHE_TYPE=q8_0`: o cache KV passa a ocupar cerca de metade da memória, com perda de precisão muito pequena (veja o [FAQ do Ollama](https://docs.ollama.com/faq)). `ollama ps` mostra o contexto e se o modelo está rodando na GPU.
 
