@@ -20,10 +20,8 @@ const (
 	// beside the question.
 	ReasoningJudgeContextTokens = 2 * MinContextTokens
 	// judgeMaxTokens bounds one judge answer, reasoning included, as in the
-	// training run. Compact blind judges like gemma4:e4b use a tighter budget
-	// so thinking stays fast on modest hardware.
-	judgeMaxTokens      = 8000
-	compactJudgeMaxToks = 3072
+	// training run (Logbook-ML juiz.py max_tokens = 8000).
+	judgeMaxTokens = 8000
 	// unloadPoll is how often UnloadModel looks whether the model is gone.
 	unloadPoll = 100 * time.Millisecond
 )
@@ -51,17 +49,13 @@ func (c *ChatClient) CompleteJudge(ctx context.Context, modelID, system, user st
 	if think {
 		window = ReasoningJudgeContextTokens
 	}
-	maxTokens := judgeMaxTokens
-	if strings.HasPrefix(modelID, "gemma4") {
-		maxTokens = compactJudgeMaxToks
-	}
 	payload := studyToolChatRequest{
 		Model:     modelID,
 		Messages:  []chatCompletionMessage{{Role: "system", Content: system}, {Role: "user", Content: user}},
 		Stream:    false,
 		Think:     &think,
 		Format:    schema,
-		Options:   studyToolOptions{Temperature: 0, NumCtx: window, NumPredict: maxTokens},
+		Options:   studyToolOptions{Temperature: 0, NumCtx: window, NumPredict: judgeMaxTokens},
 		KeepAlive: ChatKeepAlive,
 	}
 	response, _, err := c.doStudyToolRequest(ctx, modelID, "judge", payload)
@@ -101,6 +95,9 @@ func (c *ChatClient) UnloadModel(ctx context.Context, modelID string) error {
 		return err
 	}
 	if err := unloadModel(ctx, client, tagsURL, modelID); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("%s: %w", modelID, ErrStillLoaded)
+		}
 		return err
 	}
 	for {

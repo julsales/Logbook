@@ -68,15 +68,27 @@ func (f *Filter) Check(ctx context.Context, base enem.Question, pairs []derived.
 	for i := range verdicts {
 		verdicts[i].Decision = DecisionUnfiltered
 	}
-	if f.classifier == nil || f.classifier.model() == nil || f.embedder == nil || len(pairs) == 0 {
+	if f.classifier == nil || f.classifier.model() == nil || len(pairs) == 0 {
 		return verdicts, nil
 	}
-	features, err := PairFeatures(ctx, f.embedder, base, pairs)
-	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+	var features [][]float64
+	if f.classifier.NeedsEmbeddings() {
+		if f.embedder == nil {
+			return verdicts, nil
 		}
-		return verdicts, nil
+		var err error
+		features, err = PairFeatures(ctx, f.embedder, base, pairs)
+		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
+			}
+			return verdicts, nil
+		}
+	} else {
+		features = make([][]float64, len(pairs))
+		for i := range features {
+			features[i] = make([]float64, len(FeatureNames))
+		}
 	}
 	model := f.classifier.ID()
 	for i, x := range features {

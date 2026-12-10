@@ -102,6 +102,16 @@ func (c Classifier) checkFeatures() error {
 	return nil
 }
 
+// NeedsEmbeddings reports whether the model reads any embedding feature.
+func (c Classifier) NeedsEmbeddings() bool {
+	for _, name := range c.FeatureNames {
+		if col, ok := featureColumns[name]; ok && col < len(FeatureNames) {
+			return true
+		}
+	}
+	return false
+}
+
 // NeedsLexical reports whether the model reads any lexical feature, which
 // means scoring a pair needs its alternatives and key.
 func (c Classifier) NeedsLexical() bool {

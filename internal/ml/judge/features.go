@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strings"
 
 	"logbook/internal/ai"
 	"logbook/internal/ml/derived"
@@ -32,7 +33,7 @@ func Features(v *Verdict, key string) map[string]float64 {
 	features["juiz_copia_texto"] = number(v.CopiedText)
 	features["juiz_qualidade"] = float64(v.Quality) / 3
 	features["juiz_n_corretas"] = float64(len(v.Correct)) / derived.Alternatives
-	features["juiz_chave_correta"] = number(slices.Contains(v.Correct, key))
+	features["juiz_chave_correta"] = number(slices.Contains(v.Correct, strings.ToUpper(strings.TrimSpace(key))))
 	return features
 }
 

@@ -58,17 +58,33 @@ type Runner struct {
 	Timeout time.Duration
 	Logger  *slog.Logger
 
-	// mu keeps two generation jobs from loading judges at the same time.
-	mu sync.Mutex
+	// turn keeps two generation jobs from loading judges at the same time,
+	// while still letting a waiting job cancel immediately on ctx.Done().
+	once sync.Once
+	turn chan struct{}
 }
+
+func (r *Runner) acquire(ctx context.Context) error {
+	r.once.Do(func() { r.turn = make(chan struct{}, 1) })
+	select {
+	case r.turn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (r *Runner) releaseTurn() { <-r.turn }
 
 // Run returns the verdict of judge on each item, nil where it gave nothing
 // usable. reasoning and blind match how the classifier's training ran the judge.
 // generator is the model that wrote the items and is loaded when Run starts.
 // progress, when set, is called after each item.
 func (r *Runner) Run(ctx context.Context, judge string, reasoning, blind bool, generator string, items []Item, progress func(done, total int)) ([]*Verdict, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	if err := r.acquire(ctx); err != nil {
+		return nil, err
+	}
+	defer r.releaseTurn()
 	if judge != generator {
 		if err := r.Release(ctx, generator); err != nil {
 			return nil, err
@@ -131,12 +147,15 @@ func (r *Runner) ask(ctx context.Context, judge string, reasoning, blind bool, i
 		err   error
 	)
 	if blind {
-		reply, err = r.Client.CompleteJudge(ctx, judge, BlindInstructions(), BlindDocument(item.Base, shown), BlindSchema(), reasoning)
+		reply, err = r.Client.CompleteJudge(ctx, judge, SystemPrompt(), BlindUserMessage(BlindDocument(item.Base, shown)), BlindSchema(), reasoning)
 	} else {
 		reply, err = r.Client.CompleteJudge(ctx, judge, SystemPrompt(), UserMessage(Document(item.Base, shown)), Schema(), reasoning)
 	}
 	if err != nil {
 		r.log("judge request failed", "judge", judge, "error", err)
+		if errors.Is(err, ai.ErrNoReasoning) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("%w: %w", ErrNoAnswer, err)
 	}
 	copied := validity.CopiesBase(item.Base.Stem, item.Pair.Alternatives)

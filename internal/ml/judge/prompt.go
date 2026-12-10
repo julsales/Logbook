@@ -64,6 +64,13 @@ func UserMessage(document string) string {
 	return clean.Replace(instructions) + "\n\n" + documentBegin + "\n" + clean.Replace(document) + "\n" + documentEnd
 }
 
+// BlindUserMessage puts the blind instructions before the delimited document,
+// matching Logbook-ML juiz.py (--cego) and openrouter.py byte for byte.
+func BlindUserMessage(document string) string {
+	clean := strings.NewReplacer(documentBegin, "", documentEnd, "")
+	return clean.Replace(instructionsBlind) + "\n\n" + documentBegin + "\n" + clean.Replace(document) + "\n" + documentEnd
+}
+
 // Document shows the judge the base question with its key and the derived one
 // with the key the generator marked, byte for byte as Logbook-ML writes it.
 func Document(base enem.Question, pair derived.Pair) string {

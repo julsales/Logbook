@@ -197,20 +197,23 @@ func (s *Service) RemoveModel() error {
 }
 
 // prepareWorkspace stores the model's questions in the current workspace and
-// embeds them, once per workspace.
+// embeds any that are still missing vectors (idempotent if a prior download or
+// embedding run stopped midway).
 func (s *Service) prepareWorkspace(ctx context.Context, emit func(int, int, string)) (int, error) {
 	stored, err := s.storedQuestions()
-	if err != nil || stored > 0 {
-		return stored, err
-	}
-	bundle, err := s.model.Load()
 	if err != nil {
 		return 0, err
 	}
-	emit(1, 3, "storing ENEM questions")
-	stored, err = s.dataset.ImportQuestions(bundle.Questions)
-	if err != nil {
-		return 0, err
+	if stored == 0 {
+		bundle, err := s.model.Load()
+		if err != nil {
+			return 0, err
+		}
+		emit(1, 3, "storing ENEM questions")
+		stored, err = s.dataset.ImportQuestions(bundle.Questions)
+		if err != nil {
+			return 0, err
+		}
 	}
 	emit(2, 3, "embedding ENEM questions")
 	if _, err := s.dataset.EmbedMissing(ctx); err != nil {
@@ -554,10 +557,10 @@ func publicMessage(err error) string {
 		return ErrNoModel.Error()
 	case errors.Is(err, context.Canceled):
 		return "canceled"
-	case errors.Is(err, judge.ErrNoAnswer):
-		return judgeMessage(err)
 	case errors.Is(err, ai.ErrNoReasoning):
 		return ai.ErrNoReasoning.Error()
+	case errors.Is(err, judge.ErrNoAnswer):
+		return judgeMessage(err)
 	case errors.Is(err, judge.ErrNotFreed):
 		return judge.ErrNotFreed.Error()
 	default:
