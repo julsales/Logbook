@@ -206,7 +206,7 @@ scripts/                      Utilitários de CI, empacotamento, release e smoke
 
 O chat envia uma janela de contexto dimensionada para o seu modelo e a sua GPU (Configurações, Tamanho do contexto; Automático por padrão). Se você executa o Ollama por conta própria e quer janelas maiores em uma GPU pequena, inicie-o com `OLLAMA_FLASH_ATTENTION=1` e `OLLAMA_KV_CACHE_TYPE=q8_0`: o cache KV passa a ocupar cerca de metade da memória, com perda de precisão muito pequena (veja o [FAQ do Ollama](https://docs.ollama.com/faq)). `ollama ps` mostra o contexto e se o modelo está rodando na GPU.
 
-## Base de segurança
+## Segurança
 
 - Os dados SQLite gerenciados pelo app ficam no armazenamento de aplicativo do usuário, com permissões restritivas.
 - Os logs não podem conter corpo de notas, prompts, respostas de modelos, segredos ou dados pessoais.
