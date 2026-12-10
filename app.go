@@ -28,6 +28,7 @@ import (
 	"logbook/internal/rag"
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
+	"logbook/internal/steer"
 	"logbook/internal/studyactions"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
@@ -839,6 +840,24 @@ func (a *App) SteerChat(noteID int64, jobID, modelID, mode, message, selection s
 	return a.chat.StartSteer(context.Background(), noteID, jobID, modelID, mode, message, selection)
 }
 
+// RunningChat returns the reply still being generated in the note's chat, or
+// an empty Pending when there is none.
+func (a *App) RunningChat(noteID int64) (steer.Pending, error) {
+	if a.chat == nil {
+		return steer.Pending{}, fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.RunningReply(noteID), nil
+}
+
+// RunningChatAction returns the job of the study tool running for the note,
+// or "" when there is none.
+func (a *App) RunningChatAction(noteID int64) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.RunningAction(noteID), nil
+}
+
 func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
 	if a.chat == nil {
 		return nil, fmt.Errorf("chat service is not ready")
@@ -866,6 +885,15 @@ func (a *App) SteerGeneralChat(jobID, modelID, mode, message string) (string, er
 		return "", err
 	}
 	return a.generalchat.StartSteer(context.Background(), jobID, modelID, mode, message)
+}
+
+// RunningGeneralChat returns the general-chat reply still being generated, or
+// an empty Pending when there is none.
+func (a *App) RunningGeneralChat() (steer.Pending, error) {
+	if a.generalchat == nil {
+		return steer.Pending{}, fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.RunningReply(), nil
 }
 
 // NewGeneralChat starts a new, empty general-chat conversation.
