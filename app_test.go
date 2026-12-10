@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,7 +25,9 @@ import (
 	"logbook/internal/ai"
 	appinfra "logbook/internal/app"
 	"logbook/internal/generalchat"
+	"logbook/internal/notebooks"
 	"logbook/internal/notes"
+	"logbook/internal/quizgen"
 	"logbook/internal/quizzes"
 	"logbook/internal/studyactions"
 	"logbook/internal/summaries"
@@ -1161,5 +1164,407 @@ func TestAppLanguageAndExplicitModelSurviveRestartAndWorkspaceReturn(t *testing.
 		if err := app.CloseWorkspace(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func newWorkspaceApp(t *testing.T) *App {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	app := NewApp()
+	if _, err := app.CreateDefaultWorkspace("Field Notes"); err != nil {
+		t.Fatalf("CreateDefaultWorkspace() error = %v", err)
+	}
+	t.Cleanup(func() { _ = app.CloseWorkspace() })
+	return app
+}
+
+func TestImportDialogMethodsRejectPathsThePickerDidNotReturn(t *testing.T) {
+	app := newWorkspaceApp(t)
+	folder := t.TempDir()
+	file := filepath.Join(folder, "note.md")
+	if err := os.WriteFile(file, []byte("body"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := app.ScanImportFolder(folder); err == nil {
+		t.Error("ScanImportFolder() accepted an unpicked folder")
+	}
+	if _, err := app.StartFolderImport(folder, "single"); err == nil {
+		t.Error("StartFolderImport() accepted an unpicked folder")
+	}
+	if _, err := app.InspectPDFImport(file); err == nil {
+		t.Error("InspectPDFImport() accepted an unpicked file")
+	}
+	if _, err := app.ImportFileToNotebook(file, ""); err == nil {
+		t.Error("ImportFileToNotebook() accepted an unpicked file")
+	}
+	if _, err := app.ImportPDFToNotebook(file, ""); err == nil {
+		t.Error("ImportPDFToNotebook() accepted an unpicked file")
+	}
+	shelf, err := app.ListNotebooks()
+	if err != nil {
+		t.Fatalf("ListNotebooks() error = %v", err)
+	}
+	if len(shelf) != 1 || shelf[0].NoteCount != 0 {
+		t.Fatalf("a rejected call imported something: %+v", shelf)
+	}
+}
+
+func TestAPickedFolderIsScannedThenImportedAsANotebook(t *testing.T) {
+	app := newWorkspaceApp(t)
+	vault := filepath.Join(t.TempDir(), "University")
+	if err := os.MkdirAll(filepath.Join(vault, "Biology"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(vault, "Biology", "Cells.md"), []byte("cells"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.rememberPickedPath(vault)
+
+	plan, err := app.ScanImportFolder(vault)
+	if err != nil {
+		t.Fatalf("ScanImportFolder() error = %v", err)
+	}
+	if plan.Notes != 1 || plan.Single.Name != "University" {
+		t.Fatalf("plan = %+v", plan)
+	}
+	// Scanning keeps the picker approval, so the import that follows works.
+	jobID, err := app.StartFolderImport(vault, "single")
+	if err != nil {
+		t.Fatalf("StartFolderImport() error = %v", err)
+	}
+	var outcome appinfra.FolderImportOutcome
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		outcome, err = app.FolderImportResult(jobID)
+		if err == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("FolderImportResult() error = %v", err)
+	}
+	if outcome.Status != appinfra.FolderImportDone || outcome.Imported != 1 {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+	// The approval is used up: the same path cannot be imported again unasked.
+	if _, err := app.StartFolderImport(vault, "single"); err == nil {
+		t.Fatal("StartFolderImport() reused a consumed approval")
+	}
+	shelf, _ := app.ListNotebooks()
+	if shelf[0].Name != "University" || len(shelf[0].Sections) != 1 || shelf[0].Sections[0].Name != "Biology" {
+		t.Fatalf("shelf = %+v", shelf)
+	}
+}
+
+func TestNotebookMethodsForwardToTheService(t *testing.T) {
+	app := newWorkspaceApp(t)
+
+	created, err := app.CreateNotebook("Biology", "moss")
+	if err != nil {
+		t.Fatalf("CreateNotebook() error = %v", err)
+	}
+	if name, _ := app.AvailableNotebookName("Biology"); name != "Biology 2" {
+		t.Fatalf("AvailableNotebookName() = %q, want Biology 2", name)
+	}
+	if err := app.CreateNotebookSection(created.Name, "Cells"); err != nil {
+		t.Fatalf("CreateNotebookSection() error = %v", err)
+	}
+	note, err := app.CreateNoteInNotebook("Biology", "Cells", "Untitled", "")
+	if err != nil {
+		t.Fatalf("CreateNoteInNotebook() error = %v", err)
+	}
+	if err := app.SetNotebookFavorite("Biology", true); err != nil {
+		t.Fatalf("SetNotebookFavorite() error = %v", err)
+	}
+	if err := app.SetNotebookColor("Biology", "slate"); err != nil {
+		t.Fatalf("SetNotebookColor() error = %v", err)
+	}
+	renamed, err := app.RenameNotebook("Biology", "Life science")
+	if err != nil {
+		t.Fatalf("RenameNotebook() error = %v", err)
+	}
+	if !renamed.Favorite || renamed.Color != "slate" || renamed.NoteCount != 1 {
+		t.Fatalf("renamed = %+v", renamed)
+	}
+	moved, err := app.MoveNoteToNotebook(note.ID, "", "")
+	if err != nil {
+		t.Fatalf("MoveNoteToNotebook() error = %v", err)
+	}
+	if notebook, _ := notebooks.Placement(moved.SourcePath); notebook != "" {
+		t.Fatalf("note should be loose: %q", moved.SourcePath)
+	}
+	batch, err := app.MoveNotesToNotebook([]int64{note.ID}, "Life science", "Cells")
+	if err != nil {
+		t.Fatalf("MoveNotesToNotebook() error = %v", err)
+	}
+	if _, err := app.UndoMoveNotes(batch); err != nil {
+		t.Fatalf("UndoMoveNotes() error = %v", err)
+	}
+	if _, err := app.TrashNotebook("Life science"); err != nil {
+		t.Fatalf("TrashNotebook() error = %v", err)
+	}
+	if _, err := app.ExportNotebook("Ghost"); err == nil {
+		t.Fatal("ExportNotebook(missing) error = nil")
+	}
+}
+
+func TestFirstRunSetupShowsOnlyUntilItIsCompletedOnce(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	fresh, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if fresh.SetupCompleted {
+		t.Fatal("SetupCompleted = true on the first launch, want false")
+	}
+
+	if err := NewApp().CompleteFirstRunSetup(); err != nil {
+		t.Fatalf("CompleteFirstRunSetup() error = %v", err)
+	}
+
+	// A later launch, with or without a workspace, never asks again.
+	later, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if !later.SetupCompleted {
+		t.Fatal("SetupCompleted = false on a later launch, want true")
+	}
+}
+
+func TestAnExistingWorkspaceSkipsTheFirstRunSetup(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	if _, err := app.CreateDefaultWorkspace("Field Notes"); err != nil {
+		t.Fatalf("CreateDefaultWorkspace() error = %v", err)
+	}
+	if err := app.CloseWorkspace(); err != nil {
+		t.Fatalf("CloseWorkspace() error = %v", err)
+	}
+
+	prefs, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if !prefs.SetupCompleted {
+		t.Fatal("SetupCompleted = false for an install that already has a workspace")
+	}
+}
+
+func TestThemeAndInterfaceLanguageArePersisted(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	if err := app.SetThemePreference("light"); err != nil {
+		t.Fatalf("SetThemePreference() error = %v", err)
+	}
+	if err := app.SetInterfaceLanguage("pt-BR"); err != nil {
+		t.Fatalf("SetInterfaceLanguage() error = %v", err)
+	}
+	if err := app.SetThemePreference("neon"); err == nil {
+		t.Fatal("SetThemePreference(neon) error = nil, want a rejection")
+	}
+
+	prefs, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if prefs.Theme != "light" || prefs.Language != "pt-BR" {
+		t.Fatalf("GetPreferences() = %+v, want light and pt-BR", prefs)
+	}
+}
+
+func TestImportPDFFileRejectsAPathThePickerDidNotReturn(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	path := filepath.Join(t.TempDir(), "notes.pdf")
+	if err := os.WriteFile(path, []byte("%PDF-1.4"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := app.ImportPDFFile(path); err == nil {
+		t.Fatal("ImportPDFFile() error = nil for an unpicked path, want a rejection")
+	}
+}
+
+func TestNoteTextSizeIsPersisted(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := NewApp().SetTextSizePreference("small"); err != nil {
+		t.Fatalf("SetTextSizePreference() error = %v", err)
+	}
+	if err := NewApp().SetTextSizePreference("enormous"); err == nil {
+		t.Fatal("SetTextSizePreference(enormous) error = nil, want a rejection")
+	}
+
+	prefs, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if prefs.TextSize != "small" {
+		t.Fatalf("TextSize = %q, want small", prefs.TextSize)
+	}
+}
+
+func TestSystemInterfaceLanguageFollowsTheSystemLocale(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the locale comes from the environment only on Linux")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	app := NewApp()
+	cases := map[string]string{"pt_BR.UTF-8": "pt-BR", "en_US.UTF-8": "en", "de_DE.UTF-8": "en", "": ""}
+	for locale, want := range cases {
+		t.Setenv("LC_ALL", locale)
+		t.Setenv("LC_MESSAGES", "")
+		t.Setenv("LANG", "")
+		if got := app.SystemInterfaceLanguage(); got != want {
+			t.Errorf("SystemInterfaceLanguage() with %q = %q, want %q", locale, got, want)
+		}
+	}
+}
+
+func TestAutoIsAnInterfaceLanguageThePersistedPreferenceKeeps(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := NewApp().SetInterfaceLanguage("auto"); err != nil {
+		t.Fatalf("SetInterfaceLanguage(auto) error = %v", err)
+	}
+	prefs, err := NewApp().GetPreferences()
+	if err != nil {
+		t.Fatalf("GetPreferences() error = %v", err)
+	}
+	if prefs.Language != "auto" {
+		t.Fatalf("Language = %q, want auto", prefs.Language)
+	}
+}
+
+func TestAppForwardsQuizArtifactMethods(t *testing.T) {
+	app := newWorkspaceApp(t)
+	note, err := app.CreateNote("Cells", "Mitochondria make ATP.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiz, err := app.CreateQuiz(note.ID, "ATP")
+	if err != nil {
+		t.Fatalf("CreateQuiz() error = %v", err)
+	}
+	item, err := app.AddQuizItem(quiz.ID, quizzes.ItemInput{Type: quizzes.ItemMultipleChoice, Prompt: "Which organelle makes ATP?", Alternatives: []quizzes.Alternative{{Text: "Nucleus"}, {Text: "Mitochondria", Correct: true}}})
+	if err != nil {
+		t.Fatalf("AddQuizItem() error = %v", err)
+	}
+	if _, err := app.UpdateQuizItem(item.ID, quizzes.ItemInput{Type: quizzes.ItemTyped, Prompt: "What makes ATP?", Answer: "Mitochondria"}); err != nil {
+		t.Fatalf("UpdateQuizItem() error = %v", err)
+	}
+	if err := app.ReorderQuizItems(quiz.ID, []int64{item.ID}); err != nil {
+		t.Fatalf("ReorderQuizItems() error = %v", err)
+	}
+	if _, err := app.RenameQuiz(quiz.ID, "Cell energy"); err != nil {
+		t.Fatalf("RenameQuiz() error = %v", err)
+	}
+	view, err := app.StartQuizAttempt(quiz.ID)
+	if err != nil {
+		t.Fatalf("StartQuizAttempt() error = %v", err)
+	}
+	answered, err := app.SubmitQuizAnswer(view.Attempt.ID, view.Questions[0].ID, "mitochondria")
+	if err != nil || !answered.Correct {
+		t.Fatalf("SubmitQuizAnswer() = %+v, %v", answered, err)
+	}
+	if _, err := app.SubmitQuizChoice(view.Attempt.ID, view.Questions[0].ID, 0); err == nil {
+		t.Fatal("SubmitQuizChoice() accepted a typed question")
+	}
+	if _, err := app.CompleteQuiz(view.Attempt.ID); err != nil {
+		t.Fatalf("CompleteQuiz() error = %v", err)
+	}
+	if attempts, err := app.ListQuizAttemptsForQuiz(quiz.ID); err != nil || len(attempts) != 1 {
+		t.Fatalf("ListQuizAttemptsForQuiz() = %+v, %v", attempts, err)
+	}
+	if attempt, err := app.GetQuizAttempt(view.Attempt.ID); err != nil || attempt.Score != 1 {
+		t.Fatalf("GetQuizAttempt() = %+v, %v", attempt, err)
+	}
+	list, err := app.ListQuizzes(note.ID)
+	if err != nil || len(list) != 1 || list[0].Title != "Cell energy" {
+		t.Fatalf("ListQuizzes() = %+v, %v", list, err)
+	}
+	if got, err := app.GetQuiz(quiz.ID); err != nil || len(got.Items) != 1 {
+		t.Fatalf("GetQuiz() = %+v, %v", got, err)
+	}
+	if err := app.DeleteQuizItem(item.ID); err != nil {
+		t.Fatalf("DeleteQuizItem() error = %v", err)
+	}
+	if err := app.DeleteQuiz(quiz.ID); err != nil {
+		t.Fatalf("DeleteQuiz() error = %v", err)
+	}
+	if _, err := app.GetQuizDraft(quiz.ID); err == nil {
+		t.Fatal("GetQuizDraft() found a deleted quiz")
+	}
+	if err := app.DismissQuizDraft(quiz.ID); err != nil {
+		t.Fatalf("DismissQuizDraft() error = %v", err)
+	}
+	if _, err := app.ConfirmQuizDraft(quiz.ID); err == nil {
+		t.Fatal("ConfirmQuizDraft() saved a deleted quiz")
+	}
+}
+
+func TestAppQuizGenerationNeedsTheENEMModelForENEMQuizzes(t *testing.T) {
+	app := newWorkspaceApp(t)
+	note, err := app.CreateNote("Cells", "Mitochondria make ATP.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status := app.QuizGenerationStatus(); status.ENEMAvailable || status.ENEMMessage == "" {
+		t.Fatalf("QuizGenerationStatus() = %+v, want ENEM unavailable without the model", status)
+	}
+	if _, err := app.StartQuizGeneration(quizgen.Request{NoteID: note.ID, ModelID: "gemma3:4b", Kind: quizzes.KindENEM}); err == nil {
+		t.Fatal("StartQuizGeneration(enem) started without the ENEM model")
+	}
+	if _, err := app.StartQuizGeneration(quizgen.Request{NoteID: note.ID, ModelID: "bad model!"}); err == nil {
+		t.Fatal("StartQuizGeneration() accepted an invalid model id")
+	}
+}
+
+func TestTrashMethodsForwardToTheService(t *testing.T) {
+	app := newWorkspaceApp(t)
+	if _, err := app.CreateNotebook("Biology", "moss"); err != nil {
+		t.Fatalf("CreateNotebook() error = %v", err)
+	}
+	note, err := app.CreateNoteInNotebook("Biology", "", "Cells", "body")
+	if err != nil {
+		t.Fatalf("CreateNoteInNotebook() error = %v", err)
+	}
+	loose, err := app.CreateNote("Loose", "body")
+	if err != nil {
+		t.Fatalf("CreateNote() error = %v", err)
+	}
+
+	notebook, err := app.TrashNotebook("Biology")
+	if err != nil {
+		t.Fatalf("TrashNotebook() error = %v", err)
+	}
+	batch, err := app.TrashNotes([]int64{loose.ID})
+	if err != nil {
+		t.Fatalf("TrashNotes() error = %v", err)
+	}
+	items, err := app.ListTrash()
+	if err != nil || len(items) != 2 {
+		t.Fatalf("ListTrash() = %+v, %v, want two items", items, err)
+	}
+	if items[0].PurgeAt == "" || items[0].TrashedAt == "" {
+		t.Fatalf("item dates missing: %+v", items[0])
+	}
+
+	restored, err := app.RestoreFromTrash([]int64{notebook.ID})
+	if err != nil || len(restored) != 1 || restored[0].Notebook != "Biology" {
+		t.Fatalf("RestoreFromTrash() = %+v, %v", restored, err)
+	}
+	if got, _ := app.GetNote(note.ID); got.SourcePath == "" {
+		t.Fatalf("restored note has no file: %+v", got)
+	}
+	if deleted, err := app.DeleteFromTrashForever(batch.ItemIDs()); err != nil || deleted != 1 {
+		t.Fatalf("DeleteFromTrashForever() = %d, %v", deleted, err)
+	}
+	if emptied, err := app.EmptyTrash(); err != nil || emptied != 0 {
+		t.Fatalf("EmptyTrash() = %d, %v", emptied, err)
 	}
 }

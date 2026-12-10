@@ -11,7 +11,7 @@ Logbook keeps documentation structured for both humans and coding agents: a smal
 | [`../CONTEXT.md`](../CONTEXT.md) | How to record decisions, and shared terminology. |
 | [`decisions/`](decisions/README.md) | One ADR per durable decision, including superseded ones. |
 | [`../specs/README.md`](../specs/README.md) | Router to focused current product/business/technical specs. |
-| [`../DESIGN.md`](../DESIGN.md) | Design tokens and visual-system rules. |
+| [`DESIGN.md`](DESIGN.md) | Design tokens and visual-system rules. |
 | [`ml.md`](ml.md) | ML track: what lives here and what lives in Logbook-ML, with examples; how a trained model reaches the app; where each evaluation runs. |
 
 ## Academic proposal
@@ -38,7 +38,7 @@ Each document has one job, following the [Diátaxis](https://diataxis.fr/) split
 | --- | --- |
 | Getting started (tutorial) | [`../README.md`](../README.md): setup, run, test, build |
 | How-to guides | [`rag/README.md`](rag/README.md) (RAG evaluation), [`agents/`](agents/) (issue tracker, triage, domain workflow) |
-| Reference | [`../specs/`](../specs/README.md) (current contracts), [`../DESIGN.md`](../DESIGN.md) (design tokens) |
+| Reference | [`../specs/`](../specs/README.md) (current contracts), [`DESIGN.md`](DESIGN.md) (design tokens) |
 | Explanation | [`ml.md`](ml.md) (the ML repository split), [`decisions/`](decisions/README.md) (why each decision was made) |
 
 ## Contributor and agent workflows

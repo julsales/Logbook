@@ -11,7 +11,7 @@ The rule of thumb: if the code runs inside the app, or needs the app's code to r
 
 | Piece of work | Where | Why |
 | --- | --- | --- |
-| Training the `questao_valida` classifier (logistic regression, KNN, decision tree, random forest), the holdout, k-fold and leave-one-group-out | Logbook-ML `src/enem/treino.py` | Training, in Python with scikit-learn. |
+| Training the `questao_valida` classifier (logistic regression, KNN, decision tree, random forest, LightGBM, XGBoost), the holdout, k-fold and leave-one-group-out | Logbook-ML `src/enem/treino.py` | Training, in Python with scikit-learn, LightGBM and XGBoost. |
 | Running that classifier on a derived question in the app (logistic regression, KNN, trees, forests, LightGBM, XGBoost; the model lists the features it reads) | Logbook `internal/ml/validity` | The app implements the model in Go from the JSON that training exports. |
 | Checking that Go and the training libraries (scikit-learn, LightGBM, XGBoost) give the same probability | both: Logbook-ML `src/enem/paridade.py` writes the fixture, Logbook `internal/ml/validity/testdata/sklearn-paridade.json` and its Go test check it | The fixture is the contract between the two. |
 | Computing the 34 lexical features of a derived question and checking them against Python | both: Logbook-ML `src/enem/atributos_lexicais.py` is the source of truth and `paridade.py --lexicais` writes `lexical-paridade.json`; Logbook `internal/ml/validity/lexical.go` and its test | Same contract, same direction: Python decides, Go reproduces ([ADR 0036](decisions/0036-the-enem-model-declares-its-features-and-the-app-computes-them.md)). |
@@ -36,7 +36,7 @@ Never add training code, training data or Python ML dependencies here. Never mak
 ```text
 Logbook-ML                              Logbook                              Hugging Face            App
 ----------                              -------                              ------------            ---
-src/enem/train.sh
+python3 src/pipeline/run.py
   -> data/validity-model.json
   -> MLflow run, Model Registry
 promote to Production

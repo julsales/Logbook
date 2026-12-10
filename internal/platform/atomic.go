@@ -64,10 +64,6 @@ func atomicReplaceFromReader(path string, source io.Reader, perm os.FileMode, pu
 	return nil
 }
 
-func writeAtomicTemp(dir string, data []byte, perm os.FileMode) (path string, err error) {
-	return writeAtomicTempFromReader(dir, bytes.NewReader(data), perm)
-}
-
 func writeAtomicTempFromReader(dir string, source io.Reader, perm os.FileMode) (path string, err error) {
 	tmp, err := os.CreateTemp(dir, ".atomic-*")
 	if err != nil {

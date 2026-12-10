@@ -1,8 +1,9 @@
 // Package socratic is the Socratic predictive model of the ML track (Front B,
 // RF09–RF11 in Logbook-ML docs/specs/ml-track.md): Qwen3-1.7B fine-tuned with QLoRA
-// on role-inverted SocraticChat, published as a GGUF that Ollama pulls. The
-// app's Socratic mode uses it once it is downloaded and otherwise falls back to
-// the selected chat model with the current Socratic instruction.
+// on bilingual ENEM-derived Socratic conversations (Logbook-ML ADRs 0030 and
+// 0031), published as a GGUF that Ollama pulls. The app's Socratic mode uses it
+// once it is downloaded and otherwise falls back to the selected chat model
+// with the current Socratic instruction.
 package socratic
 
 import "strings"
@@ -17,9 +18,8 @@ const (
 	BaseModel = "qwen3:1.7b"
 	// WeightGB is the approximate size on disk of ModelID.
 	WeightGB = 1.1
-	// Published turns the download on. It stays false until RF09 uploads the
-	// GGUF to ModelID's repository (see Logbook-ML docs/README.md, "Publishing the
-	// predictive models").
+	// Published turns the download on once the GGUF is published in ModelID's
+	// repository (see Logbook-ML docs/README.md, "Publishing the predictive models").
 	Published = true
 )
 

@@ -15,7 +15,7 @@ Always read root `CONTEXT.md` first: it says how decisions are recorded, and `go
 | Cross-cutting architecture/repository structure | `technical/architecture.md`; add `technical/security.md` when trust boundaries change |
 | Linux/Windows packaging and releases | `features/distribution.md`, `technical/packaging.md` |
 | Deferred/commercial expansion | `business-rules/expansion.md` plus the focused spec for the affected feature |
-| UI visual-system changes | the relevant feature spec plus root `DESIGN.md` |
+| UI visual-system changes | the relevant feature spec plus `docs/DESIGN.md` |
 
 ## Historical context
 

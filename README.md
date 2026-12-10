@@ -12,7 +12,7 @@ Logbook is split across two repositories in the Logbook-Team organization ([ADR 
 | --- | --- | --- |
 | What it is | The app and everything the app runs | The training of the two downloadable models |
 | Language | Go and TypeScript | Python |
-| Holds | The desktop app. The ML features inside it: model download, classifier inference (`internal/ml/validity`), ENEM study, Socratic mode and the ML screens (`frontend/src/ml/`). The app's own question generator (`internal/ml/derived`). `cmd/logbook-ml`, the offline commands that need the app's code (`classify-features`, `enem-model-pack`, `rag-queries`, `rag-eval`, `bench`). | Data and labeling, with the labeling app. Batch generation of the training dataset, which is the source of the question prompts. The commands that only read result files: scoring the RAG answer sheets and the demo plan B pack. Training of the ENEM classifier and the Socratic model. The evaluation of the models themselves. MLflow and the Model Registry. The dashboard. The Airflow DAGs and the inference API the course requires. Notebooks and the course report. Docker Compose. |
+| Holds | The desktop app. The ML features inside it: model download, classifier inference (`internal/ml/validity`), ENEM study, Socratic mode and the ML screens (`frontend/src/ml/`). The app's own question generator (`internal/ml/derived`). `cmd/logbook-ml`, the offline commands that need the app's code (`enem-import`, `classify-features`, `enem-model-pack`, `rag-index`, `rag-queries`, `rag-eval`, `bench`). | Data and labeling, with the labeling app. Batch generation of the training dataset, which is the source of the question prompts. The commands that only read result files: scoring the RAG answer sheets and the demo plan B pack. Training of the ENEM classifier and the Socratic model. The evaluation of the models themselves. MLflow and the Model Registry. The dashboard. The Airflow DAGs and the inference API the course requires. Notebooks and the course report. Docker Compose. |
 | Never holds | Training code, training data, MLflow, Python ML dependencies | Code from Logbook: it does not import or depend on it |
 
 Rule of thumb: if the code runs inside the app, or needs the app's code to run, it belongs in Logbook. If it trains a model, measures a model on its own, or only reads result files, it belongs in Logbook-ML.
@@ -37,7 +37,7 @@ The original phase plan has been completed far enough that the repository now do
 
 ## Where to find the rules
 
-Repository rules: [`AGENTS.md`](./AGENTS.md). Documentation map: [`docs/README.md`](./docs/README.md). Durable product and architecture specs live under [`specs/`](./specs/). Design tokens: [`DESIGN.md`](./DESIGN.md).
+Repository rules: [`AGENTS.md`](./AGENTS.md). Documentation map: [`docs/README.md`](./docs/README.md). Durable product and architecture specs live under [`specs/`](./specs/). Design tokens: [`docs/DESIGN.md`](./docs/DESIGN.md).
 
 ## Prerequisites
 
@@ -51,12 +51,12 @@ With CGO available, Logbook uses `go-sqlite3`; with `CGO_ENABLED=0`, it uses the
 
 ```bash
 # Linux
-./install.sh
+./scripts/install.sh
 ```
 
 ```powershell
 # Windows
-.\install.ps1
+.\scripts\install.ps1
 ```
 
 Both scripts are idempotent. Pass `--no-run` / `-NoRun` to build without launching, and `--clean` / `-Clean` to remove build artifacts first.
@@ -194,8 +194,6 @@ tests/integration/            Integration/e2e coverage
 cmd/logbook-ml/               Offline ML commands that need the app's code (training is in Logbook-ML)
 scripts/                      CI, packaging, release, and smoke helpers
 ```
-
-`PLAN.md` and the old standalone wireframe implementation are intentionally not part of the active documentation tree, and the phase-by-phase agent execution specs are kept only as history in `specs/history/`. Their history remains available through Git.
 
 ## Import behavior
 

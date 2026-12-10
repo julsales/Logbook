@@ -9,7 +9,7 @@ Do not bulk-load the repository documentation. Start small and add context only 
 1. Read this `AGENTS.md`.
 2. Read `CONTEXT.md`: how to record decisions, and the terminology. List the decisions in force with `go run ./cmd/adr list` and open only the ADRs in `docs/decisions/` that the task touches.
 3. Read `specs/README.md` and load only the focused spec files relevant to the task.
-4. Read `DESIGN.md` only for UI/design work.
+4. Read `docs/DESIGN.md` only for UI/design work.
 5. Read the relevant file under `docs/agents/` when using an engineering skill/workflow.
 6. Read `specs/history/` only when investigating a regression, old implementation intent, a historical limit, or the reason a behavior/test exists.
 
@@ -128,7 +128,7 @@ When a skill asks for project/domain context, use `CONTEXT.md` plus the smallest
 - `specs/**/changelog/`: older dated rationale history; new decisions go to ADRs.
 - `specs/history/`: completed task/phase implementation context for debugging only.
 - `docs/`: contributor/agent workflows and operational guides; `docs/ml.md` says what lives here and what lives in Logbook-ML.
-- `DESIGN.md`: design tokens and visual-system rules.
+- `docs/DESIGN.md`: design tokens and visual-system rules.
 
 Do not create a new root roadmap, active phase tree, or standalone executable/static wireframe. Planned work belongs in Linear work items and their synced GitHub issues/PRs; implementation history belongs in changelogs/history.
 
