@@ -18,10 +18,10 @@
     Remove build artifacts before building.
 
 .EXAMPLE
-    .\install.ps1
+    .\scripts\install.ps1
 
 .EXAMPLE
-    .\install.ps1 -NoRun -Clean
+    .\scripts\install.ps1 -NoRun -Clean
 #>
 [CmdletBinding()]
 param(
@@ -32,7 +32,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $RequiredGo = [version]'1.26'
 
 function Test-Command {

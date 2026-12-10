@@ -44,9 +44,9 @@ const (
 	HFRevision = "v1"
 )
 
-// Published is the release the app downloads. Its SHA256 stays empty until
-// the trained model is published (Logbook-ML docs/README.md, "Publishing the
-// predictive models"); while empty, the download is off.
+// Published is the release the app downloads, pinned by Hugging Face tag and
+// SHA-256 (see Logbook-ML docs/README.md, "Publishing the predictive models").
+// Leaving SHA256 empty turns the download off.
 var Published = HuggingFace(HFRepo, HFRevision, "e3b90ec64d97f869c72afe606330060da91128e89cb207f1e3084f034fe6e9d8")
 
 // HuggingFace locates FileName at a revision of a Hugging Face model

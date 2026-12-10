@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -1041,4 +1043,463 @@ func (a *App) outputLanguage() string {
 		return "en"
 	}
 	return code
+}
+
+// General chat history
+
+var errGeneralChatUnavailable = errors.New("general chat service is not ready")
+
+// SearchGeneralChats lists the conversations whose title or messages contain
+// the query.
+func (a *App) SearchGeneralChats(query string) ([]generalchat.Conversation, error) {
+	if a.generalchat == nil {
+		return nil, errGeneralChatUnavailable
+	}
+	return a.generalchat.SearchConversations(query)
+}
+
+// RenameGeneralChat sets a conversation's title; an empty one restores the
+// title taken from its first message.
+func (a *App) RenameGeneralChat(id int64, title string) error {
+	if a.generalchat == nil {
+		return errGeneralChatUnavailable
+	}
+	return a.generalchat.RenameConversation(id, title)
+}
+
+// DeleteGeneralChat removes a conversation for good.
+func (a *App) DeleteGeneralChat(id int64) error {
+	if a.generalchat == nil {
+		return errGeneralChatUnavailable
+	}
+	return a.generalchat.DeleteConversation(id)
+}
+
+// RAG index status
+
+// RAGStatus is what the UI shows about the note index used by general chat.
+type RAGStatus struct {
+	IndexedNotes   int
+	PendingSources int
+	Sync           rag.SyncState
+}
+
+// GetRAGStatus reports the note index state.
+func (a *App) GetRAGStatus() (RAGStatus, error) {
+	if a.rag == nil || a.ragSync == nil {
+		return RAGStatus{}, fmt.Errorf("retrieval service is not ready")
+	}
+	status, err := a.rag.IndexStatus()
+	if err != nil {
+		return RAGStatus{}, err
+	}
+	return RAGStatus{
+		IndexedNotes:   status.IndexedNotes,
+		PendingSources: status.PendingSources,
+		Sync:           a.ragSync.State(),
+	}, nil
+}
+
+// ReindexKnowledge rebuilds the note index in the background. Progress arrives
+// through the rag:sync event.
+func (a *App) ReindexKnowledge() error {
+	if a.ragSync == nil {
+		return fmt.Errorf("retrieval service is not ready")
+	}
+	return a.ragSync.Rebuild()
+}
+
+// Notebooks: a notebook is a folder of the workspace's Markdown folder.
+
+func (a *App) ListNotebooks() ([]notebooks.Notebook, error) {
+	return a.notebooks.List()
+}
+
+func (a *App) CreateNotebook(name string, color string) (notebooks.Notebook, error) {
+	return a.notebooks.Create(name, color)
+}
+
+// AvailableNotebookName returns the name a new notebook would really get:
+// the same name, or a numbered one when it is taken.
+func (a *App) AvailableNotebookName(name string) (string, error) {
+	return a.notebooks.AvailableName(name)
+}
+
+func (a *App) RenameNotebook(name string, newName string) (notebooks.Notebook, error) {
+	return a.notebooks.Rename(name, newName)
+}
+
+func (a *App) SetNotebookColor(name string, color string) error {
+	return a.notebooks.SetColor(name, color)
+}
+
+func (a *App) SetNotebookFavorite(name string, favorite bool) error {
+	return a.notebooks.SetFavorite(name, favorite)
+}
+
+// SetNotebookInReview puts a notebook, or Loose notes (the empty name), in or
+// out of the flashcard review.
+func (a *App) SetNotebookInReview(name string, inReview bool) error {
+	return a.notebooks.SetInReview(name, inReview)
+}
+
+func (a *App) CreateNotebookSection(notebook string, section string) error {
+	return a.notebooks.CreateSection(notebook, section)
+}
+
+func (a *App) MoveNoteToNotebook(noteID int64, notebook string, section string) (notes.Note, error) {
+	return a.notebooks.MoveNote(noteID, notebook, section)
+}
+
+// MoveNotesToNotebook moves a selection of notes as one action. The batch it
+// returns undoes the move when passed to UndoMoveNotes.
+func (a *App) MoveNotesToNotebook(noteIDs []int64, notebook string, section string) (notebooks.MoveBatch, error) {
+	return a.notebooks.MoveNotes(noteIDs, notebook, section)
+}
+
+// UndoMoveNotes puts each note of a move back where it was, or in Loose notes
+// when that notebook or section is gone.
+func (a *App) UndoMoveNotes(batch notebooks.MoveBatch) (notebooks.MoveBatch, error) {
+	return a.notebooks.UndoMove(batch)
+}
+
+func (a *App) CreateNoteInNotebook(notebook string, section string, title string, bodyMarkdown string) (notes.Note, error) {
+	return a.notebooks.CreateNote(notebook, section, title, bodyMarkdown)
+}
+
+// NotebookExport says where a notebook was exported and how many notes. It is
+// declared here because the bindings cannot name a type of package export.
+type NotebookExport struct {
+	Folder string `json:"folder"`
+	Notes  int    `json:"notes"`
+}
+
+// ExportNotebook asks for a destination folder and copies the notebook there
+// with its sections as subfolders. An empty Folder means the picker was
+// cancelled.
+func (a *App) ExportNotebook(name string) (NotebookExport, error) {
+	shelf, err := a.notebooks.List()
+	if err != nil {
+		return NotebookExport{}, err
+	}
+	for _, notebook := range shelf {
+		if notebook.Name != name {
+			continue
+		}
+		destination, err := platform.PickNotebookExportFolder(a.ctx)
+		if err != nil || destination == "" {
+			return NotebookExport{}, err
+		}
+		noteIDs := append([]int64{}, notebook.NoteIDs...)
+		for _, section := range notebook.Sections {
+			noteIDs = append(noteIDs, section.NoteIDs...)
+		}
+		exported, err := a.export.ExportNotebook(name, noteIDs, destination)
+		return NotebookExport{Folder: exported.Folder, Notes: exported.Notes}, err
+	}
+	return NotebookExport{}, fmt.Errorf("%w: %q", notebooks.ErrNotFound, name)
+}
+
+// Import dialog: every path below was returned by a native picker.
+
+// ScanImportFolder counts the notes of a picked folder and names the
+// notebooks an import would create. It keeps the approval for the import.
+func (a *App) ScanImportFolder(path string) (ingest.DirectoryPlan, error) {
+	if err := a.picked.Lookup(path, false); err != nil {
+		return ingest.DirectoryPlan{}, err
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return ingest.DirectoryPlan{}, err
+	}
+	return a.ingest.ScanDirectory(path)
+}
+
+// StartFolderImport imports a picked folder in the background as notebooks.
+// mode is "single" or "per-folder".
+func (a *App) StartFolderImport(path string, mode string) (string, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return "", err
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return "", err
+	}
+	return a.folderImports.Start(path, mode)
+}
+
+func (a *App) FolderImportResult(jobID string) (appinfra.FolderImportOutcome, error) {
+	return a.folderImports.Result(jobID)
+}
+
+// InspectPDFImport counts the pages of a picked PDF that have text.
+func (a *App) InspectPDFImport(path string) (ingest.PDFInfo, error) {
+	if err := a.picked.Lookup(path, false); err != nil {
+		return ingest.PDFInfo{}, err
+	}
+	return ingest.InspectPDF(path)
+}
+
+// ImportFileToNotebook imports a picked text or Markdown file as a note in
+// notebook; the empty name is Loose notes.
+func (a *App) ImportFileToNotebook(path string, notebook string) (notes.Note, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return notes.Note{}, err
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return notes.Note{}, err
+	}
+	return a.ingest.ImportFileInto(path, notebook)
+}
+
+// ImportPDFFile imports a PDF the native picker returned as one note.
+func (a *App) ImportPDFFile(path string) (notes.Note, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return notes.Note{}, err
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return notes.Note{}, err
+	}
+	return a.ingest.ImportPDF(path)
+}
+
+// ImportPDFToNotebook imports a picked PDF's text as a note in notebook.
+func (a *App) ImportPDFToNotebook(path string, notebook string) (notes.Note, error) {
+	if err := a.requirePickedPath(path); err != nil {
+		return notes.Note{}, err
+	}
+	if err := a.ensureWorkspaceForImport(); err != nil {
+		return notes.Note{}, err
+	}
+	return a.ingest.ImportPDFInto(path, notebook)
+}
+
+// Preferences and first-run setup
+
+// MachineSummary is what the first-run setup shows about this computer.
+type MachineSummary struct {
+	RAMGB  float64 `json:"ramGB"`
+	VRAMGB float64 `json:"vramGB"`
+}
+
+func newPreferencesStore() *preferences.Store {
+	path, err := platform.AppDataPath(preferences.FileName)
+	if err != nil {
+		path = ""
+	}
+	return preferences.NewStore(path)
+}
+
+// GetPreferences returns the installation preferences. SetupCompleted is false
+// only on the first launch ever.
+func (a *App) GetPreferences() (preferences.Preferences, error) {
+	return a.preferences.LoadForInstall(defaultWorkspaceExists())
+}
+
+func (a *App) CompleteFirstRunSetup() error {
+	return a.preferences.CompleteSetup()
+}
+
+func (a *App) SetThemePreference(theme string) error {
+	return a.preferences.SetTheme(theme)
+}
+
+func (a *App) SetInterfaceLanguage(code string) error {
+	return a.preferences.SetLanguage(code)
+}
+
+// SystemInterfaceLanguage is the interface language Auto resolves to on this
+// computer: "pt-BR" or "en". It is empty when the system locale is unknown, so
+// the window can use its own.
+func (a *App) SystemInterfaceLanguage() string {
+	locale := platform.SystemLocale()
+	if locale == "" {
+		return ""
+	}
+	return preferences.ResolveLanguage(locale)
+}
+
+// SetTextSizePreference saves the size of note text: small, medium or large.
+func (a *App) SetTextSizePreference(size string) error {
+	return a.preferences.SetTextSize(size)
+}
+
+func (a *App) MachineSummary() MachineSummary {
+	hardware := ai.ProbeHardware()
+	return MachineSummary{RAMGB: hardware.RAMGB, VRAMGB: hardware.VRAMGB}
+}
+
+func defaultWorkspaceExists() bool {
+	path, err := workspace.DefaultWorkspacePath()
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+// Quizzes (ADR 0052): a quiz is a saved artifact of a note, edited like
+// flashcards, generated as a draft that the user confirms, and run as attempts.
+
+// ListQuizzes lists the note's saved quizzes, newest first. Drafts are left out.
+func (a *App) ListQuizzes(noteID int64) ([]quizzes.QuizSummary, error) {
+	return a.quizzes.ListQuizzes(noteID)
+}
+
+// GetQuiz returns a saved quiz with its items and answers, for editing.
+func (a *App) GetQuiz(quizID int64) (quizzes.Quiz, error) {
+	return a.quizzes.GetQuiz(quizID)
+}
+
+func (a *App) CreateQuiz(noteID int64, title string) (quizzes.Quiz, error) {
+	return a.quizzes.CreateQuiz(noteID, title)
+}
+
+func (a *App) RenameQuiz(quizID int64, title string) (quizzes.Quiz, error) {
+	return a.quizzes.RenameQuiz(quizID, title)
+}
+
+// DeleteQuiz deletes the quiz with its items and attempts.
+func (a *App) DeleteQuiz(quizID int64) error {
+	return a.quizzes.DeleteQuiz(quizID)
+}
+
+func (a *App) AddQuizItem(quizID int64, input quizzes.ItemInput) (quizzes.Item, error) {
+	return a.quizzes.AddItem(quizID, input)
+}
+
+func (a *App) UpdateQuizItem(itemID int64, input quizzes.ItemInput) (quizzes.Item, error) {
+	return a.quizzes.UpdateItem(itemID, input)
+}
+
+func (a *App) DeleteQuizItem(itemID int64) error {
+	return a.quizzes.DeleteItem(itemID)
+}
+
+// ReorderQuizItems sets the item order; itemIDs lists every item of the quiz once.
+func (a *App) ReorderQuizItems(quizID int64, itemIDs []int64) error {
+	return a.quizzes.ReorderItems(quizID, itemIDs)
+}
+
+// QuizGenerationStatus says whether ENEM quizzes can be generated (the ENEM
+// model is installed) and, if not, what to tell the user.
+func (a *App) QuizGenerationStatus() quizgen.Status {
+	return a.quizgen.Status()
+}
+
+// StartQuizGeneration generates a quiz draft in a background job. The draft
+// preview arrives through quiz:generation:done, failures through
+// quiz:generation:error; progress through operation:progress.
+func (a *App) StartQuizGeneration(req quizgen.Request) (string, error) {
+	return a.quizgen.StartGeneration(req)
+}
+
+// GetQuizDraft shows a generated draft again: questions and types, no answers.
+func (a *App) GetQuizDraft(quizID int64) (quizzes.DraftPreview, error) {
+	return a.quizzes.DraftPreview(quizID)
+}
+
+// ConfirmQuizDraft saves a generated draft as a quiz of its note.
+func (a *App) ConfirmQuizDraft(quizID int64) (quizzes.QuizSummary, error) {
+	return a.quizzes.ConfirmDraft(quizID)
+}
+
+// DismissQuizDraft deletes a generated draft.
+func (a *App) DismissQuizDraft(quizID int64) error {
+	return a.quizzes.DismissDraft(quizID)
+}
+
+// StartQuizAttempt starts a saved quiz; the questions come without answers.
+func (a *App) StartQuizAttempt(quizID int64) (quizzes.AttemptView, error) {
+	return a.quizzes.StartAttempt(quizID)
+}
+
+// SubmitQuizAnswer checks a typed answer.
+func (a *App) SubmitQuizAnswer(attemptID int64, questionID int64, userAnswer string) (quizzes.Question, error) {
+	return a.quizzes.SubmitAnswer(attemptID, questionID, userAnswer)
+}
+
+// SubmitQuizChoice checks the chosen alternative (0-based) of a multiple-choice question.
+func (a *App) SubmitQuizChoice(attemptID int64, questionID int64, choice int) (quizzes.Question, error) {
+	return a.quizzes.SubmitChoice(attemptID, questionID, choice)
+}
+
+func (a *App) CompleteQuiz(attemptID int64) (quizzes.Attempt, error) {
+	return a.quizzes.Complete(attemptID)
+}
+
+// GetQuizAttempt returns an attempt with its questions, answers and results.
+func (a *App) GetQuizAttempt(attemptID int64) (quizzes.Attempt, error) {
+	return a.quizzes.GetAttempt(attemptID)
+}
+
+// ListQuizAttempts lists every attempt of the note, newest first.
+func (a *App) ListQuizAttempts(noteID int64) ([]quizzes.Attempt, error) {
+	return a.quizzes.ListAttempts(noteID)
+}
+
+func (a *App) ListQuizAttemptsForQuiz(quizID int64) ([]quizzes.Attempt, error) {
+	return a.quizzes.ListQuizAttempts(quizID)
+}
+
+// StartQuiz saves the offline fill-in-the-blank quiz of the note and starts it.
+func (a *App) StartQuiz(noteID int64) (quizzes.StartResult, error) {
+	return a.quizzes.Start(noteID)
+}
+
+// Trash: deleted notes and notebooks stay in the trash for 30 days. Moving
+// to the trash needs no confirmation because it can be undone with
+// RestoreFromTrash; Delete forever and Empty trash are permanent.
+
+// TrashNotes moves a selection of notes (or one) to the trash as one action.
+// Passing the batch's item ids to RestoreFromTrash undoes it.
+func (a *App) TrashNotes(noteIDs []int64) (trash.Batch, error) {
+	return a.trash.TrashNotes(noteIDs)
+}
+
+// TrashNotebook moves a notebook with its sections and notes to the trash as
+// one item.
+func (a *App) TrashNotebook(name string) (trash.Item, error) {
+	return a.trash.TrashNotebook(name)
+}
+
+// ListTrash lists the trash, the most recently deleted first, with the date
+// each item was deleted and the date it will be deleted forever.
+func (a *App) ListTrash() ([]trash.Item, error) {
+	return a.trash.List()
+}
+
+// RestoreFromTrash brings items back where they were. A note whose notebook
+// or section is gone or in the trash goes to Loose notes; a notebook whose
+// name is taken comes back with a number.
+func (a *App) RestoreFromTrash(itemIDs []int64) ([]trash.Restored, error) {
+	return a.trash.Restore(itemIDs)
+}
+
+// DeleteFromTrashForever permanently deletes items after the interface
+// confirmed it.
+func (a *App) DeleteFromTrashForever(itemIDs []int64) (int, error) {
+	return a.trash.DeleteForever(itemIDs)
+}
+
+// EmptyTrash permanently deletes everything in the trash after the interface
+// confirmed it.
+func (a *App) EmptyTrash() (int, error) {
+	return a.trash.Empty()
+}
+
+// purgeTrashInBackground deletes forever the items older than 30 days without
+// holding up the workspace opening.
+func (a *App) purgeTrashInBackground() {
+	if a.trash == nil {
+		return
+	}
+	go func() {
+		purged, err := a.trash.PurgeExpired()
+		if err != nil {
+			a.logger.Warn("purge expired trash", "error", err.Error())
+			return
+		}
+		if purged > 0 {
+			a.logger.Info("purged expired trash", "items", purged)
+		}
+	}()
 }

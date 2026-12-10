@@ -52,7 +52,7 @@ Imports/exports, AI generation/streaming, model operations, indexing/embedding a
 
 ## Frontend/design ownership
 
-`DESIGN.md` owns tokens/visual-system rules. The production React UI owns actual screen structure. Do not maintain a second executable/static wireframe.
+`docs/DESIGN.md` owns tokens/visual-system rules. The production React UI owns actual screen structure. Do not maintain a second executable/static wireframe.
 
 ## Baseline validation
 

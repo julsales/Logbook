@@ -7,13 +7,13 @@
 # re-run after pulling changes to rebuild and relaunch.
 #
 # Usage:
-#   ./install.sh            # set up, build, run
-#   ./install.sh --no-run   # set up and build only
-#   ./install.sh --clean    # remove build artifacts before building
-#   ./install.sh --help
+#   ./scripts/install.sh            # set up, build, run
+#   ./scripts/install.sh --no-run   # set up and build only
+#   ./scripts/install.sh --clean    # remove build artifacts before building
+#   ./scripts/install.sh --help
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # Keep in sync with the `go` directive in go.mod.
 GO_VERSION="1.26.0"

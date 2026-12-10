@@ -2,7 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {SocraticModelStatus} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 
-/** The downloadable Socratic predictive model (Qwen3-1.7B fine-tuned on SocraticChat). */
+/** The downloadable Socratic predictive model (Qwen3-1.7B fine-tuned with QLoRA). */
 export type SocraticModelState = {id: string; published: boolean; installed: boolean; weightGB: number};
 
 export const NO_SOCRATIC_MODEL: SocraticModelState = {id: '', published: false, installed: false, weightGB: 0};
