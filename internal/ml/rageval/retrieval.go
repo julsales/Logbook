@@ -1,4 +1,4 @@
-// Package rageval evaluates production retrieval against explicit human labels.
+// Package rageval evaluates production retrieval against explicit relevance labels.
 package rageval
 
 import (
@@ -11,6 +11,11 @@ import (
 	"strings"
 )
 
+// DerivedFromSource marks a case whose query was generated from one corpus
+// item, so that item is the relevant label by construction. Nobody reviews
+// it, and it must not claim a reviewer.
+const DerivedFromSource = "derived-from-source"
+
 type Case struct {
 	ID       string   `json:"id"`
 	Query    string   `json:"query"`
@@ -19,6 +24,10 @@ type Case struct {
 	Reviewed bool     `json:"reviewed"`
 	JudgedBy string   `json:"judged_by"`
 	DataKind string   `json:"data_kind"`
+	// RelevanceBasis is empty for human labels, or DerivedFromSource.
+	RelevanceBasis string `json:"relevance_basis,omitempty"`
+	// QueryModel is the local model that wrote a derived query.
+	QueryModel string `json:"query_model,omitempty"`
 }
 type RankingResult struct {
 	ID      string   `json:"id"`
@@ -30,6 +39,7 @@ type RetrievalReport struct {
 	Queries   int             `json:"queries"`
 	Real      int             `json:"real_queries"`
 	Synthetic int             `json:"synthetic_queries"`
+	Derived   int             `json:"derived_relevance_queries,omitempty"`
 	HitAt8    float64         `json:"hit_at_8"`
 	MRR       float64         `json:"mrr"`
 	Results   []RankingResult `json:"results"`
@@ -53,14 +63,29 @@ func ValidateCases(cases []Case) error {
 		if strings.TrimSpace(c.ID) == "" || ids[c.ID] || query == "" || queries[query] {
 			return errors.New("benchmark requires distinct query ids and nonempty queries")
 		}
-		if !c.Reviewed || strings.TrimSpace(c.JudgedBy) == "" || len(c.Relevant) == 0 {
-			return errors.New("benchmark awaits human relevance labels")
+		if err := validateLabels(c); err != nil {
+			return err
 		}
 		if c.DataKind != "real" && c.DataKind != "synthetic" {
 			return errors.New("benchmark must mark data as real or synthetic")
 		}
 		ids[c.ID] = true
 		queries[query] = true
+	}
+	return nil
+}
+func validateLabels(c Case) error {
+	switch c.RelevanceBasis {
+	case "":
+		if !c.Reviewed || strings.TrimSpace(c.JudgedBy) == "" || len(c.Relevant) == 0 {
+			return errors.New("benchmark awaits human relevance labels")
+		}
+	case DerivedFromSource:
+		if c.Reviewed || c.JudgedBy != "" || len(c.Relevant) != 1 || c.DataKind != "synthetic" {
+			return errors.New("a derived query is synthetic, names its one source and claims no reviewer")
+		}
+	default:
+		return errors.New("unknown relevance basis")
 	}
 	return nil
 }
@@ -133,6 +158,9 @@ func Evaluate(ctx context.Context, cases []Case, corpus []string, retrieve Retri
 		report.Results = append(report.Results, RankingResult{c.ID, ranking, hit, rr})
 		report.HitAt8 += hit
 		report.MRR += rr
+		if c.RelevanceBasis == DerivedFromSource {
+			report.Derived++
+		}
 		if c.DataKind == "real" {
 			report.Real++
 		} else {

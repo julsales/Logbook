@@ -23,8 +23,9 @@ const (
 	noWordsDocument     = "No notes were searched: the latest message has no words."
 	requestTimeout      = 2 * time.Minute
 	// shortFollowUpRunes: a latest message shorter than this ("explica melhor
-	// isso") is searched together with the previous user message, so the
-	// follow-up retrieves the notes of the question it refers to.
+	// isso", "sim") is searched together with the earlier user messages and
+	// the latest assistant reply, so the follow-up retrieves the notes of the
+	// question or offer it refers to.
 	shortFollowUpRunes = 40
 	// notesBudgetRunes caps the retrieved notes sent with one message: the
 	// default eight chunks of up to rag.MaxChunkRunes plus their titles. Notes
@@ -173,7 +174,7 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	var hits []rag.Hit
 	document := noWordsDocument
 	if hasWords(trimmed) {
-		hits, err = s.retrieveHits(ctx, retrievalQuery(trimmed, history))
+		hits, err = s.retrieveHits(ctx, retrievalQuery(trimmed, history, recall.LastReply))
 		if err != nil {
 			if s.logger != nil {
 				s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
@@ -377,19 +378,31 @@ func (s *Service) ListMessages() ([]Message, error) {
 }
 
 // retrievalQuery searches a short follow-up together with the earlier user
-// messages it may refer to. It walks back through up to followUpTurns of
-// them and stops at the first one of at least shortFollowUpRunes, the
-// question the follow-up is about, or once the joined text reaches
-// shortFollowUpRunes. "tem ctz?" after "nenhuma delas?" still finds the
-// question both refer to. A longer message is searched on its own.
-func retrievalQuery(message string, history []ai.Turn) string {
+// messages it may refer to and with the reply it answers. It walks back
+// through up to followUpTurns user messages and stops at the first one of at
+// least shortFollowUpRunes, the question the follow-up is about, or once the
+// joined text reaches shortFollowUpRunes. "tem ctz?" after "nenhuma delas?"
+// still finds the question both refer to. lastReply, the whole latest
+// assistant reply (history cuts long ones), goes just before the message:
+// "sim" or "começa" accepts an offer that only that reply names. Its end is
+// kept, where small models put the offer. A longer message is searched on its
+// own.
+func retrievalQuery(message string, history []ai.Turn, lastReply string) string {
+	if len([]rune(message)) >= shortFollowUpRunes {
+		return message
+	}
 	parts := []string{message}
+	if reply := strings.TrimSpace(lastReply); reply != "" {
+		parts = append([]string{tailRunes(reply, rag.MaxChunkRunes)}, parts...)
+	}
 	size := len([]rune(message))
-	for i := len(history) - 1; i >= 0 && size < shortFollowUpRunes && len(parts) <= followUpTurns; i-- {
+	users := 0
+	for i := len(history) - 1; i >= 0 && size < shortFollowUpRunes && users < followUpTurns; i-- {
 		turn := history[i]
 		if turn.Role != ai.RoleUser {
 			continue
 		}
+		users++
 		parts = append([]string{turn.Content}, parts...)
 		runes := len([]rune(turn.Content))
 		size += runes
@@ -398,6 +411,15 @@ func retrievalQuery(message string, history []ai.Turn) string {
 		}
 	}
 	return strings.Join(parts, "\n")
+}
+
+// tailRunes keeps the last limit runes of text.
+func tailRunes(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return strings.TrimSpace(string(runes[len(runes)-limit:]))
 }
 
 // hasWords reports whether the message has a letter or digit.
