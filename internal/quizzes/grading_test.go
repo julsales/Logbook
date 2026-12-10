@@ -124,6 +124,12 @@ func TestSubmitAnswer_asksTheJudgeOnlyWhenTheTextDoesNotSettleIt(t *testing.T) {
 		{name: "fraction equals decimal", expected: "1/2", answer: "0,5", judge: fakeJudge{verdict: true}, correct: true, asked: true},
 		{name: "percent equals decimal", expected: "50%", answer: "0,5", judge: fakeJudge{verdict: true}, correct: true, asked: true},
 		{name: "spaced minus sign", expected: "-5", answer: "- 5", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "percent with space", expected: "50%", answer: "50 %", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "percent in Portuguese words", expected: "50%", answer: "50 por cento", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "year range with spaces", expected: "1939-1945", answer: "1939 - 1945", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "date slash vs dash", expected: "15/11/1889", answer: "15-11-1889", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "decimal of 3 digits still blocked", expected: "3.141", answer: "3141", judge: fakeJudge{verdict: true}},
+		{name: "mixed thousands and decimal", expected: "1.000,500", answer: "1000,5", judge: fakeJudge{verdict: true}, correct: true, asked: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -54,10 +54,14 @@ var (
 	// notationPattern finds an operator, a call such as f(x) or a leading bracket.
 	notationPattern = regexp.MustCompile(`[+*/^=<>×÷√]|[\p{L}\p{N}]['’]*\(|^\s*[(\[{]`)
 	numberPattern      = regexp.MustCompile(`(^-)?\d+(\.\d+)?(e[+-]?\d{1,2})?`)
+	// datePattern protects dd/mm/yyyy from being read as a fraction.
+	datePattern        = regexp.MustCompile(`\b\d{1,2}/\d{1,2}/\d{2,4}\b`)
 	fractionPattern    = regexp.MustCompile(`(-?\d+(?:\.\d+)?)\s*/\s*(-?\d+(?:\.\d+)?)`)
-	percentPattern     = regexp.MustCompile(`(-?\d+(?:\.\d+)?)%`)
-	thousandsPattern   = regexp.MustCompile(`\b\d{1,3}(?:[.,]\d{3})+\b`)
-	spacedMinusPattern = regexp.MustCompile(`(^|\s)-\s+(\d)`)
+	percentPattern     = regexp.MustCompile(`(-?\d+(?:\.\d+)?)\s*(?:%|\bpor\s+cento\b|\bpercent\b)`)
+	thousandsDotPat    = regexp.MustCompile(`\b[1-9]\d{0,2}(?:\.\d{3})+\b`)
+	thousandsCommaPat  = regexp.MustCompile(`\b[1-9]\d{0,2}(?:,\d{3})+\b`)
+	// spacedMinusPattern only joins a unary leading minus ("- 5"), never ranges ("1939 - 1945").
+	spacedMinusPattern = regexp.MustCompile(`^\s*-\s+(\d)`)
 )
 
 // grade checks a typed answer: the text comparison first and, only when it
@@ -265,16 +269,32 @@ func oneLetterApart(short, long []rune) bool {
 func isNegation(word string) bool { return negations[word] }
 
 func stripThousands(s string) string {
-	return thousandsPattern.ReplaceAllStringFunc(s, func(m string) string {
-		return strings.NewReplacer(".", "", ",", "").Replace(m)
+	// Strip only consistent thousands grouping (no leading zero, no mixing '.' and ','),
+	// e.g. "1.000" or "1.000,50" -> "1000" / "1000,50", leaving "3.141" untouched when decimal.
+	s = thousandsDotPat.ReplaceAllStringFunc(s, func(m string) string {
+		// Only strip dot grouping when there are multiple groups ("1.000.000") or trailing ".000" / PT-BR comma decimal.
+		if strings.Count(m, ".") >= 2 || strings.HasSuffix(m, ".000") {
+			return strings.ReplaceAll(m, ".", "")
+		}
+		return m
 	})
+	s = thousandsCommaPat.ReplaceAllStringFunc(s, func(m string) string {
+		if strings.Count(m, ",") >= 2 || strings.HasSuffix(m, ",000") {
+			return strings.ReplaceAll(m, ",", "")
+		}
+		return m
+	})
+	return s
 }
 
 // parsedNumbers extracts rational values from raw text, normalizing decimal
 // commas, spaced signs ("- 5"), fractions ("1/2") and percentages ("50%"),
 // sorted so order does not matter.
 func parsedNumbers(raw string) []string {
-	text := spacedMinusPattern.ReplaceAllString(strings.ToLower(raw), "${1}-${2}")
+	text := spacedMinusPattern.ReplaceAllString(strings.ToLower(raw), "-${1}")
+	text = datePattern.ReplaceAllStringFunc(text, func(m string) string {
+		return strings.ReplaceAll(m, "/", " ")
+	})
 	text = strings.Join(answerWords(text), " ")
 	var found []string
 	hundred := big.NewRat(100, 1)
