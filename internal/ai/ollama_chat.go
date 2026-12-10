@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 )
@@ -35,6 +36,7 @@ type ollamaChatRequest struct {
 	Stream    bool                    `json:"stream"`
 	KeepAlive string                  `json:"keep_alive,omitempty"`
 	Options   ollamaChatOptions       `json:"options"`
+	Format    json.RawMessage         `json:"format,omitempty"`
 }
 
 type ollamaChatOptions struct {

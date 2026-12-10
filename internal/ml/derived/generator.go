@@ -2,6 +2,7 @@ package derived
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"logbook/internal/ml/enem"
@@ -10,6 +11,12 @@ import (
 // Completer sends trusted instructions plus a delimited document to a local model.
 type Completer interface {
 	Complete(ctx context.Context, modelID, instructions, document string) (string, error)
+}
+
+// SchemaCompleter is a Completer that can constrain the reply to a JSON
+// schema, as Ollama's format does.
+type SchemaCompleter interface {
+	CompleteSchema(ctx context.Context, modelID, instructions, document string, schema json.RawMessage) (string, error)
 }
 
 // FormatError values for a reply that never came, as opposed to one the
@@ -34,6 +41,16 @@ type Generator struct {
 	Timeout time.Duration
 }
 
+// complete asks for the reply in ReplySchema when the completer can
+// constrain it, so a small model cannot write the alternatives as one
+// string or leave out the key.
+func (g Generator) complete(ctx context.Context, model, document string) (string, error) {
+	if constrained, ok := g.Completer.(SchemaCompleter); ok {
+		return constrained.CompleteSchema(ctx, model, Instructions(), document, ReplySchema())
+	}
+	return g.Completer.Complete(ctx, model, Instructions(), document)
+}
+
 // Generate runs one model on one base question. A model or format failure is
 // recorded in the Generation (it counts against the format metric), and so is
 // hitting Timeout; only cancelling ctx and unusable base questions return an
@@ -56,7 +73,7 @@ func (g Generator) Generate(ctx context.Context, base enem.Question, split, mode
 		defer cancel()
 	}
 	started := now()
-	reply, err := g.Completer.Complete(callCtx, model, Instructions(), document)
+	reply, err := g.complete(callCtx, model, document)
 	result.Seconds = now().Sub(started).Seconds()
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return Generation{}, ctxErr

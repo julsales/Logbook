@@ -1,6 +1,9 @@
 package ai
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 const (
 	RoleUser      = "user"
@@ -44,6 +47,8 @@ type Conversation struct {
 	Instructions string
 	Document     string
 	Message      string
+	// Format, when set, is a JSON schema Ollama constrains the reply to.
+	Format json.RawMessage
 }
 
 func composeSystemPrompt(conv Conversation, languageDirective string) string {

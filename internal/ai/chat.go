@@ -177,6 +177,7 @@ func marshalChatCompletionRequest(modelID string, conv Conversation, prompt stri
 		Stream:    stream,
 		KeepAlive: ChatKeepAlive,
 		Options:   ollamaChatOptions{NumCtx: contextTokens},
+		Format:    conv.Format,
 	})
 }
 
