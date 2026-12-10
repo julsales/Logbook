@@ -23,6 +23,9 @@ import {QuizSuggestion} from './quiz/QuizSuggestion';
 import type {QuizItemType} from '../lib/quiz';
 import {startQuizGeneration, useQuizGeneration} from './quiz/quizGeneration';
 import {SideChat} from './SideChat';
+import {MLBadge} from '../ml/MLBadge';
+import {useENEMModel} from '../ml/useENEMModel';
+import {useENEMQuizStart} from '../ml/useENEMQuizStart';
 import {Icon} from './ui/Icon';
 import {Skeleton, TypingDots} from './ui/Skeleton';
 
@@ -113,6 +116,9 @@ export function AIPanel({
   const [progressText, setProgressText] = useState('');
   const [hint, setHint] = useState('');
   const [errorText, setErrorText] = useState('');
+  const {installed: enemInstalled} = useENEMModel();
+  const enemQuiz = useENEMQuizStart(() => generateQuiz('enem'), setErrorText);
+  const closeENEMQuiz = enemQuiz.close;
   const [draft, setDraft] = useState<SummaryDraft | null>(null);
   const [editingDraft, setEditingDraft] = useState(false);
   const [hasSavedSummary, setHasSavedSummary] = useState(false);
@@ -147,6 +153,7 @@ export function AIPanel({
     setProgressText('');
     setBusy(false);
     setQuizSource(null);
+    closeENEMQuiz();
   }, [noteId]);
 
   useEffect(() => {
@@ -363,7 +370,7 @@ export function AIPanel({
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         // An open menu or dialog inside the panel takes the first Esc.
-        if (quizSource !== null || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+        if (quizSource !== null || enemQuiz.open || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
         onClose();
       }}
     >
@@ -520,6 +527,17 @@ export function AIPanel({
                 <Icon name="quiz" small />
                 {t('chat.generateQuiz')}
               </button>
+              {enemInstalled ? (
+                <button
+                  type="button"
+                  disabled={!ollamaReady || writingQuiz || enemQuiz.checking}
+                  onClick={() => void enemQuiz.start()}
+                >
+                  <Icon name="quiz" small />
+                  {t('chat.generateEnemQuiz')}
+                  <MLBadge />
+                </button>
+              ) : null}
             </div>
           </section>
 
@@ -593,6 +611,7 @@ export function AIPanel({
         </div>
       ) : null}
 
+      {enemQuiz.dialogs}
       {quizSource !== null ? (
         <GenerateQuizDialog
           onCreate={(type) => {

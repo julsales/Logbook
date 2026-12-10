@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => ({
   dismissQuizDraft: vi.fn(),
   startQuizAttempt: vi.fn(),
   startQuizGeneration: vi.fn(),
+  enemModelStatus: vi.fn(),
+  enemJudgeStatus: vi.fn(),
+  quizGenerationStatus: vi.fn(),
 }));
 
 vi.mock('../lib/wailsEvents', async () => {
@@ -59,6 +62,12 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   DismissQuizDraft: mocks.dismissQuizDraft,
   StartQuizAttempt: mocks.startQuizAttempt,
   StartQuizGeneration: mocks.startQuizGeneration,
+  ENEMModelStatus: mocks.enemModelStatus,
+  ENEMJudgeStatus: mocks.enemJudgeStatus,
+  QuizGenerationStatus: mocks.quizGenerationStatus,
+  StartENEMModelDownload: vi.fn(),
+  CancelModelPull: vi.fn(),
+  StartModelPull: vi.fn(),
 }));
 
 beforeAll(() => {
@@ -75,6 +84,9 @@ afterEach(() => {
   resetWailsEventMock();
   resetQuizGeneration();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
+  mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
+  mocks.enemJudgeStatus.mockResolvedValue({required: false});
+  mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: false});
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
   mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
   mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
@@ -278,6 +290,34 @@ describe('AIPanel panel', () => {
     expect(mocks.startQuizGeneration).toHaveBeenCalledWith(
       expect.objectContaining({noteId: 41, kind: 'general', typed: 8, multipleChoice: 0, selection: 'ATP'}),
     );
+  });
+
+  it('offers the ENEM quiz right below Generate quiz, without asking the question type', async () => {
+    mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 180, classifier: 'logistic'});
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.startQuizGeneration.mockResolvedValue('job-enem');
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    const enem = await screen.findByRole('button', {name: /^Generate ENEM quiz/});
+    const actions = within(screen.getByRole('region', {name: 'Study actions'})).getAllByRole('button');
+    expect(actions.indexOf(enem)).toBe(actions.indexOf(screen.getByRole('button', {name: 'Generate quiz'})) + 1);
+    expect(enem).toHaveTextContent('ML');
+
+    await user.click(enem);
+
+    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.startQuizGeneration).toHaveBeenCalledWith(expect.objectContaining({noteId: 41, kind: 'enem'})),
+    );
+  });
+
+  it('hides the ENEM quiz without the ENEM model', async () => {
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    expect(await screen.findByRole('button', {name: 'Generate quiz'})).toBeInTheDocument();
+    await waitFor(() => expect(mocks.enemModelStatus).toHaveBeenCalled());
+    expect(screen.queryByRole('button', {name: /^Generate ENEM quiz/})).not.toBeInTheDocument();
   });
 
   it('drops the quiz type dialog and its selection when the note changes', async () => {
