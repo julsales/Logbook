@@ -1,4 +1,7 @@
-# Logbook
+<p align="center">
+  <img src="docs/logo.png" alt="" width="180">
+</p>
+<h1 align="center">Logbook</h1>
 
 Your paperlike study log. Import notes, keep them editable as Markdown, and turn them into local-first study loops.
 
@@ -6,9 +9,9 @@ Logbook is a desktop app built with **Wails v2**, a **Go** backend, **React/Type
 
 ## What lives in each repository
 
-Logbook is split across two repositories in the Logbook-Team organization ([ADR 0026](docs/decisions/0026-ml-training-lives-in-logbook-ml-the-app-runs-the-models.md)).
+Logbook is split across two repositories: **Logbook** (this repository) and **[Logbook-ML](https://github.com/julsales/Logbook-ML)**.
 
-| | **Logbook** (this repository) | **[Logbook-ML](https://github.com/Logbook-Team/Logbook-ML)** |
+| | **Logbook** (this repository) | **[Logbook-ML](https://github.com/julsales/Logbook-ML)** |
 | --- | --- | --- |
 | What it is | The app and everything the app runs | The training of the two downloadable models |
 | Language | Go and TypeScript | Python |
@@ -98,7 +101,7 @@ npm run test:responsive   # layout in a real browser; see below
 
 `test:responsive` renders every screen with the Go bindings stubbed, at 800, 1024, 1280 and 1440px wide in both themes, and fails on sideways scroll or a control that is cut off or missing. It needs a Chromium already on the machine (the one Playwright manages, the system Chrome, or the binary named by `LOGBOOK_CHROMIUM`) and never downloads one. `RESPONSIVE_ONLY=<pattern>` runs only the matching screens. The screens live in `frontend/responsive/screens.mjs`: add a new screen there. The tightest screens are rendered again in Brazilian Portuguese, which runs longer than English (`frontend/responsive/screens.pt.mjs`).
 
-The interface is in English and Brazilian Portuguese ([0054](docs/decisions/0054-the-interface-is-in-english-and-brazilian-portuguese.md)). Text a person reads is never written into a component: it is a message in `frontend/src/i18n/messages/<area>.ts`, with both languages side by side, read with `useT()` in a component or `t()` elsewhere. `npm run test` fails on a message missing from either language and on text left in a component.
+The interface is in English and Brazilian Portuguese. Text a person reads is never written into a component: it is a message in `frontend/src/i18n/messages/<area>.ts`, with both languages side by side, read with `useT()` in a component or `t()` elsewhere. `npm run test` fails on a message missing from either language and on text left in a component.
 
 Additional checks used by CI and packaging work:
 
