@@ -813,10 +813,6 @@ func (a *App) SteerChat(noteID int64, jobID, modelID, mode, message, selection s
 	if a.chat == nil {
 		return "", fmt.Errorf("chat service is not ready")
 	}
-	modelID, err := a.chatModelFor(mode, modelID)
-	if err != nil {
-		return "", err
-	}
 	return a.chat.StartSteer(context.Background(), noteID, jobID, modelID, mode, message, selection)
 }
 
@@ -841,10 +837,6 @@ func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
 func (a *App) SteerGeneralChat(jobID, modelID, mode, message string) (string, error) {
 	if a.generalchat == nil {
 		return "", fmt.Errorf("general chat service is not ready")
-	}
-	modelID, err := a.chatModelFor(mode, modelID)
-	if err != nil {
-		return "", err
 	}
 	return a.generalchat.StartSteer(context.Background(), jobID, modelID, mode, message)
 }
