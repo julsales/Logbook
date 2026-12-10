@@ -494,6 +494,10 @@ export function RestoreFromTrash(arg1) {
   return window['go']['main']['App']['RestoreFromTrash'](arg1);
 }
 
+export function RunningENEMGeneration(arg1) {
+  return window['go']['main']['App']['RunningENEMGeneration'](arg1);
+}
+
 export function SaveNoteSummary(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveNoteSummary'](arg1, arg2, arg3);
 }

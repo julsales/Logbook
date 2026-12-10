@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -121,13 +122,24 @@ type Service struct {
 	// does not load its generator next to the judge of the first. A channel,
 	// so that a job waiting for it can still be canceled.
 	judged chan struct{}
+
+	// running holds the job of each note generation in progress, so that
+	// starting it again joins that job instead of running a second one.
+	runningMu sync.Mutex
+	running   map[runKey]string
+}
+
+// runKey is one kind of generation ("derive" or "quiz") for one note.
+type runKey struct {
+	noteID int64
+	format string
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, dataset Dataset, generator derived.Generator, filter Filter, cards *flashcards.Service, quizService *quizzes.Service, logger *slog.Logger) *Service {
 	if filter == nil {
 		filter = Unfiltered{}
 	}
-	return &Service{workspaces: workspaces, notes: noteService, dataset: dataset, generator: generator, filter: filter, flashcards: cards, quizzes: quizService, logger: logger, judged: make(chan struct{}, 1)}
+	return &Service{workspaces: workspaces, notes: noteService, dataset: dataset, generator: generator, filter: filter, flashcards: cards, quizzes: quizService, logger: logger, judged: make(chan struct{}, 1), running: map[runKey]string{}}
 }
 
 func (s *Service) SetJobStarter(jobs JobStarter)                { s.jobs = jobs }
@@ -236,10 +248,12 @@ func (s *Service) storedQuestions() (int, error) {
 
 // StartGeneration derives questions for noteID with modelID in a background
 // job. Results arrive through EventGenerationDone / EventGenerationError.
+// While one is running for the note, it returns that job's id.
 func (s *Service) StartGeneration(noteID int64, modelID string) (string, error) {
 	return s.startNoteJob(noteID, modelID, "derive", func(ctx context.Context, id string, checking plan, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
 		done, _, err := s.generate(ctx, db, note, modelID, checking, emit)
 		if err != nil {
+			s.logFailure("derive", err)
 			s.emitEvent(EventGenerationError, GenerationError{JobID: id, NoteID: noteID, Message: publicMessage(err)})
 			return "", err
 		}
@@ -249,12 +263,28 @@ func (s *Service) StartGeneration(noteID int64, modelID string) (string, error) 
 	})
 }
 
+// RunningGeneration returns the id of the question generation running for
+// noteID, or "" when there is none, so a screen opened again shows it.
+func (s *Service) RunningGeneration(noteID int64) string {
+	s.runningMu.Lock()
+	defer s.runningMu.Unlock()
+	return s.running[runKey{noteID, "derive"}]
+}
+
 // startNoteJob checks what every ENEM generation needs (jobs, a valid model
 // id, the note, the installed ENEM model and the judge it needs) and runs run
-// in a background job with the job id and the workspace captured now.
+// in a background job with the job id and the workspace captured now. A
+// generation of the same kind already running for the note is returned
+// instead of starting another.
 func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ctx context.Context, id string, checking plan, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error)) (string, error) {
 	if s.jobs == nil {
 		return "", ErrNoJobs
+	}
+	key := runKey{noteID, format}
+	s.runningMu.Lock()
+	defer s.runningMu.Unlock()
+	if id, ok := s.running[key]; ok {
+		return id, nil
 	}
 	if err := ai.ValidateModelID(modelID); err != nil {
 		return "", err
@@ -285,13 +315,34 @@ func (s *Service) startNoteJob(noteID int64, modelID, format string, run func(ct
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
+		defer s.finishRun(key, id)
 		return run(ctx, id, checking, db, note, emit)
 	})
 	if err != nil {
 		return "", err
 	}
+	s.running[key] = jobID
 	idCh <- jobID
 	return jobID, nil
+}
+
+// logFailure records why a generation failed. The errors generate returns
+// carry no note text, prompt or reply, only fixed messages, model names and
+// status codes.
+func (s *Service) logFailure(format string, err error) {
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+	s.log("enem generation failed", "kind", format, "err", err.Error())
+}
+
+// finishRun forgets the job id of a generation that ended.
+func (s *Service) finishRun(key runKey, id string) {
+	s.runningMu.Lock()
+	defer s.runningMu.Unlock()
+	if s.running[key] == id {
+		delete(s.running, key)
+	}
 }
 
 // quizCandidates are the questions a generation served as multiple-choice
@@ -362,7 +413,10 @@ func (s *Service) retrieve(ctx context.Context, note notes.Note) ([]enem.Hit, er
 // checkAndServe writes every candidate, judges them all and serves one
 // question per base question.
 func (s *Service) checkAndServe(ctx context.Context, db *sql.DB, noteID int64, modelID string, checking plan, hits []enem.Hit, done *GenerationDone, candidates *quizCandidates, emit func(int, int, string)) error {
-	// A reply with a bad format counts as failed and yields nothing.
+	// A failed reply counts as failed. One the parser cannot read has no
+	// candidate, so its base question is served as it is (Best-of-N
+	// fallback); a model that did not answer serves nothing, so an outage
+	// is reported rather than hidden behind the originals.
 	var bases []derivation
 	for i, hit := range hits {
 		emit(i, len(hits), "deriving ENEM questions")
@@ -372,6 +426,12 @@ func (s *Service) checkAndServe(ctx context.Context, db *sql.DB, noteID int64, m
 		}
 		if !generation.FormatValid {
 			done.Failed++
+			if generation.ModelFailed() {
+				continue
+			}
+			if err := s.serveOriginal(db, noteID, hit.Question, nil, done, candidates); err != nil {
+				return err
+			}
 			continue
 		}
 		bases = append(bases, derivation{base: hit.Question, pairs: generation.Pairs})

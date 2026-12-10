@@ -1,5 +1,10 @@
 import {useCallback, useEffect, useState} from 'react';
-import {CancelOperation, SelectedChatModel, StartENEMGeneration} from '../../wailsjs/go/main/App';
+import {
+  CancelOperation,
+  RunningENEMGeneration,
+  SelectedChatModel,
+  StartENEMGeneration,
+} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {ENEM_GENERATION_DONE_EVENT, ENEM_GENERATION_ERROR_EVENT, loadDerivedQuestions} from './enemQuestions';
 import {t} from '../i18n';
@@ -14,7 +19,8 @@ export type ENEMGeneration = {
 /**
  * Generation state for a note's ENEM-derived questions. The Quiz tab owns it
  * rather than the ENEM section, because the section unmounts while a quiz is
- * running and a failure in that window must still reach the user.
+ * running and a failure in that window must still reach the user. The job
+ * outlives the tab, so a tab opened again asks whether one is running.
  */
 export function useENEMGeneration(noteId: number, onError?: (message: string) => void): ENEMGeneration {
   const [derivedCount, setDerivedCount] = useState(0);
@@ -26,9 +32,18 @@ export function useENEMGeneration(noteId: number, onError?: (message: string) =>
   }, [noteId]);
 
   useEffect(() => {
+    let current = true;
     setJob(null);
     void refresh();
-  }, [refresh]);
+    void Promise.resolve(RunningENEMGeneration(noteId))
+      .then((running) => {
+        if (current && running) setJob(running);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [noteId, refresh]);
 
   useEffect(() => {
     const offDone = onWailsEvent<{noteId?: number}>(ENEM_GENERATION_DONE_EVENT, (payload) => {

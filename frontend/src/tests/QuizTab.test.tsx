@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   listQuizAttempts: vi.fn(),
   listQuizzes: vi.fn(),
   quizGenerationStatus: vi.fn(),
+  runningENEMGeneration: vi.fn(),
   startENEMModelDownload: vi.fn(),
 }));
 
@@ -45,6 +46,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   QuizGenerationStatus: mocks.quizGenerationStatus,
   RenameQuiz: vi.fn(),
   ReorderQuizItems: vi.fn(),
+  RunningENEMGeneration: mocks.runningENEMGeneration,
   SelectedChatModel: vi.fn(async () => 'gemma3:4b'),
   StartENEMGeneration: mocks.startENEMGeneration,
   StartModelPull: mocks.startModelPull,
@@ -112,6 +114,7 @@ beforeEach(() => {
   mocks.enemJudgeStatus.mockResolvedValue({required: false});
   mocks.startModelPull.mockResolvedValue('job-judge');
   mocks.startENEMGeneration.mockResolvedValue('job-enem');
+  mocks.runningENEMGeneration.mockResolvedValue('');
   setENEMModel(false);
 });
 
@@ -185,6 +188,22 @@ describe('QuizTab', () => {
 
     await user.click(await screen.findByRole('button', {name: 'Quick quiz: fill in the blanks'}));
     expect(onRun).toHaveBeenCalledWith({kind: 'offline'});
+  });
+});
+
+describe('QuizTab ENEM generation', () => {
+  it('shows a generation still running when the tab opens again', async () => {
+    setENEMModel(true);
+    mocks.runningENEMGeneration.mockResolvedValue('job-enem');
+    renderTab();
+
+    const generating = await screen.findByRole('button', {name: 'Generating…'});
+    expect(generating).toBeDisabled();
+    expect(mocks.runningENEMGeneration).toHaveBeenCalledWith(41);
+    expect(screen.queryByRole('button', {name: 'Generate from ENEM questions'})).not.toBeInTheDocument();
+
+    act(() => emitWailsEvent('enem:generation:done', {noteId: 41}));
+    expect(await screen.findByRole('button', {name: 'Generate from ENEM questions'})).toBeEnabled();
   });
 });
 

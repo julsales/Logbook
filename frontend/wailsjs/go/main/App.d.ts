@@ -269,6 +269,8 @@ export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
 export function RestoreFromTrash(arg1:Array<number>):Promise<Array<trash.Restored>>;
 
+export function RunningENEMGeneration(arg1:number):Promise<string>;
+
 export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
 
 export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;

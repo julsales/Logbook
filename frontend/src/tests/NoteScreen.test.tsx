@@ -39,6 +39,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ReorderFlashcards: vi.fn(),
   RestoreCachedCopy: vi.fn(),
   SelectedChatModel: vi.fn(async () => 'gemma3:4b'),
+  RunningENEMGeneration: vi.fn(async () => ''),
   StartENEMGeneration: vi.fn(),
   StartENEMQuiz: vi.fn(),
   StartExport: mocks.startExport,

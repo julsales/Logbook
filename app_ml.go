@@ -97,6 +97,12 @@ func (a *App) StartENEMGeneration(noteID int64, modelID string) (string, error) 
 	return a.enemStudy.StartGeneration(noteID, modelID)
 }
 
+// RunningENEMGeneration returns the job id of the ENEM question generation
+// running for the note, or "" when there is none.
+func (a *App) RunningENEMGeneration(noteID int64) string {
+	return a.enemStudy.RunningGeneration(noteID)
+}
+
 func (a *App) ListENEMDerivedQuestions(noteID int64) ([]enemstudy.DerivedQuestion, error) {
 	return a.enemStudy.ListUsable(noteID)
 }

@@ -205,6 +205,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   UpdateFlashcard: mocks.updateFlashcard,
   DeleteFlashcard: mocks.deleteFlashcard,
   ReorderFlashcards: mocks.reorderFlashcards,
+  RunningENEMGeneration: vi.fn(async () => ''),
   SubmitQuizAnswer: mocks.submitQuizAnswer,
   CompleteQuiz: mocks.completeQuiz,
   ConfirmChatFlashcards: mocks.confirmChatFlashcards,
