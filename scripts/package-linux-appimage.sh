@@ -167,6 +167,42 @@ copy_webkit_helpers() {
 }
 copy_webkit_helpers
 
+# Release builds of WebKitGTK ignore WEBKIT_EXEC_PATH: libwebkit2gtk starts
+# WebKitWebProcess and the other helpers, and loads the injected bundle,
+# from the absolute directory it was compiled with. On a host that has its
+# own WebKitGTK, that runs the host's helpers (another WebKit version)
+# against the bundled library, and they abort. Rewrite the directory, in
+# place and at the same length, to ././…/webkit2gtk-4.1; the AppRun hook
+# changes to usr/lib, where the bundled helpers are.
+relocate_webkit_helpers() {
+  local lib="$APPDIR/usr/lib/libwebkit2gtk-4.1.so.0"
+  if [[ ! -f "$lib" ]]; then
+    echo "error: $lib missing; cannot point WebKit at the bundled helpers" >&2
+    return 1
+  fi
+  python3 -I - "$lib" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as fh:
+    data = fh.read()
+prefixes = [b"/usr/lib/x86_64-linux-gnu/", b"/usr/lib64/", b"/usr/lib/"]
+for prefix in prefixes:
+    old = prefix + b"webkit2gtk-4.1"
+    if old in data:
+        break
+else:
+    raise SystemExit("error: no compiled-in webkit2gtk-4.1 helper directory found")
+pad = b"./" * (len(prefix) // 2) + b"/" * (len(prefix) % 2)
+new = pad + b"webkit2gtk-4.1"
+assert len(new) == len(old)
+count = data.count(old)
+with open(path, "wb") as fh:
+    fh.write(data.replace(old, new))
+print(f"relocated {count} WebKit helper path(s): {old.decode()} -> {new.decode()}")
+PY
+}
+
 copy_soname() {
   local so="$1"
   local dest="$APPDIR/usr/lib/$so"
@@ -357,6 +393,7 @@ fi
 
 # Re-copy helpers after linuxdeploy in case the plugin pruned them.
 copy_webkit_helpers
+relocate_webkit_helpers
 copy_font_stack
 bundle_ldd_deps
 require_bundled \
