@@ -9,7 +9,7 @@ import {
 } from '../../../wailsjs/go/main/App';
 import {quizzes} from '../../../wailsjs/go/models';
 import {t as translate, useT} from '../../i18n';
-import {errorMessage, itemInput, itemTypeLabel, normalizeQuiz} from '../../lib/quiz';
+import {errorMessage, itemInput, itemTypeLabel, normalizeQuiz, questionOriginLabel} from '../../lib/quiz';
 import type {Quiz, QuizItem, QuizItemDraft} from '../../lib/quiz';
 import {Icon} from '../ui/Icon';
 import {LineField} from '../ui/LineField';
@@ -201,54 +201,60 @@ export function QuizEditor({quizId, onBack, onStart, onDelete, onError}: QuizEdi
         </p>
         {items.length > 0 ? (
           <ol className="lb-qzl lb-qel">
-            {items.map((item, index) => (
-              <li key={item.id}>
-                <div className="lb-qzt">
-                  <b>{item.prompt}</b>
-                  <span className="lb-lbl">{itemSummary(item)}</span>
-                </div>
-                <div className="lb-qza">
-                  <button
-                    className="lb-ib"
-                    type="button"
-                    aria-label={t('quiz.moveQuestionUp', {index: index + 1})}
-                    title={t('quiz.moveUp')}
-                    disabled={index === 0}
-                    onClick={() => void move(item.id, -1)}
-                  >
-                    <Icon name="arrowUp" small />
-                  </button>
-                  <button
-                    className="lb-ib"
-                    type="button"
-                    aria-label={t('quiz.moveQuestionDown', {index: index + 1})}
-                    title={t('quiz.moveDown')}
-                    disabled={index === items.length - 1}
-                    onClick={() => void move(item.id, 1)}
-                  >
-                    <Icon name="arrowDown" small />
-                  </button>
-                  <button
-                    className="lb-ib"
-                    type="button"
-                    aria-label={t('quiz.editQuestion', {index: index + 1, prompt: item.prompt})}
-                    title={t('quiz.editQuestionTitle')}
-                    onClick={() => setEditing(item.id)}
-                  >
-                    <Icon name="pencil" small />
-                  </button>
-                  <button
-                    className="lb-ib del"
-                    type="button"
-                    aria-label={t('quiz.deleteQuestion', {index: index + 1, prompt: item.prompt})}
-                    title={t('quiz.deleteQuestionTitle')}
-                    onClick={() => void remove(item.id)}
-                  >
-                    <Icon name="trash" small />
-                  </button>
-                </div>
-              </li>
-            ))}
+            {items.map((item, index) => {
+              const origin = questionOriginLabel(item.origin);
+              return (
+                <li key={item.id}>
+                  <div className="lb-qzt">
+                    <b>{item.prompt}</b>
+                    <span className="lb-qmeta lb-lbl">
+                      <span>{itemSummary(item)}</span>
+                      {origin ? <span className="lb-fctag">{origin}</span> : null}
+                    </span>
+                  </div>
+                  <div className="lb-qza">
+                    <button
+                      className="lb-ib"
+                      type="button"
+                      aria-label={t('quiz.moveQuestionUp', {index: index + 1})}
+                      title={t('quiz.moveUp')}
+                      disabled={index === 0}
+                      onClick={() => void move(item.id, -1)}
+                    >
+                      <Icon name="arrowUp" small />
+                    </button>
+                    <button
+                      className="lb-ib"
+                      type="button"
+                      aria-label={t('quiz.moveQuestionDown', {index: index + 1})}
+                      title={t('quiz.moveDown')}
+                      disabled={index === items.length - 1}
+                      onClick={() => void move(item.id, 1)}
+                    >
+                      <Icon name="arrowDown" small />
+                    </button>
+                    <button
+                      className="lb-ib"
+                      type="button"
+                      aria-label={t('quiz.editQuestion', {index: index + 1, prompt: item.prompt})}
+                      title={t('quiz.editQuestionTitle')}
+                      onClick={() => setEditing(item.id)}
+                    >
+                      <Icon name="pencil" small />
+                    </button>
+                    <button
+                      className="lb-ib del"
+                      type="button"
+                      aria-label={t('quiz.deleteQuestion', {index: index + 1, prompt: item.prompt})}
+                      title={t('quiz.deleteQuestionTitle')}
+                      onClick={() => void remove(item.id)}
+                    >
+                      <Icon name="trash" small />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ol>
         ) : null}
         {quiz ? (

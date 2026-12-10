@@ -287,4 +287,62 @@ describe('QuizRun results and failures', () => {
     expect(screen.queryByText('Energy')).not.toBeInTheDocument();
     expect(mocks.startQuizAttempt).not.toHaveBeenCalled();
   });
+
+  it('labels ENEM questions as Original ENEM or Generated while answering and in results', async () => {
+    const user = userEvent.setup();
+    mocks.startQuizAttempt.mockResolvedValue({
+      attempt: {id: 30, quizId: 9, noteId: 1, score: 0, total: 2},
+      questions: [
+        {
+          id: 61,
+          attemptId: 30,
+          type: 'multiple_choice',
+          prompt: 'Qual processo libera O2?',
+          alternatives: ALTERNATIVES,
+          area: 'natureza',
+          origin: 'enem',
+          sortOrder: 0,
+        },
+        {
+          id: 62,
+          attemptId: 30,
+          type: 'multiple_choice',
+          prompt: 'Onde ocorre a fotossíntese?',
+          alternatives: ALTERNATIVES,
+          area: 'natureza',
+          origin: 'generated',
+          sortOrder: 1,
+        },
+      ],
+    });
+    mocks.completeQuiz.mockResolvedValue({
+      id: 30,
+      quizId: 9,
+      noteId: 1,
+      score: 2,
+      total: 2,
+      completedAt: '2026-11-03T10:00:00Z',
+      questions: [
+        {...checkedChoice(0), id: 61, prompt: 'Qual processo libera O2?', area: 'natureza', origin: 'enem'},
+        {...checkedChoice(0), id: 62, prompt: 'Onde ocorre a fotossíntese?', area: 'natureza', origin: 'generated'},
+      ],
+    });
+
+    render(<QuizRun noteId={1} source={{kind: 'quiz', quizId: 9}} />);
+    expect(await screen.findByText('Qual processo libera O2?')).toBeInTheDocument();
+    expect(screen.getByText('Original ENEM')).toBeInTheDocument();
+
+    await user.keyboard('a{Enter}');
+    await screen.findByRole('button', {name: 'Next question'});
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByText('Onde ocorre a fotossíntese?')).toBeInTheDocument();
+    expect(screen.getByText('Generated')).toBeInTheDocument();
+
+    await user.keyboard('a{Enter}');
+    await user.click(await screen.findByRole('button', {name: 'See result'}));
+    const rows = within(await screen.findByRole('list', {name: 'Questions'})).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Original ENEM')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Generated')).toBeInTheDocument();
+  });
 });
