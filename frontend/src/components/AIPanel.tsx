@@ -370,7 +370,12 @@ export function AIPanel({
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         // An open menu or dialog inside the panel takes the first Esc.
-        if (quizSource !== null || enemQuiz.open || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+        if (
+          quizSource !== null ||
+          enemQuiz.open ||
+          panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')
+        )
+          return;
         onClose();
       }}
     >
