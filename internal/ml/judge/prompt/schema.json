@@ -1,0 +1,74 @@
+{
+  "type": "object",
+  "properties": {
+    "julgamentos": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "letra": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E"
+            ]
+          },
+          "correta": {
+            "type": "boolean"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "letra",
+          "correta",
+          "motivo"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "consistente_gabarito": {
+      "type": "boolean"
+    },
+    "mesmo_conteudo": {
+      "type": "boolean"
+    },
+    "independente": {
+      "type": "boolean"
+    },
+    "concorda_com_comando": {
+      "type": "boolean"
+    },
+    "mantem_a_area": {
+      "type": "boolean"
+    },
+    "qualidade": {
+      "type": "integer",
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
+    "motivo": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "julgamentos",
+    "consistente_gabarito",
+    "mesmo_conteudo",
+    "independente",
+    "concorda_com_comando",
+    "mantem_a_area",
+    "qualidade",
+    "motivo"
+  ],
+  "additionalProperties": false
+}

@@ -14,6 +14,8 @@ export type SocraticModelDownload = {
 
 const idle: SocraticModelDownload = {model: '', busy: false, percent: -1, error: ''};
 let state: SocraticModelDownload = idle;
+let jobID = '';
+let stopRequested = false;
 const subscribers = new Set<() => void>();
 let unsubscribeEvents: (() => void) | null = null;
 
@@ -34,12 +36,16 @@ function stopListening() {
 export async function startSocraticModelDownload(model: string) {
   if (state.busy || !model) return;
   stopListening();
+  jobID = '';
+  stopRequested = false;
   set({model, busy: true, percent: -1, error: ''});
   unsubscribeEvents = onWailsEvent<PullPayload>('model:pull', (payload) => {
     if (payload?.model !== model) return;
     const status = String(payload.status ?? '');
     if (status === 'done' || status === 'canceled' || status === 'error') {
       stopListening();
+      jobID = '';
+      stopRequested = false;
       set({
         ...idle,
         error: status === 'error' ? payload.message || t('ml.socraticDownloadFailed') : '',
@@ -50,16 +56,26 @@ export async function startSocraticModelDownload(model: string) {
     set({...state, percent: total > 0 ? Math.round((Number(payload.completed ?? 0) / total) * 100) : -1});
   });
   try {
-    await StartSocraticModelDownload();
+    const id = (await StartSocraticModelDownload()) || '';
+    if (!state.busy) return;
+    jobID = id;
+    if (stopRequested && jobID) {
+      void Promise.resolve(CancelModelPull(jobID)).catch(() => {});
+    }
   } catch (err) {
     stopListening();
+    jobID = '';
+    stopRequested = false;
     set({...idle, error: err instanceof Error ? err.message : t('ml.socraticDownloadFailedShort')});
   }
 }
 
 export function cancelSocraticModelDownload() {
   if (!state.busy) return;
-  void Promise.resolve(CancelModelPull(state.model)).catch(() => {});
+  stopRequested = true;
+  if (jobID) {
+    void Promise.resolve(CancelModelPull(jobID)).catch(() => {});
+  }
 }
 
 export function setSocraticModelError(error: string) {
@@ -69,6 +85,8 @@ export function setSocraticModelError(error: string) {
 /** Test hook: forget any download between tests. */
 export function resetSocraticModelDownload() {
   stopListening();
+  jobID = '';
+  stopRequested = false;
   state = idle;
 }
 

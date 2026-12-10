@@ -50,6 +50,9 @@ var modelContexts = map[string]modelContext{
 	"qwen2.5:3b":  {maxTokens: 32768, kvBytesPerToken: 2 * 36 * 2 * 128 * 2},
 	"llama3.1:8b": {maxTokens: 131072, kvBytesPerToken: 2 * 32 * 8 * 128 * 2},
 	"llama3.2:3b": {maxTokens: 131072, kvBytesPerToken: 2 * 28 * 8 * 128 * 2},
+	// Gemma 4 E4B uses 18 shared KV layers and sliding-window attention on 35 of 42 layers,
+	// leaving 4 global non-shared KV layers (2 KV heads x 512 dim x f16).
+	"gemma4:e4b":  {maxTokens: 131072, kvBytesPerToken: 2 * 4 * 2 * 512 * 2},
 	"gemma3:4b":   {maxTokens: 131072, kvBytesPerToken: 2 * 34 * 4 * 256 * 2},
 	"mistral:7b":  {maxTokens: 32768, kvBytesPerToken: 2 * 32 * 8 * 128 * 2},
 }

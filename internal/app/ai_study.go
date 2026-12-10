@@ -9,8 +9,9 @@ import (
 	"logbook/internal/summaries"
 )
 
-// AIRequestTimeout bounds the whole action, including Ollama preflight and body reads.
-const AIRequestTimeout = 2 * time.Minute
+// AIRequestTimeout bounds the whole action, including Ollama preflight, cold
+// model loads, and body reads. Matches quizgen's generationTimeout.
+const AIRequestTimeout = 4 * time.Minute
 
 // AIStudy coordinates the synchronous Wails results with cancellable workspace jobs.
 type AIStudy struct {

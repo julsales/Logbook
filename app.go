@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"logbook/internal/ai"
@@ -96,8 +95,9 @@ func newApp(logger *slog.Logger) *App {
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	language := ai.NewLanguageService(workspaces)
-	// Probing runs nvidia-smi, so the context window reads it once per run.
-	contextWindow := ai.NewContextService(workspaces, sync.OnceValue(ai.ProbeHardware))
+	// ProbeHardware coalesces and caches nvidia-smi probes once settled, while
+	// still retrying after a transient GPU wake-up failure.
+	contextWindow := ai.NewContextService(workspaces, ai.ProbeHardware)
 	usedModels := &ai.UsedModels{}
 	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved, ContextTokens: contextWindow.TokensFor, Used: usedModels}
 	aiCompleter := chat.ChatClientAdapter{Client: completer}
@@ -150,6 +150,7 @@ func newApp(logger *slog.Logger) *App {
 		trash:         trash.NewService(noteService, notebookService),
 		workspaces:    workspaces,
 	}
+	connectENEMJudges(enemStudy, completer, app.runtime, contextWindow.Hardware, logger)
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetTypedStudyTools(completer, studytoolsService)
 	chatService.SetEmit(func(event string, payload any) {
@@ -828,6 +829,10 @@ func (a *App) SteerChat(noteID int64, jobID, modelID, mode, message, selection s
 	if a.chat == nil {
 		return "", fmt.Errorf("chat service is not ready")
 	}
+	modelID, err := a.chatModelFor(mode, modelID)
+	if err != nil {
+		return "", err
+	}
 	return a.chat.StartSteer(context.Background(), noteID, jobID, modelID, mode, message, selection)
 }
 
@@ -852,6 +857,10 @@ func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
 func (a *App) SteerGeneralChat(jobID, modelID, mode, message string) (string, error) {
 	if a.generalchat == nil {
 		return "", fmt.Errorf("general chat service is not ready")
+	}
+	modelID, err := a.chatModelFor(mode, modelID)
+	if err != nil {
+		return "", err
 	}
 	return a.generalchat.StartSteer(context.Background(), jobID, modelID, mode, message)
 }

@@ -305,6 +305,32 @@ export namespace enemstudy {
 	        this.createdAt = source["createdAt"];
 	    }
 	}
+	export class JudgeStatus {
+	    required: boolean;
+	    model: string;
+	    installed: boolean;
+	    sizeGb: number;
+	    unchecked?: boolean;
+	    belowMinimum?: boolean;
+	    tooLarge?: string;
+	    memoryGb?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new JudgeStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.required = source["required"];
+	        this.model = source["model"];
+	        this.installed = source["installed"];
+	        this.sizeGb = source["sizeGb"];
+	        this.unchecked = source["unchecked"];
+	        this.belowMinimum = source["belowMinimum"];
+	        this.tooLarge = source["tooLarge"];
+	        this.memoryGb = source["memoryGb"];
+	    }
+	}
 	export class Status {
 	    published: boolean;
 	    installed: boolean;
