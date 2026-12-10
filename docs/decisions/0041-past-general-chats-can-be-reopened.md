@@ -1,6 +1,6 @@
 # 0041. Past general chats can be reopened
 
-- Status: Accepted
+- Status: Superseded by [0057](0057-general-chat-history-is-a-menu-and-an-all-conversations-page.md)
 - Date: 2026-12-02
 
 ## Context

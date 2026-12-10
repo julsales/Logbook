@@ -98,6 +98,24 @@ export function installStubs(scenario) {
     '',
     '`code` and a [link](https://example.com).',
   ].join('\n');
+  const conversations = () => [
+    {
+      id: 1,
+      title: 'Which of my notes explain where cell respiration happens?',
+      updatedAt: new Date().toISOString(),
+      messageCount: 2,
+      current: true,
+      snippet: '',
+    },
+    {
+      id: 2,
+      title: 'French Revolution causes',
+      updatedAt: '2026-11-01T10:00:00Z',
+      messageCount: 4,
+      current: false,
+      snippet: '',
+    },
+  ];
   const models = [
     {
       id: 'gemma3:4b',
@@ -484,15 +502,11 @@ export function installStubs(scenario) {
               ],
             },
           ],
-    ListGeneralChats: async () => [
-      {
-        id: 1,
-        title: 'Which of my notes explain where cell respiration happens?',
-        updatedAt: '2026-11-03T10:00:00Z',
-        current: true,
-      },
-      {id: 2, title: 'French Revolution causes', updatedAt: '2026-11-01T10:00:00Z', current: false},
-    ],
+    ListGeneralChats: async () => conversations(),
+    SearchGeneralChats: async () =>
+      conversations().map((entry) =>
+        entry.current ? entry : {...entry, snippet: '…the calling of the Estates General and the price of bread in 1789…'},
+      ),
     GetRAGStatus: async () => ({IndexedNotes: 6, PendingSources: 0}),
     OllamaReady: async () => scenario.ai !== false,
     OllamaVersionStatus: async () => ({checked: true, version: '0.12.0', minimum: '0.9.0', outdated: false}),

@@ -31,20 +31,6 @@ export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[va
 export const chatMessages =
   'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
 
-// Two-line options at this height show five whole choices, so the menu never
-// cuts a row in half and claims the list is longer than it can present.
-export const modelPickerMenu =
-  'absolute right-0 top-full z-50 mt-1 min-w-[18rem] max-w-[calc(100vw-32px)] overflow-hidden rounded-[6px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-3)]';
-
-// The list scrolls; the signpost below it does not, so it can never sit on top
-// of an option and make the menu look cut off.
-export const modelPickerList = 'model-picker-list m-0 max-h-80 list-none overflow-y-auto p-1';
-
-export const modelPickerOption =
-  'flex w-full flex-col items-start gap-0.5 rounded-[4px] border-0 bg-transparent px-2 py-1.5 text-left text-[0.875rem] text-[var(--text)] transition hover:bg-[var(--elevated)]';
-
-export const modelPickerOptionActive = 'bg-[var(--elevated)]';
-
 // The visible title of a Settings section, under the tabs.
 export const settingsSectionTitle = 'lb-h2 mb-6';
 

@@ -20,10 +20,14 @@ type Message struct {
 // Conversation is one general-chat thread in the conversation list.
 type Conversation struct {
 	ID int64 `json:"id"`
-	// Title is the start of the first user message, empty before one is sent.
+	// Title is the name the person gave the conversation, else the start of
+	// its first user message, empty before one is sent.
 	Title        string `json:"title"`
 	CreatedAt    string `json:"createdAt"`
 	UpdatedAt    string `json:"updatedAt"`
 	MessageCount int    `json:"messageCount"`
 	Current      bool   `json:"current"`
+	// Snippet is the message text a search matched, empty outside a search
+	// and when the title matched.
+	Snippet string `json:"snippet"`
 }
