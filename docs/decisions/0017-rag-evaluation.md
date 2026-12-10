@@ -1,6 +1,6 @@
 # 0017. RAG evaluation
 
-- Status: Accepted
+- Status: Superseded by [0063](0063-rag-retrieval-is-measured-with-queries-derived-from-their-source.md)
 - Date: 2026-10-25
 
 ## Context

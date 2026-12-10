@@ -23,8 +23,8 @@ The rule of thumb: if the code runs inside the app, or needs the app's code to r
 | Fine-tuning the Socratic model (QLoRA on Qwen3-1.7B) and exporting the GGUF | Logbook-ML `src/socratic/` | Training, in Python with PyTorch. |
 | Evaluating the Socratic model against the base `qwen3:1.7b` (RF10) | Logbook-ML `src/socratic/avaliacao.py` | It measures the model, not the app, by calling Ollama directly with the same message the app's Socratic mode sends. Its result goes into MLflow with the training. |
 | Socratic mode in the chat: the Socratic model when installed, otherwise the selected chat model with the current instruction | Logbook `internal/ml/socratic`, `internal/chat` and their tests | App behaviour. |
-| Evaluating the app's RAG and general chat (`rag-eval`) and timing it on a machine (`bench`) | Logbook `cmd/logbook-ml` | Uses the app's retrievers and chat service. Writes result files into Logbook-ML `data/`. |
-| Scoring the two humans' RAG answer sheets, and writing the demo plan B pack | Logbook-ML `src/rag/pontuar.py`, `src/geracao/geracao.py planb` | They only read result files ([ADR 0034](decisions/0034-rag-scoring-and-plan-b-pack-moved-to-logbook-ml.md)). |
+| Writing the RF08 query sets and evaluating the app's RAG and general chat (`rag-queries`, `rag-eval`), and timing it on a machine (`bench`) | Logbook `cmd/logbook-ml` | Uses the app's retrievers and chat service. Writes result files into Logbook-ML `data/`. |
+| The retrieval report, scoring the two humans' RAG answer sheets, and writing the demo plan B pack | Logbook-ML `src/rag/relatorio.py`, `src/rag/pontuar.py`, `src/geracao/geracao.py planb` | They only read result files ([ADR 0034](decisions/0034-rag-scoring-and-plan-b-pack-moved-to-logbook-ml.md)). |
 | MLflow experiments, Model Registry, promotion rules, the ML dashboard, the EDA notebook, the SBC report | Logbook-ML `src/mlflow/`, `app/`, `notebooks/`, `reports/` | They only read training reports and the result files above. |
 | ENEM dataset files, labelled data, frozen runs | Logbook-ML `data/` | Training data never comes into this repository. |
 
@@ -63,7 +63,7 @@ Models are only ever uploaded by Julia with her account. The step-by-step comman
 | --- | --- | --- |
 | ENEM model, with and without the classifier | Logbook-ML `src/enem/treino.py` | `data/enem-eval.json` |
 | Socratic model, with and without (RF10) | Logbook-ML `src/socratic/avaliacao.py` | `data/socratic-eval.json` and the blind rating sheet |
-| RAG and general chat of the app (RF08) | Logbook `cmd/logbook-ml rag-eval`, then Logbook-ML `src/rag/pontuar.py` ([`rag/README.md`](rag/README.md)) | `rag-report.json` in Logbook-ML `data/` |
+| RAG and general chat of the app (RF08) | Logbook `cmd/logbook-ml rag-queries` and `rag-eval`, then Logbook-ML `src/rag/relatorio.py` (retrieval) or `src/rag/pontuar.py` (human sheets) ([`rag/README.md`](rag/README.md)) | `rag-report.json` in Logbook-ML `data/` |
 | Speed on the minimum hardware (LOG-24) | Logbook `cmd/logbook-ml bench` | `bench.json` in Logbook-ML `data/` |
 
 Logbook-ML imports every one of these files into MLflow with `python3 src/mlflow/log_run.py <kind>`, and the dashboard and the report read them from there.
