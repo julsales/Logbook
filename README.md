@@ -1,4 +1,7 @@
-# Logbook
+<p align="center">
+  <img src="docs/logo.png" alt="" width="180">
+</p>
+<h1 align="center">Logbook</h1>
 
 Your paperlike study log. Import notes, keep them editable as Markdown, and turn them into local-first study loops.
 
