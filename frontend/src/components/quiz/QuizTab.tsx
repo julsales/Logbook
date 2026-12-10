@@ -13,8 +13,7 @@ import type {QuizAttempt, QuizItemType, QuizKind, QuizSummary} from '../../lib/q
 import {ENEMJudgeDialog} from '../../ml/ENEMJudgeDialog';
 import {enemJudgeBlock, type JudgeBlock} from '../../ml/enemJudge';
 import {forgetFinishedDownload} from '../../ml/enemJudgeDownload';
-import {ENEMQuizSection} from '../../ml/ENEMQuizSection';
-import {useENEMGeneration} from '../../ml/useENEMGeneration';
+import {MLBadge} from '../../ml/MLBadge';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
@@ -61,7 +60,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const reportError = useCallback((message: string) => onErrorRef.current?.(message), []);
-  const enemGeneration = useENEMGeneration(noteId, reportError);
 
   const refresh = useCallback(async () => {
     const requested = noteId;
@@ -222,6 +220,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
             <button className="lb-btn" type="button" disabled={checkingENEM} onClick={() => void createENEM()}>
               <Icon name="sparkle" small />
               {t('quiz.createEnemQuiz')}
+              <MLBadge />
             </button>
           </>
         ) : null}
@@ -301,11 +300,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
           <Icon name="bolt" small />
           {t('quiz.quickQuiz')}
         </button>
-        <ENEMQuizSection
-          generation={{...enemGeneration, generate: () => withJudge(() => void enemGeneration.generate())}}
-          loading={false}
-          onStartQuiz={() => onRun({kind: 'enem'})}
-        />
       </section>
 
       {attempts.length > 0 ? (

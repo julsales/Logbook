@@ -75,9 +75,6 @@ func TestStartingAGenerationTwiceForANoteJoinsTheRunningOne(t *testing.T) {
 		t.Fatalf("StartGeneration() error = %v", err)
 	}
 	<-completer.entered
-	if got := h.service.RunningGeneration(h.noteID); got != first {
-		t.Fatalf("RunningGeneration() = %q, want %q", got, first)
-	}
 	second, err := h.service.StartGeneration(h.noteID, "qwen3:1.7b")
 	if err != nil {
 		t.Fatalf("second StartGeneration() error = %v", err)
@@ -90,9 +87,6 @@ func TestStartingAGenerationTwiceForANoteJoinsTheRunningOne(t *testing.T) {
 	}
 	close(completer.release)
 	waitJob(t, jobs)
-	if got := h.service.RunningGeneration(h.noteID); got != "" {
-		t.Fatalf("RunningGeneration() after the job = %q, want none", got)
-	}
 }
 
 func TestAFinishedGenerationCanBeStartedAgain(t *testing.T) {

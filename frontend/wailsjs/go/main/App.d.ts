@@ -269,8 +269,6 @@ export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
 export function RestoreFromTrash(arg1:Array<number>):Promise<Array<trash.Restored>>;
 
-export function RunningENEMGeneration(arg1:number):Promise<string>;
-
 export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
 
 export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;
@@ -309,11 +307,7 @@ export function StartChatAction(arg1:number,arg2:string,arg3:string,arg4:string)
 
 export function StartChatQuiz(arg1:number,arg2:number):Promise<quizzes.StartResult>;
 
-export function StartENEMGeneration(arg1:number,arg2:string):Promise<string>;
-
 export function StartENEMModelDownload():Promise<string>;
-
-export function StartENEMQuiz(arg1:number):Promise<quizzes.StartResult>;
 
 export function StartExport(arg1:number,arg2:string):Promise<string>;
 

@@ -263,14 +263,6 @@ func (s *Service) StartGeneration(noteID int64, modelID string) (string, error) 
 	})
 }
 
-// RunningGeneration returns the id of the question generation running for
-// noteID, or "" when there is none, so a screen opened again shows it.
-func (s *Service) RunningGeneration(noteID int64) string {
-	s.runningMu.Lock()
-	defer s.runningMu.Unlock()
-	return s.running[runKey{noteID, "derive"}]
-}
-
 // startNoteJob checks what every ENEM generation needs (jobs, a valid model
 // id, the note, the installed ENEM model and the judge it needs) and runs run
 // in a background job with the job id and the workspace captured now. A

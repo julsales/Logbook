@@ -14,14 +14,12 @@ const mocks = vi.hoisted(() => ({
   deleteQuiz: vi.fn(),
   enemJudgeStatus: vi.fn(),
   startModelPull: vi.fn(),
-  startENEMGeneration: vi.fn(),
   enemModelStatus: vi.fn(),
   getQuiz: vi.fn(),
   listENEMDerivedQuestions: vi.fn(),
   listQuizAttempts: vi.fn(),
   listQuizzes: vi.fn(),
   quizGenerationStatus: vi.fn(),
-  runningENEMGeneration: vi.fn(),
   startENEMModelDownload: vi.fn(),
 }));
 
@@ -46,9 +44,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   QuizGenerationStatus: mocks.quizGenerationStatus,
   RenameQuiz: vi.fn(),
   ReorderQuizItems: vi.fn(),
-  RunningENEMGeneration: mocks.runningENEMGeneration,
   SelectedChatModel: vi.fn(async () => 'gemma3:4b'),
-  StartENEMGeneration: mocks.startENEMGeneration,
   StartModelPull: mocks.startModelPull,
   StartENEMModelDownload: mocks.startENEMModelDownload,
   UpdateQuizItem: vi.fn(),
@@ -113,8 +109,6 @@ beforeEach(() => {
   mocks.deleteQuiz.mockResolvedValue(undefined);
   mocks.enemJudgeStatus.mockResolvedValue({required: false});
   mocks.startModelPull.mockResolvedValue('job-judge');
-  mocks.startENEMGeneration.mockResolvedValue('job-enem');
-  mocks.runningENEMGeneration.mockResolvedValue('');
   setENEMModel(false);
 });
 
@@ -191,22 +185,6 @@ describe('QuizTab', () => {
   });
 });
 
-describe('QuizTab ENEM generation', () => {
-  it('shows a generation still running when the tab opens again', async () => {
-    setENEMModel(true);
-    mocks.runningENEMGeneration.mockResolvedValue('job-enem');
-    renderTab();
-
-    const generating = await screen.findByRole('button', {name: 'Generating…'});
-    expect(generating).toBeDisabled();
-    expect(mocks.runningENEMGeneration).toHaveBeenCalledWith(41);
-    expect(screen.queryByRole('button', {name: 'Generate from ENEM questions'})).not.toBeInTheDocument();
-
-    act(() => emitWailsEvent('enem:generation:done', {noteId: 41}));
-    expect(await screen.findByRole('button', {name: 'Generate from ENEM questions'})).toBeEnabled();
-  });
-});
-
 describe('QuizTab AI buttons', () => {
   it('asks the AI panel for a quiz on Create quiz', async () => {
     const user = userEvent.setup();
@@ -238,7 +216,7 @@ describe('QuizTab AI buttons', () => {
     const user = userEvent.setup();
     const {onGenerate} = renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
 
     await waitFor(() => expect(onGenerate).toHaveBeenCalledWith('enem'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -250,7 +228,7 @@ describe('QuizTab AI buttons', () => {
     const user = userEvent.setup();
     const {onGenerate} = renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
 
     const dialog = await screen.findByRole('dialog', {name: 'Download the judge model first'});
     expect(mocks.enemJudgeStatus).toHaveBeenCalledWith('gemma3:4b');
@@ -277,13 +255,13 @@ describe('QuizTab AI buttons', () => {
     mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
     const user = userEvent.setup();
     renderTab();
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
     await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
     act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'done'}));
     await user.click(await screen.findByRole('button', {name: 'Not now'}));
 
     // Removed in Settings since: the app reports it missing again.
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
 
     expect(await screen.findByRole('button', {name: 'Download llama3.1:8b'})).toBeInTheDocument();
   });
@@ -293,13 +271,13 @@ describe('QuizTab AI buttons', () => {
     mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
     const user = userEvent.setup();
     renderTab();
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
     await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
     await user.click(screen.getByRole('button', {name: 'Keep downloading in the background'}));
 
     // The student picked another chat model, which needs another judge.
     mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'qwen3:14b', sizeGb: 9.3});
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
     await user.click(await screen.findByRole('button', {name: 'Download qwen3:14b'}));
 
     expect(mocks.startModelPull).toHaveBeenLastCalledWith('qwen3:14b');
@@ -311,11 +289,11 @@ describe('QuizTab AI buttons', () => {
     mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
     const user = userEvent.setup();
     renderTab();
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
     await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
     await user.click(screen.getByRole('button', {name: 'Keep downloading in the background'}));
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
     const dialog = await screen.findByRole('dialog', {name: 'Download the judge model first'});
     act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'downloading', completed: 1, total: 2}));
     expect(within(dialog).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
@@ -331,7 +309,7 @@ describe('QuizTab AI buttons', () => {
     const user = userEvent.setup();
     const {onGenerate} = renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
 
     const dialog = await screen.findByRole('dialog', {name: 'Minimum requirements not met'});
     expect(dialog).toHaveTextContent(
@@ -357,7 +335,7 @@ describe('QuizTab AI buttons', () => {
     const user = userEvent.setup();
     renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
 
     const dialog = await screen.findByRole('dialog', {name: 'Minimum requirements not met'});
     expect(dialog).toHaveTextContent('qwen3:14b, which needs about 10.4 GB');
@@ -369,7 +347,7 @@ describe('QuizTab AI buttons', () => {
     const user = userEvent.setup();
     renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
 
     const dialog = await screen.findByRole('dialog', {name: 'New questions cannot be checked here'});
     expect(dialog).toHaveTextContent('This ENEM model cannot check questions written by gemma3:4b.');
@@ -378,23 +356,11 @@ describe('QuizTab AI buttons', () => {
     expect(dialog).not.toHaveTextContent('minimum requirements');
   });
 
-  it('asks for the judge model before generating from ENEM questions too', async () => {
-    setENEMModel(true);
-    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
-    const user = userEvent.setup();
-    renderTab();
-
-    await user.click(await screen.findByRole('button', {name: 'Generate from ENEM questions'}));
-
-    expect(await screen.findByRole('dialog', {name: 'Download the judge model first'})).toBeInTheDocument();
-    expect(mocks.startENEMGeneration).not.toHaveBeenCalled();
-  });
-
   it('explains the ENEM model and offers its download when it is missing', async () => {
     const user = userEvent.setup();
     const {onGenerate} = renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
 
     const dialog = await screen.findByRole('dialog', {name: 'Download the ENEM model first'});
     expect(onGenerate).not.toHaveBeenCalled();
@@ -431,7 +397,7 @@ describe('QuizTab AI buttons', () => {
       });
     });
     const ready = await screen.findByRole('dialog', {name: 'The ENEM model is ready'});
-    await user.click(within(ready).getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(within(ready).getByRole('button', {name: /^Create ENEM quiz/}));
     expect(onGenerate).toHaveBeenCalledWith('enem');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -441,7 +407,7 @@ describe('QuizTab AI buttons', () => {
     const user = userEvent.setup();
     renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', {name: 'Download ENEM model'})).toBeDisabled();
     expect(dialog).toHaveTextContent('not published yet');
@@ -452,7 +418,7 @@ describe('QuizTab AI buttons', () => {
     const user = userEvent.setup();
     renderTab();
 
-    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(screen.getByRole('button', {name: /^Create ENEM quiz/}));
     const dialog = await screen.findByRole('dialog');
     const download = within(dialog).getByRole('button', {name: 'Download ENEM model'});
     await waitFor(() => expect(download).toBeEnabled());
@@ -510,21 +476,6 @@ describe('QuizTab manual quizzes', () => {
 });
 
 describe('QuizTab ENEM questions', () => {
-  it('still starts the quiz of ENEM-derived questions when the model is installed', async () => {
-    setENEMModel(true);
-    mocks.listENEMDerivedQuestions.mockResolvedValue([
-      {id: 7, noteId: 41, question: 'Qual processo produz O2?', answer: 'Fotossíntese'},
-    ]);
-    const user = userEvent.setup();
-    const {onRun} = renderTab();
-
-    const enem = await screen.findByRole('region', {name: 'ENEM questions'});
-    const start = within(enem).getByRole('button', {name: 'ENEM questions'});
-    await waitFor(() => expect(start).toBeEnabled());
-    await user.click(start);
-    expect(onRun).toHaveBeenCalledWith({kind: 'enem'});
-  });
-
   it('hides that section without the ENEM model', async () => {
     renderTab();
     await screen.findByRole('region', {name: 'Quizzes'});
