@@ -120,6 +120,10 @@ func TestSubmitAnswer_asksTheJudgeOnlyWhenTheTextDoesNotSettleIt(t *testing.T) {
 		{name: "same value as a power of ten", expected: "1000", answer: "1e3", judge: fakeJudge{verdict: true}, correct: true, asked: true},
 		{name: "same value with leading zeros", expected: "7 dias", answer: "007 dias da semana", judge: fakeJudge{verdict: true}, correct: true, asked: true},
 		{name: "long numbers one apart", expected: "10000000000000000001", answer: "10000000000000000002", judge: fakeJudge{verdict: true}},
+		{name: "thousands separator PT-BR", expected: "1.000", answer: "1000", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "fraction equals decimal", expected: "1/2", answer: "0,5", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "percent equals decimal", expected: "50%", answer: "0,5", judge: fakeJudge{verdict: true}, correct: true, asked: true},
+		{name: "spaced minus sign", expected: "-5", answer: "- 5", judge: fakeJudge{verdict: true}, correct: true, asked: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

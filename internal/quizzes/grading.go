@@ -53,7 +53,11 @@ var (
 	}
 	// notationPattern finds an operator, a call such as f(x) or a leading bracket.
 	notationPattern = regexp.MustCompile(`[+*/^=<>×÷√]|[\p{L}\p{N}]['’]*\(|^\s*[(\[{]`)
-	numberPattern   = regexp.MustCompile(`(^-)?\d+(\.\d+)?(e[+-]?\d{1,2})?`)
+	numberPattern      = regexp.MustCompile(`(^-)?\d+(\.\d+)?(e[+-]?\d{1,2})?`)
+	fractionPattern    = regexp.MustCompile(`(-?\d+(?:\.\d+)?)\s*/\s*(-?\d+(?:\.\d+)?)`)
+	percentPattern     = regexp.MustCompile(`(-?\d+(?:\.\d+)?)%`)
+	thousandsPattern   = regexp.MustCompile(`\b\d{1,3}(?:[.,]\d{3})+\b`)
+	spacedMinusPattern = regexp.MustCompile(`(^|\s)-\s+(\d)`)
 )
 
 // grade checks a typed answer: the text comparison first and, only when it
@@ -86,9 +90,13 @@ func answersMatch(expected, actual string) bool {
 // expected ones, or the expected answer with a negation added or removed.
 func contradicts(expected, actual string) bool {
 	want, got := answerWords(expected), answerWords(actual)
-	wantNumbers, gotNumbers := numbers(want), numbers(got)
+	wantNumbers, gotNumbers := parsedNumbers(expected), parsedNumbers(actual)
 	if len(wantNumbers) > 0 && len(gotNumbers) > 0 && !slices.Equal(wantNumbers, gotNumbers) {
-		return true
+		// Allow the LLM judge to settle ambiguous thousands grouping ("1.000" vs "1000")
+		// when stripping grouping separators makes the numeric values match.
+		if !slices.Equal(parsedNumbers(stripThousands(expected)), parsedNumbers(stripThousands(actual))) {
+			return true
+		}
 	}
 	affirmedWant := slices.DeleteFunc(slices.Clone(want), isNegation)
 	affirmedGot := slices.DeleteFunc(slices.Clone(got), isNegation)
@@ -256,11 +264,39 @@ func oneLetterApart(short, long []rune) bool {
 
 func isNegation(word string) bool { return negations[word] }
 
-// numbers lists the values of the numbers of an answer ("5.0" is "5"), sorted,
-// so their order does not matter.
-func numbers(words []string) []string {
+func stripThousands(s string) string {
+	return thousandsPattern.ReplaceAllStringFunc(s, func(m string) string {
+		return strings.NewReplacer(".", "", ",", "").Replace(m)
+	})
+}
+
+// parsedNumbers extracts rational values from raw text, normalizing decimal
+// commas, spaced signs ("- 5"), fractions ("1/2") and percentages ("50%"),
+// sorted so order does not matter.
+func parsedNumbers(raw string) []string {
+	text := spacedMinusPattern.ReplaceAllString(strings.ToLower(raw), "${1}-${2}")
+	text = strings.Join(answerWords(text), " ")
 	var found []string
-	for _, word := range words {
+	hundred := big.NewRat(100, 1)
+	text = fractionPattern.ReplaceAllStringFunc(text, func(m string) string {
+		parts := fractionPattern.FindStringSubmatch(m)
+		num, ok1 := new(big.Rat).SetString(parts[1])
+		den, ok2 := new(big.Rat).SetString(parts[2])
+		if ok1 && ok2 && den.Sign() != 0 {
+			found = append(found, new(big.Rat).Quo(num, den).RatString())
+			return " "
+		}
+		return m
+	})
+	text = percentPattern.ReplaceAllStringFunc(text, func(m string) string {
+		parts := percentPattern.FindStringSubmatch(m)
+		if val, ok := new(big.Rat).SetString(parts[1]); ok {
+			found = append(found, new(big.Rat).Quo(val, hundred).RatString())
+			return " "
+		}
+		return m
+	})
+	for _, word := range strings.Fields(text) {
 		for _, number := range numberPattern.FindAllString(word, -1) {
 			if value, ok := new(big.Rat).SetString(number); ok {
 				number = value.RatString()
