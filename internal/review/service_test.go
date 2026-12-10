@@ -1,6 +1,7 @@
 package review
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -336,5 +337,150 @@ func TestCountDueByNoteSkipsCardsOfNotesInTheTrash(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Fatalf("CountDueByNote() = %v, want no card of a trashed note", got)
+	}
+}
+
+type fakeExclusions struct {
+	noteIDs []int64
+}
+
+func (f fakeExclusions) NotesOutOfReview() ([]int64, error) {
+	return f.noteIDs, nil
+}
+
+// excludedFixture has one due card in a note that stays in review and one in a
+// note left out of it, the left-out one being older.
+func excludedFixture(t *testing.T) (service *Service, kept int64, leftOut int64) {
+	t.Helper()
+	fixture := dbtest.NewWorkspace(t)
+	provider := staticWorkspaceProvider{workspace: fixture.Workspace}
+	service = NewService(provider)
+	noteService := notes.NewService(provider)
+
+	ids := make([]int64, 0, 2)
+	for _, title := range []string{"Left out", "Kept"} {
+		note, err := noteService.Create(title, "Body")
+		if err != nil {
+			t.Fatalf("Create() note error = %v", err)
+		}
+		flashcardID := insertFlashcard(t, fixture, note.ID, title, "Back")
+		if _, err := service.CreateForFlashcard(note.ID, flashcardID, fixture.DB()); err != nil {
+			t.Fatalf("CreateForFlashcard() error = %v", err)
+		}
+		ids = append(ids, note.ID)
+	}
+	service.LeaveOut(fakeExclusions{noteIDs: []int64{ids[0]}})
+	return service, ids[1], ids[0]
+}
+
+func TestListDueSkipsNotesLeftOutOfReviewBeforeTheLimit(t *testing.T) {
+	service, kept, _ := excludedFixture(t)
+
+	due, err := service.ListDue(1)
+	if err != nil {
+		t.Fatalf("ListDue() error = %v", err)
+	}
+	if len(due) != 1 || due[0].NoteID != kept {
+		t.Fatalf("due = %+v, want only the card of note %d", due, kept)
+	}
+}
+
+func TestCountDueByNoteSkipsNotesLeftOutOfReview(t *testing.T) {
+	service, kept, leftOut := excludedFixture(t)
+
+	counts, err := service.CountDueByNote()
+	if err != nil {
+		t.Fatalf("CountDueByNote() error = %v", err)
+	}
+	if counts[kept] != 1 || counts[leftOut] != 0 {
+		t.Fatalf("counts = %v, want only note %d", counts, kept)
+	}
+}
+
+func TestListDueForNotesStillReviewsANoteLeftOutWhenAskedFor(t *testing.T) {
+	service, _, leftOut := excludedFixture(t)
+
+	due, err := service.ListDueForNotes([]int64{leftOut}, 10)
+	if err != nil {
+		t.Fatalf("ListDueForNotes() error = %v", err)
+	}
+	if len(due) != 1 || due[0].NoteID != leftOut {
+		t.Fatalf("due = %+v, want the card of note %d", due, leftOut)
+	}
+}
+
+func TestLeavingANoteOutDropsItsCardsFromTheQueueAndCounts(t *testing.T) {
+	service, kept, other := excludedFixture(t)
+	service.LeaveOut(nil)
+
+	if err := service.SetNoteInReview(other, false); err != nil {
+		t.Fatalf("SetNoteInReview() error = %v", err)
+	}
+	choice, err := service.NoteChoice(other)
+	if err != nil || choice != (NoteChoice{InReview: false, NotebookInReview: true}) {
+		t.Fatalf("NoteChoice() = %+v, %v, want the note out of review", choice, err)
+	}
+	due, err := service.ListDue(10)
+	if err != nil {
+		t.Fatalf("ListDue() error = %v", err)
+	}
+	if len(due) != 1 || due[0].NoteID != kept {
+		t.Fatalf("due = %+v, want only the card of note %d", due, kept)
+	}
+	counts, err := service.CountDueByNote()
+	if err != nil {
+		t.Fatalf("CountDueByNote() error = %v", err)
+	}
+	if counts[kept] != 1 || counts[other] != 0 {
+		t.Fatalf("counts = %v, want only note %d", counts, kept)
+	}
+	scoped, err := service.ListDueForNotes([]int64{other}, 10)
+	if err != nil || len(scoped) != 1 {
+		t.Fatalf("ListDueForNotes() = %+v, %v, want the note's card", scoped, err)
+	}
+
+	if err := service.SetNoteInReview(other, true); err != nil {
+		t.Fatalf("SetNoteInReview() error = %v", err)
+	}
+	choice, err = service.NoteChoice(other)
+	if err != nil || choice != (NoteChoice{InReview: true, NotebookInReview: true}) {
+		t.Fatalf("NoteChoice() = %+v, %v, want the note in review", choice, err)
+	}
+	due, err = service.ListDue(10)
+	if err != nil || len(due) != 2 {
+		t.Fatalf("ListDue() = %+v, %v, want both cards", due, err)
+	}
+}
+
+func TestSetNoteInReviewRejectsAnUnknownNote(t *testing.T) {
+	service, _, _ := excludedFixture(t)
+
+	if err := service.SetNoteInReview(999999, false); !errors.Is(err, ErrNoteNotFound) {
+		t.Fatalf("SetNoteInReview() error = %v, want ErrNoteNotFound", err)
+	}
+}
+
+func TestNoteChoiceSaysWhenTheNotebookIsOutOfReview(t *testing.T) {
+	service, _, leftOut := excludedFixture(t)
+
+	choice, err := service.NoteChoice(leftOut)
+	if err != nil || choice != (NoteChoice{InReview: true, NotebookInReview: false}) {
+		t.Fatalf("NoteChoice() = %+v, %v, want the notebook out of review", choice, err)
+	}
+}
+
+func TestNotesLeftOutListsOnlyTheNotesTickedOffOneByOne(t *testing.T) {
+	service, _, other := excludedFixture(t)
+	service.LeaveOut(nil)
+
+	if got, err := service.NotesLeftOut(); err != nil || len(got) != 0 {
+		t.Fatalf("NotesLeftOut() = %v, %v, want none", got, err)
+	}
+	if err := service.SetNoteInReview(other, false); err != nil {
+		t.Fatalf("SetNoteInReview() error = %v", err)
+	}
+	got, err := service.NotesLeftOut()
+	if err != nil || len(got) != 1 || got[0] != other {
+		t.Fatalf("NotesLeftOut() = %v, %v, want [%d]", got, err, other)
 	}
 }

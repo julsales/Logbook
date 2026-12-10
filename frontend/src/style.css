@@ -5,21 +5,13 @@
 @import './styles/trash.css';
 @import './styles/note.css';
 @import './styles/study.css';
+@import './styles/chat.css';
 @import './styles/quiz.css';
 
 /* Machine strings: model IDs, file paths, JSON. Named so components do not
    repeat the font stack. */
 .machine-text {
   font-family: var(--mono);
-}
-
-/* A row meeting the edge of a scroll well should read as "more below" rather
-   than as a list that was cut off. */
-.model-picker-list {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent 100%);
-  /* Pad by the fade height so the gradient never lands on a whole row and makes
-     an available model look disabled. */
-  padding-bottom: 1.25rem;
 }
 
 /* A pull that has not reported a total yet must not paint a fixed fraction, or

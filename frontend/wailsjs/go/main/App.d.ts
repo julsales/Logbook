@@ -77,6 +77,8 @@ export function DeleteFlashcard(arg1:number):Promise<void>;
 
 export function DeleteFromTrashForever(arg1:Array<number>):Promise<number>;
 
+export function DeleteGeneralChat(arg1:number):Promise<void>;
+
 export function DeleteNoteSummary(arg1:number):Promise<void>;
 
 export function DeleteQuiz(arg1:number):Promise<void>;
@@ -177,6 +179,8 @@ export function ListNotebooks():Promise<Array<notebooks.Notebook>>;
 
 export function ListNotes():Promise<Array<notes.Summary>>;
 
+export function ListNotesOutOfReview():Promise<Array<number>>;
+
 export function ListOrphanMarkdown():Promise<Array<notes.OrphanMarkdown>>;
 
 export function ListQuizAttempts(arg1:number):Promise<Array<quizzes.Attempt>>;
@@ -202,6 +206,8 @@ export function MoveNoteToNotebook(arg1:number,arg2:string,arg3:string):Promise<
 export function MoveNotesToNotebook(arg1:Array<number>,arg2:string,arg3:string):Promise<notebooks.MoveBatch>;
 
 export function NewGeneralChat():Promise<void>;
+
+export function NoteReviewChoice(arg1:number):Promise<review.NoteChoice>;
 
 export function OllamaReady():Promise<boolean>;
 
@@ -249,6 +255,8 @@ export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 
 export function RemoveSocraticModel():Promise<void>;
 
+export function RenameGeneralChat(arg1:number,arg2:string):Promise<void>;
+
 export function RenameNotebook(arg1:string,arg2:string):Promise<notebooks.Notebook>;
 
 export function RenameQuiz(arg1:number,arg2:string):Promise<quizzes.Quiz>;
@@ -265,6 +273,8 @@ export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<sum
 
 export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;
 
+export function SearchGeneralChats(arg1:string):Promise<Array<generalchat.Conversation>>;
+
 export function SelectedChatModel():Promise<string>;
 
 export function SetAIContext(arg1:number):Promise<void>;
@@ -275,9 +285,13 @@ export function SetChatPreprompt(arg1:string):Promise<void>;
 
 export function SetInterfaceLanguage(arg1:string):Promise<void>;
 
+export function SetNoteInReview(arg1:number,arg2:boolean):Promise<void>;
+
 export function SetNotebookColor(arg1:string,arg2:string):Promise<void>;
 
 export function SetNotebookFavorite(arg1:string,arg2:boolean):Promise<void>;
+
+export function SetNotebookInReview(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetSelectedChatModel(arg1:string):Promise<void>;
 

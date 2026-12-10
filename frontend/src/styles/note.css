@@ -396,6 +396,24 @@
   }
 
   /* ---------- Flashcards ---------- */
+  .lb-fcrev {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .lb-fcrev input {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .lb-fcrev:has(input:disabled) {
+    color: var(--text2);
+    cursor: default;
+  }
   .lb-fctag {
     align-self: flex-start;
     max-width: 100%;

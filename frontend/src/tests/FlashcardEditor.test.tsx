@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   updateFlashcard: vi.fn(),
   deleteFlashcard: vi.fn(),
   reorderFlashcards: vi.fn(),
+  noteReviewChoice: vi.fn(),
+  setNoteInReview: vi.fn(),
 }));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
@@ -30,6 +32,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ListReviewHistory: mocks.listReviewHistory,
   ReorderFlashcards: mocks.reorderFlashcards,
   UpdateFlashcard: mocks.updateFlashcard,
+  NoteReviewChoice: mocks.noteReviewChoice,
+  SetNoteInReview: mocks.setNoteInReview,
 }));
 
 function deferred<T>() {
@@ -66,6 +70,35 @@ mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, quest
 mocks.confirmENEMFlashcards.mockResolvedValue([]);
 
 describe('FlashcardEditor', () => {
+  const oneCard = [{id: 1, noteId: 7, front: 'What is a chloroplast?', back: 'Organelle', sortOrder: 0}];
+
+  it('leaves the note out of review and puts it back', async () => {
+    const user = userEvent.setup();
+    mocks.listFlashcards.mockResolvedValue(oneCard);
+    mocks.noteReviewChoice.mockResolvedValue({inReview: true, notebookInReview: true});
+    mocks.setNoteInReview.mockResolvedValue(undefined);
+    render(<FlashcardEditor noteId={7} />);
+
+    const box = await screen.findByRole('checkbox', {name: 'Include this note in review'});
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(mocks.setNoteInReview).toHaveBeenCalledWith(7, false);
+    await waitFor(() => expect(box).not.toBeChecked());
+    await user.click(box);
+    expect(mocks.setNoteInReview).toHaveBeenLastCalledWith(7, true);
+  });
+
+  it('holds the choice of a note whose notebook is out of review, and says why', async () => {
+    mocks.listFlashcards.mockResolvedValue(oneCard);
+    mocks.noteReviewChoice.mockResolvedValue({inReview: true, notebookInReview: false});
+    render(<FlashcardEditor noteId={7} />);
+
+    const box = await screen.findByRole('checkbox', {name: 'Include this note in review'});
+    expect(box).not.toBeChecked();
+    expect(box).toBeDisabled();
+    expect(screen.getByText(/Its notebook is out of review\./)).toBeInTheDocument();
+  });
+
   it('shows each card as an index card with only its front', async () => {
     mocks.listFlashcards.mockResolvedValue([
       {id: 1, noteId: 7, front: 'What is a chloroplast?', back: 'Organelle', sortOrder: 0},

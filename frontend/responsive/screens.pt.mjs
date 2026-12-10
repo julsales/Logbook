@@ -234,6 +234,19 @@ export const SCREENS_PT = [
     ],
   },
   {
+    name: 'chat-all-conversations',
+    ...pt,
+    steps: [
+      ['button', 'Chat'],
+      ['button', 'Histórico'],
+      ['button', 'Todas as conversas'],
+    ],
+    visible: [
+      ['searchbox', 'Buscar conversas'],
+      ['button', 'Voltar ao chat'],
+    ],
+  },
+  {
     name: 'settings',
     ...pt,
     steps: [['button', 'Configurações']],

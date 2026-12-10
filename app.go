@@ -120,6 +120,7 @@ func newApp(logger *slog.Logger) *App {
 		appDataRoot = ""
 	}
 	notebookService := notebooks.NewService(workspaces, noteService)
+	reviewService.LeaveOut(notebookService)
 	app := &App{
 		language:      language,
 		contextWindow: contextWindow,
@@ -687,6 +688,21 @@ func (a *App) ListDueCardsForNotes(noteIDs []int64, limit int) ([]review.DueCard
 // CountDueCardsByNote counts the due cards of each note, however many there are.
 func (a *App) CountDueCardsByNote() (map[int64]int, error) {
 	return a.review.CountDueByNote()
+}
+
+// SetNoteInReview puts one note in or out of the flashcard review.
+func (a *App) SetNoteInReview(noteID int64, inReview bool) error {
+	return a.review.SetNoteInReview(noteID, inReview)
+}
+
+// ListNotesOutOfReview lists the notes left out of the review one by one.
+func (a *App) ListNotesOutOfReview() ([]int64, error) {
+	return a.review.NotesLeftOut()
+}
+
+// NoteReviewChoice says whether the note and its notebook are in the review.
+func (a *App) NoteReviewChoice(noteID int64) (review.NoteChoice, error) {
+	return a.review.NoteChoice(noteID)
 }
 
 func (a *App) RateCard(reviewItemID int64, rating string) (review.DueCard, error) {

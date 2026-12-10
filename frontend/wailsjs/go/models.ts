@@ -414,6 +414,7 @@ export namespace generalchat {
 	    updatedAt: string;
 	    messageCount: number;
 	    current: boolean;
+	    snippet: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Conversation(source);
@@ -427,6 +428,7 @@ export namespace generalchat {
 	        this.updatedAt = source["updatedAt"];
 	        this.messageCount = source["messageCount"];
 	        this.current = source["current"];
+	        this.snippet = source["snippet"];
 	    }
 	}
 	export class Message {
@@ -702,6 +704,7 @@ export namespace notebooks {
 	    favorite: boolean;
 	    favoritedAt: string;
 	    loose: boolean;
+	    outOfReview: boolean;
 	    noteCount: number;
 	    noteIds: number[];
 	    sections: Section[];
@@ -717,6 +720,7 @@ export namespace notebooks {
 	        this.favorite = source["favorite"];
 	        this.favoritedAt = source["favoritedAt"];
 	        this.loose = source["loose"];
+	        this.outOfReview = source["outOfReview"];
 	        this.noteCount = source["noteCount"];
 	        this.noteIds = source["noteIds"];
 	        this.sections = this.convertValues(source["sections"], Section);
@@ -1461,6 +1465,20 @@ export namespace review {
 	        this.result = source["result"];
 	        this.reviewedAt = source["reviewedAt"];
 	        this.area = source["area"];
+	    }
+	}
+	export class NoteChoice {
+	    inReview: boolean;
+	    notebookInReview: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new NoteChoice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.inReview = source["inReview"];
+	        this.notebookInReview = source["notebookInReview"];
 	    }
 	}
 	export class RatingPreview {

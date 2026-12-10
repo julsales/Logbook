@@ -48,7 +48,7 @@ func (run ragEvalRun) fingerprint() string {
 }
 
 func init() {
-	register("rag-eval", "evaluate both retrieval corpora and prepare two human rating sheets (RF08)", runRAGEval)
+	register("rag-eval", "evaluate both retrieval corpora and prepare the two human rating sheets (RF08)", runRAGEval)
 }
 
 func chunkKey(hit rag.Hit) string {
@@ -83,13 +83,15 @@ func (r *capturingRetriever) Retrieve(ctx context.Context, query string, limit i
 func runRAGEval(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("rag-eval", flag.ContinueOnError)
 	wsPath := workspaceFlag(fs)
-	enemPath := fs.String("enem-queries", "docs/rag/enem-queries.template.jsonl", "human relevance JSONL (40 queries)")
-	chatPath := fs.String("chat-queries", "docs/rag/chat-queries.template.jsonl", "human relevance JSONL (20 queries)")
+	enemPath := fs.String("enem-queries", "docs/rag/enem-queries.template.jsonl", "labelled query JSONL (40 queries), from rag-queries or human review")
+	chatPath := fs.String("chat-queries", "docs/rag/chat-queries.template.jsonl", "labelled query JSONL (20 queries), from rag-queries or human review")
 	out := fs.String("out", mlData("rag-eval"), "new output directory; never overwritten")
 	prepare := fs.Bool("prepare", false, "export corpus inventory and unjudged queries without calling the model")
 	model := fs.String("model", "qwen3:1.7b", "installed chat model; never downloaded")
 	revision := fs.String("revision", "", "tested Git commit for the experiment")
 	corpusKind := fs.String("corpus-kind", "", "real, synthetic, or mixed")
+	retrievalOnly := fs.Bool("retrieval-only", false, "measure Hit@8 and MRR only: no answers and no human sheets")
+	enemOnly := fs.Bool("enem-only", false, "measure the ENEM retriever alone, with no chat corpus (needs -retrieval-only)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -97,19 +99,29 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	chatCases, err := readEvalJSONL[rageval.Case](*chatPath)
-	if err != nil {
-		return err
+	var chatCases []rageval.Case
+	wantChat := 0
+	if *enemOnly {
+		if *prepare || !*retrievalOnly {
+			return errors.New("-enem-only measures retrieval only: add -retrieval-only")
+		}
+	} else {
+		wantChat = chatQueries
+		if chatCases, err = readEvalJSONL[rageval.Case](*chatPath); err != nil {
+			return err
+		}
 	}
-	if len(enemCases) != 40 || len(chatCases) != 20 {
+	if len(enemCases) != 40 || len(chatCases) != wantChat {
 		return errors.New("RF08 requires exactly 40 ENEM queries and 20 general-chat queries")
 	}
 	if !*prepare {
 		if err := rageval.ValidateCases(enemCases); err != nil {
 			return err
 		}
-		if err := rageval.ValidateCases(chatCases); err != nil {
-			return err
+		if !*enemOnly {
+			if err := rageval.ValidateCases(chatCases); err != nil {
+				return err
+			}
 		}
 		if *revision == "" {
 			return errors.New("-revision must identify the tested Git commit")
@@ -117,8 +129,10 @@ func runRAGEval(args []string, stdout io.Writer) error {
 		if *corpusKind != "real" && *corpusKind != "synthetic" && *corpusKind != "mixed" {
 			return errors.New("-corpus-kind must mark real, synthetic, or mixed sources")
 		}
-		if err := ai.ValidateModelID(*model); err != nil {
-			return err
+		if !*retrievalOnly {
+			if err := ai.ValidateModelID(*model); err != nil {
+				return err
+			}
 		}
 	}
 	ws, err := openExperimentWorkspace(*wsPath)
@@ -131,27 +145,14 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	enemService := enem.NewService(provider, client, nil)
 	ragService := rag.NewService(provider, nil)
 	ragService.SetEmbedder(client)
-	questions, err := enemService.EvaluationCorpus()
+	questions, chunks, corpora, err := evaluationCorpora(enemService, ragService, !*enemOnly)
 	if err != nil {
 		return err
-	}
-	chunks, err := ragService.EvaluationCorpus()
-	if err != nil {
-		return err
-	}
-	if len(questions) == 0 || len(chunks) == 0 {
-		return errors.New("import, index and embed both experiment corpora before evaluation")
 	}
 	identities := map[int64]string{}
 	for _, chunk := range chunks {
 		identities[chunk.ChunkID] = chunkKey(chunk)
 	}
-	var questionContent []string
-	for _, q := range questions {
-		raw, _ := json.Marshal(q)
-		questionContent = append(questionContent, string(raw))
-	}
-	corpora := map[string]string{"enem": rageval.Fingerprint(questionContent), "chat": rageval.Fingerprint(chunkKeys(chunks))}
 	if *prepare {
 		return prepareRAGAnnotation(*out, enemCases, chatCases, questions, chunks, corpora, stdout)
 	}
@@ -167,23 +168,20 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	run := ragEvalRun{Revision: *revision, RanAt: time.Now().UTC().Format(time.RFC3339), EmbedModel: ai.EmbedModel, ChatModel: *model, CorpusKind: *corpusKind, CitationProtocol: citationProtocol, Corpora: corpora}
-	// RF01 can be evaluated before #104 merges. When the language-aware client
-	// is present, use its shared builder and freeze the preference for this run.
-	if configured, ok := any(client).(interface{ ConfigureOutputLanguage(*sql.DB) (string, error) }); ok {
-		run.OutputLanguage, err = configured.ConfigureOutputLanguage(ws.DB())
-		if err != nil {
+	run := ragEvalRun{Revision: *revision, RanAt: time.Now().UTC().Format(time.RFC3339), EmbedModel: ai.EmbedModel, CorpusKind: *corpusKind, Corpora: corpora, Answers: []rageval.Answer{}}
+	run.CorpusSizes = map[string]int{"enem": len(questions)}
+	if !*enemOnly {
+		run.CorpusSizes["chat"] = len(chunks)
+	}
+	raw, _ := json.Marshal(struct{ ENEM, Chat []rageval.Case }{enemCases, chatCases})
+	run.QueryFingerprint = rageval.Fingerprint([]string{string(raw)})
+	// The chat configuration only changes the answers, so a retrieval-only run
+	// records none of it.
+	if !*retrievalOnly {
+		if err := snapshotChatConfiguration(&run, ws.DB(), client, *model); err != nil {
 			return err
 		}
 	}
-	run.CorpusSizes = map[string]int{"enem": len(questions), "chat": len(chunks)}
-	raw, _ := json.Marshal(struct{ ENEM, Chat []rageval.Case }{enemCases, chatCases})
-	run.QueryFingerprint = rageval.Fingerprint([]string{string(raw)})
-	var preprompt string
-	if err := ws.DB().QueryRow(`SELECT value FROM settings WHERE key='chat.preprompt'`).Scan(&preprompt); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return errors.New("cannot snapshot chat configuration")
-	}
-	run.PrepromptFingerprint = rageval.Fingerprint([]string{preprompt})
 	run.ENEM, err = rageval.Evaluate(ctx, enemCases, questionKeys(questions), func(ctx context.Context, query string) ([]string, error) {
 		hits, err := enemService.RetrieveRanking(ctx, query, enem.Filter{})
 		ids := make([]string, 0, len(hits))
@@ -195,25 +193,37 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	run.Chat, err = rageval.Evaluate(ctx, chatCases, chunkKeys(chunks), func(ctx context.Context, query string) ([]string, error) {
-		hits, err := ragService.RetrieveRanking(ctx, query)
+	if !*enemOnly {
+		run.Chat, err = rageval.Evaluate(ctx, chatCases, chunkKeys(chunks), func(ctx context.Context, query string) ([]string, error) {
+			hits, err := ragService.RetrieveRanking(ctx, query)
+			if err != nil {
+				return nil, err
+			}
+			return retrievedChunkKeys(hits, identities)
+		})
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return retrievedChunkKeys(hits, identities)
-	})
-	if err != nil {
-		return err
 	}
-	run.Answers, err = generateRAGAnswers(ctx, provider, ragService, client, *model, chatCases, identities)
-	if err != nil {
-		return err
+	if !*retrievalOnly {
+		run.Answers, err = generateRAGAnswers(ctx, provider, ragService, client, *model, chatCases, identities)
+		if err != nil {
+			return err
+		}
 	}
 	run.ID = run.fingerprint()
 	if err := newEvalDirectory(*out); err != nil {
 		return err
 	}
 	if err := writeEvalJSON(filepath.Join(*out, "run.json"), run); err != nil {
+		return err
+	}
+	if *retrievalOnly {
+		chat := "not measured"
+		if !*enemOnly {
+			chat = fmt.Sprintf("Hit@8=%.4f MRR=%.4f", run.Chat.HitAt8, run.Chat.MRR)
+		}
+		_, err = fmt.Fprintf(stdout, "Run %s: ENEM Hit@8=%.4f MRR=%.4f; chat %s. Retrieval only.\n", run.ID, run.ENEM.HitAt8, run.ENEM.MRR, chat)
 		return err
 	}
 	for _, rater := range []string{"rater-a", "rater-b"} {
@@ -223,6 +233,55 @@ func runRAGEval(args []string, stdout io.Writer) error {
 	}
 	_, err = fmt.Fprintf(stdout, "Run %s: ENEM Hit@8=%.4f MRR=%.4f; chat Hit@8=%.4f MRR=%.4f. Human judgment pending (%d answers).\n", run.ID, run.ENEM.HitAt8, run.ENEM.MRR, run.Chat.HitAt8, run.Chat.MRR, len(run.Answers))
 	return err
+}
+
+// evaluationCorpora is the frozen inventory both query sets are labelled
+// against, with the fingerprint of each corpus.
+// Without needChat the chat corpus is left out: it is neither read nor
+// fingerprinted.
+func evaluationCorpora(enemService *enem.Service, ragService *rag.Service, needChat bool) ([]enem.Question, []rag.Hit, map[string]string, error) {
+	questions, err := enemService.EvaluationCorpus()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var chunks []rag.Hit
+	if needChat {
+		if chunks, err = ragService.EvaluationCorpus(); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if len(questions) == 0 || (needChat && len(chunks) == 0) {
+		return nil, nil, nil, errors.New("import, index and embed both experiment corpora before evaluation")
+	}
+	var questionContent []string
+	for _, q := range questions {
+		raw, _ := json.Marshal(q)
+		questionContent = append(questionContent, string(raw))
+	}
+	corpora := map[string]string{"enem": rageval.Fingerprint(questionContent)}
+	if needChat {
+		corpora["chat"] = rageval.Fingerprint(chunkKeys(chunks))
+	}
+	return questions, chunks, corpora, nil
+}
+
+func snapshotChatConfiguration(run *ragEvalRun, db *sql.DB, client *ai.ChatClient, model string) error {
+	run.ChatModel, run.CitationProtocol = model, citationProtocol
+	// RF01 can be evaluated before #104 merges. When the language-aware client
+	// is present, use its shared builder and freeze the preference for this run.
+	if configured, ok := any(client).(interface{ ConfigureOutputLanguage(*sql.DB) (string, error) }); ok {
+		language, err := configured.ConfigureOutputLanguage(db)
+		if err != nil {
+			return err
+		}
+		run.OutputLanguage = language
+	}
+	var preprompt string
+	if err := db.QueryRow(`SELECT value FROM settings WHERE key='chat.preprompt'`).Scan(&preprompt); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return errors.New("cannot snapshot chat configuration")
+	}
+	run.PrepromptFingerprint = rageval.Fingerprint([]string{preprompt})
+	return nil
 }
 
 func retrievedChunkKeys(hits []rag.Hit, identities map[int64]string) ([]string, error) {
@@ -287,12 +346,16 @@ func prepareRAGAnnotation(out string, enemCases, chatCases []rageval.Case, quest
 		enemCases[i].Relevant = nil
 		enemCases[i].Reviewed = false
 		enemCases[i].JudgedBy = ""
+		enemCases[i].RelevanceBasis = ""
+		enemCases[i].QueryModel = ""
 	}
 	for i := range chatCases {
 		chatCases[i].Corpus = corpora["chat"]
 		chatCases[i].Relevant = nil
 		chatCases[i].Reviewed = false
 		chatCases[i].JudgedBy = ""
+		chatCases[i].RelevanceBasis = ""
+		chatCases[i].QueryModel = ""
 	}
 	if err := writeEvalJSONL(filepath.Join(out, "enem-queries.jsonl"), enemCases); err != nil {
 		return err
