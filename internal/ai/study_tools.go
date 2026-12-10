@@ -41,6 +41,8 @@ type studyToolChatRequest struct {
 	Tools    []studyToolDefinition   `json:"tools,omitempty"`
 	Format   any                     `json:"format,omitempty"`
 	Options  studyToolOptions        `json:"options"`
+	// Think, when set, turns reasoning on or off.
+	Think *bool `json:"think,omitempty"`
 	// KeepAlive and NumCtx match text chat, so switching between chat and study
 	// tools neither reloads the model nor shortens how long it stays loaded.
 	KeepAlive string `json:"keep_alive,omitempty"`
@@ -49,6 +51,7 @@ type studyToolChatRequest struct {
 type studyToolOptions struct {
 	Temperature float64 `json:"temperature"`
 	NumCtx      int     `json:"num_ctx"`
+	NumPredict  int     `json:"num_predict,omitempty"`
 }
 
 type studyToolDefinition struct {
@@ -65,6 +68,7 @@ type studyToolFunctionSchema struct {
 type studyToolChatResponse struct {
 	Message struct {
 		Content   string `json:"content"`
+		Thinking  string `json:"thinking"`
 		ToolCalls []struct {
 			Function struct {
 				Name      string          `json:"name"`

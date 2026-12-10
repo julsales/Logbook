@@ -3,13 +3,18 @@ import {act, cleanup, render, screen, waitFor, within} from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {QuizTab} from '../components/quiz/QuizTab';
+import {resetJudgeDownload} from '../ml/enemJudgeDownload';
 import {resetENEMModelDownload} from '../ml/enemModelDownload';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
 const mocks = vi.hoisted(() => ({
   cancelOperation: vi.fn(),
+  cancelModelPull: vi.fn(),
   createQuiz: vi.fn(),
   deleteQuiz: vi.fn(),
+  enemJudgeStatus: vi.fn(),
+  startModelPull: vi.fn(),
+  startENEMGeneration: vi.fn(),
   enemModelStatus: vi.fn(),
   getQuiz: vi.fn(),
   listENEMDerivedQuestions: vi.fn(),
@@ -26,10 +31,12 @@ vi.mock('../lib/wailsEvents', async () => {
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   AddQuizItem: vi.fn(),
+  CancelModelPull: mocks.cancelModelPull,
   CancelOperation: mocks.cancelOperation,
   CreateQuiz: mocks.createQuiz,
   DeleteQuiz: mocks.deleteQuiz,
   DeleteQuizItem: vi.fn(),
+  ENEMJudgeStatus: mocks.enemJudgeStatus,
   ENEMModelStatus: mocks.enemModelStatus,
   GetQuiz: mocks.getQuiz,
   ListENEMDerivedQuestions: mocks.listENEMDerivedQuestions,
@@ -39,7 +46,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   RenameQuiz: vi.fn(),
   ReorderQuizItems: vi.fn(),
   SelectedChatModel: vi.fn(async () => 'gemma3:4b'),
-  StartENEMGeneration: vi.fn(),
+  StartENEMGeneration: mocks.startENEMGeneration,
+  StartModelPull: mocks.startModelPull,
   StartENEMModelDownload: mocks.startENEMModelDownload,
   UpdateQuizItem: vi.fn(),
 }));
@@ -101,6 +109,9 @@ beforeEach(() => {
   mocks.createQuiz.mockResolvedValue({id: 9, noteId: 41, title: 'By hand', kind: 'general', items: []});
   mocks.getQuiz.mockResolvedValue({id: 9, noteId: 41, title: 'By hand', kind: 'general', items: []});
   mocks.deleteQuiz.mockResolvedValue(undefined);
+  mocks.enemJudgeStatus.mockResolvedValue({required: false});
+  mocks.startModelPull.mockResolvedValue('job-judge');
+  mocks.startENEMGeneration.mockResolvedValue('job-enem');
   setENEMModel(false);
 });
 
@@ -110,6 +121,7 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   resetENEMModelDownload();
+  resetJudgeDownload();
 });
 
 function renderTab(props: Partial<Parameters<typeof QuizTab>[0]> = {}) {
@@ -211,6 +223,152 @@ describe('QuizTab AI buttons', () => {
 
     await waitFor(() => expect(onGenerate).toHaveBeenCalledWith('enem'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks for the judge model before writing ENEM questions and downloads it', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Download the judge model first'});
+    expect(mocks.enemJudgeStatus).toHaveBeenCalledWith('gemma3:4b');
+    expect(dialog).toHaveTextContent('llama3.1:8b');
+    expect(dialog).toHaveTextContent('4.9 GB');
+    expect(onGenerate).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', {name: 'Download llama3.1:8b'}));
+    expect(mocks.startModelPull).toHaveBeenCalledWith('llama3.1:8b');
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'downloading', completed: 1, total: 4}));
+    expect(within(dialog).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'done'}));
+    const ready = await screen.findByRole('dialog', {name: 'The judge model is ready'});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: true, model: 'llama3.1:8b', sizeGb: 4.9});
+    await user.click(within(ready).getByRole('button', {name: 'Create ENEM questions'}));
+
+    await waitFor(() => expect(onGenerate).toHaveBeenCalledWith('enem'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('offers the download again when a downloaded judge was removed later', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'done'}));
+    await user.click(await screen.findByRole('button', {name: 'Not now'}));
+
+    // Removed in Settings since: the app reports it missing again.
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    expect(await screen.findByRole('button', {name: 'Download llama3.1:8b'})).toBeInTheDocument();
+  });
+
+  it('downloads a second judge while the first one is still downloading', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
+    await user.click(screen.getByRole('button', {name: 'Keep downloading in the background'}));
+
+    // The student picked another chat model, which needs another judge.
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'qwen3:14b', sizeGb: 9.3});
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download qwen3:14b'}));
+
+    expect(mocks.startModelPull).toHaveBeenLastCalledWith('qwen3:14b');
+    expect(screen.getByRole('progressbar', {name: 'Downloading qwen3:14b'})).toBeInTheDocument();
+  });
+
+  it('shows and stops the same download when the dialog is opened again', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Download llama3.1:8b'}));
+    await user.click(screen.getByRole('button', {name: 'Keep downloading in the background'}));
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+    const dialog = await screen.findByRole('dialog', {name: 'Download the judge model first'});
+    act(() => emitWailsEvent('model:pull', {model: 'llama3.1:8b', status: 'downloading', completed: 1, total: 2}));
+    expect(within(dialog).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+    await user.click(within(dialog).getByRole('button', {name: 'Stop download'}));
+
+    expect(mocks.startModelPull).toHaveBeenCalledTimes(1);
+    expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-judge');
+  });
+
+  it('says the computer is below the minimum requirements and offers the original questions', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: false, unchecked: true, belowMinimum: true});
+    const user = userEvent.setup();
+    const {onGenerate} = renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Minimum requirements not met'});
+    expect(dialog).toHaveTextContent(
+      'This computer does not meet the minimum requirements for the ENEM feature to work fully.',
+    );
+    expect(dialog).toHaveTextContent('original ENEM questions');
+    expect(dialog).toHaveTextContent('The minimum is 16 GB of RAM.');
+    expect(onGenerate).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', {name: 'Use the original questions'}));
+    expect(onGenerate).toHaveBeenCalledWith('enem');
+    expect(mocks.startModelPull).not.toHaveBeenCalled();
+  });
+
+  it('names the checker that needs more memory than the computer has', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({
+      required: false,
+      unchecked: true,
+      belowMinimum: true,
+      tooLarge: 'qwen3:14b',
+      memoryGb: 10.4,
+    });
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Minimum requirements not met'});
+    expect(dialog).toHaveTextContent('qwen3:14b, which needs about 10.4 GB');
+  });
+
+  it('says when the model has no checker for the selected model yet', async () => {
+    mocks.quizGenerationStatus.mockResolvedValue({enemAvailable: true});
+    mocks.enemJudgeStatus.mockResolvedValue({required: false, unchecked: true});
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(screen.getByRole('button', {name: 'Create ENEM quiz'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'New questions cannot be checked here'});
+    expect(dialog).toHaveTextContent('This ENEM model cannot check questions written by gemma3:4b.');
+    expect(dialog).toHaveTextContent('another model family than gemma3:4b');
+    expect(dialog).not.toHaveTextContent('on this computer');
+    expect(dialog).not.toHaveTextContent('minimum requirements');
+  });
+
+  it('asks for the judge model before generating from ENEM questions too', async () => {
+    setENEMModel(true);
+    mocks.enemJudgeStatus.mockResolvedValue({required: true, installed: false, model: 'llama3.1:8b', sizeGb: 4.9});
+    const user = userEvent.setup();
+    renderTab();
+
+    await user.click(await screen.findByRole('button', {name: 'Generate from ENEM questions'}));
+
+    expect(await screen.findByRole('dialog', {name: 'Download the judge model first'})).toBeInTheDocument();
+    expect(mocks.startENEMGeneration).not.toHaveBeenCalled();
   });
 
   it('explains the ENEM model and offers its download when it is missing', async () => {

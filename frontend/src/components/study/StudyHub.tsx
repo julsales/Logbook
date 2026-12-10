@@ -1,15 +1,17 @@
 import {useEffect, useRef, useState} from 'react';
 import {t as translate, useT} from '../../i18n';
+import {ListNotesOutOfReview, SetNoteInReview} from '../../../wailsjs/go/main/App';
 import {StudyIndicators} from '../../ml/StudyIndicators';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {notebookTitle} from '../../lib/notebooks';
-import {countDueByNote, dueByNotebook, listDueCards, notebookScope, totalDue} from '../../lib/review';
+import {countDueByNote, dueByNotebook, listDueCards, notebookNoteIds, totalDue} from '../../lib/review';
 import type {PausedReview, ReviewScope} from '../../lib/review';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
 import type {DueCard, NoteSummary} from '../types';
 import {Icon} from '../ui/Icon';
 import {Loading, Skeleton, SkeletonRows} from '../ui/Skeleton';
 import {NotePickerDialog} from './NotePickerDialog';
+import {ReviewChoice} from './ReviewChoice';
 
 type StudyHubProps = {
   notes: NoteSummary[];
@@ -23,11 +25,17 @@ type StudyHubProps = {
   /** Opens the note's flashcards with a new card ready to write. */
   onNewFlashcards: (noteId: number) => void;
   onManageFlashcards: (noteId: number) => void;
+  /** Puts a notebook in or out of the review. */
+  onSetInReview: (notebook: Notebook, inReview: boolean) => Promise<void>;
   onError?: (message: string) => void;
 };
 
 /** The rows of To review; the rest are counted under the list. */
 const LISTED_CARDS = 12;
+
+async function readLeftOutNotes(): Promise<number[]> {
+  return (await ListNotesOutOfReview()) ?? [];
+}
 
 /**
  * Study: what is due and where. From here a review starts on everything, on
@@ -43,6 +51,7 @@ export function StudyHub({
   onContinue,
   onNewFlashcards,
   onManageFlashcards,
+  onSetInReview,
   onError,
 }: StudyHubProps) {
   const t = useT();
@@ -52,19 +61,37 @@ export function StudyHub({
   const [counts, setCounts] = useState<Record<number, number> | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<'new' | 'manage' | null>(null);
+  /** The notes left out one by one. Undefined until read, and when the read fails. */
+  const [leftOutNotes, setLeftOutNotes] = useState<Set<number> | undefined>(undefined);
+  /** Bumped when the choice of what to review changes, to read the cards again. */
+  const [choice, setChoice] = useState(0);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
   useEffect(() => {
     let active = true;
+    readLeftOutNotes()
+      .then((ids) => {
+        if (active) setLeftOutNotes(new Set(ids));
+      })
+      .catch((err) => {
+        if (!active) return;
+        // Unknown is not "none": no note is shown as ticked.
+        setLeftOutNotes(undefined);
+        onErrorRef.current?.(err instanceof Error && err.message ? err.message : translate('study.loadChoiceFailed'));
+      });
     Promise.all([listDueCards(), countDueByNote()])
       .then(([list, byNote]) => {
         if (!active) return;
         setCards(list);
         setCounts(byNote);
+        setFailed(false);
       })
       .catch((err) => {
         if (active) {
+          // Cards read before a change of choice may be out of review now.
+          setCards(undefined);
+          setCounts(undefined);
           setFailed(true);
           onErrorRef.current?.(err instanceof Error && err.message ? err.message : translate('study.loadDueFailed'));
         }
@@ -72,7 +99,21 @@ export function StudyHub({
     return () => {
       active = false;
     };
-  }, []);
+  }, [choice]);
+
+  async function setNotebookInReview(notebook: Notebook, inReview: boolean) {
+    await onSetInReview(notebook, inReview);
+    setChoice((current) => current + 1);
+  }
+
+  async function setNotesInReview(noteIds: number[], inReview: boolean) {
+    try {
+      for (const noteId of noteIds) await SetNoteInReview(noteId, inReview);
+    } catch (err) {
+      onErrorRef.current?.(err instanceof Error && err.message ? err.message : translate('note.reviewChoiceFailed'));
+    }
+    setChoice((current) => current + 1);
+  }
 
   const loading = cards === undefined && !failed;
   const due = counts ? totalDue(counts) : undefined;
@@ -80,6 +121,16 @@ export function StudyHub({
   const titles = new Map(notes.map((note) => [note.id, note.title]));
   const noNotes = notes.length === 0;
   const needsNote = noNotes ? t('study.writeNoteFirst') : undefined;
+  // A note inside a notebook that is out is not counted a second time.
+  const notebooksOut = notebooks.filter((notebook) => notebook.outOfReview).length;
+  const notesOut = notebooks
+    .filter((notebook) => !notebook.outOfReview)
+    .flatMap(notebookNoteIds)
+    .filter((id) => leftOutNotes?.has(id)).length;
+  const outParts = [
+    notebooksOut > 0 ? t('study.notebookCount', {count: notebooksOut}) : '',
+    notesOut > 0 ? t('common.note', {count: notesOut}) : '',
+  ].filter(Boolean);
 
   return (
     <div className="lb-scroll">
@@ -124,6 +175,7 @@ export function StudyHub({
             <output className="lb-stn" aria-labelledby="study-due">
               {due ?? '–'}
             </output>
+            {outParts.length > 0 ? <p className="lb-lbl">{t('study.leftOut', {parts: outParts.join(', ')})}</p> : null}
             {paused && onContinue ? (
               <p className="lb-lbl">
                 {t('study.lastSession', {
@@ -153,7 +205,10 @@ export function StudyHub({
                         className="lb-sttag"
                         type="button"
                         aria-label={t('study.reviewNotebook', {title, cards: t('common.card', {count})})}
-                        onClick={() => onStartReview(notebookScope(notebook))}
+                        onClick={() =>
+                          // Only the notes in the queue: a note left out stays out.
+                          onStartReview({label: title, noteIds: notebookNoteIds(notebook).filter((id) => counts?.[id])})
+                        }
                       >
                         <NotebookIcon notebook={notebook} />
                         {title}
@@ -170,6 +225,14 @@ export function StudyHub({
             )}
           </div>
         </section>
+
+        <ReviewChoice
+          notebooks={notebooks}
+          notes={notes}
+          leftOutNotes={leftOutNotes}
+          onNotebook={(notebook, inReview) => void setNotebookInReview(notebook, inReview)}
+          onNotes={(noteIds, inReview) => void setNotesInReview(noteIds, inReview)}
+        />
 
         <section className="lb-stl" aria-labelledby="study-list">
           <div className="lb-stlh">

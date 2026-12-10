@@ -137,14 +137,14 @@ func TestRetrievalQuery_searchesShortFollowUpsWithThePreviousQuestion(t *testing
 		{Role: ai.RoleUser, Content: "O que a fase clara produz?"},
 		{Role: ai.RoleAssistant, Content: "ATP e NADPH."},
 	}
-	if got := retrievalQuery("explica melhor isso", history); got != "O que a fase clara produz?\nexplica melhor isso" {
+	if got := retrievalQuery("explica melhor isso", history, lastReply(history)); got != "O que a fase clara produz?\nATP e NADPH.\nexplica melhor isso" {
 		t.Fatalf("short follow-up query = %q", got)
 	}
 	long := "Quais são as fases da Revolução Francesa e quando começou?"
-	if got := retrievalQuery(long, history); got != long {
+	if got := retrievalQuery(long, history, lastReply(history)); got != long {
 		t.Fatalf("long message query = %q, want the message alone", got)
 	}
-	if got := retrievalQuery("oi", nil); got != "oi" {
+	if got := retrievalQuery("oi", nil, lastReply(nil)); got != "oi" {
 		t.Fatalf("first message query = %q, want the message alone", got)
 	}
 }
@@ -158,8 +158,26 @@ func TestSend_retrievesShortFollowUpsWithThePreviousQuestion(t *testing.T) {
 			t.Fatalf("Send(%q) error = %v", msg, err)
 		}
 	}
-	if retriever.query != "O que a fase clara produz?\nexplica melhor" {
+	if retriever.query != "O que a fase clara produz?\nok\nexplica melhor" {
 		t.Fatalf("retrieval query = %q", retriever.query)
+	}
+}
+
+// The offer at the end of a reply longer than chatmemory.MessageRunes is cut
+// from the history the model gets, but "sim" must still be searched with it.
+func TestSend_searchesAFollowUpWithTheEndOfALongReply(t *testing.T) {
+	retriever := &fakeRetriever{}
+	reply := strings.Repeat("a", chatmemory.MessageRunes+200) + " Quer saber da Batalha de Estalingrado?"
+	completer := &fakeCompleter{reply: reply}
+	service, _, _ := newTestService(t, retriever, completer, nil)
+
+	for _, msg := range []string{"me conta da guerra", "sim"} {
+		if _, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, msg); err != nil {
+			t.Fatalf("Send(%q) error = %v", msg, err)
+		}
+	}
+	if !strings.HasSuffix(retriever.query, "Quer saber da Batalha de Estalingrado?\nsim") {
+		t.Fatalf("retrieval query lost the offer: %q", retriever.query)
 	}
 }
 

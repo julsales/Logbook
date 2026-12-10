@@ -13,6 +13,7 @@ import {
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
+import {aiErrorMessage} from '../lib/errors';
 import {chatMessages} from './classes';
 import {ChatModeMenu} from './ChatModeMenu';
 import {t as translate, useT} from '../i18n';
@@ -422,7 +423,7 @@ export function SideChat({
         actionJobRef.current = '';
         setActionBusy(false);
         setActionStatus('');
-        setErrorText(err instanceof Error ? err.message : translate('chat.draftFlashcardsFailed'));
+        setErrorText(aiErrorMessage(err, translate('chat.draftFlashcardsFailed')));
       }
     }
   }
@@ -441,7 +442,7 @@ export function SideChat({
       const raw = await ProposeChatAction(noteId, 'summarize_selection', trimmedSelection);
       setProposal(normalizeProposal(raw));
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : translate('chat.summarizeFailed'));
+      setErrorText(aiErrorMessage(err, translate('chat.summarizeFailed')));
     } finally {
       setActionBusy(false);
       setActionStatus('');
@@ -462,7 +463,7 @@ export function SideChat({
       const raw = await ProposeChatAction(noteId, 'explain_selection', trimmedSelection);
       setProposal(normalizeProposal(raw));
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : translate('chat.explainFailed'));
+      setErrorText(aiErrorMessage(err, translate('chat.explainFailed')));
     } finally {
       setActionBusy(false);
       setActionStatus('');

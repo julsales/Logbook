@@ -1002,6 +1002,7 @@ function App() {
                   }}
                   onNewFlashcards={(noteId) => void openFlashcards(noteId, true)}
                   onManageFlashcards={(noteId) => void openFlashcards(noteId, false)}
+                  onSetInReview={shelf.setInReview}
                   onError={setBannerError}
                 />
               ) : view === 'review' ? (

@@ -424,7 +424,7 @@ describe('Settings Socratic model', () => {
     );
 
     await user.click(screen.getByRole('button', {name: 'Stop downloading the Socratic model'}));
-    expect(mocks.cancelModelPull).toHaveBeenCalledWith(socraticID);
+    expect(mocks.cancelModelPull).toHaveBeenCalledWith('job-socratic');
     act(() => {
       emitWailsEvent('model:pull', {model: socraticID, status: 'canceled'});
     });

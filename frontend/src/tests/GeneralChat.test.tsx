@@ -227,7 +227,7 @@ describe('GeneralChat citations and streaming', () => {
 
     await user.click(screen.getByRole('button', {name: 'History'}));
     const list = await screen.findByRole('list', {name: 'Conversation history'});
-    const items = Array.from(list.querySelectorAll('button')).map((button) => button.textContent ?? '');
+    const items = Array.from(list.querySelectorAll('button[class="lb-convo"]')).map((button) => button.textContent ?? '');
     expect(items).toHaveLength(3);
     expect(items[1]).toContain('Fotossíntese');
     expect(items[2]).toContain('Untitled');
@@ -244,7 +244,7 @@ describe('GeneralChat citations and streaming', () => {
     expect(screen.queryByRole('list', {name: 'Conversation history'})).not.toBeInTheDocument();
   });
 
-  it('refreshes the history list after a new chat', async () => {
+  it('closes the history list on a new chat and reads it again when reopened', async () => {
     mocks.listGeneralChatMessages.mockResolvedValue([{id: 5, role: 'user', body: 'oi'}]);
     mocks.listGeneralChats.mockResolvedValue([{id: 1, title: 'oi', updatedAt: '', current: true}]);
     const user = userEvent.setup();
@@ -258,6 +258,8 @@ describe('GeneralChat citations and streaming', () => {
       {id: 1, title: 'oi', updatedAt: '', current: false},
     ]);
     await user.click(screen.getByRole('button', {name: 'New chat'}));
+    expect(screen.queryByRole('list', {name: 'Conversation history'})).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'History'}));
 
     await waitFor(() => expect(mocks.listGeneralChats).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('button', {name: /Untitled/})).toHaveAttribute('aria-current', 'true');

@@ -38,8 +38,8 @@ func TestENEMQuizDraftIsMultipleChoiceFromTheSiblingGenerator(t *testing.T) {
 		t.Fatalf("events = %v, want %s", h.events, quizgen.EventGenerationDone)
 	}
 	done := h.payloads[0].(quizgen.GenerationDone)
-	if done.Kind != quizzes.KindENEM || done.JobID != "job-1" || len(done.Draft.Items) != 2 {
-		t.Fatalf("done = %+v, want an ENEM draft with the two approved questions", done)
+	if done.Kind != quizzes.KindENEM || done.JobID != "job-1" || len(done.Draft.Items) != 1 {
+		t.Fatalf("done = %+v, want an ENEM draft with the best question", done)
 	}
 	for _, item := range done.Draft.Items {
 		if item.Type != quizzes.ItemMultipleChoice || len(item.Alternatives) != 5 || item.Area != "natureza" || item.Prompt == "Onde ocorre a fotossíntese?" {
@@ -87,23 +87,30 @@ func TestENEMQuizNeedsTheModelAndReportsFailures(t *testing.T) {
 	}
 }
 
-// leakingThirdReply has a third question that passes the RF06 filter but
+// leakingThirdReply has a third question that the filter ranks first but
 // gives its answer away in the prompt, so the quiz checks drop it.
 const leakingThirdReply = `[{"pergunta":"Qual processo produz O2 nas plantas?","alternativas":["Fotossíntese", "Respiração", "Fermentação", "Transpiração", "Osmose"],"correta":"A"},{"pergunta":"Onde ocorre a fotossíntese?","alternativas":["Mitocôndria", "Núcleo", "Cloroplasto", "Ribossomo", "Vacúolo"],"correta":"C"},{"pergunta":"A fotossíntese consome dióxido de carbono? Qual gás ela consome?","alternativas":["Oxigênio", "Nitrogênio", "Hidrogênio", "Metano", "Dióxido de carbono"],"correta":"E"}]`
 
-func TestENEMQuizCountsQuestionsDroppedByTheQuizChecksAsRejected(t *testing.T) {
-	h := newPayloadHarness(t, leakingThirdReply, rejectSecond{})
-	if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
-		t.Fatalf("StartQuizGeneration() error = %v", err)
-	}
-	if err := h.jobs.wait(t); err != nil {
-		t.Fatalf("job error = %v", err)
-	}
-	done := h.payloads[0].(quizgen.GenerationDone)
-	if len(done.Draft.Items) != 1 {
-		t.Fatalf("draft items = %d, want only the first question", len(done.Draft.Items))
-	}
-	if done.Rejected != 2 {
-		t.Fatalf("done.Rejected = %d, want 2: one by the filter, one by the quiz checks", done.Rejected)
+func TestENEMQuizServesTheNextCandidateWhenTheBestFailsTheQuizChecks(t *testing.T) {
+	for _, c := range []struct {
+		scores   scoredFilter
+		prompt   string
+		rejected int
+	}{
+		{scoredFilter{0.3, 0.9, 0.1}, "Qual processo produz O2 nas plantas?", 2},
+		// No other candidate passes: the original question.
+		{scoredFilter{0.9, 0.9, 0.1}, baseQuestion.Stem, 3},
+	} {
+		h := newPayloadHarness(t, leakingThirdReply, c.scores)
+		if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+			t.Fatalf("StartQuizGeneration() error = %v", err)
+		}
+		if err := h.jobs.wait(t); err != nil {
+			t.Fatalf("job error = %v", err)
+		}
+		done := h.payloads[0].(quizgen.GenerationDone)
+		if len(done.Draft.Items) != 1 || done.Draft.Items[0].Prompt != c.prompt || done.Rejected != c.rejected {
+			t.Fatalf("done = %+v, want %q with %d left out", done, c.prompt, c.rejected)
+		}
 	}
 }

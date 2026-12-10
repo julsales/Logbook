@@ -5,7 +5,9 @@ import {
   ListDueCardsForNotes,
   ListFlashcards,
   ListReviewHistory,
+  NoteReviewChoice,
   ReorderFlashcards,
+  SetNoteInReview,
   UpdateFlashcard,
 } from '../../wailsjs/go/main/App';
 import {t as translate, useT} from '../i18n';
@@ -84,6 +86,17 @@ async function countDue(noteId: number): Promise<number | undefined> {
   }
 }
 
+type ReviewChoice = {inReview: boolean; notebookInReview: boolean};
+
+/** Whether the note and its notebook are in review; undefined when unknown. */
+async function readReviewChoice(noteId: number): Promise<ReviewChoice | undefined> {
+  try {
+    return (await NoteReviewChoice(noteId)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The deck of one note: each card is an index card showing its front. A card
  * opens in a dialog to edit; the dashed tile adds one.
@@ -102,6 +115,7 @@ export function FlashcardEditor({
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [history, setHistory] = useState<ReviewHistoryEntry[]>([]);
   const [dueCount, setDueCount] = useState<number | undefined>(undefined);
+  const [reviewChoice, setReviewChoice] = useState<ReviewChoice | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   /** The card in the dialog: its id, `new`, or null when the dialog is closed. */
   const [editing, setEditing] = useState<number | 'new' | null>(null);
@@ -111,15 +125,17 @@ export function FlashcardEditor({
   const refresh = useCallback(async () => {
     const requested = noteId;
     try {
-      const [listed, reviewHistory, due] = await Promise.all([
+      const [listed, reviewHistory, due, choice] = await Promise.all([
         ListFlashcards(requested),
         ListReviewHistory(requested),
         countDue(requested),
+        readReviewChoice(requested),
       ]);
       if (noteIdRef.current !== requested) return;
       setCards(((listed ?? []) as unknown as Record<string, unknown>[]).map(normalizeFlashcard));
       setHistory(((reviewHistory ?? []) as unknown as Record<string, unknown>[]).map(normalizeHistory));
       setDueCount(due);
+      setReviewChoice(choice);
     } catch (err) {
       if (noteIdRef.current !== requested) return;
       onError?.(message(err, translate('note.loadFlashcardsFailed')));
@@ -132,6 +148,7 @@ export function FlashcardEditor({
     setCards([]);
     setHistory([]);
     setDueCount(undefined);
+    setReviewChoice(undefined);
     setEditing(null);
     setLoading(true);
   }, [noteId]);
@@ -155,6 +172,15 @@ export function FlashcardEditor({
       await refresh();
     } catch (err) {
       return message(err, translate('note.saveFlashcardFailed'));
+    }
+  }
+
+  async function setInReview(inReview: boolean) {
+    try {
+      await SetNoteInReview(noteId, inReview);
+      setReviewChoice((current) => current && {...current, inReview});
+    } catch (err) {
+      onError?.(message(err, translate('note.reviewChoiceFailed')));
     }
   }
 
@@ -211,6 +237,20 @@ export function FlashcardEditor({
             </p>
           ) : null}
           <p className="lb-lbl">{summary}</p>
+          {reviewChoice && cards.length > 0 ? (
+            <>
+              <label className="lb-fcrev">
+                <input
+                  type="checkbox"
+                  checked={reviewChoice.inReview && reviewChoice.notebookInReview}
+                  disabled={!reviewChoice.notebookInReview}
+                  onChange={(event) => void setInReview(event.target.checked)}
+                />
+                {t('note.includeInReview')}
+              </label>
+              {reviewChoice.notebookInReview ? null : <p className="lb-lbl">{t('note.notebookOutOfReview')}</p>}
+            </>
+          ) : null}
         </div>
         <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
         {onGenerate ? (

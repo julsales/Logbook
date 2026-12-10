@@ -5,6 +5,7 @@ package main
 // production code lives under internal/ml/.
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"logbook/internal/ml/enem"
 	"logbook/internal/ml/enemmodel"
 	"logbook/internal/ml/enemstudy"
+	"logbook/internal/ml/judge"
 	"logbook/internal/ml/socratic"
 	"logbook/internal/ml/studystats"
 	"logbook/internal/notes"
@@ -26,6 +28,10 @@ import (
 
 // enemDeriveTimeout bounds one base question on the 30 s minimum-hardware target.
 const enemDeriveTimeout = 2 * time.Minute
+
+// enemJudgeTimeout bounds one judged question, model load included. A judge
+// that reasons takes about 20 s on a 16 GB card and far longer without one.
+const enemJudgeTimeout = 10 * time.Minute
 
 // newENEMStudy wires the ENEM features to the downloadable ENEM model, kept in
 // the app data folder so every workspace shares one download.
@@ -41,6 +47,24 @@ func newENEMStudy(workspaces *workspace.Service, noteService *notes.Service, com
 	service := enemstudy.NewService(workspaces, noteService, dataset, derived.Generator{Completer: aiCompleter, Timeout: enemDeriveTimeout}, filter, cards, quizService, logger)
 	service.SetModel(model, enemmodel.Published)
 	return service
+}
+
+// connectENEMJudges gives the ENEM features the local judge models: Ollama
+// answers through completer, and runtime says which models are downloaded.
+func connectENEMJudges(service *enemstudy.Service, completer *ai.ChatClient, runtime *ai.Runtime, hardware func() ai.Hardware, logger *slog.Logger) {
+	service.SetJudging(enemstudy.Judging{
+		Hardware: hardware,
+		Runner:   &judge.Runner{Client: completer, Timeout: enemJudgeTimeout, Logger: logger},
+		Installed: func(ctx context.Context) ([]string, error) {
+			return runtime.NewPuller().ListInstalled(ctx)
+		},
+	})
+}
+
+// ENEMJudgeStatus says whether ENEM questions written by modelID need a judge
+// model and whether it is downloaded, so the UI can offer the download.
+func (a *App) ENEMJudgeStatus(modelID string) (enemstudy.JudgeStatus, error) {
+	return a.enemStudy.JudgeStatus(context.Background(), modelID)
 }
 
 // StudyIndicators reports retention, retrievability and ENEM quiz accuracy per

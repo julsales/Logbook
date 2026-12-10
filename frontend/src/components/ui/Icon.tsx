@@ -8,6 +8,7 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   chevronLeft: 'M15 6l-6 6 6 6',
   chevronRight: 'M9 6l6 6-6 6',
+  clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3.5 2',
   close: 'M6 6l12 12M18 6L6 18',
   download: 'M12 3v12M7 10l5 5 5-5M4 21h16',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',

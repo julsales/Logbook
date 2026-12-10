@@ -109,7 +109,7 @@ func TestClassifierPicksItsFeaturesByName(t *testing.T) {
 	for i := range full {
 		full[i] = float64(i)
 	}
-	got := c.vector(full)
+	got := c.vector(full, nil)
 	if want := []float64{float64(len(FeatureNames) + 1), 2}; !slices.Equal(got, want) {
 		t.Fatalf("vector = %v, want %v", got, want)
 	}

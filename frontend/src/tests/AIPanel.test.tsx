@@ -462,6 +462,18 @@ describe('AIPanel summary draft', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Model is not installed.');
     expect(screen.getByRole('button', {name: 'Summarize note'})).toBeEnabled();
   });
+
+  it('shows a friendly timeout message instead of raw context deadline exceeded', async () => {
+    mocks.draftNoteSummary.mockRejectedValueOnce('context deadline exceeded');
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
+
+    await user.click(screen.getByRole('button', {name: 'Summarize note'}));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Generation took too long and timed out. Try again or choose a smaller model.');
+    expect(alert).not.toHaveTextContent(/context deadline exceeded/i);
+  });
 });
 
 describe('AIPanel selection actions', () => {

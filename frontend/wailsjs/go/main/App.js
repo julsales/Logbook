@@ -110,6 +110,10 @@ export function DeleteFromTrashForever(arg1) {
   return window['go']['main']['App']['DeleteFromTrashForever'](arg1);
 }
 
+export function DeleteGeneralChat(arg1) {
+  return window['go']['main']['App']['DeleteGeneralChat'](arg1);
+}
+
 export function DeleteNoteSummary(arg1) {
   return window['go']['main']['App']['DeleteNoteSummary'](arg1);
 }
@@ -140,6 +144,10 @@ export function DraftFlashcards(arg1, arg2, arg3) {
 
 export function DraftNoteSummary(arg1, arg2) {
   return window['go']['main']['App']['DraftNoteSummary'](arg1, arg2);
+}
+
+export function ENEMJudgeStatus(arg1) {
+  return window['go']['main']['App']['ENEMJudgeStatus'](arg1);
 }
 
 export function ENEMModelStatus() {
@@ -306,6 +314,10 @@ export function ListNotes() {
   return window['go']['main']['App']['ListNotes']();
 }
 
+export function ListNotesOutOfReview() {
+  return window['go']['main']['App']['ListNotesOutOfReview']();
+}
+
 export function ListOrphanMarkdown() {
   return window['go']['main']['App']['ListOrphanMarkdown']();
 }
@@ -356,6 +368,10 @@ export function MoveNotesToNotebook(arg1, arg2, arg3) {
 
 export function NewGeneralChat() {
   return window['go']['main']['App']['NewGeneralChat']();
+}
+
+export function NoteReviewChoice(arg1) {
+  return window['go']['main']['App']['NoteReviewChoice'](arg1);
 }
 
 export function OllamaReady() {
@@ -450,6 +466,10 @@ export function RemoveSocraticModel() {
   return window['go']['main']['App']['RemoveSocraticModel']();
 }
 
+export function RenameGeneralChat(arg1, arg2) {
+  return window['go']['main']['App']['RenameGeneralChat'](arg1, arg2);
+}
+
 export function RenameNotebook(arg1, arg2) {
   return window['go']['main']['App']['RenameNotebook'](arg1, arg2);
 }
@@ -482,6 +502,10 @@ export function ScanImportFolder(arg1) {
   return window['go']['main']['App']['ScanImportFolder'](arg1);
 }
 
+export function SearchGeneralChats(arg1) {
+  return window['go']['main']['App']['SearchGeneralChats'](arg1);
+}
+
 export function SelectedChatModel() {
   return window['go']['main']['App']['SelectedChatModel']();
 }
@@ -502,12 +526,20 @@ export function SetInterfaceLanguage(arg1) {
   return window['go']['main']['App']['SetInterfaceLanguage'](arg1);
 }
 
+export function SetNoteInReview(arg1, arg2) {
+  return window['go']['main']['App']['SetNoteInReview'](arg1, arg2);
+}
+
 export function SetNotebookColor(arg1, arg2) {
   return window['go']['main']['App']['SetNotebookColor'](arg1, arg2);
 }
 
 export function SetNotebookFavorite(arg1, arg2) {
   return window['go']['main']['App']['SetNotebookFavorite'](arg1, arg2);
+}
+
+export function SetNotebookInReview(arg1, arg2) {
+  return window['go']['main']['App']['SetNotebookInReview'](arg1, arg2);
 }
 
 export function SetSelectedChatModel(arg1) {

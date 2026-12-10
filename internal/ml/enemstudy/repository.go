@@ -6,8 +6,9 @@ import (
 	"strings"
 )
 
-// DerivedQuestion is one persisted LLM-derived question tied to the note it
-// was generated for. Content is always synthetic (model output).
+// DerivedQuestion is one persisted question tied to the note it was generated
+// for: model output (synthetic), or the original ENEM question when no
+// candidate passed.
 type DerivedQuestion struct {
 	ID             int64    `json:"id"`
 	NoteID         int64    `json:"noteId"`
@@ -38,9 +39,13 @@ func replaceForBase(db database, noteID int64, baseID string, rows []DerivedQues
 		return fmt.Errorf("replace derived questions: %w", err)
 	}
 	for _, row := range rows {
+		// An original already turned into a card is not offered a second time.
 		if _, err := db.Exec(
-			`INSERT INTO enem_derived_questions (note_id, base_question_id, area, model, question, answer, p_invalid, filter_decision, filter_model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))`,
+			`INSERT INTO enem_derived_questions (note_id, base_question_id, area, model, question, answer, p_invalid, filter_decision, filter_model)
+			 SELECT ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, '')
+			 WHERE ? <> ? OR NOT EXISTS (SELECT 1 FROM enem_derived_questions WHERE note_id = ? AND base_question_id = ? AND model = ?)`,
 			noteID, baseID, row.Area, row.Model, row.Question, row.Answer, row.PInvalid, string(row.FilterDecision), row.FilterModel,
+			row.Model, originalModel, noteID, baseID, originalModel,
 		); err != nil {
 			return fmt.Errorf("insert derived question: %w", err)
 		}
@@ -81,7 +86,7 @@ func list(db database, query string, args ...any) ([]DerivedQuestion, error) {
 			return nil, fmt.Errorf("scan derived question: %w", err)
 		}
 		q.FilterDecision = Decision(decision)
-		q.Synthetic = true
+		q.Synthetic = q.Model != originalModel
 		out = append(out, q)
 	}
 	if err := rows.Err(); err != nil {

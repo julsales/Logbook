@@ -10,6 +10,9 @@ import {t as translate, useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, quizCountsLabel} from '../../lib/quiz';
 import type {QuizAttempt, QuizItemType, QuizKind, QuizSummary} from '../../lib/quiz';
+import {ENEMJudgeDialog} from '../../ml/ENEMJudgeDialog';
+import {enemJudgeBlock, type JudgeBlock} from '../../ml/enemJudge';
+import {forgetFinishedDownload} from '../../ml/enemJudgeDownload';
 import {ENEMQuizSection} from '../../ml/ENEMQuizSection';
 import {useENEMGeneration} from '../../ml/useENEMGeneration';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
@@ -31,7 +34,13 @@ type QuizTabProps = {
   onRun: (source: QuizRunSource) => void;
 };
 
-type OpenDialog = 'new' | 'generate' | 'enem' | {remove: {id: number; title: string}} | null;
+type OpenDialog =
+  | 'new'
+  | 'generate'
+  | 'enem'
+  | {judge: JudgeBlock; run: () => void}
+  | {remove: {id: number; title: string}}
+  | null;
 
 /**
  * The Quiz tab of a note: its saved quizzes, the two ways to have the model
@@ -80,13 +89,26 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
     void refresh();
   }, [refresh, refreshKey]);
 
+  /** Writes ENEM questions, after saying what the judge that checks them needs. */
+  async function withJudge(run: () => void) {
+    try {
+      const judge = await enemJudgeBlock();
+      if (judge?.kind === 'missing') forgetFinishedDownload(judge.model);
+      setDialog(judge ? {judge, run} : null);
+      if (!judge) run();
+    } catch (err) {
+      setDialog(null);
+      reportError(errorMessage(err, translate('ml.enemGenerateFailed')));
+    }
+  }
+
   /** An ENEM quiz needs the ENEM model; without it the dialog offers the download. */
   async function createENEM() {
     if (checkingENEM) return;
     setCheckingENEM(true);
     try {
       const status = await QuizGenerationStatus();
-      if (status?.enemAvailable) onGenerate?.('enem');
+      if (status?.enemAvailable) await withJudge(() => onGenerate?.('enem'));
       else setDialog('enem');
     } catch {
       setDialog('enem');
@@ -117,7 +139,8 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
     }
   }
 
-  const removing = dialog && typeof dialog === 'object' ? dialog.remove : null;
+  const removing = dialog && typeof dialog === 'object' && 'remove' in dialog ? dialog.remove : null;
+  const judging = dialog && typeof dialog === 'object' && 'judge' in dialog ? dialog : null;
   const titles = new Map(quizList.map((quiz) => [quiz.id, quiz.title]));
   const empty = !loading && quizList.length === 0;
 
@@ -135,9 +158,17 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       {dialog === 'new' ? <NewQuizDialog onCreate={create} onClose={() => setDialog(null)} /> : null}
       {dialog === 'enem' ? (
         <ENEMQuizDialog
-          onCreate={() => {
+          onCreate={() => void withJudge(() => onGenerate?.('enem'))}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {judging ? (
+        <ENEMJudgeDialog
+          block={judging.judge}
+          onCreate={() => void withJudge(judging.run)}
+          onUseOriginals={() => {
             setDialog(null);
-            onGenerate?.('enem');
+            judging.run();
           }}
           onClose={() => setDialog(null)}
         />
@@ -270,7 +301,11 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
           <Icon name="bolt" small />
           {t('quiz.quickQuiz')}
         </button>
-        <ENEMQuizSection generation={enemGeneration} loading={false} onStartQuiz={() => onRun({kind: 'enem'})} />
+        <ENEMQuizSection
+          generation={{...enemGeneration, generate: () => withJudge(() => void enemGeneration.generate())}}
+          loading={false}
+          onStartQuiz={() => onRun({kind: 'enem'})}
+        />
       </section>
 
       {attempts.length > 0 ? (

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"logbook/internal/ai"
@@ -96,8 +95,9 @@ func newApp(logger *slog.Logger) *App {
 	reviewService := review.NewService(workspaces)
 	flashcardService := flashcards.NewService(workspaces, reviewService)
 	language := ai.NewLanguageService(workspaces)
-	// Probing runs nvidia-smi, so the context window reads it once per run.
-	contextWindow := ai.NewContextService(workspaces, sync.OnceValue(ai.ProbeHardware))
+	// ProbeHardware coalesces and caches nvidia-smi probes once settled, while
+	// still retrying after a transient GPU wake-up failure.
+	contextWindow := ai.NewContextService(workspaces, ai.ProbeHardware)
 	usedModels := &ai.UsedModels{}
 	completer := &ai.ChatClient{Logger: logger, OutputLanguage: language.Resolved, ContextTokens: contextWindow.TokensFor, Used: usedModels}
 	aiCompleter := chat.ChatClientAdapter{Client: completer}
@@ -120,6 +120,7 @@ func newApp(logger *slog.Logger) *App {
 		appDataRoot = ""
 	}
 	notebookService := notebooks.NewService(workspaces, noteService)
+	reviewService.LeaveOut(notebookService)
 	app := &App{
 		language:      language,
 		contextWindow: contextWindow,
@@ -149,6 +150,7 @@ func newApp(logger *slog.Logger) *App {
 		trash:         trash.NewService(noteService, notebookService),
 		workspaces:    workspaces,
 	}
+	connectENEMJudges(enemStudy, completer, app.runtime, contextWindow.Hardware, logger)
 	chatService.SetStudyTools(studyactionsService, flashcardService, quizService)
 	chatService.SetTypedStudyTools(completer, studytoolsService)
 	chatService.SetEmit(func(event string, payload any) {
@@ -689,6 +691,21 @@ func (a *App) CountDueCardsByNote() (map[int64]int, error) {
 	return a.review.CountDueByNote()
 }
 
+// SetNoteInReview puts one note in or out of the flashcard review.
+func (a *App) SetNoteInReview(noteID int64, inReview bool) error {
+	return a.review.SetNoteInReview(noteID, inReview)
+}
+
+// ListNotesOutOfReview lists the notes left out of the review one by one.
+func (a *App) ListNotesOutOfReview() ([]int64, error) {
+	return a.review.NotesLeftOut()
+}
+
+// NoteReviewChoice says whether the note and its notebook are in the review.
+func (a *App) NoteReviewChoice(noteID int64) (review.NoteChoice, error) {
+	return a.review.NoteChoice(noteID)
+}
+
 func (a *App) RateCard(reviewItemID int64, rating string) (review.DueCard, error) {
 	return a.review.Rate(reviewItemID, rating)
 }
@@ -813,6 +830,10 @@ func (a *App) SteerChat(noteID int64, jobID, modelID, mode, message, selection s
 	if a.chat == nil {
 		return "", fmt.Errorf("chat service is not ready")
 	}
+	modelID, err := a.chatModelFor(mode, modelID)
+	if err != nil {
+		return "", err
+	}
 	return a.chat.StartSteer(context.Background(), noteID, jobID, modelID, mode, message, selection)
 }
 
@@ -837,6 +858,10 @@ func (a *App) StartGeneralChat(modelID, mode, message string) (string, error) {
 func (a *App) SteerGeneralChat(jobID, modelID, mode, message string) (string, error) {
 	if a.generalchat == nil {
 		return "", fmt.Errorf("general chat service is not ready")
+	}
+	modelID, err := a.chatModelFor(mode, modelID)
+	if err != nil {
+		return "", err
 	}
 	return a.generalchat.StartSteer(context.Background(), jobID, modelID, mode, message)
 }

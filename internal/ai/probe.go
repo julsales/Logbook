@@ -4,11 +4,23 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"logbook/internal/platform"
+)
+
+const (
+	// nvidiaSMIProbeTimeout leaves room for Windows Optimus laptop GPUs to wake
+	// from D3cold on the first query; machines without nvidia-smi fail fast on
+	// binary lookup.
+	nvidiaSMIProbeTimeout = 10 * time.Second
 )
 
 var errNoGPU = errors.New("no gpu vram reported")
@@ -16,7 +28,55 @@ var errNoGPU = errors.New("no gpu vram reported")
 var (
 	readSystemRAMGB  = defaultReadRAMGB
 	readNvidiaVRAMGB = defaultReadVRAMGB
+	defaultVRAMCache vramCache
 )
+
+type vramCall struct {
+	done chan struct{}
+	vram float64
+	err  error
+}
+
+// vramCache coalesces concurrent nvidia-smi probes and caches definitive
+// outcomes (a detected GPU or a missing binary) for the process lifetime,
+// while letting transient failures like a cold wake-up timeout retry.
+type vramCache struct {
+	mu       sync.Mutex
+	settled  bool
+	vram     float64
+	err      error
+	inFlight *vramCall
+}
+
+func (c *vramCache) get(probe func() (float64, error)) (float64, error) {
+	c.mu.Lock()
+	if c.settled {
+		vram, err := c.vram, c.err
+		c.mu.Unlock()
+		return vram, err
+	}
+	if call := c.inFlight; call != nil {
+		c.mu.Unlock()
+		<-call.done
+		return call.vram, call.err
+	}
+	call := &vramCall{done: make(chan struct{})}
+	c.inFlight = call
+	c.mu.Unlock()
+
+	vram, err := probe()
+
+	c.mu.Lock()
+	call.vram, call.err = vram, err
+	if (err == nil && vram > 0) || errors.Is(err, exec.ErrNotFound) {
+		c.settled = true
+		c.vram, c.err = vram, err
+	}
+	c.inFlight = nil
+	close(call.done)
+	c.mu.Unlock()
+	return vram, err
+}
 
 type hardwareProbe struct {
 	readRAMGB  func() (float64, error)
@@ -52,14 +112,48 @@ func probeHardware(p hardwareProbe) Hardware {
 }
 
 func defaultReadVRAMGB() (float64, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	return defaultVRAMCache.get(runNvidiaSMI)
+}
+
+func runNvidiaSMI() (float64, error) {
+	bin, err := resolveNvidiaSMIPath()
+	if err != nil {
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), nvidiaSMIProbeTimeout)
 	defer cancel()
-	cmd := platform.BackgroundCommandContext(ctx, "nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits")
+	cmd := platform.BackgroundCommandContext(ctx, bin, "--query-gpu=memory.total", "--format=csv,noheader,nounits")
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, errNoGPU
 	}
 	return parseNvidiaSMITotalGB(string(out))
+}
+
+func resolveNvidiaSMIPath() (string, error) {
+	if path, err := exec.LookPath("nvidia-smi"); err == nil {
+		return path, nil
+	}
+	if runtime.GOOS != "windows" {
+		return "", exec.ErrNotFound
+	}
+	for _, candidate := range windowsNvidiaSMICandidates() {
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
+			return candidate, nil
+		}
+	}
+	return "", exec.ErrNotFound
+}
+
+func windowsNvidiaSMICandidates() []string {
+	var candidates []string
+	if root := strings.TrimSpace(os.Getenv("SystemRoot")); root != "" {
+		candidates = append(candidates, filepath.Join(root, "System32", "nvidia-smi.exe"))
+	}
+	if progFiles := strings.TrimSpace(os.Getenv("ProgramFiles")); progFiles != "" {
+		candidates = append(candidates, filepath.Join(progFiles, "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe"))
+	}
+	return candidates
 }
 
 func ramBytesToGB(n uint64) float64 {

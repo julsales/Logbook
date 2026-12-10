@@ -33,7 +33,7 @@ type StudyToolClient interface {
 	ProposeWithStructuredOutput(context.Context, string, studytools.Kind, string) (studytools.Candidate, ai.Metrics, error)
 }
 
-const typedActionTimeout = 2 * time.Minute
+const typedActionTimeout = 4 * time.Minute
 
 func (s *Service) SetTypedStudyTools(client StudyToolClient, tools *studytools.Service) {
 	s.studyToolClient = client
