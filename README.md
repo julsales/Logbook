@@ -3,54 +3,56 @@
 </p>
 <h1 align="center">Logbook</h1>
 
-Your paperlike study log. Import notes, keep them editable as Markdown, and turn them into local-first study loops.
+<p align="center"><strong>Português (Brasil)</strong> · <a href="./README.en.md">English</a></p>
 
-Logbook is a desktop app built with **Wails v2**, a **Go** backend, **React/TypeScript** frontend, and **SQLite** for app-managed state. Note bodies remain Markdown files; SQLite stores indexes, tags, imports, flashcards, review history, AI caches, retrieval data, and settings.
+Seu diário de estudos com cara de papel. Importe anotações, mantenha-as editáveis em Markdown e transforme-as em ciclos de estudo locais.
 
-## What lives in each repository
+O Logbook é um aplicativo de desktop feito com **Wails v2**, backend em **Go**, frontend em **React/TypeScript** e **SQLite** para o estado gerenciado pelo app. O corpo das notas continua em arquivos Markdown; o SQLite guarda índices, tags, importações, flashcards, histórico de revisão, caches de IA, dados de recuperação e configurações.
 
-Logbook is split across two repositories: **Logbook** (this repository) and **[Logbook-ML](https://github.com/julsales/Logbook-ML)**.
+## O que fica em cada repositório
 
-| | **Logbook** (this repository) | **[Logbook-ML](https://github.com/julsales/Logbook-ML)** |
+O Logbook está dividido em dois repositórios: **Logbook** (este repositório) e **[Logbook-ML](https://github.com/julsales/Logbook-ML)**.
+
+| | **Logbook** (este repositório) | **[Logbook-ML](https://github.com/julsales/Logbook-ML)** |
 | --- | --- | --- |
-| What it is | The app and everything the app runs | The training of the two downloadable models |
-| Language | Go and TypeScript | Python |
-| Holds | The desktop app. The ML features inside it: model download, classifier inference (`internal/ml/validity`), ENEM study, Socratic mode and the ML screens (`frontend/src/ml/`). The app's own question generator (`internal/ml/derived`). `cmd/logbook-ml`, the offline commands that need the app's code (`enem-import`, `classify-features`, `enem-model-pack`, `rag-index`, `rag-queries`, `rag-eval`, `bench`). | Data and labeling, with the labeling app. Batch generation of the training dataset, which is the source of the question prompts. The commands that only read result files: scoring the RAG answer sheets and the demo plan B pack. Training of the ENEM classifier and the Socratic model. The evaluation of the models themselves. MLflow and the Model Registry. The dashboard. The Airflow DAGs and the inference API the course requires. Notebooks and the course report. Docker Compose. |
-| Never holds | Training code, training data, MLflow, Python ML dependencies | Code from Logbook: it does not import or depend on it |
+| O que é | O app e tudo o que o app executa | O treinamento dos dois modelos baixáveis |
+| Linguagem | Go e TypeScript | Python |
+| Contém | O app de desktop. As funcionalidades de ML dentro dele: download de modelos, inferência do classificador (`internal/ml/validity`), estudo do ENEM, modo socrático e as telas de ML (`frontend/src/ml/`). O gerador de questões do próprio app (`internal/ml/derived`). `cmd/logbook-ml`, os comandos offline que precisam do código do app (`enem-import`, `classify-features`, `enem-model-pack`, `rag-index`, `rag-queries`, `rag-eval`, `bench`). | Dados e rotulagem, com o app de rotulagem. Geração em lote do dataset de treino, que é a fonte dos prompts de questões. Os comandos que só leem arquivos de resultado: pontuação das folhas de resposta do RAG e o pacote do plano B da demo. Treinamento do classificador do ENEM e do modelo socrático. A avaliação dos modelos em si. MLflow e o Model Registry. O dashboard. As DAGs do Airflow e a API de inferência que a disciplina exige. Notebooks e o relatório da disciplina. Docker Compose. |
+| Nunca contém | Código de treinamento, dados de treino, MLflow, dependências de ML em Python | Código do Logbook: não importa nem depende dele |
 
-Rule of thumb: if the code runs inside the app, or needs the app's code to run, it belongs in Logbook. If it trains a model, measures a model on its own, or only reads result files, it belongs in Logbook-ML.
+Regra prática: se o código roda dentro do app, ou precisa do código do app para rodar, ele pertence ao Logbook. Se treina um modelo, mede um modelo isoladamente ou só lê arquivos de resultado, pertence ao Logbook-ML.
 
-The two repositories meet in files, not in code. Logbook-ML trains the classifier and exports it (`validity-model.json`). Logbook packs it with the ENEM questions (`enem-model-pack`), the model is published on Hugging Face, and the app downloads it. The commands in `cmd/logbook-ml` write their results to the `data/` folder of Logbook-ML. [`docs/ml.md`](./docs/ml.md) has a table of examples, the release flow and where each evaluation lives.
+Os dois repositórios se encontram em arquivos, não em código. O Logbook-ML treina o classificador e o exporta (`validity-model.json`). O Logbook o empacota com as questões do ENEM (`enem-model-pack`), o modelo é publicado no Hugging Face e o app o baixa. Os comandos de `cmd/logbook-ml` gravam seus resultados na pasta `data/` do Logbook-ML. [`docs/ml.md`](./docs/ml.md) tem uma tabela de exemplos, o fluxo de release e onde fica cada avaliação.
 
-## Current capabilities
+## Funcionalidades atuais
 
-The original phase plan has been completed far enough that the repository now documents the product by capability instead of by implementation phase.
+O plano original por fases já foi concluído o suficiente para que o repositório documente o produto por funcionalidade, e não por fase de implementação.
 
-- Local workspaces with Markdown note CRUD, tags, reconciliation, and recovery.
-- Notebooks: each folder of the workspace's Markdown folder is a notebook, its subfolders are sections, with colours, favourites and a Today screen.
-- Obsidian/Markdown, TXT, and selectable-text PDF import; a folder becomes notebooks.
-- TXT, PDF, Anki TSV compatibility, and real `.apkg` export.
-- Editable flashcards, FSRS review scheduling and history with a choice of the notebooks and notes reviewed, and saved quizzes per note (multiple choice or typed answer, edited by hand or generated by the local model as a draft you confirm).
-- Local Ollama model management with hardware-aware model recommendations.
-- Note summaries and note-scoped AI study actions.
-- Note-specific Ask / Explain / Socratic chat.
-- Cross-note RAG chat with citations and supplemental knowledge-base documents.
-- Two optional downloadable predictive models (ML track): the ENEM model, which brings ENEM-derived quizzes and flashcards, and the Socratic model, which Socratic mode uses when installed (without it, the mode uses the selected chat model with the Socratic instruction).
-- Linux AppImage and Windows NSIS packaging, plus version-tagged GitHub Releases.
+- Workspaces locais com CRUD de notas em Markdown, tags, reconciliação e recuperação.
+- Cadernos: cada pasta da pasta de Markdown do workspace é um caderno, suas subpastas são seções, com cores, favoritos e uma tela Hoje.
+- Importação de Obsidian/Markdown, TXT e PDF com texto selecionável; uma pasta vira cadernos.
+- Compatibilidade com TXT, PDF e Anki TSV, e exportação real para `.apkg`.
+- Flashcards editáveis, agendamento de revisão FSRS e histórico com escolha dos cadernos e notas revisados, e quizzes salvos por nota (múltipla escolha ou resposta digitada, editados à mão ou gerados pelo modelo local como rascunho que você confirma).
+- Gerenciamento de modelos locais do Ollama com recomendações de modelo conforme o hardware.
+- Resumos de notas e ações de estudo com IA no escopo da nota.
+- Chat de Perguntar / Explicar / Socrático específico da nota.
+- Chat RAG entre notas com citações e documentos complementares de base de conhecimento.
+- Dois modelos preditivos opcionais para download (trilha de ML): o modelo ENEM, que traz quizzes e flashcards derivados do ENEM, e o modelo socrático, usado pelo modo socrático quando instalado (sem ele, o modo usa o modelo de chat selecionado com a instrução socrática).
+- Empacotamento em AppImage para Linux e NSIS para Windows, além de GitHub Releases por tag de versão.
 
-## Where to find the rules
+## Onde encontrar as regras
 
-Repository rules: [`AGENTS.md`](./AGENTS.md). Documentation map: [`docs/README.md`](./docs/README.md). Durable product and architecture specs live under [`specs/`](./specs/). Design tokens: [`docs/DESIGN.md`](./docs/DESIGN.md).
+Regras do repositório: [`AGENTS.md`](./AGENTS.md). Mapa da documentação: [`docs/README.md`](./docs/README.md). Especificações duráveis de produto e arquitetura ficam em [`specs/`](./specs/). Tokens de design: [`docs/DESIGN.md`](./docs/DESIGN.md).
 
-## Prerequisites
+## Pré-requisitos
 
-- Go 1.26 (see `go.mod`)
+- Go 1.26 (veja `go.mod`)
 - Node.js 20+
-- Windows: WebView2 runtime (normally present on current Windows installations)
+- Windows: runtime do WebView2 (normalmente presente nas instalações atuais do Windows)
 
-With CGO available, Logbook uses `go-sqlite3`; with `CGO_ENABLED=0`, it uses the pure-Go `modernc.org/sqlite` fallback.
+Com CGO disponível, o Logbook usa `go-sqlite3`; com `CGO_ENABLED=0`, usa o fallback em Go puro `modernc.org/sqlite`.
 
-## Setup and run
+## Instalar e executar
 
 ```bash
 # Linux
@@ -62,29 +64,29 @@ With CGO available, Logbook uses `go-sqlite3`; with `CGO_ENABLED=0`, it uses the
 .\scripts\install.ps1
 ```
 
-Both scripts are idempotent. Pass `--no-run` / `-NoRun` to build without launching, and `--clean` / `-Clean` to remove build artifacts first.
+Os dois scripts são idempotentes. Passe `--no-run` / `-NoRun` para compilar sem abrir o app, e `--clean` / `-Clean` para remover artefatos de build antes.
 
-## Develop
+## Desenvolver
 
 ```bash
 cd frontend && npm ci && cd ..
 go tool wails dev -nosyncgomod
 ```
 
-On Ubuntu 24.04 / WebKit2GTK 4.1 environments, use:
+Em ambientes Ubuntu 24.04 / WebKit2GTK 4.1, use:
 
 ```bash
 go tool wails dev -nosyncgomod -tags webkit2_41
 ```
 
-For frontend-only iteration:
+Para iterar só no frontend:
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-## Test
+## Testar
 
 ```bash
 # Go
@@ -95,15 +97,15 @@ CGO_ENABLED=0 go vet ./...
 cd frontend
 npm run typecheck
 npm run test
-npm run format:check   # Prettier; `npm run format` rewrites
-npm run test:responsive   # layout in a real browser; see below
+npm run format:check   # Prettier; `npm run format` reescreve
+npm run test:responsive   # layout em um navegador real; veja abaixo
 ```
 
-`test:responsive` renders every screen with the Go bindings stubbed, at 800, 1024, 1280 and 1440px wide in both themes, and fails on sideways scroll or a control that is cut off or missing. It needs a Chromium already on the machine (the one Playwright manages, the system Chrome, or the binary named by `LOGBOOK_CHROMIUM`) and never downloads one. `RESPONSIVE_ONLY=<pattern>` runs only the matching screens. The screens live in `frontend/responsive/screens.mjs`: add a new screen there. The tightest screens are rendered again in Brazilian Portuguese, which runs longer than English (`frontend/responsive/screens.pt.mjs`).
+`test:responsive` renderiza todas as telas com os bindings de Go simulados, em 800, 1024, 1280 e 1440px de largura nos dois temas, e falha se houver rolagem lateral ou um controle cortado ou ausente. Ele precisa de um Chromium já instalado na máquina (o gerenciado pelo Playwright, o Chrome do sistema ou o binário indicado por `LOGBOOK_CHROMIUM`) e nunca baixa um. `RESPONSIVE_ONLY=<padrão>` executa só as telas correspondentes. As telas ficam em `frontend/responsive/screens.mjs`: adicione uma tela nova ali. As telas mais apertadas são renderizadas de novo em português do Brasil, que é mais longo que o inglês (`frontend/responsive/screens.pt.mjs`).
 
-The interface is in English and Brazilian Portuguese. Text a person reads is never written into a component: it is a message in `frontend/src/i18n/messages/<area>.ts`, with both languages side by side, read with `useT()` in a component or `t()` elsewhere. `npm run test` fails on a message missing from either language and on text left in a component.
+A interface está em inglês e em português do Brasil. Texto que uma pessoa lê nunca é escrito dentro de um componente: é uma mensagem em `frontend/src/i18n/messages/<área>.ts`, com os dois idiomas lado a lado, lida com `useT()` em um componente ou `t()` em outros lugares. `npm run test` falha se faltar uma mensagem em algum dos idiomas ou se sobrar texto em um componente.
 
-Additional checks used by CI and packaging work:
+Verificações adicionais usadas pela CI e pelo empacotamento:
 
 ```bash
 scripts/check-linux-packaging-sources.sh
@@ -111,11 +113,11 @@ scripts/check-windows-packaging-sources.sh
 tests/ci/test-model-pull.sh
 ```
 
-`tests/ci/test-model-pull.sh` uses a loopback Ollama stub; it does not download real model weights.
+`tests/ci/test-model-pull.sh` usa um stub do Ollama em loopback; não baixa pesos reais de modelos.
 
-CI includes Linux pure-Go tests, Linux CGO/path/SQLite coverage, Windows path/SQLite coverage, AppImage packaging smoke tests, and Windows NSIS smoke tests.
+A CI inclui testes em Go puro no Linux, cobertura de CGO/caminhos/SQLite no Linux, cobertura de caminhos/SQLite no Windows, smoke tests do empacotamento AppImage e smoke tests do NSIS no Windows.
 
-## Build
+## Compilar
 
 ```bash
 # Linux / WebKit2GTK 4.1
@@ -125,98 +127,94 @@ go tool wails build -skipbindings -nosyncgomod -tags webkit2_41
 go tool wails build -skipbindings -nosyncgomod
 ```
 
-Artifacts are written under `build/bin/`.
+Os artefatos são gravados em `build/bin/`.
 
-### Linux AppImage
+### AppImage para Linux
 
-The Linux release artifact is `Logbook-x86_64.AppImage`.
+O artefato de release para Linux é `Logbook-x86_64.AppImage`.
 
 ```bash
 scripts/package-linux-appimage.sh
 scripts/smoke-linux-appimage.sh
 ```
 
-The AppImage is built against an Ubuntu 22.04-era glibc baseline and smoke-tested across current Ubuntu, Debian, Fedora, Arch, openSUSE Tumbleweed, and KDE-oriented environments. KDE Plasma is the primary Linux desktop target; file dialogs use desktop portals where available.
+O AppImage é compilado com base na glibc da época do Ubuntu 22.04 e testado em Ubuntu, Debian, Fedora, Arch, openSUSE Tumbleweed atuais e em ambientes voltados ao KDE. O KDE Plasma é o desktop Linux principal; os diálogos de arquivo usam portais do desktop quando disponíveis.
 
-Docker is available for packaging reproducibility, not as an end-user runtime dependency:
+O Docker está disponível para reprodutibilidade do empacotamento, não como dependência de execução para o usuário final:
 
 ```bash
 docker build -f build/linux/Dockerfile.appimage -t logbook-appimage .
 docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/build/bin:/src/build/bin" logbook-appimage
 ```
 
-### Windows NSIS
+### NSIS para Windows
 
 ```bash
 go tool wails build -skipbindings -nosyncgomod -nsis
 scripts/smoke-windows-exe.sh
 ```
 
-Wails produces `logbook.exe` and `logbook-amd64-installer.exe`. The installer bootstraps WebView2 when needed.
+O Wails gera `logbook.exe` e `logbook-amd64-installer.exe`. O instalador instala o WebView2 quando necessário.
 
-### Stable releases
+### Releases estáveis
 
-Stable downloadable builds come from GitHub Releases, not CI artifacts. A release tag must match `info.productVersion` in `wails.json`.
+Builds estáveis para download vêm dos GitHub Releases, não dos artefatos da CI. A tag de release precisa coincidir com `info.productVersion` em `wails.json`.
 
 ```bash
-# after bumping info.productVersion and committing it
+# depois de atualizar info.productVersion e fazer o commit
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The release workflow publishes versioned Linux AppImage and Windows NSIS artifacts with SHA-256 checksums. Tags with a suffix such as `v0.1.0-rc.1` are prereleases.
+O workflow de release publica artefatos versionados do AppImage para Linux e do instalador NSIS para Windows, com checksums SHA-256. Tags com sufixo, como `v0.1.0-rc.1`, são pré-releases.
 
-## Wails bindings
+## Bindings do Wails
 
-After changing exported methods on `App`, regenerate frontend bindings:
+Depois de alterar métodos exportados de `App`, regenere os bindings do frontend:
 
 ```bash
 go tool wails generate module
 ```
 
-The Wails CLI version is pinned in `go.mod`; using `go tool wails` avoids
-depending on a globally installed version. Binding generation updates
-`frontend/wailsjs/` so TypeScript stays aligned with the backend API.
-Regular builds skip that generation and Go module syncing so they do not
-leave generated bindings or `go.mod` modified in the working tree.
+A versão da CLI do Wails está fixada em `go.mod`; usar `go tool wails` evita depender de uma versão instalada globalmente. A geração de bindings atualiza `frontend/wailsjs/` para que o TypeScript continue alinhado com a API do backend. Os builds normais pulam essa geração e a sincronização dos módulos Go, para não deixar bindings gerados ou o `go.mod` modificados na árvore de trabalho.
 
-## Repository layout
+## Estrutura do repositório
 
 ```text
-app.go, main.go, wails.json   Wails entry and thin bindings
-app_ml.go                     Wails methods and wiring of the ML-track features
-internal/                     Focused Go domain/service packages
-internal/ml/                  ML-track packages: model download, inference, ENEM study, evaluation
-migrations/sqlite/            Ordered SQLite migrations
-frontend/                     React + Vite frontend (tests in frontend/src/tests/; ML screens in frontend/src/ml/)
-specs/                        Durable product/business/technical contracts
-docs/                         Contributor and operational documentation
-tests/ci/                     CI test scripts (model pull, artifact cleanup)
-tests/docs/                   Documentation/spec consistency checks
-tests/integration/            Integration/e2e coverage
-cmd/logbook-ml/               Offline ML commands that need the app's code (training is in Logbook-ML)
-scripts/                      CI, packaging, release, and smoke helpers
+app.go, main.go, wails.json   Entrada do Wails e bindings finos
+app_ml.go                     Métodos Wails e ligação das funcionalidades da trilha de ML
+internal/                     Pacotes Go focados de domínio/serviço
+internal/ml/                  Pacotes da trilha de ML: download de modelos, inferência, estudo do ENEM, avaliação
+migrations/sqlite/            Migrations SQLite ordenadas
+frontend/                     Frontend React + Vite (testes em frontend/src/tests/; telas de ML em frontend/src/ml/)
+specs/                        Contratos duráveis de produto/negócio/técnicos
+docs/                         Documentação para contribuidores e operação
+tests/ci/                     Scripts de teste da CI (pull de modelo, limpeza de artefatos)
+tests/docs/                   Verificações de consistência de documentação/specs
+tests/integration/            Cobertura de integração/e2e
+cmd/logbook-ml/               Comandos offline de ML que precisam do código do app (o treinamento fica no Logbook-ML)
+scripts/                      Utilitários de CI, empacotamento, release e smoke tests
 ```
 
-## Import behavior
+## Comportamento da importação
 
-- **Obsidian / Markdown folders:** native folder picker; import-only, source vault is never written. The folder is copied into new notebooks (one per subfolder, or one for the whole folder) and never merged into an existing one.
-- **TXT / Markdown files:** native file picker; imported content becomes an editable note.
-- **PDF:** selectable-text PDFs can become editable Markdown or supplemental AI source documents depending on the flow. Image-only PDFs remain unsupported without OCR.
+- **Pastas Obsidian / Markdown:** seletor de pastas nativo; só importa, o vault de origem nunca é alterado. A pasta é copiada para cadernos novos (um por subpasta, ou um para a pasta inteira) e nunca é mesclada a um caderno existente.
+- **Arquivos TXT / Markdown:** seletor de arquivos nativo; o conteúdo importado vira uma nota editável.
+- **PDF:** PDFs com texto selecionável podem virar Markdown editável ou documentos complementares de IA, conforme o fluxo. PDFs só com imagem continuam sem suporte, pois não há OCR.
 
-## Local AI memory tips
+## Dicas de memória para IA local
 
-Chat sends a context window sized for your model and GPU (Settings, Context size; Auto by default). If you run Ollama yourself and want larger windows on a small GPU, start it with `OLLAMA_FLASH_ATTENTION=1` and `OLLAMA_KV_CACHE_TYPE=q8_0`: the KV cache then takes about half the memory with very small precision loss (see the [Ollama FAQ](https://docs.ollama.com/faq)). `ollama ps` shows the context and whether the model runs on the GPU.
+O chat envia uma janela de contexto dimensionada para o seu modelo e a sua GPU (Configurações, Tamanho do contexto; Automático por padrão). Se você executa o Ollama por conta própria e quer janelas maiores em uma GPU pequena, inicie-o com `OLLAMA_FLASH_ATTENTION=1` e `OLLAMA_KV_CACHE_TYPE=q8_0`: o cache KV passa a ocupar cerca de metade da memória, com perda de precisão muito pequena (veja o [FAQ do Ollama](https://docs.ollama.com/faq)). `ollama ps` mostra o contexto e se o modelo está rodando na GPU.
 
-## Security baseline
+## Base de segurança
 
-- App-managed SQLite data lives in user-scoped application storage with restrictive permissions.
-- Logs must not contain note bodies, prompts, model responses, secrets, or PII.
-- Markdown and imported content are treated as untrusted input and sanitized before rendering.
-- Filesystem operations reject path traversal and symlink escapes.
-- Managed Ollama is loopback-only.
-- Do not run Logbook elevated or disable the WebView2 sandbox.
+- Os dados SQLite gerenciados pelo app ficam no armazenamento de aplicativo do usuário, com permissões restritivas.
+- Os logs não podem conter corpo de notas, prompts, respostas de modelos, segredos ou dados pessoais.
+- Markdown e conteúdo importado são tratados como entrada não confiável e sanitizados antes da renderização.
+- Operações de sistema de arquivos rejeitam path traversal e escapes por symlink.
+- O Ollama gerenciado só escuta em loopback.
+- Não execute o Logbook com privilégios elevados nem desative o sandbox do WebView2.
 
-## Documentation
+## Documentação
 
-Start at [`docs/README.md`](./docs/README.md) when you need contributor or repository documentation. Do not add new standalone plans or duplicate architecture docs; update the canonical document for the relevant domain instead.
+Comece por [`docs/README.md`](./docs/README.md) quando precisar de documentação para contribuidores ou do repositório. Não crie planos avulsos nem documentos de arquitetura duplicados; atualize o documento canônico do domínio correspondente.
