@@ -77,6 +77,8 @@ export function DeleteFlashcard(arg1:number):Promise<void>;
 
 export function DeleteFromTrashForever(arg1:Array<number>):Promise<number>;
 
+export function DeleteGeneralChat(arg1:number):Promise<void>;
+
 export function DeleteNoteSummary(arg1:number):Promise<void>;
 
 export function DeleteQuiz(arg1:number):Promise<void>;
@@ -247,6 +249,8 @@ export function RemoveNoteFromWorkspace(arg1:number):Promise<void>;
 
 export function RemoveSocraticModel():Promise<void>;
 
+export function RenameGeneralChat(arg1:number,arg2:string):Promise<void>;
+
 export function RenameNotebook(arg1:string,arg2:string):Promise<notebooks.Notebook>;
 
 export function RenameQuiz(arg1:number,arg2:string):Promise<quizzes.Quiz>;
@@ -262,6 +266,8 @@ export function RestoreFromTrash(arg1:Array<number>):Promise<Array<trash.Restore
 export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
 
 export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;
+
+export function SearchGeneralChats(arg1:string):Promise<Array<generalchat.Conversation>>;
 
 export function SelectedChatModel():Promise<string>;
 

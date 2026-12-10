@@ -110,6 +110,10 @@ export function DeleteFromTrashForever(arg1) {
   return window['go']['main']['App']['DeleteFromTrashForever'](arg1);
 }
 
+export function DeleteGeneralChat(arg1) {
+  return window['go']['main']['App']['DeleteGeneralChat'](arg1);
+}
+
 export function DeleteNoteSummary(arg1) {
   return window['go']['main']['App']['DeleteNoteSummary'](arg1);
 }
@@ -450,6 +454,10 @@ export function RemoveSocraticModel() {
   return window['go']['main']['App']['RemoveSocraticModel']();
 }
 
+export function RenameGeneralChat(arg1, arg2) {
+  return window['go']['main']['App']['RenameGeneralChat'](arg1, arg2);
+}
+
 export function RenameNotebook(arg1, arg2) {
   return window['go']['main']['App']['RenameNotebook'](arg1, arg2);
 }
@@ -480,6 +488,10 @@ export function SaveNoteSummary(arg1, arg2, arg3) {
 
 export function ScanImportFolder(arg1) {
   return window['go']['main']['App']['ScanImportFolder'](arg1);
+}
+
+export function SearchGeneralChats(arg1) {
+  return window['go']['main']['App']['SearchGeneralChats'](arg1);
 }
 
 export function SelectedChatModel() {
