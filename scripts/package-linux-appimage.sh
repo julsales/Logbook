@@ -391,6 +391,21 @@ EOF
   chmod 0755 "$APPDIR/AppRun"
 fi
 
+# linuxdeploy-plugin-gtk's hook forces GDK_BACKEND=x11, which runs the app
+# through XWayland on Plasma and GNOME Wayland and makes it sluggish
+# (worse on NVIDIA, where the dma-buf renderer is already off). Leave the
+# backend to the session, as logbook-desktop.sh intends.
+unforce_x11_backend() {
+  local hook="$APPDIR/apprun-hooks/linuxdeploy-plugin-gtk.sh"
+  [[ -f "$hook" ]] || return 0
+  sed -i '/^export GDK_BACKEND=x11/d' "$hook"
+  if grep -q 'GDK_BACKEND=x11' "$hook"; then
+    echo "error: $hook still forces GDK_BACKEND=x11" >&2
+    return 1
+  fi
+}
+unforce_x11_backend
+
 # Re-copy helpers after linuxdeploy in case the plugin pruned them.
 copy_webkit_helpers
 relocate_webkit_helpers
