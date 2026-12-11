@@ -4,8 +4,8 @@ import {
   DraftFlashcards,
   DraftNoteSummary,
   ExplainSelection,
-  GetNoteSummary,
   SaveNoteSummary,
+  SaveSelectionSummary,
   SelectedChatModel,
   SummarizeSelection,
 } from '../../wailsjs/go/main/App';
@@ -70,6 +70,7 @@ type SummaryDraft = {
 };
 
 type SelectionResult = {
+  kind: 'summarize' | 'explain';
   title: string;
   markdown: string;
 };
@@ -123,9 +124,9 @@ export function AIPanel({
   const closeENEMQuiz = enemQuiz.close;
   const [draft, setDraft] = useState<SummaryDraft | null>(null);
   const [editingDraft, setEditingDraft] = useState(false);
-  const [hasSavedSummary, setHasSavedSummary] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(null);
+  const [editingSelection, setEditingSelection] = useState(false);
   const [suggestions, setSuggestions] = useState<CardSuggestion[]>([]);
   const [unreadCards, setUnreadCards] = useState('');
   /** Set while the quiz type is being chosen: the selected text to quiz on, or '' for the whole note. */
@@ -148,6 +149,7 @@ export function AIPanel({
     setEditingDraft(false);
     setSavedNotice('');
     setSelectionResult(null);
+    setEditingSelection(false);
     setSuggestions([]);
     setUnreadCards('');
     setHint('');
@@ -166,22 +168,11 @@ export function AIPanel({
 
   useEffect(() => {
     if (!open || noteId <= 0) return;
-    let current = true;
     modelLoading.current = SelectedChatModel()
       .then((model) => {
         if (model) modelIDRef.current = model;
       })
       .catch(() => {});
-    void GetNoteSummary(noteId)
-      .then((raw) => {
-        if (current) setHasSavedSummary(normalizeNoteSummary(raw).markdown.trim() !== '');
-      })
-      .catch(() => {
-        if (current) setHasSavedSummary(false);
-      });
-    return () => {
-      current = false;
-    };
   }, [open, noteId]);
 
   useEffect(() => {
@@ -235,12 +226,6 @@ export function AIPanel({
     setHint('');
     setSavedNotice('');
     void startQuizGeneration(noteId, kind, type, source);
-  }
-
-  /** A quiz asked from the chat is written like any other and previewed on the Study tab. */
-  function askForChatQuiz() {
-    if (writingQuiz) setActiveTab('study');
-    else setQuizSource(selection.trim());
   }
 
   /** Runs one model action; a reply from a run that was replaced is dropped. */
@@ -300,11 +285,14 @@ export function AIPanel({
         summarize
           ? SummarizeSelection(noteId, model, trimmedSelection)
           : ExplainSelection(noteId, model, trimmedSelection),
-      (raw) =>
+      (raw) => {
         setSelectionResult({
+          kind,
           title: summarize ? translate('chat.selectionSummary') : translate('chat.explanation'),
           markdown: raw?.Markdown ?? '',
-        }),
+        });
+        setEditingSelection(false);
+      },
     );
   }
 
@@ -348,7 +336,23 @@ export function AIPanel({
       await SaveNoteSummary(noteId, draft.markdown, draft.sourceHash);
       setDraft(null);
       setEditingDraft(false);
-      setHasSavedSummary(true);
+      setSavedNotice(translate('chat.savedInSummaries'));
+      onSummarySaved?.();
+    } catch (err) {
+      setErrorText(message(err, translate('chat.saveSummaryFailed')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSelectionSummary() {
+    if (!selectionResult || selectionResult.kind !== 'summarize' || busy || !selectionResult.markdown.trim()) return;
+    setBusy(true);
+    setErrorText('');
+    try {
+      await SaveSelectionSummary(noteId, selectionResult.markdown);
+      setSelectionResult(null);
+      setEditingSelection(false);
       setSavedNotice(translate('chat.savedInSummaries'));
       onSummarySaved?.();
     } catch (err) {
@@ -548,7 +552,6 @@ export function AIPanel({
                   <MarkdownView markdown={draft.markdown} />
                 </div>
               )}
-              {hasSavedSummary ? <p className="lb-lbl">{t('chat.oneSummary')}</p> : null}
               <div className="lb-sca">
                 <button
                   className="lb-ib"
@@ -588,16 +591,58 @@ export function AIPanel({
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
               <div className="lb-psh">
                 <h2 id={`${tabsId}-sel`}>{selectionResult.title}</h2>
-                <span className="lb-lbl">{t('chat.notSaved')}</span>
+                <span className="lb-lbl">
+                  {selectionResult.kind === 'summarize' ? t('chat.notSavedYet') : t('chat.notSaved')}
+                </span>
               </div>
-              <div className="lb-pmd">
-                <MarkdownView markdown={selectionResult.markdown} />
-              </div>
+              {selectionResult.kind === 'summarize' && editingSelection ? (
+                <textarea
+                  className="lb-in"
+                  aria-label={t('chat.summaryDraft')}
+                  rows={8}
+                  value={selectionResult.markdown}
+                  onChange={(event) => setSelectionResult({...selectionResult, markdown: event.target.value})}
+                />
+              ) : (
+                <div className="lb-pmd">
+                  <MarkdownView markdown={selectionResult.markdown} />
+                </div>
+              )}
               <div className="lb-sca">
-                <button className="lb-btn g" type="button" onClick={() => setSelectionResult(null)}>
+                {selectionResult.kind === 'summarize' ? (
+                  <button
+                    className="lb-ib"
+                    type="button"
+                    aria-label={t('chat.editSummary')}
+                    title={t('chat.editSummary')}
+                    aria-pressed={editingSelection}
+                    onClick={() => setEditingSelection((editing) => !editing)}
+                  >
+                    <Icon name="pencil" small />
+                  </button>
+                ) : null}
+                <button
+                  className="lb-btn g"
+                  type="button"
+                  onClick={() => {
+                    setSelectionResult(null);
+                    setEditingSelection(false);
+                  }}
+                >
                   <Icon name="close" small />
                   {t('chat.dismiss')}
                 </button>
+                {selectionResult.kind === 'summarize' ? (
+                  <button
+                    className="lb-btn p"
+                    type="button"
+                    disabled={busy || !selectionResult.markdown.trim()}
+                    onClick={() => void saveSelectionSummary()}
+                  >
+                    <Icon name="check" small />
+                    {t('chat.save')}
+                  </button>
+                ) : null}
               </div>
             </section>
           ) : null}
@@ -679,16 +724,9 @@ export function AIPanel({
         />
       ) : null}
 
-      <SideChat
-        noteId={noteId}
-        open={open}
-        ollamaReady={ollamaReady}
-        selection={selection}
-        noteBody={noteBody}
-        composerOnly={activeTab === 'study'}
-        onSent={() => setActiveTab('chat')}
-        onGenerateQuiz={askForChatQuiz}
-      />
+      {activeTab === 'chat' ? (
+        <SideChat noteId={noteId} open={open} ollamaReady={ollamaReady} selection={selection} />
+      ) : null}
     </aside>
   );
 }
