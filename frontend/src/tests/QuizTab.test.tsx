@@ -3,6 +3,7 @@ import {act, cleanup, render, screen, waitFor, within} from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {QuizTab} from '../components/quiz/QuizTab';
+import {beginStudyAction, resetStudyActions} from '../lib/studyBusy';
 import {resetJudgeDownload} from '../ml/enemJudgeDownload';
 import {resetENEMModelDownload} from '../ml/enemModelDownload';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
@@ -119,6 +120,7 @@ afterEach(() => {
   resetWailsEventMock();
   resetENEMModelDownload();
   resetJudgeDownload();
+  resetStudyActions();
 });
 
 function renderTab(props: Partial<Parameters<typeof QuizTab>[0]> = {}) {
@@ -480,5 +482,18 @@ describe('QuizTab ENEM questions', () => {
     renderTab();
     await screen.findByRole('region', {name: 'Quizzes'});
     expect(screen.queryByRole('region', {name: 'ENEM questions'})).not.toBeInTheDocument();
+  });
+
+  it('disables quiz creation buttons while another study generation is running', async () => {
+    renderTab();
+    await screen.findByRole('region', {name: 'Quizzes'});
+    const release = beginStudyAction();
+    try {
+      await waitFor(() => expect(screen.getByRole('button', {name: 'Create quiz'})).toBeDisabled());
+      expect(screen.getByRole('button', {name: /^Create ENEM quiz/})).toBeDisabled();
+    } finally {
+      act(() => release());
+    }
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Create quiz'})).toBeEnabled());
   });
 });

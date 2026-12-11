@@ -2,8 +2,10 @@ import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useT} from '../../i18n';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {shortDate} from '../../lib/notebooks';
+import {useStudyActionRunning} from '../../lib/studyBusy';
 import {BlockEditor} from '../BlockEditor';
 import {NotebookIcon} from '../notebooks/NotebookIcon';
+import {useAnyQuizGeneration} from '../quiz/quizGeneration';
 import type {Note, Tag} from '../types';
 import {Icon} from '../ui/Icon';
 
@@ -115,6 +117,9 @@ export function NoteSheet({
   const [toolbar, setToolbar] = useState<{top: number; left: number} | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const created = shortDate(note.createdAt);
+  const quizGenerating = useAnyQuizGeneration();
+  const studyRunning = useStudyActionRunning();
+  const generationBusy = quizGenerating || studyRunning;
 
   async function createTag() {
     const normalized = tagDraft.trim().slice(0, TAG_NAME_MAX_LENGTH);
@@ -130,11 +135,13 @@ export function NoteSheet({
   }
 
   function selectionButton(action: SelectionAction, label: string, icon: 'lines' | 'study' | 'chat') {
+    const disabled = action !== 'ask' && generationBusy;
     return (
       <button
         type="button"
         aria-label={label}
         title={label}
+        disabled={disabled}
         // The click must not take the selection away from the editor.
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => onSelectionAction?.(action)}
