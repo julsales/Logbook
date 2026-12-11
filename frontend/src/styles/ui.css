@@ -512,9 +512,7 @@
     background: var(--card);
     color: var(--text);
     font-weight: 600;
-    box-shadow:
-      inset 0 2px 0 var(--nbc, var(--primary)),
-      0 -1px 4px rgba(28, 35, 48, 0.08);
+    box-shadow: 0 -1px 4px rgba(28, 35, 48, 0.08);
   }
   .lb-tabbtn {
     flex: 1 1 auto;
@@ -1394,7 +1392,6 @@
     font-weight: 600;
     box-shadow:
       inset 0 0 0 1px var(--border),
-      inset 0 -3px 0 var(--primary),
       var(--s1),
       0 2px 8px rgba(28, 35, 48, 0.1);
   }
