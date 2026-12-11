@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
 import {resetQuizGeneration} from '../components/quiz/quizGeneration';
+import {resetFlashcardGeneration} from '../components/flashcardGeneration';
 import {resetStudyActions} from '../lib/studyBusy';
 import {Titlebar} from '../components/Titlebar';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
@@ -53,6 +54,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
   ListChatMessages: mocks.listChatMessages,
+  RunningChat: vi.fn(async () => ({jobId: '', message: ''})),
+  RunningChatAction: vi.fn(async () => ''),
   OllamaReady: mocks.ollamaReady,
   RecommendedChatModel: mocks.recommendedChatModel,
   SelectedChatModel: mocks.selectedChatModel,
@@ -86,6 +89,7 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   resetQuizGeneration();
+  resetFlashcardGeneration();
   resetStudyActions();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
@@ -102,8 +106,20 @@ afterEach(() => {
   mocks.explainSelection.mockResolvedValue({ID: 2, Markdown: 'Explanation text'});
   mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition'});
   mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
-  mocks.saveNoteSummary.mockResolvedValue({ID: 1, NoteID: 41, Scope: 'note', Markdown: 'Draft summary', SourceHash: 'h1'});
-  mocks.saveSelectionSummary.mockResolvedValue({ID: 2, NoteID: 41, Scope: 'selection', Markdown: 'Selection summary text', SourceHash: 'h1'});
+  mocks.saveNoteSummary.mockResolvedValue({
+    ID: 1,
+    NoteID: 41,
+    Scope: 'note',
+    Markdown: 'Draft summary',
+    SourceHash: 'h1',
+  });
+  mocks.saveSelectionSummary.mockResolvedValue({
+    ID: 2,
+    NoteID: 41,
+    Scope: 'selection',
+    Markdown: 'Selection summary text',
+    SourceHash: 'h1',
+  });
   mocks.createFlashcard.mockResolvedValue({id: 9});
 });
 
@@ -112,8 +128,20 @@ mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
 mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 mocks.listChatMessages.mockResolvedValue([]);
 mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
-mocks.saveNoteSummary.mockResolvedValue({ID: 1, NoteID: 41, Scope: 'note', Markdown: 'Draft summary', SourceHash: 'h1'});
-mocks.saveSelectionSummary.mockResolvedValue({ID: 2, NoteID: 41, Scope: 'selection', Markdown: 'Selection summary text', SourceHash: 'h1'});
+mocks.saveNoteSummary.mockResolvedValue({
+  ID: 1,
+  NoteID: 41,
+  Scope: 'note',
+  Markdown: 'Draft summary',
+  SourceHash: 'h1',
+});
+mocks.saveSelectionSummary.mockResolvedValue({
+  ID: 2,
+  NoteID: 41,
+  Scope: 'selection',
+  Markdown: 'Selection summary text',
+  SourceHash: 'h1',
+});
 mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition'});
 mocks.summarizeSelection.mockResolvedValue({ID: 1, Markdown: 'Selection summary text'});
 mocks.explainSelection.mockResolvedValue({ID: 2, Markdown: 'Explanation text'});
@@ -607,6 +635,62 @@ describe('AIPanel selection actions', () => {
 });
 
 describe('AIPanel suggested flashcards', () => {
+  function pendingDraft() {
+    let resolve!: (value: {ID: number; Markdown: string}) => void;
+    mocks.draftFlashcards.mockReturnValue(new Promise((r) => (resolve = r)));
+    return (markdown: string) => act(() => resolve({ID: 3, Markdown: markdown}));
+  }
+
+  it('keeps suggesting cards when another note opens and back, and shows them only on their note', async () => {
+    const finish = pendingDraft();
+    const user = userEvent.setup();
+    const {rerender} = render(<AIPanel noteId={41} open ollamaReady selection="Selected" onClose={() => {}} />);
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+    expect(await screen.findByText('Suggesting flashcards…')).toBeInTheDocument();
+
+    rerender(<AIPanel noteId={42} open ollamaReady selection="" onClose={() => {}} />);
+    expect(screen.queryByText('Suggesting flashcards…')).not.toBeInTheDocument();
+
+    rerender(<AIPanel noteId={41} open ollamaReady selection="" onClose={() => {}} />);
+    expect(screen.getByText('Suggesting flashcards…')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).toBeDisabled();
+
+    await finish('Q: Term\nA: Definition');
+    expect(await screen.findByRole('group', {name: 'Suggested card: Term'})).toBeInTheDocument();
+    expect(screen.queryByText('Suggesting flashcards…')).not.toBeInTheDocument();
+
+    rerender(<AIPanel noteId={42} open ollamaReady selection="" onClose={() => {}} />);
+    expect(screen.queryByRole('group', {name: 'Suggested card: Term'})).not.toBeInTheDocument();
+  });
+
+  it('shows the suggested cards that arrived while the note screen was closed', async () => {
+    const finish = pendingDraft();
+    const user = userEvent.setup();
+    const first = render(<AIPanel noteId={41} open ollamaReady selection="Selected" onClose={() => {}} />);
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+    expect(await screen.findByText('Suggesting flashcards…')).toBeInTheDocument();
+    first.unmount();
+
+    await finish('Q: Term\nA: Definition');
+    render(<AIPanel noteId={41} open ollamaReady selection="" onClose={() => {}} />);
+
+    expect(await screen.findByRole('group', {name: 'Suggested card: Term'})).toBeInTheDocument();
+  });
+
+  it('shows a failure that happened while another note was open', async () => {
+    let reject!: (err: Error) => void;
+    mocks.draftFlashcards.mockReturnValue(new Promise((_, r) => (reject = r)));
+    const user = userEvent.setup();
+    const {rerender} = render(<AIPanel noteId={41} open ollamaReady selection="Selected" onClose={() => {}} />);
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+    rerender(<AIPanel noteId={42} open ollamaReady selection="" onClose={() => {}} />);
+    await act(async () => reject(new Error('model crashed')));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(<AIPanel noteId={41} open ollamaReady selection="" onClose={() => {}} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('model crashed');
+  });
+
   it('suggests cards that become flashcards only after Keep', async () => {
     mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition\nQ: Second\nA: Other'});
     const onFlashcardKept = vi.fn();

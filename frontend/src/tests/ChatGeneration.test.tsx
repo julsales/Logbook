@@ -6,22 +6,45 @@ import {GeneralChat} from '../components/GeneralChat';
 import {SideChat} from '../components/SideChat';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
-const api = vi.hoisted(() => ({start: vi.fn(), steer: vi.fn(), cancel: vi.fn()}));
+const api = vi.hoisted(() => ({
+  start: vi.fn(),
+  steer: vi.fn(),
+  cancel: vi.fn(),
+  running: vi.fn(),
+  runningAction: vi.fn(),
+  list: vi.fn(),
+}));
 vi.mock('../components/ModelPicker', () => ({ModelPicker: () => null}));
 vi.mock('../lib/wailsEvents', async () => ({onWailsEvent: (await import('./wailsEventMock')).onWailsEvent}));
 vi.mock('../../wailsjs/go/main/App', () => ({
   SelectedChatModel: () => Promise.resolve('gemma3:4b'),
-  ListChatMessages: () => Promise.resolve([]), ListGeneralChatMessages: () => Promise.resolve([]),
-  StartChat: api.start, StartGeneralChat: api.start, SteerChat: api.steer, SteerGeneralChat: api.steer,
+  ListChatMessages: api.list,
+  ListGeneralChatMessages: api.list,
+  RunningChat: api.running,
+  RunningGeneralChat: api.running,
+  RunningChatAction: api.runningAction,
+  StartChat: api.start,
+  StartGeneralChat: api.start,
+  SteerChat: api.steer,
+  SteerGeneralChat: api.steer,
   CancelOperation: api.cancel,
-  ConfirmChatStudyFlashcards: vi.fn(), ProposeChatAction: vi.fn(), StartChatAction: vi.fn(), StartChatQuiz: vi.fn(),
+  ConfirmChatStudyFlashcards: vi.fn(),
+  ProposeChatAction: vi.fn(),
+  StartChatAction: vi.fn(),
+  StartChatQuiz: vi.fn(),
 }));
 beforeEach(() => {
   api.start.mockReset().mockResolvedValue('job-1');
   api.steer.mockReset().mockResolvedValue('job-2');
   api.cancel.mockReset().mockResolvedValue(undefined);
+  api.running.mockReset().mockResolvedValue({jobId: '', message: ''});
+  api.runningAction.mockReset().mockResolvedValue('');
+  api.list.mockReset().mockResolvedValue([]);
 });
-afterEach(() => {cleanup(); resetWailsEventMock();});
+afterEach(() => {
+  cleanup();
+  resetWailsEventMock();
+});
 
 describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   function setup() {
@@ -64,7 +87,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('keeps an unknown old completion separate while the next start is pending', async () => {
     let resolve!: (id: string) => void;
-    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.start.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     const {input, user} = setup();
     await user.type(input, 'New question{Enter}');
     done('unknown-old');
@@ -76,7 +103,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('ignores late errors from replaced and unknown runs', async () => {
     let resolve!: (id: string) => void;
-    api.steer.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.steer.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     const {input, user} = setup();
     await user.type(input, 'First{Enter}');
     await user.type(input, 'Second{Enter}');
@@ -92,7 +123,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('defers early errors until their job id is confirmed', async () => {
     let resolve!: (id: string) => void;
-    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.start.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     const {input, user} = setup();
     await user.type(input, 'First{Enter}');
     error('job-fast');
@@ -105,7 +140,8 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   it('does not associate id-less terminal events with an active job', async () => {
     const {input, user} = setup();
     await user.type(input, 'First{Enter}');
-    done(''); error('');
+    done('');
+    error('');
     expect(screen.getByText('Generating response…')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -118,7 +154,8 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     fireEvent.keyDown(input, {key: 'Enter'});
     await waitFor(() => expect(api.start).toHaveBeenCalledTimes(1));
     const stop = screen.getByRole('button', {name: 'Stop generating'});
-    fireEvent.click(stop); fireEvent.click(stop);
+    fireEvent.click(stop);
+    fireEvent.click(stop);
     await waitFor(() => expect(api.cancel).toHaveBeenCalledTimes(1));
   });
   it('shows generation before the first token and stops the active job', async () => {
@@ -155,7 +192,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('blocks rapid duplicate sends until the job is known and remembers an early Stop', async () => {
     let resolve!: (id: string) => void;
-    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.start.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     const {input, user} = setup();
     await user.type(input, 'First{Enter}');
     await user.type(input, 'Second');
@@ -185,7 +226,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     await user.type(input, 'First{Enter}');
     done('job-1');
     await waitFor(() => expect(screen.queryByText('Generating response…')).not.toBeInTheDocument());
-    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.start.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     await user.type(input, 'Second{Enter}');
     done('job-1');
     expect(screen.getByText('Generating response…')).toBeInTheDocument();
@@ -200,7 +245,8 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
     await user.type(input, 'First{Enter}');
     await user.type(input, 'Second{Enter}');
     await user.type(input, 'Third{Enter}');
-    done('job-2'); error('job-1');
+    done('job-2');
+    error('job-1');
     expect(screen.getByText('Third')).toBeInTheDocument();
     expect(screen.getByText('Generating response…')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Stop generating'}));
@@ -210,7 +256,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('cancels a start resolved after unmount only once', async () => {
     let resolve!: (id: string) => void;
-    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.start.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     const {input, user, unmount} = setup();
     await user.type(input, 'First{Enter}');
     await user.click(screen.getByRole('button', {name: 'Stop generating'}));
@@ -220,7 +270,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('does not revive generation when completion precedes the start response', async () => {
     let resolve!: (id: string) => void;
-    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.start.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     const {input, user} = setup();
     await user.type(input, 'Explain ATP{Enter}');
     done('job-fast');
@@ -240,12 +294,14 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('does not reload over a new message when an old completion is repeated', async () => {
     api.start.mockResolvedValueOnce('job-1').mockResolvedValueOnce('job-next');
-    const {input,user}=setup();
-    await user.type(input,'First{Enter}');done('job-1');
-    await waitFor(()=>expect(screen.queryByText('Generating response…')).not.toBeInTheDocument());
-    await user.type(input,'Second{Enter}');await act(async()=>done('job-1'));
+    const {input, user} = setup();
+    await user.type(input, 'First{Enter}');
+    done('job-1');
+    await waitFor(() => expect(screen.queryByText('Generating response…')).not.toBeInTheDocument());
+    await user.type(input, 'Second{Enter}');
+    await act(async () => done('job-1'));
     expect(screen.getByText('Generating response…')).toBeInTheDocument();
-    await waitFor(()=>expect(screen.getByText('Second')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Second')).toBeInTheDocument());
   });
   it('allows retry when cancellation fails', async () => {
     api.cancel.mockRejectedValueOnce(new Error('IPC failed'));
@@ -267,7 +323,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('does not cancel an already completed job when early Stop is reconciled', async () => {
     let resolve!: (id: string) => void;
-    api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+    api.start.mockReturnValueOnce(
+      new Promise<string>((r) => {
+        resolve = r;
+      }),
+    );
     const {input, user} = setup();
     await user.type(input, 'First{Enter}');
     done('job-fast');
@@ -278,7 +338,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
   });
   it('does not show a delayed cancellation failure in a newer run', async () => {
     let reject!: (error: Error) => void;
-    api.cancel.mockReturnValueOnce(new Promise<void>((_, r) => {reject = r;}));
+    api.cancel.mockReturnValueOnce(
+      new Promise<void>((_, r) => {
+        reject = r;
+      }),
+    );
     const {input, user} = setup();
     await user.type(input, 'First{Enter}');
     await user.click(screen.getByRole('button', {name: 'Stop generating'}));
@@ -292,7 +356,11 @@ describe.each(['side', 'general'] as const)('%s chat generation', (kind) => {
 
 it('keeps a late-starting job running after switching notes without reviving its indicator', async () => {
   let resolve!: (id: string) => void;
-  api.start.mockReturnValueOnce(new Promise<string>((r) => {resolve = r;}));
+  api.start.mockReturnValueOnce(
+    new Promise<string>((r) => {
+      resolve = r;
+    }),
+  );
   const user = userEvent.setup();
   const {rerender} = render(<SideChat noteId={41} open ollamaReady />);
   await user.type(screen.getByRole('textbox'), 'First{Enter}');
@@ -304,7 +372,11 @@ it('keeps a late-starting job running after switching notes without reviving its
 
 it('ignores a rejected start after leaving and returning to the same note', async () => {
   let reject!: (error: Error) => void;
-  api.start.mockReturnValueOnce(new Promise<string>((_, r) => {reject = r;}));
+  api.start.mockReturnValueOnce(
+    new Promise<string>((_, r) => {
+      reject = r;
+    }),
+  );
   const user = userEvent.setup();
   const {rerender} = render(<SideChat noteId={41} open ollamaReady />);
   await user.type(screen.getByRole('textbox'), 'First{Enter}');
@@ -315,4 +387,89 @@ it('ignores a rejected start after leaving and returning to the same note', asyn
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByText('New question')).toBeInTheDocument();
   expect(screen.getByText('Generating response…')).toBeInTheDocument();
+});
+
+// Leaving a chat does not stop its reply, so a chat opened again shows the
+// reply still being generated, lets Stop cancel it and shows it when it ends.
+describe.each(['side', 'general'] as const)('%s chat opened again while a reply generates', (kind) => {
+  function open() {
+    return render(kind === 'side' ? <SideChat noteId={41} open ollamaReady /> : <GeneralChat ollamaReady />);
+  }
+  function done(jobId: string, messageId = 2) {
+    act(() => emitWailsEvent(kind === 'side' ? 'chat:done' : 'generalchat:done', {noteId: 41, jobId, messageId}));
+  }
+  const persisted = [
+    {ID: 1, Role: 'user', Body: 'Explain ATP'},
+    {ID: 2, Role: 'assistant', Body: 'ATP stores energy.'},
+  ];
+
+  it('shows the question and the generating reply, and Stop cancels its job', async () => {
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    open();
+    expect(await screen.findByText('Generating response…')).toBeInTheDocument();
+    expect(screen.getByText('Explain ATP')).toBeInTheDocument();
+    if (kind === 'side') expect(api.running).toHaveBeenCalledWith(41);
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Stop generating'}));
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('job-bg');
+  });
+  it('shows the reply when it finishes, without reopening the chat', async () => {
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    open();
+    await screen.findByText('Generating response…');
+    api.list.mockResolvedValue(persisted);
+    done('job-bg');
+    expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
+    expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Explain ATP')).toHaveLength(1);
+  });
+  it('steers the resumed reply instead of starting a second one', async () => {
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    open();
+    await screen.findByText('Generating response…');
+    await userEvent.setup().type(screen.getByRole('textbox'), 'Shorter{Enter}');
+    expect(api.start).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.steer).toHaveBeenCalledTimes(1));
+    expect(api.steer.mock.calls[0]).toContain('job-bg');
+  });
+  it('does not resume a reply that ended while the chat was loading', async () => {
+    let resolveList!: (messages: unknown[]) => void;
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    api.list
+      .mockReturnValueOnce(
+        new Promise((r) => {
+          resolveList = r;
+        }),
+      )
+      .mockResolvedValue(persisted);
+    open();
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
+    done('job-bg');
+    await act(async () => resolveList([]));
+    expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
+    expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+  });
+  it('shows nothing generating when no reply is running', async () => {
+    open();
+    await waitFor(() => expect(api.running).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+  });
+});
+
+it('shows a reply still generating after switching notes and back', async () => {
+  api.running.mockImplementation(async (noteId: number) =>
+    noteId === 41 ? {jobId: 'job-1', message: 'First'} : {jobId: '', message: ''},
+  );
+  const user = userEvent.setup();
+  const {rerender} = render(<SideChat noteId={41} open ollamaReady />);
+  await screen.findByText('Generating response…');
+  rerender(<SideChat noteId={42} open ollamaReady />);
+  await waitFor(() => expect(api.running).toHaveBeenCalledWith(42));
+  await act(async () => {});
+  expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+  rerender(<SideChat noteId={41} open={false} ollamaReady />);
+  rerender(<SideChat noteId={41} open ollamaReady />);
+  expect(await screen.findByText('Generating response…')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+  expect(api.cancel).toHaveBeenCalledExactlyOnceWith('job-1');
 });

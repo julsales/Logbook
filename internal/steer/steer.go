@@ -41,6 +41,9 @@ func (c Continuation) Document(document string) string {
 }
 
 type Run struct {
+	key      string
+	jobID    string
+	seq      uint64
 	message  string
 	stop     chan struct{}
 	stopOnce sync.Once
@@ -109,19 +112,48 @@ func (r *Run) steer() (string, string) {
 type Registry struct {
 	mu   sync.Mutex
 	runs map[string]*Run
+	seq  uint64
 }
 
-// Begin registers a run. Callers register it before the job ID reaches the UI,
-// so a steer request can never miss a run that has not started yet.
-func (g *Registry) Begin(jobID, message string) *Run {
-	run := &Run{message: message, stop: make(chan struct{}), done: make(chan struct{})}
+// Pending is the reply a run is still generating: its job and the message
+// that asked for it.
+type Pending struct {
+	JobID   string `json:"jobId"`
+	Message string `json:"message"`
+}
+
+// Begin registers a run for key (the chat it belongs to). Callers register it
+// before the job ID reaches the UI, so a steer request can never miss a run
+// that has not started yet.
+func (g *Registry) Begin(key, jobID, message string) *Run {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.runs == nil {
 		g.runs = map[string]*Run{}
 	}
+	g.seq++
+	run := &Run{key: key, jobID: jobID, seq: g.seq, message: message, stop: make(chan struct{}), done: make(chan struct{})}
 	g.runs[jobID] = run
 	return run
+}
+
+// Pending returns the latest run of key that has neither ended nor been
+// steered, or an empty Pending. A chat opened again uses it to show the
+// reply still being generated.
+func (g *Registry) Pending(key string) Pending {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var latest *Run
+	for _, run := range g.runs {
+		if run.key != key || run.Steered() || (latest != nil && latest.seq > run.seq) {
+			continue
+		}
+		latest = run
+	}
+	if latest == nil {
+		return Pending{}
+	}
+	return Pending{JobID: latest.jobID, Message: latest.message}
 }
 
 // Get returns the registered run for a job, or nil.
