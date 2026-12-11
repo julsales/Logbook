@@ -86,7 +86,7 @@ export function ENEMQuizDialog({onCreate, onClose}: ENEMQuizDialogProps) {
         {model.installed ? (
           <button className="lb-btn p" type="button" data-autofocus onClick={onCreate}>
             <Icon name="sparkle" small />
-            {t('quiz.createEnemQuiz')}
+            {t('quiz.generateEnem')}
           </button>
         ) : downloading ? (
           <button className="lb-btn" type="button" data-autofocus onClick={cancelENEMModelDownload}>

@@ -1816,7 +1816,7 @@ describe('Logbook app shell', () => {
     expect(await screen.findByRole('button', {name: 'Start quiz: Cells'})).toBeInTheDocument();
   });
 
-  it('opens the AI panel to write a quiz from Create quiz', async () => {
+  it('opens the AI panel to write a quiz from Generate', async () => {
     mocks.listNotes.mockResolvedValue([
       {id: 41, title: 'Mitochondria', preview: 'ATP.', updatedAt: '2026-07-06T12:00:00Z', source: 'manual'},
     ]);
@@ -1832,9 +1832,9 @@ describe('Logbook app shell', () => {
     await renderWithNotesOpen();
     await user.click(await screen.findByRole('button', {name: /Mitochondria/i}));
     await user.click(screen.getByRole('tab', {name: 'Quiz'}));
-    await user.click(await screen.findByRole('button', {name: 'Create quiz'}));
+    await user.click(await screen.findByRole('button', {name: 'Generate'}));
     await user.click(
-      within(screen.getByRole('dialog', {name: 'Create quiz'})).getByRole('button', {name: 'Create quiz'}),
+      within(screen.getByRole('dialog', {name: 'Generate quiz'})).getByRole('button', {name: 'Generate quiz'}),
     );
 
     const panel = await screen.findByRole('complementary', {name: 'Study with AI'});

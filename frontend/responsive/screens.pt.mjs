@@ -195,9 +195,9 @@ export const SCREENS_PT = [
     steps: QUIZ_TAB,
     visible: [
       ['heading', 'Quiz'],
-      ['button', 'Criar quiz'],
-      ['button', /^Criar quiz do ENEM/],
       ['button', 'Novo quiz'],
+      ['button', /^Gerar ENEM/],
+      ['button', 'Gerar'],
       ['button', /^Iniciar o quiz: Cell respiration/],
       ['button', 'Quiz rápido: complete as lacunas'],
       ['heading', 'Tentativas anteriores'],

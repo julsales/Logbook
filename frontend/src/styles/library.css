@@ -81,6 +81,13 @@
     flex-direction: column;
     gap: 4px;
   }
+  .lb-pha {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
   .lb-nbh {
     display: flex;
     align-items: center;

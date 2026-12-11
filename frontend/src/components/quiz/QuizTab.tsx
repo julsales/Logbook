@@ -153,34 +153,41 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       <header className="lb-ph">
         <div className="lb-pht">
           <h1 className="lb-h1">{t('quiz.title')}</h1>
+          {!loading && quizList.length > 0 ? (
+            <p className="lb-lbl">
+              {quizList.length === 1 ? t('quiz.oneSaved') : t('quiz.manySaved', {count: quizList.length})}
+            </p>
+          ) : null}
         </div>
-        <button className="lb-btn g" type="button" onClick={() => setDialog('new')}>
-          <Icon name="plus" small />
-          {t('quiz.newQuiz')}
-        </button>
-        {onGenerate ? (
-          <>
-            <button
-              className={`lb-btn${empty ? ' p' : ''}`}
-              type="button"
-              disabled={generationBusy}
-              onClick={() => setDialog('generate')}
-            >
-              <Icon name="sparkle" small />
-              {t('quiz.createQuiz')}
-            </button>
-            <button
-              className="lb-btn"
-              type="button"
-              disabled={generationBusy || enemQuiz.checking}
-              onClick={() => void enemQuiz.start()}
-            >
-              <Icon name="sparkle" small />
-              {t('quiz.createEnemQuiz')}
-              <MLBadge />
-            </button>
-          </>
-        ) : null}
+        <div className="lb-pha">
+          <button className="lb-btn g" type="button" onClick={() => setDialog('new')}>
+            <Icon name="plus" small />
+            {t('quiz.newQuiz')}
+          </button>
+          {onGenerate ? (
+            <>
+              <button
+                className="lb-btn"
+                type="button"
+                disabled={generationBusy || enemQuiz.checking}
+                onClick={() => void enemQuiz.start()}
+              >
+                <Icon name="sparkle" small />
+                {t('quiz.generateEnem')}
+                <MLBadge />
+              </button>
+              <button
+                className={`lb-btn${empty ? ' p' : ''}`}
+                type="button"
+                disabled={generationBusy}
+                onClick={() => setDialog('generate')}
+              >
+                <Icon name="sparkle" small />
+                {t('quiz.generate')}
+              </button>
+            </>
+          ) : null}
+        </div>
       </header>
 
       <section className="lb-qsec" aria-label={t('quiz.quizzes')}>

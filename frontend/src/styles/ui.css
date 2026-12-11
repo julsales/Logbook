@@ -135,6 +135,9 @@
     background: var(--elevated);
     color: var(--text);
   }
+  .lb-ib.del:hover {
+    color: var(--bad-text);
+  }
   .lb-ln {
     align-self: flex-start;
     min-height: 44px;
