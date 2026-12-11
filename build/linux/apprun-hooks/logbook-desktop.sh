@@ -21,12 +21,17 @@ if [ -z "${GTK_USE_PORTAL+x}" ]; then
 fi
 
 # Bundled WebKitGTK 4.1 helpers (WebKitWebProcess, WebKitNetworkProcess,
-# WebKitGPUProcess). Without WEBKIT_EXEC_PATH they look under /usr/lib
-# and fail on distros that only have a different prefix.
+# WebKitGPUProcess). Release builds of WebKitGTK ignore WEBKIT_EXEC_PATH
+# and start the helpers from a path compiled into libwebkit2gtk, which
+# would pair the host's helpers (another WebKit version) with the bundled
+# library and crash them. The packaging script rewrites that path to
+# ././…/webkit2gtk-4.1, relative to the working directory, so the app runs
+# from usr/lib. WEBKIT_EXEC_PATH stays for developer builds of WebKit.
 if [ -n "${APPDIR:-}" ] && [ -d "$APPDIR/usr/lib/webkit2gtk-4.1" ]; then
   if [ -z "${WEBKIT_EXEC_PATH+x}" ]; then
     export WEBKIT_EXEC_PATH="$APPDIR/usr/lib/webkit2gtk-4.1"
   fi
+  cd "$APPDIR/usr/lib" || exit 1
 fi
 
 # NVIDIA + WebKitGTK + Plasma Wayland: the dma-buf renderer often crashes.
