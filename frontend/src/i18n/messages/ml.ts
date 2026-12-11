@@ -59,6 +59,7 @@ export default defineMessages({
     fsrsLoss:
       'FSRS log loss {logLoss} vs constant {constantLogLoss} over {count} repeated review{better}.|FSRS log loss {logLoss} vs constant {constantLogLoss} over {count} repeated reviews{better}.',
     fsrsNeeds: 'FSRS log loss needs cards reviewed more than once.',
+    moreFlashcardActions: 'More flashcard actions',
     fromEnem: 'From ENEM questions ({count})',
     createFromEnemTitle: 'Create flashcards from ENEM questions',
     createFromEnemHint:
@@ -153,6 +154,7 @@ export default defineMessages({
     fsrsLoss:
       'Log loss do FSRS {logLoss} contra {constantLogLoss} do modelo constante em {count} revisão repetida{better}.|Log loss do FSRS {logLoss} contra {constantLogLoss} do modelo constante em {count} revisões repetidas{better}.',
     fsrsNeeds: 'O log loss do FSRS precisa de cartões revisados mais de uma vez.',
+    moreFlashcardActions: 'Mais ações de flashcards',
     fromEnem: 'De questões do ENEM ({count})',
     createFromEnemTitle: 'Criar flashcards a partir de questões do ENEM',
     createFromEnemHint:

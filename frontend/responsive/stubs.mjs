@@ -81,6 +81,8 @@ export function installStubs(scenario) {
           'Oxygen is the final electron acceptor. Without it the chain backs up, the proton gradient collapses and ATP synthase stops, so the cell falls back on fermentation, which yields far less ATP per glucose.',
         ),
         card(4, 5, 'When did the Estates General meet?', 'May 1789.'),
+        card(5, 5, 'Who wrote What Is the Third Estate?', 'Sieyès.'),
+        card(6, 5, 'What was the Tennis Court Oath?', 'A vow to write a constitution.'),
       ];
   const body = [
     '# Glycolysis',
@@ -445,6 +447,10 @@ export function installStubs(scenario) {
     ListTagsForNote: async () => [{id: 1, name: 'biology'}],
     ListNotesOutOfReview: async () => [],
     NoteReviewChoice: async () => ({inReview: true, notebookInReview: true}),
+    CountDueCardsByNote: async () =>
+      due.reduce((counts, item) => ({...counts, [item.noteId]: (counts[item.noteId] || 0) + 1}), {}),
+    ListENEMDerivedQuestions: async () =>
+      scenario.enem ? [{id: 1, noteId: 1, area: 'natureza', question: 'Q?', answer: 'A', filterDecision: 'approved'}] : [],
     ListDueCards: async () => due,
     ListDueCardsForNotes: async (ids) => due.filter((item) => ids.includes(item.noteId)),
     RateCard: async (id, rating) => {

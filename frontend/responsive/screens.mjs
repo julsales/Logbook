@@ -525,6 +525,23 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'note-flashcards-enem-menu',
+    scenario: {enem: true},
+    steps: [...NOTE, ['tab', 'Flashcards'], ['button', 'More flashcard actions']],
+    visible: [
+      ['menuitem', /^From ENEM questions/],
+      ['button', 'Review due'],
+    ],
+  },
+  {
+    name: 'study-all-cards',
+    steps: [
+      ['button', 'Study'],
+      ['button', /^Show 2 more cards/],
+    ],
+    visible: [['button', 'Show fewer']],
+  },
+  {
     name: 'study-choose',
     steps: [
       ['button', 'Study'],

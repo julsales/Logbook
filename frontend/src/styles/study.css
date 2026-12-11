@@ -118,6 +118,20 @@
     max-height: 360px;
     overflow-y: auto;
   }
+  .lb-stl .lb-stall {
+    max-height: 420px;
+    overflow-y: auto;
+  }
+  .lb-sttog {
+    border-top: 1px solid var(--border);
+    color: var(--text2);
+  }
+  .lb-sttog:hover {
+    color: var(--text);
+  }
+  .lb-sttog[aria-expanded='true'] > .lb-i {
+    transform: rotate(180deg);
+  }
   .lb-strv > li {
     border-top: 1px solid var(--border);
   }

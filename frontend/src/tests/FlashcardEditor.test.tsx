@@ -406,7 +406,8 @@ describe('FlashcardEditor', () => {
 
     render(<FlashcardEditor noteId={7} />);
 
-    await user.click(await screen.findByRole('button', {name: 'From ENEM questions (2)'}));
+    await user.click(await screen.findByRole('button', {name: 'More flashcard actions'}));
+    await user.click(screen.getByRole('menuitem', {name: 'From ENEM questions (2)'}));
     const dialog = screen.getByRole('dialog', {name: 'Create flashcards from ENEM questions'});
     expect(dialog).toHaveTextContent('Qual processo produz O2?');
     expect(dialog).not.toHaveTextContent('Já é cartão');
@@ -442,6 +443,6 @@ describe('FlashcardEditor ENEM model gate', () => {
     await waitFor(() => {
       expect(mocks.enemModelStatus).toHaveBeenCalled();
     });
-    expect(screen.queryByRole('button', {name: /From ENEM questions/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'More flashcard actions'})).not.toBeInTheDocument();
   });
 });

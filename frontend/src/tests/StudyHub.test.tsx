@@ -127,7 +127,8 @@ describe('StudyHub', () => {
     const handlers = renderHub();
 
     const rows = within(await screen.findByRole('region', {name: 'To review'}));
-    expect(await rows.findAllByRole('listitem')).toHaveLength(5);
+    await user.click(await rows.findByRole('button', {name: 'Show 1 more card'}));
+    expect(rows.getAllByRole('listitem')).toHaveLength(5);
     expect(rows.getByRole('button', {name: /What does ATP synthase do\?/})).toHaveTextContent('Biology · Cells');
     expect(rows.getByRole('button', {name: /Which book comes first\?/})).toHaveTextContent('Loose notes');
 
@@ -135,15 +136,19 @@ describe('StudyHub', () => {
     expect(handlers.onStartReview).toHaveBeenCalledWith({label: 'Mitochondria', noteIds: [3]}, 13);
   });
 
-  it('lists the first twelve cards and counts the rest', async () => {
+  it('previews four cards and opens the rest in place', async () => {
+    const user = userEvent.setup();
     const fifteen = Array.from({length: 15}, (_, index) => card(index + 1, 1, `Question ${index + 1}`));
     mocks.listDueCards.mockResolvedValue(fifteen);
     mocks.countDueCardsByNote.mockResolvedValue(countsOf(fifteen));
     renderHub();
 
     const rows = within(await screen.findByRole('region', {name: 'To review'}));
-    expect(await rows.findAllByRole('listitem')).toHaveLength(12);
-    expect(rows.getByText(/And 3 more cards\./)).toBeInTheDocument();
+    expect(await rows.findAllByRole('listitem')).toHaveLength(4);
+    await user.click(rows.getByRole('button', {name: 'Show 11 more cards', expanded: false}));
+    expect(rows.getAllByRole('listitem')).toHaveLength(15);
+    await user.click(rows.getByRole('button', {name: 'Show fewer', expanded: true}));
+    expect(rows.getAllByRole('listitem')).toHaveLength(4);
   });
 
   it('offers to continue a paused review', async () => {
@@ -178,7 +183,8 @@ describe('StudyHub', () => {
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Review Biology, 700 cards due', 'Review History, 30 cards due']);
-    expect(screen.getByText(/And 718 more cards\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Show 726 more cards'}));
+    expect(screen.getByText(/And 230 more cards\./)).toBeInTheDocument();
   });
 
   it('says so and holds Start review when nothing is due', async () => {
