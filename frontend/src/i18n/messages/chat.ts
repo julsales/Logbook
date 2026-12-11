@@ -128,6 +128,8 @@ export default defineMessages({
     unreadCards: 'The model did not write these as cards. Copy what is useful into a new card.',
     suggestedCard: 'Suggested card: {front}',
     keep: 'Keep',
+    acceptAll: 'Accept all',
+    dismissAll: 'Dismiss all',
   },
   'pt-BR': {
     localNotReady: 'A IA local não está pronta. As notas, os flashcards e o resto do Logbook continuam funcionando.',
@@ -255,5 +257,7 @@ export default defineMessages({
     unreadCards: 'O modelo não escreveu isto como cartões. Copie o que for útil para um cartão novo.',
     suggestedCard: 'Cartão sugerido: {front}',
     keep: 'Guardar',
+    acceptAll: 'Aceitar tudo',
+    dismissAll: 'Dispensar tudo',
   },
 });

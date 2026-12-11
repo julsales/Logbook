@@ -4,6 +4,7 @@ import {t as translate, useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, quizCountsLabel} from '../../lib/quiz';
 import type {QuizAttempt, QuizItemType, QuizKind, QuizSummary} from '../../lib/quiz';
+import {useStudyActionRunning} from '../../lib/studyBusy';
 import {MLBadge} from '../../ml/MLBadge';
 import {useENEMQuizStart} from '../../ml/useENEMQuizStart';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
@@ -11,6 +12,7 @@ import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
 import {GenerateQuizDialog} from './GenerateQuizDialog';
 import {QuizEditor} from './QuizEditor';
+import {useAnyQuizGeneration} from './quizGeneration';
 import type {QuizRunSource} from './QuizRun';
 
 type QuizTabProps = {
@@ -45,6 +47,9 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   onErrorRef.current = onError;
   const reportError = useCallback((message: string) => onErrorRef.current?.(message), []);
   const enemQuiz = useENEMQuizStart(() => onGenerate?.('enem'), reportError);
+  const quizGenerating = useAnyQuizGeneration();
+  const studyRunning = useStudyActionRunning();
+  const generationBusy = quizGenerating || studyRunning;
 
   const refresh = useCallback(async () => {
     const requested = noteId;
@@ -153,11 +158,21 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
         </div>
         {onGenerate ? (
           <>
-            <button className={`lb-btn${empty ? ' p' : ''}`} type="button" onClick={() => setDialog('generate')}>
+            <button
+              className={`lb-btn${empty ? ' p' : ''}`}
+              type="button"
+              disabled={generationBusy}
+              onClick={() => setDialog('generate')}
+            >
               <Icon name="sparkle" small />
               {t('quiz.createQuiz')}
             </button>
-            <button className="lb-btn" type="button" disabled={enemQuiz.checking} onClick={() => void enemQuiz.start()}>
+            <button
+              className="lb-btn"
+              type="button"
+              disabled={generationBusy || enemQuiz.checking}
+              onClick={() => void enemQuiz.start()}
+            >
               <Icon name="sparkle" small />
               {t('quiz.createEnemQuiz')}
               <MLBadge />

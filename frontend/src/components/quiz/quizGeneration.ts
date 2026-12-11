@@ -183,6 +183,23 @@ export function resetQuizGeneration() {
   abandoned.clear();
 }
 
+export function isAnyQuizGenerating(): boolean {
+  for (const state of byNote.values()) {
+    if (state.job !== '') return true;
+  }
+  return false;
+}
+
+export function useAnyQuizGeneration(): boolean {
+  return useSyncExternalStore(
+    (notify) => {
+      subscribers.add(notify);
+      return () => subscribers.delete(notify);
+    },
+    () => isAnyQuizGenerating(),
+  );
+}
+
 export function useQuizGeneration(noteId: number): QuizGeneration {
   return useSyncExternalStore(
     (notify) => {

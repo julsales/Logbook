@@ -14,6 +14,7 @@ import {
   SteerChat,
 } from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {beginStudyAction, useStudyActionRunning} from '../lib/studyBusy';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {aiErrorMessage} from '../lib/errors';
 import {chatMessages} from './classes';
@@ -23,6 +24,7 @@ import {chatModeOptions} from './chatModes';
 import type {ChatMode} from './chatModes';
 import {MarkdownView} from './MarkdownView';
 import {ModelPicker} from './ModelPicker';
+import {useAnyQuizGeneration} from './quiz/quizGeneration';
 import {Icon} from './ui/Icon';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {Loading, Skeleton} from './ui/Skeleton';
@@ -392,8 +394,16 @@ export function SideChat({
   }, [open, finish, removePendingUserMessage]);
 
   const trimmedSelection = selection.trim();
+  const anyQuizGenerating = useAnyQuizGeneration();
+  const studyActionRunning = useStudyActionRunning();
+
+  useEffect(() => {
+    if (!actionBusy) return;
+    return beginStudyAction();
+  }, [actionBusy]);
+
   const sendDisabled = blocked || !ollamaReady || !input.trim();
-  const actionDisabled = !ollamaReady || actionBusy;
+  const actionDisabled = !ollamaReady || actionBusy || anyQuizGenerating || studyActionRunning;
 
   async function handleSend() {
     const text = input.trim();
