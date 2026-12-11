@@ -39,7 +39,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
-  const quizzesId = useId();
   const attemptsId = useId();
   const noteIdRef = useRef(noteId);
   noteIdRef.current = noteId;
@@ -154,8 +153,11 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       <header className="lb-ph">
         <div className="lb-pht">
           <h1 className="lb-h1">{t('quiz.title')}</h1>
-          <p className="lb-lbl">{t('quiz.practiceLead')}</p>
         </div>
+        <button className="lb-btn g" type="button" onClick={() => setDialog('new')}>
+          <Icon name="plus" small />
+          {t('quiz.newQuiz')}
+        </button>
         {onGenerate ? (
           <>
             <button
@@ -181,16 +183,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
         ) : null}
       </header>
 
-      <section className="lb-qsec" aria-labelledby={quizzesId}>
-        <div className="lb-hsh">
-          <h2 className="lb-h2" id={quizzesId}>
-            {t('quiz.quizzes')}
-          </h2>
-          <button className="lb-btn g" type="button" onClick={() => setDialog('new')}>
-            <Icon name="plus" small />
-            {t('quiz.newQuiz')}
-          </button>
-        </div>
+      <section className="lb-qsec" aria-label={t('quiz.quizzes')}>
         {loading ? (
           <p className="lb-lbl" role="status">
             {t('quiz.loadingQuizzes')}
@@ -207,9 +200,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
                   <b>
                     {quiz.title || t('quiz.untitledQuiz')}
                     {quiz.kind === 'enem' ? <span className="lb-fctag">ENEM</span> : null}
-                    {quiz.multipleChoiceCount > 0 ? (
-                      <span className="lb-fctag">{t('quiz.multipleChoice')}</span>
-                    ) : null}
+                    {quiz.multipleChoiceCount > 0 ? <span className="lb-fctag">{t('quiz.multipleChoice')}</span> : null}
                     {quiz.typedCount > 0 ? <span className="lb-fctag">{t('quiz.openAnswer')}</span> : null}
                   </b>
                   <span className="lb-lbl">
