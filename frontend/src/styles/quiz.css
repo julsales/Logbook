@@ -259,8 +259,24 @@
   .lb-qpv li > span:first-child {
     white-space: pre-line;
   }
-  .lb-qpv li .lb-sca {
-    margin-top: 4px;
+  .lb-qpvf {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lb-qpva {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .lb-qpva .lb-ib {
+    width: 36px;
+    height: 36px;
+  }
+  .lb-qpva .lb-ib.ok:hover {
+    color: var(--ok-text);
   }
   .lb-pwork .lb-btn {
     height: 36px;

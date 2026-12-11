@@ -381,13 +381,19 @@ describe('QuizSuggestion', () => {
       }),
     );
 
+    // Per-question controls are icon-only (no visible text clutter), with accessible labels.
+    const dismissTwo = screen.getByRole('button', {name: 'Dismiss question 2'});
+    const keepOne = screen.getByRole('button', {name: 'Keep question 1'});
+    expect(dismissTwo).toHaveTextContent('');
+    expect(keepOne).toHaveTextContent('');
+
     // Dismiss question 2 on its own.
-    await user.click(screen.getByRole('button', {name: 'Dismiss question 2'}));
+    await user.click(dismissTwo);
     await waitFor(() => expect(mocks.dismissQuizDraftItem).toHaveBeenCalledWith(77, 102));
     expect(screen.queryByText('Question 2')).not.toBeInTheDocument();
 
     // Keep question 1 on its own (creates saved quiz 88).
-    await user.click(screen.getByRole('button', {name: 'Keep question 1'}));
+    await user.click(keepOne);
     await waitFor(() => expect(mocks.keepQuizDraftItem).toHaveBeenCalledWith(77, 101, 0));
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Question 1')).not.toBeInTheDocument();

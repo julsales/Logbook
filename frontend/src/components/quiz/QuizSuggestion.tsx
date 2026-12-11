@@ -202,37 +202,39 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
               return (
                 <li key={item.id || index}>
                   <span>{promptText(item.prompt)}</span>
-                  <span className="lb-qmeta lb-lbl">
-                    <span>
-                      {itemTypeLabel(item.type, item.prompt)}
-                      {item.area ? ` · ${t('ml.enemArea', {area: areaLabel(item.area)})}` : ''}
+                  <div className="lb-qpvf">
+                    <span className="lb-qmeta lb-lbl">
+                      <span>
+                        {itemTypeLabel(item.type, item.prompt)}
+                        {item.area ? ` · ${t('ml.enemArea', {area: areaLabel(item.area)})}` : ''}
+                      </span>
+                      {origin ? <span className="lb-fctag">{origin}</span> : null}
                     </span>
-                    {origin ? <span className="lb-fctag">{origin}</span> : null}
-                  </span>
-                  {item.id > 0 ? (
-                    <div className="lb-sca">
-                      <button
-                        className="lb-btn g"
-                        type="button"
-                        disabled={busy}
-                        aria-label={t('quiz.dismissQuestion', {index: index + 1})}
-                        onClick={() => void dismissItem(item.id)}
-                      >
-                        <Icon name="close" small />
-                        {t('quiz.dismiss')}
-                      </button>
-                      <button
-                        className="lb-btn"
-                        type="button"
-                        disabled={busy}
-                        aria-label={t('quiz.keepQuestion', {index: index + 1})}
-                        onClick={() => void keepItem(item.id)}
-                      >
-                        <Icon name="check" small />
-                        {t('quiz.keep')}
-                      </button>
-                    </div>
-                  ) : null}
+                    {item.id > 0 ? (
+                      <div className="lb-qpva">
+                        <button
+                          className="lb-ib del"
+                          type="button"
+                          disabled={busy}
+                          aria-label={t('quiz.dismissQuestion', {index: index + 1})}
+                          title={t('quiz.dismiss')}
+                          onClick={() => void dismissItem(item.id)}
+                        >
+                          <Icon name="close" small />
+                        </button>
+                        <button
+                          className="lb-ib ok"
+                          type="button"
+                          disabled={busy}
+                          aria-label={t('quiz.keepQuestion', {index: index + 1})}
+                          title={t('quiz.keep')}
+                          onClick={() => void keepItem(item.id)}
+                        >
+                          <Icon name="check" small />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                 </li>
               );
             })}
