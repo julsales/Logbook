@@ -350,6 +350,46 @@
     margin: 0;
     accent-color: var(--accent);
   }
+  /* ---------- Checkbox ----------
+     Drawn here: the native one of the Linux webview scales badly and its tick
+     spills out of the box. :where() lets each place set its own size. */
+  :where(input[type='checkbox']) {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    margin: 0;
+    display: inline-grid;
+    place-items: center;
+    border: 1.5px solid var(--ctl);
+    border-radius: var(--r-tab);
+    background: var(--card);
+    cursor: pointer;
+  }
+  :where(input[type='checkbox']):is(:checked, :indeterminate) {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+  :where(input[type='checkbox']):checked::before {
+    content: '';
+    width: 5px;
+    height: 10px;
+    border: solid var(--on-primary);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  :where(input[type='checkbox']):indeterminate::before {
+    content: '';
+    width: 10px;
+    height: 0;
+    border: 0;
+    border-top: 2px solid var(--on-primary);
+    transform: none;
+  }
+  :where(input[type='checkbox']):disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
   .lb-op > .lb-i {
     color: var(--text2);
   }
@@ -506,11 +546,12 @@
     background: var(--elevated);
   }
   .lb-tab.on {
-    background: var(--card);
+    background: var(--tab-on);
     color: var(--text);
     font-weight: 600;
+    /* The line is the notebook's colour; with no colour the tab is only lighter. */
     box-shadow:
-      inset 0 2px 0 var(--nbc, var(--primary)),
+      inset 0 2px 0 var(--nbc, transparent),
       0 -1px 4px rgba(28, 35, 48, 0.08);
   }
   .lb-tabbtn {

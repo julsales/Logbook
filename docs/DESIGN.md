@@ -532,8 +532,10 @@ still).
   dot always has its words beside it ("Not on this machine yet") and a legend
   under the list. Arrow keys, Home and End move between rows, Enter picks,
   Esc closes and returns focus to the chip.
-  The active tab is a card with a 2px top stripe in the notebook colour
-  (petrol when the note has no notebook).
+  The active tab is lighter than the bar (`--tab-on`), with a 2px top line
+  in the notebook colour; a note whose notebook has no colour gets no line.
+- Checkbox: drawn by the app (`ui.css`), not by the webview: a 20px box with
+  a `primary` fill and a tick, or a dash when partly ticked.
 - `rail`, `rail-item-current`: icon buttons with a tooltip and an accessible
   name; the current screen has the `elevated` background.
 - `button-primary`: one per screen. `button-secondary` is the same shape with
@@ -572,7 +574,7 @@ still).
   the focus is on it, and its action also answers Ctrl+Z when nobody is
   typing. It rises 8px in `--t-view`, only when motion is allowed. Moving to
   the trash and moving notes never ask first: the toast undoes them.
-- Row selection (`ui/SelectionBar.tsx`): a native checkbox in `primary` at
+- Row selection (`ui/SelectionBar.tsx`): a checkbox in `primary` at
   the start of a note row, shown under the pointer or the focus and on every
   row once one is selected (always where nothing hovers); a selected row
   takes `primary` at 9%. The selection bar is a `card` with `s2` that sticks

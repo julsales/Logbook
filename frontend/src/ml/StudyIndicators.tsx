@@ -2,9 +2,9 @@ import {useEffect, useState} from 'react';
 import {StudyIndicators as fetchStudyIndicators} from '../../wailsjs/go/main/App';
 import {useT} from '../i18n';
 import {areaLabel} from './enemQuestions';
-import {flashcardSurface} from '../components/studyClasses';
+import {Metric, percent} from '../components/study/Metric';
+import {Loading, SkeletonRows} from '../components/ui/Skeleton';
 import {MLBadge} from './MLBadge';
-import {useENEMModel} from './useENEMModel';
 
 export type AreaIndicator = {
   area: string;
@@ -48,65 +48,87 @@ function normalizeReport(raw: unknown): StudyReport | null {
   };
 }
 
-export function percent(value: number, count: number): string {
-  if (count <= 0) return '—';
-  return `${Math.round(value * 100)}%`;
+/** The rate of every area together, weighing each area by how much it counted. */
+function overall(areas: AreaIndicator[], rate: (area: AreaIndicator) => number, count: (area: AreaIndicator) => number) {
+  const total = areas.reduce((sum, area) => sum + count(area), 0);
+  const part = areas.reduce((sum, area) => sum + rate(area) * count(area), 0);
+  return {total, rate: total > 0 ? part / total : 0};
 }
 
-const cell = 'px-3 py-2 text-[0.8125rem] text-[var(--text)] tabular-nums';
-const head = 'px-3 py-2 text-left text-[0.625rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]';
-
-/** RF12: learner indicators per ENEM area over the student's real use. Hidden until the ENEM model is downloaded. */
-export function StudyIndicators() {
-  const t = useT();
-  const {installed} = useENEMModel();
-  const [report, setReport] = useState<StudyReport | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    try {
-      void Promise.resolve(fetchStudyIndicators())
-        .then((raw) => {
-          if (!cancelled) setReport(normalizeReport(raw));
-        })
-        .catch(() => {});
-    } catch {
-      // Binding unavailable (tests, early boot): the panel simply stays hidden.
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!installed || !report || (report.areas.length === 0 && report.fsrs.reviews === 0)) return null;
-
-  const {fsrs} = report;
+function Cell({value, count}: {value: string; count: string}) {
   return (
-    <section className={`${flashcardSurface} w-full max-w-[640px]`} aria-label={t('ml.indicators')}>
-      <p className="m-0 mb-3 flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">{t('ml.indicatorsTitle')} <MLBadge /></p>
-      {report.areas.length > 0 ? (
-        <table className="w-full border-collapse">
+    <td>
+      {value}
+      <span className="lb-lbl"> · {count}</span>
+    </td>
+  );
+}
+
+function Areas({areas}: {areas: AreaIndicator[]}) {
+  const t = useT();
+  return (
+    <section className="lb-stl" aria-labelledby="enem-areas">
+      <div className="lb-stlh">
+        <h2 id="enem-areas">{t('ml.byArea')}</h2>
+      </div>
+      <div className="lb-mtw">
+        <table className="lb-mtb">
           <thead>
-            <tr className="border-b border-[var(--border)]">
-              <th className={head} scope="col">{t('ml.area')}</th>
-              <th className={head} scope="col" title={t('ml.retentionTitle')}>{t('ml.retention')}</th>
-              <th className={head} scope="col" title={t('ml.retrievabilityTitle')}>{t('ml.retrievability')}</th>
-              <th className={head} scope="col" title={t('ml.quizAccuracyTitle')}>{t('ml.quizAccuracy')}</th>
+            <tr>
+              <th scope="col">{t('ml.area')}</th>
+              <th scope="col" title={t('ml.retentionTitle')}>{t('ml.retention')}</th>
+              <th scope="col" title={t('ml.retrievabilityTitle')}>{t('ml.retrievability')}</th>
+              <th scope="col" title={t('ml.quizAccuracyTitle')}>{t('ml.quizAccuracy')}</th>
             </tr>
           </thead>
           <tbody>
-            {report.areas.map((area) => (
-              <tr className="border-b border-[var(--border)] last:border-b-0" key={area.area}>
-                <th className={`${cell} text-left font-semibold`} scope="row">{areaLabel(area.area)}</th>
-                <td className={cell}>{percent(area.retention, area.reviews)}<span className="text-[var(--text-muted)]"> · {area.reviews}</span></td>
-                <td className={cell}>{percent(area.meanRetrievability, area.reviews)}<span className="text-[var(--text-muted)]"> · {t('ml.cardsCount', {count: area.cards})}</span></td>
-                <td className={cell}>{percent(area.quizAccuracy, area.quizAnswered)}<span className="text-[var(--text-muted)]"> · {area.quizAnswered}</span></td>
+            {areas.map((area) => (
+              <tr key={area.area}>
+                <th scope="row">{areaLabel(area.area)}</th>
+                <Cell value={percent(area.retention, area.reviews)} count={t('ml.reviewsCount', {count: area.reviews})} />
+                <Cell value={percent(area.meanRetrievability, area.reviews)} count={t('ml.cardsCount', {count: area.cards})} />
+                <Cell
+                  value={percent(area.quizAccuracy, area.quizAnswered)}
+                  count={t('ml.answersCount', {correct: area.quizCorrect, count: area.quizAnswered})}
+                />
               </tr>
             ))}
           </tbody>
         </table>
-      ) : null}
-      <p className="m-0 mt-3 text-[0.75rem] text-[var(--text-secondary)]">
+      </div>
+    </section>
+  );
+}
+
+function Report({report}: {report: StudyReport}) {
+  const t = useT();
+  const {areas, fsrs} = report;
+  const quiz = overall(areas, (area) => area.quizAccuracy, (area) => area.quizAnswered);
+  const reviews = overall(areas, (area) => area.retention, (area) => area.reviews);
+  const correct = areas.reduce((sum, area) => sum + area.quizCorrect, 0);
+  return (
+    <>
+      {areas.length > 0 ? (
+        <>
+          <div className="lb-mts">
+            <Metric
+              label={t('ml.quizAccuracy')}
+              value={percent(quiz.rate, quiz.total)}
+              hint={t('ml.answersCount', {correct, count: quiz.total})}
+            />
+            <Metric
+              label={t('ml.retention')}
+              value={percent(reviews.rate, reviews.total)}
+              hint={t('ml.reviewsCount', {count: reviews.total})}
+            />
+            <Metric label={t('ml.enemCards')} value={areas.reduce((sum, area) => sum + area.cards, 0)} />
+          </div>
+          <Areas areas={areas} />
+        </>
+      ) : (
+        <p className="lb-lbl">{t('ml.indicatorsEmpty')}</p>
+      )}
+      <p className="lb-lbl">
         {fsrs.reviews > 0
           ? t('ml.fsrsLoss', {
               logLoss: fsrs.logLoss.toFixed(3),
@@ -116,6 +138,51 @@ export function StudyIndicators() {
             })
           : t('ml.fsrsNeeds')}
       </p>
-    </section>
+    </>
+  );
+}
+
+/** RF12: the ENEM page of Study, the learner's indicators per ENEM area over real use. */
+export function StudyIndicators() {
+  const t = useT();
+  const [report, setReport] = useState<StudyReport | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchStudyIndicators()
+      .then((raw) => {
+        if (!cancelled) setReport(normalizeReport(raw));
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div className="lb-scroll">
+      <section className="lb-page" aria-label={t('ml.indicators')}>
+        <header className="lb-ph">
+          <div className="lb-pht">
+            <h1 className="lb-h1">{t('ml.indicatorsTitle')}</h1>
+            <p className="lb-lbl">
+              {t('ml.indicatorsLead')} <MLBadge />
+            </p>
+          </div>
+        </header>
+        {report ? (
+          <Report report={report} />
+        ) : failed ? (
+          <p className="lb-lbl">{t('ml.indicatorsFailed')}</p>
+        ) : (
+          <Loading label={t('study.metricsReading')}>
+            <SkeletonRows rows={4} />
+          </Loading>
+        )}
+      </section>
+    </div>
   );
 }

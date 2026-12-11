@@ -1,7 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {t as translate, useT} from '../../i18n';
 import {ListNotesOutOfReview, SetNoteInReview} from '../../../wailsjs/go/main/App';
-import {StudyIndicators} from '../../ml/StudyIndicators';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {notebookTitle} from '../../lib/notebooks';
 import {countDueByNote, dueByNotebook, listDueCards, notebookNoteIds, totalDue} from '../../lib/review';
@@ -13,7 +12,7 @@ import {Loading, Skeleton, SkeletonRows} from '../ui/Skeleton';
 import {NotePickerDialog} from './NotePickerDialog';
 import {ReviewChoice} from './ReviewChoice';
 
-type StudyHubProps = {
+export type StudyHubProps = {
   notes: NoteSummary[];
   notebooks: Notebook[];
   placements: Map<number, NotePlacement>;
@@ -275,8 +274,6 @@ export function StudyHub({
             </p>
           ) : null}
         </section>
-
-        <StudyIndicators />
       </div>
 
       {picking ? (

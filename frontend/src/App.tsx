@@ -47,7 +47,7 @@ import type {QuizRunSource} from './components/quiz/QuizRun';
 import type {QuizItemType} from './lib/quiz';
 import {ReviewSession} from './components/ReviewSession';
 import type {ReviewProgress} from './components/ReviewSession';
-import {StudyHub} from './components/study/StudyHub';
+import {StudyPage} from './components/study/StudyPage';
 import {dueInNotebook, totalDue, type PausedReview, type ReviewScope} from './lib/review';
 import {Settings} from './components/Settings';
 import {Sidebar} from './components/Sidebar';
@@ -906,6 +906,7 @@ function App() {
         <Titlebar
           activeNoteID={selectedNote?.id}
           openTabs={openTabs}
+          placements={placements}
           onCloseTab={(id) => {
             void closeNoteTab(id);
           }}
@@ -990,7 +991,7 @@ function App() {
               ) : view === 'chat' ? (
                 <GeneralChat ollamaReady={ollamaReady} onOpenNote={(id) => void openNote(id, {collapseList: true})} />
               ) : view === 'study' ? (
-                <StudyHub
+                <StudyPage
                   notes={notes}
                   notebooks={shelf.notebooks}
                   placements={placements}

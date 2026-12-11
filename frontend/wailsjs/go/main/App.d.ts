@@ -22,6 +22,7 @@ import {trash} from '../models';
 import {quizgen} from '../models';
 import {socratic} from '../models';
 import {studystats} from '../models';
+import {studymetrics} from '../models';
 
 export function AddQuizItem(arg1:number,arg2:quizzes.ItemInput):Promise<quizzes.Item>;
 
@@ -340,6 +341,8 @@ export function SteerChat(arg1:number,arg2:string,arg3:string,arg4:string,arg5:s
 export function SteerGeneralChat(arg1:string,arg2:string,arg3:string,arg4:string):Promise<string>;
 
 export function StudyIndicators():Promise<studystats.Report>;
+
+export function StudyMetrics():Promise<studymetrics.Report>;
 
 export function SubmitQuizAnswer(arg1:number,arg2:number,arg3:string):Promise<quizzes.Question>;
 

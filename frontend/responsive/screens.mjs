@@ -502,6 +502,29 @@ export const SCREENS = [
     ],
   },
   {
+    name: 'study-metrics',
+    steps: [
+      ['button', 'Study'],
+      ['tab', 'General metrics'],
+    ],
+    visible: [
+      ['heading', 'General metrics'],
+      ['tab', 'Review'],
+    ],
+  },
+  {
+    name: 'study-enem',
+    scenario: {enem: true},
+    steps: [
+      ['button', 'Study'],
+      ['tab', 'ENEM'],
+    ],
+    visible: [
+      ['heading', 'ENEM metrics'],
+      ['columnheader', 'Quiz accuracy'],
+    ],
+  },
+  {
     name: 'study-choose',
     steps: [
       ['button', 'Study'],

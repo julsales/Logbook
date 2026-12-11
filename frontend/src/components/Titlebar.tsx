@@ -1,5 +1,7 @@
 import {useLayoutEffect, useRef, useState} from 'react';
 import {useT} from '../i18n';
+import {colorClass} from '../lib/notebooks';
+import type {NotePlacement} from '../lib/notebooks';
 import type {Theme} from './types';
 import {Icon} from './ui/Icon';
 import {Logo} from './ui/Logo';
@@ -13,13 +15,23 @@ type OpenNoteTab = {
 type TitlebarProps = {
   activeNoteID?: number;
   openTabs: OpenNoteTab[];
+  /** Where each note lives: its tab takes the colour of the notebook. */
+  placements?: Map<number, NotePlacement>;
   onCloseTab: (id: number) => void;
   theme: Theme;
   onSelectTab: (id: number) => void;
   onToggleTheme: () => void;
 };
 
-export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab, onToggleTheme}: TitlebarProps) {
+export function Titlebar({
+  activeNoteID,
+  openTabs,
+  placements,
+  onCloseTab,
+  theme,
+  onSelectTab,
+  onToggleTheme,
+}: TitlebarProps) {
   const t = useT();
   const tablistRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -66,9 +78,11 @@ export function Titlebar({activeNoteID, openTabs, onCloseTab, theme, onSelectTab
         <div ref={tablistRef} className="lb-tabstrip" role="tablist" aria-label={t('shell.workspaceTabs')}>
           {openTabs.map((tab) => {
             const active = tab.id === activeNoteID;
+            const color = placements?.get(tab.id)?.color ?? 'neutral';
+            const tint = color === 'neutral' ? '' : ` ${colorClass(color)}`;
             const title = tab.title || t('common.untitled');
             return (
-              <div className={`lb-tab${active ? ' on' : ''}`} data-tab-id={tab.id} key={tab.id}>
+              <div className={`lb-tab${active ? ' on' : ''}${tint}`} data-tab-id={tab.id} key={tab.id}>
                 <button
                   className="lb-tabbtn"
                   role="tab"

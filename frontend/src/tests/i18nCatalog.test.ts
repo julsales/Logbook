@@ -18,6 +18,7 @@ const SAME_IN_BOTH = new Set([
   'library.sourceMarkdown',
   'library.sourceTxt',
   'library.sourcePdf',
+  'study.tabEnem',
   'note.tabFlashcards',
   'note.tabQuiz',
   'note.tagWord',
