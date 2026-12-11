@@ -118,17 +118,11 @@ func (s *Service) StartTypedAction(ctx context.Context, noteID int64, modelID, k
 
 	idCh := make(chan string, 1)
 	jobID, err := s.jobs.Start("chat", "study_tool", func(jobCtx context.Context, emit func(int, int, string)) (string, error) {
-		var id string
-		select {
-		case id = <-idCh:
-		case <-jobCtx.Done():
-			select {
-			case id = <-idCh:
-			default:
-			}
-			if id != "" {
-				s.emitChatEvent(EventActionError, ActionErrorPayload{JobID: id, NoteID: noteID, Kind: kind, Message: "chat study tool failed"}, modelID, noteID)
-			}
+		// StartTypedAction sends the ID right after Start returns.
+		id := <-idCh
+		defer s.endAction(noteID, id)
+		if jobCtx.Err() != nil {
+			s.emitChatEvent(EventActionError, ActionErrorPayload{JobID: id, NoteID: noteID, Kind: kind, Message: "chat study tool failed"}, modelID, noteID)
 			emit(1, 1, "chat study tool failed")
 			return "", errors.New("chat study tool failed")
 		}
@@ -151,8 +145,35 @@ func (s *Service) StartTypedAction(ctx context.Context, noteID int64, modelID, k
 	if err != nil {
 		return "", err
 	}
+	s.beginAction(noteID, jobID)
 	idCh <- jobID
 	return jobID, nil
+}
+
+// RunningAction returns the job of the study tool running for noteID, or ""
+// when there is none, so a chat opened again shows it.
+func (s *Service) RunningAction(noteID int64) string {
+	s.actionsMu.Lock()
+	defer s.actionsMu.Unlock()
+	return s.actions[noteID]
+}
+
+func (s *Service) beginAction(noteID int64, jobID string) {
+	s.actionsMu.Lock()
+	defer s.actionsMu.Unlock()
+	if s.actions == nil {
+		s.actions = map[int64]string{}
+	}
+	s.actions[noteID] = jobID
+}
+
+// endAction forgets a study-tool job that ended, unless a later one replaced it.
+func (s *Service) endAction(noteID int64, jobID string) {
+	s.actionsMu.Lock()
+	defer s.actionsMu.Unlock()
+	if s.actions[noteID] == jobID {
+		delete(s.actions, noteID)
+	}
 }
 
 func (s *Service) DismissTypedProposal(ctx context.Context, noteID, proposalID int64) error {

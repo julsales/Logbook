@@ -6,12 +6,15 @@ import {GeneralChat} from '../components/GeneralChat';
 import {SideChat} from '../components/SideChat';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
-const api = vi.hoisted(() => ({start: vi.fn(), steer: vi.fn(), cancel: vi.fn()}));
+const api = vi.hoisted(() => ({
+  start: vi.fn(), steer: vi.fn(), cancel: vi.fn(), running: vi.fn(), runningAction: vi.fn(), list: vi.fn(),
+}));
 vi.mock('../components/ModelPicker', () => ({ModelPicker: () => null}));
 vi.mock('../lib/wailsEvents', async () => ({onWailsEvent: (await import('./wailsEventMock')).onWailsEvent}));
 vi.mock('../../wailsjs/go/main/App', () => ({
   SelectedChatModel: () => Promise.resolve('gemma3:4b'),
-  ListChatMessages: () => Promise.resolve([]), ListGeneralChatMessages: () => Promise.resolve([]),
+  ListChatMessages: api.list, ListGeneralChatMessages: api.list,
+  RunningChat: api.running, RunningGeneralChat: api.running, RunningChatAction: api.runningAction,
   StartChat: api.start, StartGeneralChat: api.start, SteerChat: api.steer, SteerGeneralChat: api.steer,
   CancelOperation: api.cancel,
   ConfirmChatStudyFlashcards: vi.fn(), ProposeChatAction: vi.fn(), StartChatAction: vi.fn(), StartChatQuiz: vi.fn(),
@@ -20,6 +23,9 @@ beforeEach(() => {
   api.start.mockReset().mockResolvedValue('job-1');
   api.steer.mockReset().mockResolvedValue('job-2');
   api.cancel.mockReset().mockResolvedValue(undefined);
+  api.running.mockReset().mockResolvedValue({jobId: '', message: ''});
+  api.runningAction.mockReset().mockResolvedValue('');
+  api.list.mockReset().mockResolvedValue([]);
 });
 afterEach(() => {cleanup(); resetWailsEventMock();});
 
@@ -315,4 +321,100 @@ it('ignores a rejected start after leaving and returning to the same note', asyn
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByText('New question')).toBeInTheDocument();
   expect(screen.getByText('Generating response…')).toBeInTheDocument();
+});
+
+// Leaving a chat does not stop its reply, so a chat opened again shows the
+// reply still being generated, lets Stop cancel it and shows it when it ends.
+describe.each(['side', 'general'] as const)('%s chat opened again while a reply generates', (kind) => {
+  function open() {
+    return render(kind === 'side' ? <SideChat noteId={41} open ollamaReady /> : <GeneralChat ollamaReady />);
+  }
+  function done(jobId: string, messageId = 2) {
+    act(() => emitWailsEvent(kind === 'side' ? 'chat:done' : 'generalchat:done', {noteId: 41, jobId, messageId}));
+  }
+  const persisted = [
+    {ID: 1, Role: 'user', Body: 'Explain ATP'},
+    {ID: 2, Role: 'assistant', Body: 'ATP stores energy.'},
+  ];
+
+  it('shows the question and the generating reply, and Stop cancels its job', async () => {
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    open();
+    expect(await screen.findByText('Generating response…')).toBeInTheDocument();
+    expect(screen.getByText('Explain ATP')).toBeInTheDocument();
+    if (kind === 'side') expect(api.running).toHaveBeenCalledWith(41);
+    await userEvent.setup().click(screen.getByRole('button', {name: 'Stop generating'}));
+    expect(api.cancel).toHaveBeenCalledExactlyOnceWith('job-bg');
+  });
+  it('shows the reply when it finishes, without reopening the chat', async () => {
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    open();
+    await screen.findByText('Generating response…');
+    api.list.mockResolvedValue(persisted);
+    done('job-bg');
+    expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
+    expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Explain ATP')).toHaveLength(1);
+  });
+  it('steers the resumed reply instead of starting a second one', async () => {
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    open();
+    await screen.findByText('Generating response…');
+    await userEvent.setup().type(screen.getByRole('textbox'), 'Shorter{Enter}');
+    expect(api.start).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.steer).toHaveBeenCalledTimes(1));
+    expect(api.steer.mock.calls[0]).toContain('job-bg');
+  });
+  it('does not resume a reply that ended while the chat was loading', async () => {
+    let resolveList!: (messages: unknown[]) => void;
+    api.running.mockResolvedValue({jobId: 'job-bg', message: 'Explain ATP'});
+    api.list.mockReturnValueOnce(new Promise((r) => {resolveList = r;})).mockResolvedValue(persisted);
+    open();
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
+    done('job-bg');
+    await act(async () => resolveList([]));
+    expect(await screen.findByText('ATP stores energy.')).toBeInTheDocument();
+    expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+  });
+  it('shows nothing generating when no reply is running', async () => {
+    open();
+    await waitFor(() => expect(api.running).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+  });
+});
+
+it('shows a reply still generating after switching notes and back', async () => {
+  api.running.mockImplementation(async (noteId: number) =>
+    noteId === 41 ? {jobId: 'job-1', message: 'First'} : {jobId: '', message: ''},
+  );
+  const user = userEvent.setup();
+  const {rerender} = render(<SideChat noteId={41} open ollamaReady />);
+  await screen.findByText('Generating response…');
+  rerender(<SideChat noteId={42} open ollamaReady />);
+  await waitFor(() => expect(api.running).toHaveBeenCalledWith(42));
+  await act(async () => {});
+  expect(screen.queryByText('Generating response…')).not.toBeInTheDocument();
+  rerender(<SideChat noteId={41} open={false} ollamaReady />);
+  rerender(<SideChat noteId={41} open ollamaReady />);
+  expect(await screen.findByText('Generating response…')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', {name: 'Stop generating'}));
+  expect(api.cancel).toHaveBeenCalledExactlyOnceWith('job-1');
+});
+
+it('shows a flashcard draft still generating when the note chat opens again', async () => {
+  api.runningAction.mockResolvedValue('action-bg');
+  render(<SideChat noteId={41} open ollamaReady noteBody="Note body" />);
+  expect(await screen.findByText('Generating flashcards…')).toBeInTheDocument();
+  expect(api.runningAction).toHaveBeenCalledWith(41);
+  expect(screen.getByRole('button', {name: 'Generate flashcards'})).toBeDisabled();
+  act(() =>
+    emitWailsEvent('chat:action:done', {
+      noteId: 41,
+      jobId: 'action-bg',
+      proposal: {id: 9, candidate: {kind: 'flashcards', items: [{front: 'Term', back: 'Definition'}]}},
+    }),
+  );
+  expect(await screen.findByText('Term')).toBeInTheDocument();
+  expect(screen.queryByText('Generating flashcards…')).not.toBeInTheDocument();
 });

@@ -1548,6 +1548,25 @@ export namespace sourcedocs {
 
 }
 
+export namespace steer {
+	
+	export class Pending {
+	    jobId: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Pending(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.jobId = source["jobId"];
+	        this.message = source["message"];
+	    }
+	}
+
+}
+
 export namespace studyactions {
 	
 	export class Artifact {
