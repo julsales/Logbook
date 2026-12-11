@@ -72,6 +72,7 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
+  const [activeModelID, setActiveModelID] = useState('');
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
   const {
@@ -253,10 +254,11 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
     loadEpochRef.current += 1;
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
+      const sendModel = activeModelID || modelID;
       const jobId = String(
         (await (steerJob
-          ? SteerChat(sentFor, steerJob, modelID, mode, text, trimmedSelection)
-          : StartChat(sentFor, modelID, mode, text, trimmedSelection))) ?? '',
+          ? SteerChat(sentFor, steerJob, sendModel, mode, text, trimmedSelection)
+          : StartChat(sentFor, sendModel, mode, text, trimmedSelection))) ?? '',
       );
       started(run, jobId);
     } catch (err) {
@@ -362,7 +364,7 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
           </div>
           <div className="lb-cbar">
             <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
-            <ModelPicker mode={mode} />
+            <ModelPicker mode={mode} onModelChange={setActiveModelID} />
           </div>
         </form>
       </div>

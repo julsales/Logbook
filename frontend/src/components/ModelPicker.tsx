@@ -65,20 +65,24 @@ function socraticShortName(id: string): string {
 }
 
 type ModelPickerProps = {
-  /** Current chat mode; when 'socratic' and the Socratic model is installed, it is shown as active. */
+  /** Current chat mode; when 'socratic' and the Socratic model is installed, it defaults to it while still letting the user switch. */
   mode?: ChatMode;
+  /** Called with the active model ID for the current mode whenever it changes. */
+  onModelChange?: (modelID: string) => void;
 };
 
 /**
  * The chat model, as a chip under a chat box: the list opens upwards. It is
  * the one place a model is switched outside Settings.
  */
-export function ModelPicker({mode}: ModelPickerProps = {}) {
+export function ModelPicker({mode, onModelChange}: ModelPickerProps = {}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [modelID, setModelID] = useState('');
   const [choices, setChoices] = useState<ChatModelChoice[]>([]);
   const [socratic, setSocratic] = useState<SocraticModelState>(NO_SOCRATIC_MODEL);
+  /** Explicit non-Socratic override chosen while in Socratic mode; null uses the installed Socratic model. */
+  const [socraticOverride, setSocraticOverride] = useState<string | null>(null);
   /** False until the models were read once: an open list shows it is loading. */
   const [loaded, setLoaded] = useState(false);
   const [chooseError, setChooseError] = useState('');
@@ -145,7 +149,10 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
   }, []);
 
   useEffect(() => {
-    if (mode !== 'socratic') return;
+    if (mode !== 'socratic') {
+      setSocraticOverride(null);
+      return;
+    }
     let active = true;
     const refresh = () => {
       void loadSocraticModel().then((next) => {
@@ -162,6 +169,14 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
     };
   }, [mode]);
 
+  const socraticAvailable = mode === 'socratic' && socratic.installed && Boolean(socratic.id);
+  const usingSocratic = socraticAvailable && socraticOverride === null;
+  const activeID = usingSocratic ? socratic.id : socraticAvailable && socraticOverride ? socraticOverride : modelID;
+
+  useEffect(() => {
+    if (activeID) onModelChange?.(activeID);
+  }, [activeID, onModelChange]);
+
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: PointerEvent) {
@@ -175,7 +190,7 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
       // Focus goes back to the button that opened the list.
       rootRef.current?.querySelector<HTMLElement>('[aria-haspopup="listbox"]')?.focus();
     }
-    const focusTarget = optionRefs.current.get(modelID);
+    const focusTarget = optionRefs.current.get(activeID);
     if (focusTarget) focusTarget.focus();
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -183,9 +198,21 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, modelID]);
+  }, [open, activeID]);
 
   async function choose(id: string) {
+    if (socraticAvailable) {
+      setChooseError('');
+      if (id === socratic.id) {
+        setSocraticOverride(null);
+        setOpen(false);
+        return;
+      }
+      setSocraticOverride(id);
+      const chosen = choices.find((choice) => choice.id === id);
+      if (chosen?.installed !== false) setOpen(false);
+      return;
+    }
     try {
       await SetSelectedChatModel(id);
       setModelID(id);
@@ -203,7 +230,8 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
 
   // role="listbox" promises arrow keys, so it has to keep that promise.
   function moveFocus(from: string, delta: number) {
-    const order = groupChoices(choices).flatMap((group) => group.items.map((item) => item.id));
+    const catalogOrder = groupChoices(choices).flatMap((group) => group.items.map((item) => item.id));
+    const order = socraticAvailable ? [socratic.id, ...catalogOrder] : catalogOrder;
     if (order.length === 0) return;
     const current = order.indexOf(from);
     const next =
@@ -215,12 +243,13 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
     optionRefs.current.get(order[next])?.focus();
   }
 
-  selectedRef.current = modelID;
-  const label = modelID || t('ai.modelFallback');
+  selectedRef.current = activeID;
+  const label = usingSocratic ? socraticShortName(socratic.id) : activeID || t('ai.modelFallback');
   // The chip is the only place the selection is visible from anywhere in the
   // app, so it should not look ready when the weights are not on disk.
-  const selected = choices.find((choice) => choice.id === modelID);
-  const missing = Boolean(modelID) && choices.length > 0 && selected !== undefined && !selected.installed;
+  const selected = usingSocratic ? undefined : choices.find((choice) => choice.id === activeID);
+  const missing =
+    !usingSocratic && Boolean(activeID) && choices.length > 0 && selected !== undefined && !selected.installed;
   const pulling = pullPercent !== null && missing;
 
   const anyMissing = choices.some((choice) => !choice.installed);
@@ -241,26 +270,13 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
     moveFocus(id, delta);
   }
 
-  if (mode === 'socratic' && socratic.installed && socratic.id) {
-    const shortName = socraticShortName(socratic.id);
-    const activeLabel = t('ai.socraticModelActive', {model: shortName});
-    return (
-      <div className="lb-mpw" ref={rootRef}>
-        <span className="lb-chip" role="status" aria-label={activeLabel} title={activeLabel}>
-          <span className="machine-text truncate">{shortName}</span>
-          <MLBadge />
-        </span>
-      </div>
-    );
-  }
-
   return (
     <div className="lb-mpw" ref={rootRef}>
       <button
         className="lb-chip"
         type="button"
         aria-label={
-          t('ai.chatModelLabel', {model: modelID || t('ai.modelNotChosen')}) +
+          t('ai.chatModelLabel', {model: usingSocratic ? label : activeID || t('ai.modelNotChosen')}) +
           (pulling ? t('ai.labelDownloading') : missing ? t('ai.labelNotHere') : '')
         }
         aria-haspopup="listbox"
@@ -270,6 +286,7 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
       >
         {missing ? <span className="lb-mpdot" aria-hidden="true" /> : null}
         <span className="machine-text truncate">{label}</span>
+        {usingSocratic ? <MLBadge /> : null}
         {pulling ? (
           <span className="lb-mpst" aria-live="polite">
             {pullPercent !== null && pullPercent >= 0 ? `${pullPercent}%` : t('ai.chipDownloading')}
@@ -292,6 +309,46 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
                 {chooseError}
               </li>
             ) : null}
+            {socraticAvailable ? (
+              <li>
+                <p className="lb-mpg">{t('ai.socraticModelGroup')}</p>
+                <ul role="group" aria-label={t('ai.socraticModelGroup')}>
+                  <li>
+                    <button
+                      className="lb-mpo"
+                      type="button"
+                      role="option"
+                      aria-selected={usingSocratic}
+                      ref={(node) => {
+                        if (node) optionRefs.current.set(socratic.id, node);
+                        else optionRefs.current.delete(socratic.id);
+                      }}
+                      onKeyDown={(event) => onOptionKeyDown(event, socratic.id)}
+                      onClick={() => {
+                        void choose(socratic.id);
+                      }}
+                    >
+                      <span className="lb-mpn">
+                        <span className="lb-mpi">
+                          <span className="machine-text">{socraticShortName(socratic.id)}</span>
+                          <MLBadge />
+                        </span>
+                        {usingSocratic ? (
+                          <span className="lb-mpcur">
+                            <Icon name="check" small />
+                            {t('ai.usingThis')}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="lb-mpd">{t('ai.socraticModelSummary')}</span>
+                      <span className="lb-mpd">
+                        {[formatWeight(socratic.weightGB), t('ai.onThisMachine')].filter(Boolean).join(' · ')}
+                      </span>
+                    </button>
+                  </li>
+                </ul>
+              </li>
+            ) : null}
             {!loaded ? (
               <li>
                 <Loading label={t('ai.loadingModels')}>
@@ -306,14 +363,14 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
                   <p className="lb-mpg">{group.label}</p>
                   <ul role="group" aria-label={group.label}>
                     {group.items.map((choice) => {
-                      const selected = choice.id === modelID;
+                      const isSelected = !usingSocratic && choice.id === activeID;
                       return (
                         <li key={choice.id}>
                           <button
                             className="lb-mpo"
                             type="button"
                             role="option"
-                            aria-selected={selected}
+                            aria-selected={isSelected}
                             ref={(node) => {
                               if (node) optionRefs.current.set(choice.id, node);
                               else optionRefs.current.delete(choice.id);
@@ -325,7 +382,7 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
                           >
                             <span className="lb-mpn">
                               <span className="machine-text">{choice.id}</span>
-                              {selected ? (
+                              {isSelected ? (
                                 <span className="lb-mpcur">
                                   <Icon name="check" small />
                                   {choice.installed ? t('ai.usingThis') : t('ai.waitingDownload')}
@@ -367,7 +424,7 @@ export function ModelPicker({mode}: ModelPickerProps = {}) {
               }}
             >
               <Icon name="download" small />
-              <span>{t('ai.downloadInSettings', {model: modelID})}</span>
+              <span>{t('ai.downloadInSettings', {model: activeID})}</span>
             </button>
           ) : null}
         </div>

@@ -267,3 +267,25 @@ func (r *repository) getPreprompt() (string, error) {
 	}
 	return value, nil
 }
+
+// lastAssistantHadCitations reports whether the newest assistant message in
+// threadID cited at least one source, so short follow-ups only expand against
+// earlier turns that actually grounded a note topic.
+func (r *repository) lastAssistantHadCitations(threadID int64) (bool, error) {
+	var exists int
+	err := r.db.QueryRow(
+		`SELECT EXISTS(
+			SELECT 1 FROM general_chat_citations
+			WHERE message_id = (
+				SELECT id FROM general_chat_messages
+				WHERE thread_id = ? AND role = 'assistant'
+				ORDER BY id DESC LIMIT 1
+			)
+		)`,
+		threadID,
+	).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check last assistant citations: %w", err)
+	}
+	return exists == 1, nil
+}
