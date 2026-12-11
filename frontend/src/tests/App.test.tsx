@@ -98,6 +98,10 @@ const mocks = vi.hoisted(() => ({
   explainSelection: vi.fn(),
   generateNoteSummary: vi.fn(),
   getNoteSummary: vi.fn(async () => ({NoteID: 0, Markdown: '', Stale: false})),
+  listNoteSummaries: vi.fn(async () => [] as unknown[]),
+  saveSelectionSummary: vi.fn(async () => ({ID: 2, NoteID: 41, Scope: 'selection', Markdown: '', Stale: false})),
+  updateSummary: vi.fn(async () => ({ID: 1, NoteID: 41, Scope: 'note', Markdown: '', Stale: false})),
+  deleteSummary: vi.fn(async () => undefined),
   listChatMessages: vi.fn(async () => []),
   ollamaReady: vi.fn(async () => false),
   proposeChatAction: vi.fn(),
@@ -216,7 +220,9 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   DraftFlashcards: mocks.draftFlashcards,
   DraftNoteSummary: mocks.draftNoteSummary,
   SaveNoteSummary: mocks.saveNoteSummary,
+  SaveSelectionSummary: mocks.saveSelectionSummary,
   DeleteNoteSummary: mocks.deleteNoteSummary,
+  DeleteSummary: mocks.deleteSummary,
   MoveNotesToNotebook: mocks.moveNotesToNotebook,
   UndoMoveNotes: mocks.undoMoveNotes,
   RestoreFromTrash: mocks.restoreFromTrash,
@@ -226,6 +232,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ExplainSelection: mocks.explainSelection,
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
+  ListNoteSummaries: mocks.listNoteSummaries,
   ListChatMessages: mocks.listChatMessages,
   RunningChat: vi.fn(async () => ({jobId: '', message: ''})),
   RunningChatAction: vi.fn(async () => ''),
@@ -245,6 +252,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   RunningGeneralChat: vi.fn(async () => ({jobId: '', message: ''})),
   SummarizeSelection: mocks.summarizeSelection,
   UpdateNoteSummary: mocks.updateNoteSummary,
+  UpdateSummary: mocks.updateSummary,
   RestoreCachedCopy: mocks.restoreCachedCopy,
   RemoveNoteFromWorkspace: mocks.removeNoteFromWorkspace,
   UpdateNoteWithHash: async (req: any) => {
@@ -291,6 +299,7 @@ afterEach(() => {
   mocks.createTag.mockResolvedValue(undefined);
   mocks.ollamaReady.mockResolvedValue(false);
   mocks.getNoteSummary.mockResolvedValue({NoteID: 0, Markdown: '', Stale: false});
+  mocks.listNoteSummaries.mockResolvedValue([]);
   mocks.recommendedChatModel.mockResolvedValue('gemma3:4b');
   mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
   mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
@@ -2555,13 +2564,17 @@ describe('Logbook app shell', () => {
       const draft = await within(panel).findByRole('region', {name: 'Summary'});
       expect(screen.getByText(/No summaries yet/)).toBeInTheDocument();
 
-      mocks.getNoteSummary.mockResolvedValue({
-        NoteID: 41,
-        Markdown: 'Cells make ATP.',
-        SourceHash: 'h1',
-        UpdatedAt: '2026-11-03T10:00:00Z',
-        Stale: false,
-      } as never);
+      mocks.listNoteSummaries.mockResolvedValue([
+        {
+          ID: 1,
+          NoteID: 41,
+          Scope: 'note',
+          Markdown: 'Cells make ATP.',
+          SourceHash: 'h1',
+          UpdatedAt: '2026-11-03T10:00:00Z',
+          Stale: false,
+        },
+      ]);
       await user.click(within(draft).getByRole('button', {name: 'Save'}));
 
       await waitFor(() => expect(mocks.saveNoteSummary).toHaveBeenCalledWith(41, 'Cells make ATP.', 'h1'));

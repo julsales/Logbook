@@ -9,7 +9,7 @@ import type {NotePlacement} from '../lib/notebooks';
 
 const mocks = vi.hoisted(() => ({
   startExport: vi.fn(),
-  getNoteSummary: vi.fn(),
+  listNoteSummaries: vi.fn(),
   listFlashcards: vi.fn(),
   startQuiz: vi.fn(),
 }));
@@ -25,9 +25,9 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ConfirmENEMFlashcards: vi.fn(),
   CreateFlashcard: vi.fn(),
   DeleteFlashcard: vi.fn(),
-  DeleteNoteSummary: vi.fn(),
+  DeleteSummary: vi.fn(),
   ENEMModelStatus: vi.fn(async () => ({published: true, installed: false, questions: 0})),
-  GetNoteSummary: mocks.getNoteSummary,
+  ListNoteSummaries: mocks.listNoteSummaries,
   ListDueCards: vi.fn(async () => []),
   ListDueCardsForNotes: vi.fn(async () => []),
   ListENEMDerivedQuestions: vi.fn(async () => []),
@@ -43,7 +43,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   StartQuiz: mocks.startQuiz,
   SubmitQuizAnswer: vi.fn(),
   UpdateFlashcard: vi.fn(),
-  UpdateNoteSummary: vi.fn(),
+  UpdateSummary: vi.fn(),
 }));
 
 // The real editor needs a browser to report a selection; this one reports
@@ -112,11 +112,11 @@ function renderNote(props: ScreenProps = {}) {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  mocks.getNoteSummary.mockResolvedValue({NoteID: 1, Markdown: ''});
+  mocks.listNoteSummaries.mockResolvedValue([]);
   mocks.listFlashcards.mockResolvedValue([]);
 });
 
-mocks.getNoteSummary.mockResolvedValue({NoteID: 1, Markdown: ''});
+mocks.listNoteSummaries.mockResolvedValue([]);
 mocks.listFlashcards.mockResolvedValue([]);
 
 describe('Note screen tabs', () => {
@@ -232,16 +232,18 @@ describe('Note screen views when the tab changes', () => {
     renderNote();
 
     expect(panel('summaries')).toBeNull();
-    expect(mocks.getNoteSummary).not.toHaveBeenCalled();
+    expect(mocks.listNoteSummaries).not.toHaveBeenCalled();
     expect(mocks.listFlashcards).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('tab', {name: 'Summaries'}));
     expect(panel('summaries')).toHaveAttribute('data-active', 'in');
-    expect(mocks.getNoteSummary).toHaveBeenCalledTimes(1);
+    expect(mocks.listNoteSummaries).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a view that was opened, so coming back shows it at once with nothing loading', async () => {
-    mocks.getNoteSummary.mockResolvedValue({NoteID: 1, Markdown: 'ATP is made in the mitochondria.'});
+    mocks.listNoteSummaries.mockResolvedValue([
+      {ID: 1, NoteID: 1, Scope: 'note', Markdown: 'ATP is made in the mitochondria.'},
+    ]);
     const user = userEvent.setup();
     renderNote();
 
@@ -256,12 +258,12 @@ describe('Note screen views when the tab changes', () => {
     expect(screen.queryByRole('heading', {name: 'Summaries'})).not.toBeInTheDocument();
 
     // The answer to the second read never comes: the summary must already be there.
-    mocks.getNoteSummary.mockReturnValue(new Promise(() => {}));
+    mocks.listNoteSummaries.mockReturnValue(new Promise(() => {}));
     await user.click(screen.getByRole('tab', {name: 'Summaries'}));
     expect(screen.getByText('ATP is made in the mitochondria.')).toBeInTheDocument();
     expect(within(panel('summaries')).queryByRole('status')).not.toBeInTheDocument();
     // It still asks again, so a change made elsewhere shows up.
-    expect(mocks.getNoteSummary).toHaveBeenCalledTimes(2);
+    expect(mocks.listNoteSummaries).toHaveBeenCalledTimes(2);
   });
 
   it('keeps what was typed in the note while another view shows', async () => {

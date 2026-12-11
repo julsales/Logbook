@@ -420,3 +420,58 @@ func TestDeleteRemovesTheSavedSummary(t *testing.T) {
 		t.Fatalf("Delete() of a missing summary error = %v, want nil", err)
 	}
 }
+
+func TestNoteKeepsMultipleSummariesIncludingSelection(t *testing.T) {
+	noteService, summaryService, _ := newTestServices(t)
+
+	note, err := noteService.Create("World War II", "Allies and Axis fought between 1939 and 1945.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	first, err := summaryService.Save(note.ID, "First whole-note summary.", note.ContentHash)
+	if err != nil {
+		t.Fatalf("Save(first) error = %v", err)
+	}
+	second, err := summaryService.Save(note.ID, "Second whole-note summary.", note.ContentHash)
+	if err != nil {
+		t.Fatalf("Save(second) error = %v", err)
+	}
+	selection, err := summaryService.SaveSelection(note.ID, "Selection summary of Allies.")
+	if err != nil {
+		t.Fatalf("SaveSelection() error = %v", err)
+	}
+	if first.ID == 0 || second.ID == 0 || selection.ID == 0 || first.ID == second.ID || second.ID == selection.ID {
+		t.Fatalf("ids = %d, %d, %d, want distinct non-zero ids", first.ID, second.ID, selection.ID)
+	}
+	if first.Scope != ScopeNote || selection.Scope != ScopeSelection {
+		t.Fatalf("scopes = %q, %q, want %q, %q", first.Scope, selection.Scope, ScopeNote, ScopeSelection)
+	}
+
+	all, err := summaryService.List(note.ID)
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(all) != 3 {
+		t.Fatalf("len(List()) = %d, want 3: %+v", len(all), all)
+	}
+
+	updated, err := summaryService.UpdateByID(first.ID, "Edited first summary.")
+	if err != nil {
+		t.Fatalf("UpdateByID() error = %v", err)
+	}
+	if updated.ID != first.ID || updated.Markdown != "Edited first summary." || updated.Scope != ScopeNote {
+		t.Fatalf("updated = %+v", updated)
+	}
+
+	if err := summaryService.DeleteByID(second.ID); err != nil {
+		t.Fatalf("DeleteByID() error = %v", err)
+	}
+	remaining, err := summaryService.List(note.ID)
+	if err != nil {
+		t.Fatalf("List() after delete error = %v", err)
+	}
+	if len(remaining) != 2 {
+		t.Fatalf("remaining = %+v, want 2 summaries left", remaining)
+	}
+}

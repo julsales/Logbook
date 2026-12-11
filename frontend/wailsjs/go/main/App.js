@@ -126,6 +126,10 @@ export function DeleteQuizItem(arg1) {
   return window['go']['main']['App']['DeleteQuizItem'](arg1);
 }
 
+export function DeleteSummary(arg1) {
+  return window['go']['main']['App']['DeleteSummary'](arg1);
+}
+
 export function DetachTag(arg1, arg2) {
   return window['go']['main']['App']['DetachTag'](arg1, arg2);
 }
@@ -304,6 +308,10 @@ export function ListGeneralChatMessages() {
 
 export function ListGeneralChats() {
   return window['go']['main']['App']['ListGeneralChats']();
+}
+
+export function ListNoteSummaries(arg1) {
+  return window['go']['main']['App']['ListNoteSummaries'](arg1);
 }
 
 export function ListNotebooks() {
@@ -510,6 +518,10 @@ export function SaveNoteSummary(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveNoteSummary'](arg1, arg2, arg3);
 }
 
+export function SaveSelectionSummary(arg1, arg2) {
+  return window['go']['main']['App']['SaveSelectionSummary'](arg1, arg2);
+}
+
 export function ScanImportFolder(arg1) {
   return window['go']['main']['App']['ScanImportFolder'](arg1);
 }
@@ -688,4 +700,8 @@ export function UpdateNoteWithHash(arg1) {
 
 export function UpdateQuizItem(arg1, arg2) {
   return window['go']['main']['App']['UpdateQuizItem'](arg1, arg2);
+}
+
+export function UpdateSummary(arg1, arg2) {
+  return window['go']['main']['App']['UpdateSummary'](arg1, arg2);
 }
