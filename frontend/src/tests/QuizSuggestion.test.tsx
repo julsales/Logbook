@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   cancelOperation: vi.fn(),
   confirmQuizDraft: vi.fn(),
   dismissQuizDraft: vi.fn(),
+  dismissQuizDraftItem: vi.fn(),
+  keepQuizDraftItem: vi.fn(),
   selectedChatModel: vi.fn(),
   startQuizAttempt: vi.fn(),
   startQuizGeneration: vi.fn(),
@@ -24,6 +26,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CancelOperation: mocks.cancelOperation,
   ConfirmQuizDraft: mocks.confirmQuizDraft,
   DismissQuizDraft: mocks.dismissQuizDraft,
+  DismissQuizDraftItem: mocks.dismissQuizDraftItem,
+  KeepQuizDraftItem: mocks.keepQuizDraftItem,
   ENEMModelStatus: vi.fn(),
   ListENEMDerivedQuestions: vi.fn(),
   SelectedChatModel: mocks.selectedChatModel,
@@ -63,6 +67,8 @@ beforeEach(() => {
   mocks.startQuizGeneration.mockResolvedValue('job-quiz');
   mocks.confirmQuizDraft.mockResolvedValue({id: 77, noteId: 41, title: 'Cell respiration', kind: 'general'});
   mocks.dismissQuizDraft.mockResolvedValue(undefined);
+  mocks.dismissQuizDraftItem.mockResolvedValue(undefined);
+  mocks.keepQuizDraftItem.mockResolvedValue({id: 88, noteId: 41, title: 'Cell respiration', kind: 'general'});
   mocks.startQuizAttempt.mockResolvedValue({attempt: {id: 9, quizId: 77}, questions: [{id: 1, prompt: 'Q'}]});
 });
 
@@ -266,11 +272,14 @@ describe('QuizSuggestion', () => {
         await startQuizGeneration(41, 'enem');
       });
 
+      const working = screen.getByTestId('quiz-suggestion-working');
       const progress = screen.getByTestId('enem-quiz-progress');
       expect(within(progress).getByRole('progressbar')).toHaveClass('ind');
-      expect(progress).toHaveTextContent('Usually takes 1–3 min');
+      expect(progress).toHaveTextContent('May take a few minutes');
+      // ENEM generation already has a progress bar, so no redundant skeleton loader is shown.
+      expect(working.querySelector('.lb-sk')).toBeNull();
 
-      // Deriving phase updates the bar into 0-20% and keeps the upfront estimate.
+      // Deriving phase updates the bar into 0-20% and keeps the honest message.
       now += 6_000;
       act(() =>
         emitWailsEvent('operation:progress', {
@@ -282,9 +291,9 @@ describe('QuizSuggestion', () => {
       );
       expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '10');
       expect(progress).toHaveTextContent('Generating questions (2 of 4)');
-      expect(progress).toHaveTextContent('Usually takes 1–3 min');
+      expect(progress).toHaveTextContent('May take a few minutes');
 
-      // Checking phase starts at 0/12 (loading judge), still upfront estimate.
+      // Checking phase starts at 0/12 (loading judge), before pace is measured.
       now += 6_000;
       act(() =>
         emitWailsEvent('operation:progress', {
@@ -296,7 +305,7 @@ describe('QuizSuggestion', () => {
       );
       expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20');
       expect(progress).toHaveTextContent('Checking questions (0 of 12)');
-      expect(progress).toHaveTextContent('Usually takes 1–3 min');
+      expect(progress).toHaveTextContent('Estimating time left…');
 
       // Candidate 1 finishes after 15s (includes judge model load) -> ~3 min left (15s * 11 = 165s).
       now += 15_000;
@@ -344,5 +353,50 @@ describe('QuizSuggestion', () => {
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it('lets the student keep or dismiss individual suggested questions and merge the rest', async () => {
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    render(<QuizSuggestion noteId={41} onSaved={onSaved} />);
+    await act(async () => {
+      await startQuizGeneration(41, 'enem');
+    });
+    act(() =>
+      emitWailsEvent('quiz:generation:done', {
+        jobId: 'job-quiz',
+        noteId: 41,
+        kind: 'enem',
+        draft: {
+          quizId: 77,
+          noteId: 41,
+          title: 'ENEM: Bio',
+          kind: 'enem',
+          items: [
+            {id: 101, type: 'multiple_choice', prompt: 'Question 1', alternatives: ['A', 'B']},
+            {id: 102, type: 'multiple_choice', prompt: 'Question 2', alternatives: ['A', 'B']},
+            {id: 103, type: 'multiple_choice', prompt: 'Question 3', alternatives: ['A', 'B']},
+          ],
+        },
+      }),
+    );
+
+    // Dismiss question 2 on its own.
+    await user.click(screen.getByRole('button', {name: 'Dismiss question 2'}));
+    await waitFor(() => expect(mocks.dismissQuizDraftItem).toHaveBeenCalledWith(77, 102));
+    expect(screen.queryByText('Question 2')).not.toBeInTheDocument();
+
+    // Keep question 1 on its own (creates saved quiz 88).
+    await user.click(screen.getByRole('button', {name: 'Keep question 1'}));
+    await waitFor(() => expect(mocks.keepQuizDraftItem).toHaveBeenCalledWith(77, 101, 0));
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Question 1')).not.toBeInTheDocument();
+    expect(screen.getByText('Question 3')).toBeInTheDocument();
+
+    // Accept all merges the remaining question 3 into the same saved quiz 88.
+    await user.click(screen.getByRole('button', {name: 'Accept all'}));
+    await waitFor(() => expect(mocks.keepQuizDraftItem).toHaveBeenCalledWith(77, 103, 88));
+    expect(mocks.confirmQuizDraft).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', {name: 'Suggested quiz'})).not.toBeInTheDocument();
   });
 });

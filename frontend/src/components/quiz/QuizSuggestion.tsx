@@ -9,6 +9,8 @@ import {
   cancelQuizGeneration,
   confirmQuizDraft,
   dismissQuizDraft,
+  dismissQuizDraftItem,
+  keepQuizDraftItem,
   useQuizGeneration,
   type QuizProgress,
 } from './quizGeneration';
@@ -34,7 +36,9 @@ function enemStageLabel(progress: QuizProgress, t: ReturnType<typeof useT>): str
 
 function enemEtaLabel(progress: QuizProgress, t: ReturnType<typeof useT>): string {
   const sec = progress.etaSeconds;
-  if (sec === null) return t('quiz.enemEstimatedInitial');
+  if (sec === null) {
+    return progress.phase === 'checking' ? t('quiz.enemEtaEstimating') : t('quiz.enemEstimatedInitial');
+  }
   if (sec <= 10) return t('quiz.enemEtaAlmostDone');
   const roundedSec = Math.ceil(sec / 5) * 5;
   if (roundedSec < 60) return t('quiz.enemEtaSeconds', {seconds: roundedSec});
@@ -103,6 +107,33 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
     setBusy(false);
   }
 
+  async function keepItem(itemId: number) {
+    if (busy) return;
+    setBusy(true);
+    setStartError('');
+    try {
+      await keepQuizDraftItem(noteId, itemId);
+      onSaved?.();
+    } catch (err) {
+      setStartError(errorMessage(err, translate('quiz.keepQuestionFailed')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function dismissItem(itemId: number) {
+    if (busy) return;
+    setBusy(true);
+    setStartError('');
+    try {
+      await dismissQuizDraftItem(noteId, itemId);
+    } catch (err) {
+      setStartError(errorMessage(err, translate('quiz.dismissQuestionFailed')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const problem = startError || error;
   if (!job && !draft && !problem) return null;
 
@@ -143,8 +174,9 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
                 <span>{enemEta}</span>
               </div>
             </div>
-          ) : null}
-          <Skeleton lines={4} />
+          ) : (
+            <Skeleton lines={4} />
+          )}
         </div>
       ) : null}
 
@@ -168,7 +200,7 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
             {draft.items.map((item, index) => {
               const origin = questionOriginLabel(item.origin);
               return (
-                <li key={index}>
+                <li key={item.id || index}>
                   <span>{promptText(item.prompt)}</span>
                   <span className="lb-qmeta lb-lbl">
                     <span>
@@ -177,6 +209,30 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
                     </span>
                     {origin ? <span className="lb-fctag">{origin}</span> : null}
                   </span>
+                  {item.id > 0 ? (
+                    <div className="lb-sca">
+                      <button
+                        className="lb-btn g"
+                        type="button"
+                        disabled={busy}
+                        aria-label={t('quiz.dismissQuestion', {index: index + 1})}
+                        onClick={() => void dismissItem(item.id)}
+                      >
+                        <Icon name="close" small />
+                        {t('quiz.dismiss')}
+                      </button>
+                      <button
+                        className="lb-btn"
+                        type="button"
+                        disabled={busy}
+                        aria-label={t('quiz.keepQuestion', {index: index + 1})}
+                        onClick={() => void keepItem(item.id)}
+                      >
+                        <Icon name="check" small />
+                        {t('quiz.keep')}
+                      </button>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

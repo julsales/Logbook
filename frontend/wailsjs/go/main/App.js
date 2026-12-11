@@ -142,6 +142,10 @@ export function DismissQuizDraft(arg1) {
   return window['go']['main']['App']['DismissQuizDraft'](arg1);
 }
 
+export function DismissQuizDraftItem(arg1, arg2) {
+  return window['go']['main']['App']['DismissQuizDraftItem'](arg1, arg2);
+}
+
 export function DraftFlashcards(arg1, arg2, arg3) {
   return window['go']['main']['App']['DraftFlashcards'](arg1, arg2, arg3);
 }
@@ -272,6 +276,10 @@ export function IndexSourceDocument(arg1) {
 
 export function InspectPDFImport(arg1) {
   return window['go']['main']['App']['InspectPDFImport'](arg1);
+}
+
+export function KeepQuizDraftItem(arg1, arg2, arg3) {
+  return window['go']['main']['App']['KeepQuizDraftItem'](arg1, arg2, arg3);
 }
 
 export function ListChatMessages(arg1) {

@@ -1425,6 +1425,18 @@ func (a *App) DismissQuizDraft(quizID int64) error {
 	return a.quizzes.DismissDraft(quizID)
 }
 
+// KeepQuizDraftItem moves one question from a generated draft into a saved quiz
+// (creating one if targetQuizID is 0) and deletes the draft when empty.
+func (a *App) KeepQuizDraftItem(draftQuizID, itemID, targetQuizID int64) (quizzes.QuizSummary, error) {
+	return a.quizzes.KeepDraftItem(draftQuizID, itemID, targetQuizID)
+}
+
+// DismissQuizDraftItem deletes one question from a generated draft and removes
+// the draft when no questions remain.
+func (a *App) DismissQuizDraftItem(draftQuizID, itemID int64) error {
+	return a.quizzes.DismissDraftItem(draftQuizID, itemID)
+}
+
 // StartQuizAttempt starts a saved quiz; the questions come without answers.
 func (a *App) StartQuizAttempt(quizID int64) (quizzes.AttemptView, error) {
 	return a.quizzes.StartAttempt(quizID)

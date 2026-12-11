@@ -107,6 +107,7 @@ type DraftPreview struct {
 }
 
 type PreviewItem struct {
+	ID           int64    `json:"id"`
 	Type         ItemType `json:"type"`
 	Prompt       string   `json:"prompt"`
 	Alternatives []string `json:"alternatives"`

@@ -259,6 +259,9 @@
   .lb-qpv li > span:first-child {
     white-space: pre-line;
   }
+  .lb-qpv li .lb-sca {
+    margin-top: 4px;
+  }
   .lb-pwork .lb-btn {
     height: 36px;
     margin-left: auto;

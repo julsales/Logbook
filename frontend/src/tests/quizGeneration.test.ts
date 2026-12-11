@@ -25,6 +25,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CancelOperation: mocks.cancelOperation,
   ConfirmQuizDraft: mocks.confirmQuizDraft,
   DismissQuizDraft: mocks.dismissQuizDraft,
+  DismissQuizDraftItem: vi.fn(),
+  KeepQuizDraftItem: vi.fn(),
   SelectedChatModel: mocks.selectedChatModel,
   StartQuizGeneration: mocks.startQuizGeneration,
 }));

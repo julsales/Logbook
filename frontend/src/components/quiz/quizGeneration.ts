@@ -3,6 +3,8 @@ import {
   CancelOperation,
   ConfirmQuizDraft,
   DismissQuizDraft,
+  DismissQuizDraftItem,
+  KeepQuizDraftItem,
   SelectedChatModel,
   StartQuizGeneration,
 } from '../../../wailsjs/go/main/App';
@@ -53,6 +55,8 @@ export type QuizGeneration = {
   progress: QuizProgress | null;
   /** The suggested quiz waiting for Start quiz or Dismiss. */
   draft: QuizDraft | null;
+  /** Saved quiz id accumulating individually kept questions from this draft, or 0. */
+  keptQuizId: number;
   /** Questions the model returned that did not pass validation. */
   rejected: number;
   error: string;
@@ -61,7 +65,15 @@ export type QuizGeneration = {
 const STARTING = 'starting';
 /** A general quiz is written with this many questions of the chosen type. */
 const QUESTIONS_PER_QUIZ = 8;
-const IDLE: QuizGeneration = {job: '', kind: 'general', progress: null, draft: null, rejected: 0, error: ''};
+const IDLE: QuizGeneration = {
+  job: '',
+  kind: 'general',
+  progress: null,
+  draft: null,
+  keptQuizId: 0,
+  rejected: 0,
+  error: '',
+};
 
 function initialProgress(kind: QuizKind, now = Date.now()): QuizProgress | null {
   if (kind !== 'enem') return null;
@@ -246,13 +258,54 @@ export function cancelQuizGeneration(noteId: number) {
   write(noteId, {...current, job: '', progress: null});
 }
 
-/** Saves the suggested quiz; resolves to it, or throws with the reason. */
+/** Saves the suggested quiz (or merges remaining items into the already-kept quiz); resolves to it, or throws. */
 export async function confirmQuizDraft(noteId: number): Promise<QuizSummary> {
-  const draft = read(noteId).draft;
+  const current = read(noteId);
+  const draft = current.draft;
   if (!draft) throw new Error(t('quiz.noSuggestedQuiz'));
-  const saved = normalizeQuizSummary(await ConfirmQuizDraft(draft.quizId));
+  if (current.keptQuizId === 0) {
+    const saved = normalizeQuizSummary(await ConfirmQuizDraft(draft.quizId));
+    write(noteId, IDLE);
+    return saved;
+  }
+  let targetId = current.keptQuizId;
+  let saved: QuizSummary | null = null;
+  for (const item of draft.items) {
+    saved = normalizeQuizSummary(await KeepQuizDraftItem(draft.quizId, item.id, targetId));
+    targetId = saved.id;
+  }
   write(noteId, IDLE);
+  if (!saved) throw new Error(t('quiz.noSuggestedQuiz'));
   return saved;
+}
+
+/** Keeps one question from the draft in the note's quiz (creating it on the first keep). */
+export async function keepQuizDraftItem(noteId: number, itemId: number): Promise<QuizSummary> {
+  const current = read(noteId);
+  const draft = current.draft;
+  if (!draft) throw new Error(t('quiz.noSuggestedQuiz'));
+  const saved = normalizeQuizSummary(await KeepQuizDraftItem(draft.quizId, itemId, current.keptQuizId));
+  const remaining = draft.items.filter((item) => item.id !== itemId);
+  if (remaining.length === 0) {
+    write(noteId, IDLE);
+  } else {
+    write(noteId, {...current, draft: {...draft, items: remaining}, keptQuizId: saved.id, error: ''});
+  }
+  return saved;
+}
+
+/** Removes one question from the draft without saving it. */
+export async function dismissQuizDraftItem(noteId: number, itemId: number): Promise<void> {
+  const current = read(noteId);
+  const draft = current.draft;
+  if (!draft) return;
+  await DismissQuizDraftItem(draft.quizId, itemId);
+  const remaining = draft.items.filter((item) => item.id !== itemId);
+  if (remaining.length === 0) {
+    write(noteId, IDLE);
+  } else {
+    write(noteId, {...current, draft: {...draft, items: remaining}, error: ''});
+  }
 }
 
 /** Deletes the suggested quiz. */

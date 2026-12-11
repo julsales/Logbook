@@ -49,10 +49,10 @@ describe('Note screen at a narrow window', () => {
     for (const value of columns) expect(value, value).toMatch(/minmax\((0|min\(100%, \d+px\)), 1fr\)/);
   });
 
-  it('lays the AI panel over the note at 340px, and over the whole view when narrow', () => {
+  it('lays the AI panel over the note at 400px, and over the whole view when narrow', () => {
     const panel = rule('.lb-panel');
     expect(panel).toMatch(/position: absolute/);
-    expect(panel).toMatch(/width: 340px/);
+    expect(panel).toMatch(/width: 400px/);
     expect(panel).toMatch(/max-width: 100%/);
     expect(mediaBlock('max-width: 640px')).toMatch(/\.lb-panel\s*\{\s*width: 100%/);
   });

@@ -1143,6 +1143,7 @@ export namespace quizzes {
 		}
 	}
 	export class PreviewItem {
+	    id: number;
 	    type: string;
 	    prompt: string;
 	    alternatives: string[];
@@ -1155,6 +1156,7 @@ export namespace quizzes {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
 	        this.type = source["type"];
 	        this.prompt = source["prompt"];
 	        this.alternatives = source["alternatives"];

@@ -63,6 +63,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CancelOperation: vi.fn(),
   ConfirmQuizDraft: mocks.confirmQuizDraft,
   DismissQuizDraft: mocks.dismissQuizDraft,
+  DismissQuizDraftItem: vi.fn(),
+  KeepQuizDraftItem: vi.fn(),
   StartQuizAttempt: mocks.startQuizAttempt,
   StartQuizGeneration: mocks.startQuizGeneration,
   ENEMModelStatus: mocks.enemModelStatus,
@@ -102,8 +104,20 @@ afterEach(() => {
   mocks.explainSelection.mockResolvedValue({ID: 2, Markdown: 'Explanation text'});
   mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition'});
   mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
-  mocks.saveNoteSummary.mockResolvedValue({ID: 1, NoteID: 41, Scope: 'note', Markdown: 'Draft summary', SourceHash: 'h1'});
-  mocks.saveSelectionSummary.mockResolvedValue({ID: 2, NoteID: 41, Scope: 'selection', Markdown: 'Selection summary text', SourceHash: 'h1'});
+  mocks.saveNoteSummary.mockResolvedValue({
+    ID: 1,
+    NoteID: 41,
+    Scope: 'note',
+    Markdown: 'Draft summary',
+    SourceHash: 'h1',
+  });
+  mocks.saveSelectionSummary.mockResolvedValue({
+    ID: 2,
+    NoteID: 41,
+    Scope: 'selection',
+    Markdown: 'Selection summary text',
+    SourceHash: 'h1',
+  });
   mocks.createFlashcard.mockResolvedValue({id: 9});
 });
 
@@ -112,8 +126,20 @@ mocks.selectedChatModel.mockResolvedValue('gemma3:4b');
 mocks.listChatModelChoices.mockResolvedValue([{id: 'gemma3:4b', compatible: true, recommended: true}]);
 mocks.listChatMessages.mockResolvedValue([]);
 mocks.draftNoteSummary.mockResolvedValue({NoteID: 41, Markdown: 'Draft summary', SourceHash: 'h1'});
-mocks.saveNoteSummary.mockResolvedValue({ID: 1, NoteID: 41, Scope: 'note', Markdown: 'Draft summary', SourceHash: 'h1'});
-mocks.saveSelectionSummary.mockResolvedValue({ID: 2, NoteID: 41, Scope: 'selection', Markdown: 'Selection summary text', SourceHash: 'h1'});
+mocks.saveNoteSummary.mockResolvedValue({
+  ID: 1,
+  NoteID: 41,
+  Scope: 'note',
+  Markdown: 'Draft summary',
+  SourceHash: 'h1',
+});
+mocks.saveSelectionSummary.mockResolvedValue({
+  ID: 2,
+  NoteID: 41,
+  Scope: 'selection',
+  Markdown: 'Selection summary text',
+  SourceHash: 'h1',
+});
 mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition'});
 mocks.summarizeSelection.mockResolvedValue({ID: 1, Markdown: 'Selection summary text'});
 mocks.explainSelection.mockResolvedValue({ID: 2, Markdown: 'Explanation text'});
@@ -215,7 +241,7 @@ describe('AIPanel suggested quiz', () => {
 });
 
 describe('AIPanel panel', () => {
-  it('is a 340px panel over the note with Study and Chat tabs separated', async () => {
+  it('is a 400px panel over the note with Study and Chat tabs separated', async () => {
     const user = userEvent.setup();
     render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
 
