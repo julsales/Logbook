@@ -26,6 +26,7 @@ need "$DESKTOP" '^X-KDE-StartupNotify=true$' "KDE startup notify"
 need "$HOOK" 'GTK_USE_PORTAL=1' "portal default"
 need "$HOOK" 'LD_LIBRARY_PATH' "bundled library path"
 need "$HOOK" 'WEBKIT_EXEC_PATH' "WebKit helpers"
+need "$HOOK" 'cd "\$APPDIR/usr/lib"' "relative WebKit helper directory"
 need "$HOOK" 'WEBKIT_DISABLE_DMABUF_RENDERER' "NVIDIA/KDE dma-buf workaround"
 need "$HOOK" 'Do not force GDK_BACKEND=x11' "Wayland-safe KDE note"
 
