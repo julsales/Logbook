@@ -422,7 +422,6 @@ export const SCREENS = [
       ['heading', 'Suggested quiz'],
       ['button', 'Dismiss'],
       ['button', 'Start quiz'],
-      ['textbox', 'Chat message'],
     ],
   },
   {
@@ -604,7 +603,7 @@ export const SCREENS = [
   {
     name: 'model-picker-ai-panel',
     scenario: {ai: true},
-    steps: [...NOTE, ['button', 'Study with AI'], ['button', /^Chat model/]],
+    steps: [...NOTE, ['button', 'Study with AI'], ['tab', 'Chat'], ['button', /^Chat model/]],
     visible: [
       ['option', /^gemma3:4b/],
       ['option', /^qwen3:14b/],

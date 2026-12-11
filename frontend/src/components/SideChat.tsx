@@ -1,22 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {MLBadge} from '../ml/MLBadge';
 import {useStickToBottom} from '../lib/chatScroll';
-import {
-  ConfirmChatStudyFlashcards,
-  DismissChatStudyProposal,
-  ListChatMessages,
-  RunningChat,
-  RunningChatAction,
-  ProposeChatAction,
-  SelectedChatModel,
-  StartChatAction,
-  StartChat,
-  SteerChat,
-} from '../../wailsjs/go/main/App';
+import {ListChatMessages, RunningChat, SelectedChatModel, StartChat, SteerChat} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
-import {beginStudyAction, useStudyActionRunning} from '../lib/studyBusy';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
-import {aiErrorMessage} from '../lib/errors';
 import {chatMessages} from './classes';
 import {ChatModeMenu} from './ChatModeMenu';
 import {t as translate, useT} from '../i18n';
@@ -24,7 +10,6 @@ import {chatModeOptions} from './chatModes';
 import type {ChatMode} from './chatModes';
 import {MarkdownView} from './MarkdownView';
 import {ModelPicker} from './ModelPicker';
-import {useAnyQuizGeneration} from './quiz/quizGeneration';
 import {Icon} from './ui/Icon';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {Loading, Skeleton} from './ui/Skeleton';
@@ -73,79 +58,15 @@ type ErrorPayload = {
   Message?: string;
 };
 
-type StudyCandidateItem = {
-  front?: string;
-  back?: string;
-  prompt?: string;
-  answer?: string;
-};
-
-type StudyCandidate = {
-  kind?: string;
-  items?: StudyCandidateItem[];
-};
-
-type ActionPayload = {
-  id?: number;
-  ID?: number;
-  noteId?: number;
-  NoteID?: number;
-  jobId?: string;
-  JobID?: string;
-  kind?: string;
-  Kind?: string;
-  proposal?: {
-    id?: number;
-    ID?: number;
-    noteId?: number;
-    NoteID?: number;
-    candidate?: StudyCandidate;
-    Candidate?: StudyCandidate;
-  };
-  Proposal?: {
-    id?: number;
-    ID?: number;
-    noteId?: number;
-    NoteID?: number;
-    candidate?: StudyCandidate;
-    Candidate?: StudyCandidate;
-  };
-  message?: string;
-  Message?: string;
-  error?: boolean;
-};
-
-type ProposalState = {
-  id: number;
-  kind: string;
-  markdown: string;
-  candidate?: StudyCandidate;
-};
-
 type SideChatProps = {
   noteId: number;
   open: boolean;
   ollamaReady: boolean;
   selection?: string;
   noteBody?: string;
-  /** Shows only the message box: the panel is on another tab. */
-  composerOnly?: boolean;
-  /** A message or a study command left the message box. */
-  onSent?: () => void;
-  /** A quiz was asked for, by the button or by a command. */
-  onGenerateQuiz?: () => void;
 };
 
-export function SideChat({
-  noteId,
-  open,
-  ollamaReady,
-  selection = '',
-  noteBody = '',
-  composerOnly = false,
-  onSent,
-  onGenerateQuiz,
-}: SideChatProps) {
+export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatProps) {
   const t = useT();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [mode, setMode] = useState<ChatMode>('ask');
@@ -164,18 +85,11 @@ export function SideChat({
     stop,
     resume,
   } = useChatGeneration(`${noteId}:${open}`);
-  const [proposal, setProposal] = useState<ProposalState | null>(null);
-  const [selectionMessage, setSelectionMessage] = useState('');
-  const [actionBusy, setActionBusy] = useState(false);
-  const [actionStatus, setActionStatus] = useState('');
   /** False while the messages of this note's chat are being read. */
   const [transcriptLoaded, setTranscriptLoaded] = useState(false);
   const pendingSeqRef = useRef(0);
   const noteIdRef = useRef(noteId);
   const loadEpochRef = useRef(0);
-  const actionRequestRef = useRef(0);
-  const actionJobRef = useRef('');
-  const actionOutcomeRef = useRef(new Map<string, ActionPayload>());
   const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages, noteId);
   noteIdRef.current = noteId;
 
@@ -220,42 +134,19 @@ export function SideChat({
     [loadMessages, removePendingUserMessage],
   );
 
-  /** Follows a study-tool job until its chat:action event arrives (or has arrived). */
-  const followAction = useCallback((jobID: string) => {
-    actionJobRef.current = jobID;
-    const outcome = actionOutcomeRef.current.get(jobID);
-    if (!outcome) return;
-    actionOutcomeRef.current.delete(jobID);
-    actionJobRef.current = '';
-    setActionBusy(false);
-    setActionStatus('');
-    if (outcome.error)
-      setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || translate('chat.chatActionFailed'));
-    else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
-  }, []);
-
   useEffect(() => {
-    actionRequestRef.current += 1;
-    actionJobRef.current = '';
-    actionOutcomeRef.current.clear();
     loadEpochRef.current += 1;
     setErrorText('');
     setMessages([]);
     setTranscriptLoaded(false);
-    setProposal(null);
-    setSelectionMessage('');
-    setActionBusy(false);
-    setActionStatus('');
     if (!open) return;
     let active = true;
-    const actionRequest = actionRequestRef.current;
     void SelectedChatModel()
       .then((model) => {
         if (active && model) setModelID(model);
       })
       .catch(() => {});
-    // Leaving the chat does not stop its reply or study tool: show the ones
-    // still running for this note.
+    // Leaving the chat does not stop its reply: show the one still running for this note.
     const adopt = resume();
     void (async () => {
       const running = await lookupRunningReply(() => RunningChat(noteId));
@@ -267,19 +158,11 @@ export function SideChat({
         setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: running.message}]);
       }
     })();
-    void Promise.resolve(RunningChatAction(noteId))
-      .then((jobID) => {
-        if (!active || !jobID || actionRequestRef.current !== actionRequest || actionJobRef.current) return;
-        setActionBusy(true);
-        setActionStatus(translate('chat.generatingFlashcards'));
-        followAction(String(jobID));
-      })
-      .catch(() => {});
     return () => {
       active = false;
       loadEpochRef.current += 1;
     };
-  }, [loadMessages, open, noteId, resume, replyOutcome, followAction]);
+  }, [loadMessages, open, noteId, resume, replyOutcome]);
 
   useEffect(() => {
     function onChanged(event: Event) {
@@ -294,12 +177,6 @@ export function SideChat({
     if (!open) {
       setInput('');
       setErrorText('');
-      setProposal(null);
-      setSelectionMessage('');
-      setActionBusy(false);
-      setActionStatus('');
-      actionJobRef.current = '';
-      actionOutcomeRef.current.clear();
     }
   }, [open]);
 
@@ -351,80 +228,23 @@ export function SideChat({
       });
     });
 
-    const applyActionDone = (payload: ActionPayload) => {
-      const eventNote = Number(payload?.noteId ?? payload?.NoteID ?? 0);
-      const jobID = String(payload?.jobId ?? payload?.JobID ?? '');
-      if (eventNote !== noteIdRef.current || !jobID) return;
-      if (actionJobRef.current && actionJobRef.current !== jobID) return;
-      if (!actionJobRef.current) {
-        actionOutcomeRef.current.set(jobID, payload);
-        return;
-      }
-      actionJobRef.current = '';
-      setActionBusy(false);
-      setActionStatus('');
-      const proposalPayload = payload.proposal ?? payload.Proposal;
-      const proposal = proposalPayload ? normalizeProposal(proposalPayload) : normalizeProposal(payload);
-      if (proposal) setProposal(proposal);
-    };
-
-    const unsubscribeActionDone = onWailsEvent<ActionPayload>('chat:action:done', applyActionDone);
-    const unsubscribeActionError = onWailsEvent<ActionPayload>('chat:action:error', (payload) => {
-      const eventNote = Number(payload?.noteId ?? payload?.NoteID ?? 0);
-      const jobID = String(payload?.jobId ?? payload?.JobID ?? '');
-      if (eventNote !== noteIdRef.current || !jobID) return;
-      if (actionJobRef.current && actionJobRef.current !== jobID) return;
-      if (!actionJobRef.current) {
-        actionOutcomeRef.current.set(jobID, {...payload, error: true});
-        return;
-      }
-      actionJobRef.current = '';
-      setActionBusy(false);
-      setActionStatus('');
-      setErrorText(String(payload?.message ?? payload?.Message ?? '').trim() || translate('chat.chatActionFailed'));
-    });
-
     return () => {
       unsubscribeToken();
       unsubscribeDone();
       unsubscribeError();
-      unsubscribeActionDone();
-      unsubscribeActionError();
     };
   }, [open, finish, removePendingUserMessage]);
 
   const trimmedSelection = selection.trim();
-  const anyQuizGenerating = useAnyQuizGeneration();
-  const studyActionRunning = useStudyActionRunning();
-
-  useEffect(() => {
-    if (!actionBusy) return;
-    return beginStudyAction();
-  }, [actionBusy]);
-
   const sendDisabled = blocked || !ollamaReady || !input.trim();
-  const actionDisabled = !ollamaReady || actionBusy || anyQuizGenerating || studyActionRunning;
 
   async function handleSend() {
     const text = input.trim();
     if (!text || !ollamaReady) return;
-    const studyCommand = detectStudyCommand(text);
-    if (studyCommand) {
-      if (actionDisabled) return;
-      setInput('');
-      if (studyCommand === 'quiz') {
-        onGenerateQuiz?.();
-        return;
-      }
-      onSent?.();
-      void handleDraftFlashcards();
-      return;
-    }
     const pendingUserId = -++pendingSeqRef.current;
     const sentFor = noteId;
     const run = begin(replyOutcome(pendingUserId, text, sentFor));
     if (!run) return;
-    onSent?.();
     followNext();
     const steerJob = run.previousJobId;
     setInput('');
@@ -446,262 +266,61 @@ export function SideChat({
     }
   }
 
-  async function handleDraftFlashcards() {
-    if (actionDisabled) return;
-    const draftSource = trimmedSelection || noteBody.trim();
-    if (!draftSource) {
-      setSelectionMessage(translate('chat.selectForFlashcards'));
-      return;
-    }
-    setSelectionMessage('');
-    setErrorText('');
-    setActionBusy(true);
-    setActionStatus(translate('chat.generatingFlashcards'));
-    // A new request: a running draft looked up on opening is no longer adopted.
-    const request = ++actionRequestRef.current;
-    try {
-      const jobID = String((await StartChatAction(noteId, modelID, 'draft_flashcards', draftSource)) ?? '');
-      if (actionRequestRef.current !== request) return;
-      if (!jobID) throw new Error(translate('chat.draftFlashcardsFailed'));
-      followAction(jobID);
-    } catch (err) {
-      if (actionRequestRef.current === request) {
-        actionJobRef.current = '';
-        setActionBusy(false);
-        setActionStatus('');
-        setErrorText(aiErrorMessage(err, translate('chat.draftFlashcardsFailed')));
-      }
-    }
-  }
-
-  async function handleSummarizeSelection() {
-    if (actionDisabled) return;
-    if (!trimmedSelection) {
-      setSelectionMessage(translate('chat.selectForActions'));
-      return;
-    }
-    setSelectionMessage('');
-    setErrorText('');
-    setActionBusy(true);
-    setActionStatus(translate('chat.summarizingSelection'));
-    try {
-      const raw = await ProposeChatAction(noteId, 'summarize_selection', trimmedSelection);
-      setProposal(normalizeProposal(raw));
-    } catch (err) {
-      setErrorText(aiErrorMessage(err, translate('chat.summarizeFailed')));
-    } finally {
-      setActionBusy(false);
-      setActionStatus('');
-    }
-  }
-
-  async function handleExplainSelection() {
-    if (actionDisabled) return;
-    if (!trimmedSelection) {
-      setSelectionMessage(translate('chat.selectForActions'));
-      return;
-    }
-    setSelectionMessage('');
-    setErrorText('');
-    setActionBusy(true);
-    setActionStatus(translate('chat.explainingSelection'));
-    try {
-      const raw = await ProposeChatAction(noteId, 'explain_selection', trimmedSelection);
-      setProposal(normalizeProposal(raw));
-    } catch (err) {
-      setErrorText(aiErrorMessage(err, translate('chat.explainFailed')));
-    } finally {
-      setActionBusy(false);
-      setActionStatus('');
-    }
-  }
-
-  async function handleConfirmFlashcards() {
-    if (!proposal) return;
-    setActionBusy(true);
-    setActionStatus(translate('chat.confirmingFlashcards'));
-    setErrorText('');
-    try {
-      await ConfirmChatStudyFlashcards(noteId, proposal.id);
-      setProposal(null);
-    } catch (err) {
-      if (isSettledProposalError(err)) {
-        setProposal(null);
-        return;
-      }
-      setErrorText(err instanceof Error ? err.message : translate('chat.confirmFailed'));
-    } finally {
-      setActionBusy(false);
-      setActionStatus('');
-    }
-  }
-
-  async function handleDismissProposal() {
-    if (actionBusy) return;
-    const current = proposal;
-    if (!current) return;
-    if (!current.candidate || current.id <= 0) {
-      setProposal(null);
-      return;
-    }
-    setActionBusy(true);
-    setErrorText('');
-    const request = actionRequestRef.current;
-    try {
-      await DismissChatStudyProposal(noteId, current.id);
-      if (actionRequestRef.current !== request) return;
-      setProposal(null);
-    } catch (err) {
-      if (actionRequestRef.current !== request) return;
-      setErrorText(err instanceof Error ? err.message : translate('chat.dismissFailed'));
-    } finally {
-      if (actionRequestRef.current === request) setActionBusy(false);
-    }
-  }
+  if (!open) return null;
 
   const chatDisabledCopy = !ollamaReady ? <p className="lb-lbl">{translate('chat.localNotReady')}</p> : null;
 
   return (
     <>
-      {composerOnly ? null : (
-        <div className="lb-pchat lb-arrive">
-          {chatDisabledCopy}
+      <div className="lb-pchat lb-arrive">
+        {chatDisabledCopy}
 
-          {errorText || stopError ? (
-            <p className="lb-lbl text-[var(--bad-text)]" role="alert">
-              {errorText || stopError}
-            </p>
-          ) : null}
+        {errorText || stopError ? (
+          <p className="lb-lbl text-[var(--bad-text)]" role="alert">
+            {errorText || stopError}
+          </p>
+        ) : null}
 
-          {notice && !errorText && !stopError ? (
-            <p className="lb-lbl" role="status">
-              {notice}
-            </p>
-          ) : null}
+        {notice && !errorText && !stopError ? (
+          <p className="lb-lbl" role="status">
+            {notice}
+          </p>
+        ) : null}
 
-          <div
-            ref={messagesContainerRef}
-            className={chatMessages}
-            aria-label={t('chat.chatMessages')}
-            aria-busy={status !== 'idle'}
-            onScroll={onMessagesScroll}
-          >
-            {!transcriptLoaded && messages.length === 0 ? (
-              <Loading label={t('chat.loadingConversation')} className="lb-skchat">
-                <div className="lb-m u">
-                  <Skeleton lines={1} />
-                </div>
-                <div className="lb-m a">
-                  <Skeleton lines={3} />
-                </div>
-              </Loading>
-            ) : messages.length === 0 ? (
-              <p className="lb-lbl">{t('chat.emptyNote')}</p>
-            ) : (
-              messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`}
-                  data-role={message.role}
-                >
-                  {message.role === 'assistant' ? <MarkdownView markdown={message.body} /> : message.body}
-                </div>
-              ))
-            )}
-            {status !== 'idle' ? (
-              <ChatGenerationStatus
-                stopping={status === 'stopping'}
-                waiting={!messages.some((message) => message.streaming)}
-                onStop={stop}
-              />
-            ) : null}
-          </div>
-
-          <section className="lb-pacts" aria-label={t('chat.studyActions')} aria-busy={actionBusy}>
-            {actionStatus ? (
-              <p className="lb-lbl" role="status" aria-live="polite">
-                {actionStatus}
-              </p>
-            ) : null}
-            {selectionMessage ? <p className="lb-lbl">{selectionMessage}</p> : null}
-            <div className="lb-pactb">
-              <button
-                className="lb-btn"
-                type="button"
-                disabled={actionDisabled}
-                onClick={() => {
-                  void handleDraftFlashcards();
-                }}
-              >
-                {t('chat.generateFlashcards')}
-              </button>
-              <button
-                className="lb-btn"
-                type="button"
-                disabled={actionDisabled}
-                onClick={() => onGenerateQuiz?.()}
-              >
-                {t('chat.generateQuiz')}
-              </button>
-              <button
-                className="lb-btn"
-                type="button"
-                disabled={actionDisabled}
-                onClick={() => {
-                  void handleSummarizeSelection();
-                }}
-              >
-                {t('chat.summarizeSelection')}
-              </button>
-              <button
-                className="lb-btn"
-                type="button"
-                disabled={actionDisabled}
-                onClick={() => {
-                  void handleExplainSelection();
-                }}
-              >
-                {t('chat.explainSelection')}
-              </button>
-            </div>
-            {proposal ? (
-              <div className="lb-sc">
-                <div className="lb-pmd">
-                  {proposal.candidate ? (
-                    <TypedProposalPreview candidate={proposal.candidate} />
-                  ) : (
-                    <MarkdownView markdown={proposal.markdown} />
-                  )}
-                </div>
-                <div className="lb-sca">
-                  <button
-                    className="lb-btn g"
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => {
-                      void handleDismissProposal();
-                    }}
-                  >
-                    {t('chat.dismiss')}
-                  </button>
-                  {proposal.kind === 'draft_flashcards' ? (
-                    <button
-                      className="lb-btn"
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => {
-                        void handleConfirmFlashcards();
-                      }}
-                    >
-                      {t('chat.confirm')}
-                    </button>
-                  ) : null}
-                </div>
+        <div
+          ref={messagesContainerRef}
+          className={chatMessages}
+          aria-label={t('chat.chatMessages')}
+          aria-busy={status !== 'idle'}
+          onScroll={onMessagesScroll}
+        >
+          {!transcriptLoaded && messages.length === 0 ? (
+            <Loading label={t('chat.loadingConversation')} className="lb-skchat">
+              <div className="lb-m u">
+                <Skeleton lines={1} />
               </div>
-            ) : null}
-          </section>
+              <div className="lb-m a">
+                <Skeleton lines={3} />
+              </div>
+            </Loading>
+          ) : messages.length === 0 ? (
+            <p className="lb-lbl">{t('chat.emptyNote')}</p>
+          ) : (
+            messages.map((message) => (
+              <div key={message.id} className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`} data-role={message.role}>
+                {message.role === 'assistant' ? <MarkdownView markdown={message.body} /> : message.body}
+              </div>
+            ))
+          )}
+          {status !== 'idle' ? (
+            <ChatGenerationStatus
+              stopping={status === 'stopping'}
+              waiting={!messages.some((message) => message.streaming)}
+              onStop={stop}
+            />
+          ) : null}
         </div>
-      )}
+      </div>
 
       <div className="lb-pf">
         <form
@@ -747,11 +366,6 @@ export function SideChat({
   );
 }
 
-function isSettledProposalError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err ?? '');
-  return /already consumed|proposal not found/i.test(message);
-}
-
 function normalizeMessages(raw: unknown): ChatMessage[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((item) => {
@@ -763,60 +377,4 @@ function normalizeMessages(raw: unknown): ChatMessage[] {
       body: String(record.Body ?? record.body ?? ''),
     };
   });
-}
-
-type StudyCommand = 'flashcards' | 'quiz';
-
-function detectStudyCommand(value: string): StudyCommand | null {
-  const normalized = value
-    .trim()
-    .toLocaleLowerCase()
-    .replace(/[!?.,;:]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (/^(?:please )?(?:generate|create|make|draft)(?: (?:some|the))? flashcards$/.test(normalized)) return 'flashcards';
-  if (/^(?:por favor )?(?:gere|gerar|crie|criar|faca|fazer|faça)(?: (?:os|as|um|uma))? flashcards$/.test(normalized))
-    return 'flashcards';
-  if (/^(?:please )?(?:generate|create|make)(?: (?:a|the))? quiz$/.test(normalized)) return 'quiz';
-  if (/^(?:por favor )?(?:gere|gerar|crie|criar|faca|fazer|faça)(?: (?:o|um|uma))? quiz$/.test(normalized))
-    return 'quiz';
-  return null;
-}
-
-function normalizeProposal(raw: {
-  ID?: number;
-  id?: number;
-  Kind?: string;
-  kind?: string;
-  Markdown?: string;
-  markdown?: string;
-  Candidate?: StudyCandidate;
-  candidate?: StudyCandidate;
-}): ProposalState {
-  const candidate = raw.Candidate ?? raw.candidate;
-  return {
-    id: raw.ID ?? raw.id ?? 0,
-    kind: String(raw.Kind ?? raw.kind ?? (candidate ? 'draft_flashcards' : '')),
-    markdown: raw.Markdown ?? raw.markdown ?? '',
-    candidate,
-  };
-}
-
-function TypedProposalPreview({candidate}: {candidate: StudyCandidate}) {
-  const t = useT();
-  const items = Array.isArray(candidate.items) ? candidate.items : [];
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="m-0 text-[0.75rem] font-semibold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
-        {t('chat.flashcards')}
-      </p>
-      {items.map((item, index) => (
-        <div key={index} className="rounded-[4px] border border-[var(--border)] p-2 text-[0.8125rem]">
-          <p className="m-0 font-medium text-[var(--text)]">{item.front ?? ''}</p>
-          <p className="m-0 mt-1 text-[var(--text-secondary)]">{item.back ?? ''}</p>
-        </div>
-      ))}
-    </div>
-  );
 }

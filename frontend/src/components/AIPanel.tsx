@@ -1,11 +1,10 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {
   CreateFlashcard,
-  DraftFlashcards,
   DraftNoteSummary,
   ExplainSelection,
-  GetNoteSummary,
   SaveNoteSummary,
+  SaveSelectionSummary,
   SelectedChatModel,
   SummarizeSelection,
 } from '../../wailsjs/go/main/App';
@@ -13,11 +12,18 @@ import {t as translate, useT} from '../i18n';
 import type {MessageKey} from '../i18n';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {aiErrorMessage} from '../lib/errors';
-import {parseFlashcardDrafts} from '../lib/flashcardDrafts';
-import type {FlashcardDraft} from '../lib/flashcardDrafts';
 import {normalizeNoteSummary} from '../lib/noteSummary';
 import {beginStudyAction, useStudyActionRunning} from '../lib/studyBusy';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {
+  clearFlashcardGenerationError,
+  dismissFlashcardSuggestions,
+  dismissUnreadFlashcards,
+  removeFlashcardSuggestion,
+  startFlashcardGeneration,
+  useFlashcardGeneration,
+} from './flashcardGeneration';
+import type {CardSuggestion} from './flashcardGeneration';
 import {MarkdownView} from './MarkdownView';
 import {GenerateQuizDialog} from './quiz/GenerateQuizDialog';
 import {QuizSuggestion} from './quiz/QuizSuggestion';
@@ -70,11 +76,10 @@ type SummaryDraft = {
 };
 
 type SelectionResult = {
+  kind: 'summarize' | 'explain';
   title: string;
   markdown: string;
 };
-
-type CardSuggestion = FlashcardDraft & {key: number};
 
 /** What the panel says while the model works, by phase; read when needed so it follows the language. */
 function phaseLabel(phase: string): string | undefined {
@@ -123,15 +128,12 @@ export function AIPanel({
   const closeENEMQuiz = enemQuiz.close;
   const [draft, setDraft] = useState<SummaryDraft | null>(null);
   const [editingDraft, setEditingDraft] = useState(false);
-  const [hasSavedSummary, setHasSavedSummary] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(null);
-  const [suggestions, setSuggestions] = useState<CardSuggestion[]>([]);
-  const [unreadCards, setUnreadCards] = useState('');
+  const [editingSelection, setEditingSelection] = useState(false);
   /** Set while the quiz type is being chosen: the selected text to quiz on, or '' for the whole note. */
   const [quizSource, setQuizSource] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const suggestionSeq = useRef(0);
   // Counts the model runs: a reply from any run but the latest is dropped.
   const runSeq = useRef(0);
   // The saved model is read from the backend: actions wait for that read.
@@ -142,14 +144,15 @@ export function AIPanel({
 
   // What the model wrote belongs to one note: none of it follows to the next.
   // Closing the panel keeps it, and a run still going finishes into it.
+  // Suggested flashcards live in flashcardGeneration, so they also survive
+  // another note opening, or the note screen closing, while they are written.
   useEffect(() => {
     runSeq.current += 1;
     setDraft(null);
     setEditingDraft(false);
     setSavedNotice('');
     setSelectionResult(null);
-    setSuggestions([]);
-    setUnreadCards('');
+    setEditingSelection(false);
     setHint('');
     setErrorText('');
     setProgressText('');
@@ -166,22 +169,11 @@ export function AIPanel({
 
   useEffect(() => {
     if (!open || noteId <= 0) return;
-    let current = true;
     modelLoading.current = SelectedChatModel()
       .then((model) => {
         if (model) modelIDRef.current = model;
       })
       .catch(() => {});
-    void GetNoteSummary(noteId)
-      .then((raw) => {
-        if (current) setHasSavedSummary(normalizeNoteSummary(raw).markdown.trim() !== '');
-      })
-      .catch(() => {
-        if (current) setHasSavedSummary(false);
-      });
-    return () => {
-      current = false;
-    };
   }, [open, noteId]);
 
   useEffect(() => {
@@ -218,6 +210,10 @@ export function AIPanel({
   }, [open]);
 
   const trimmedSelection = selection.trim();
+  const cards = useFlashcardGeneration(noteId);
+  const suggestions = cards.suggestions;
+  const unreadCards = cards.unread;
+  const shownError = errorText || cards.error;
   const writingQuiz = useAnyQuizGeneration();
   const studyRunning = useStudyActionRunning();
 
@@ -226,7 +222,12 @@ export function AIPanel({
     return beginStudyAction();
   }, [generating]);
 
-  const generationBusy = !ollamaReady || busy || writingQuiz || studyRunning;
+  // The ai:progress that ends a draft can arrive while the panel is closed.
+  useEffect(() => {
+    if (!cards.running && !busy) setProgressText('');
+  }, [cards.running]);
+
+  const generationBusy = !ollamaReady || busy || writingQuiz || studyRunning || cards.running;
   const generationDisabled = generationBusy || enemQuiz.checking;
 
   /** The quiz is written in the background; its preview shows up below. */
@@ -235,12 +236,6 @@ export function AIPanel({
     setHint('');
     setSavedNotice('');
     void startQuizGeneration(noteId, kind, type, source);
-  }
-
-  /** A quiz asked from the chat is written like any other and previewed on the Study tab. */
-  function askForChatQuiz() {
-    if (writingQuiz) setActiveTab('study');
-    else setQuizSource(selection.trim());
   }
 
   /** Runs one model action; a reply from a run that was replaced is dropped. */
@@ -256,6 +251,7 @@ export function AIPanel({
     setGenerating(true);
     setHint('');
     setErrorText('');
+    clearFlashcardGenerationError(noteId);
     setSavedNotice('');
     setProgressText(label);
     try {
@@ -300,11 +296,14 @@ export function AIPanel({
         summarize
           ? SummarizeSelection(noteId, model, trimmedSelection)
           : ExplainSelection(noteId, model, trimmedSelection),
-      (raw) =>
+      (raw) => {
         setSelectionResult({
+          kind,
           title: summarize ? translate('chat.selectionSummary') : translate('chat.explanation'),
           markdown: raw?.Markdown ?? '',
-        }),
+        });
+        setEditingSelection(false);
+      },
     );
   }
 
@@ -315,16 +314,17 @@ export function AIPanel({
       setHint(translate('chat.selectForSuggestions'));
       return;
     }
-    void run(
-      phaseLabel('draft_flashcards') ?? '',
-      translate('chat.suggestFailed'),
-      (model) => DraftFlashcards(noteId, model, source),
-      (raw) => {
-        const markdown = raw?.Markdown ?? '';
-        const cards = parseFlashcardDrafts(markdown);
-        setSuggestions(cards.map((card) => ({...card, key: ++suggestionSeq.current})));
-        setUnreadCards(cards.length === 0 ? markdown : '');
+    if (generationDisabled) return;
+    setHint('');
+    setErrorText('');
+    setSavedNotice('');
+    void startFlashcardGeneration(
+      noteId,
+      async () => {
+        await modelLoading.current;
+        return modelIDRef.current;
       },
+      source,
     );
   }
 
@@ -348,7 +348,23 @@ export function AIPanel({
       await SaveNoteSummary(noteId, draft.markdown, draft.sourceHash);
       setDraft(null);
       setEditingDraft(false);
-      setHasSavedSummary(true);
+      setSavedNotice(translate('chat.savedInSummaries'));
+      onSummarySaved?.();
+    } catch (err) {
+      setErrorText(message(err, translate('chat.saveSummaryFailed')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSelectionSummary() {
+    if (!selectionResult || selectionResult.kind !== 'summarize' || busy || !selectionResult.markdown.trim()) return;
+    setBusy(true);
+    setErrorText('');
+    try {
+      await SaveSelectionSummary(noteId, selectionResult.markdown);
+      setSelectionResult(null);
+      setEditingSelection(false);
       setSavedNotice(translate('chat.savedInSummaries'));
       onSummarySaved?.();
     } catch (err) {
@@ -364,7 +380,7 @@ export function AIPanel({
     setErrorText('');
     try {
       await CreateFlashcard(noteId, card.front, card.back);
-      setSuggestions((current) => current.filter((entry) => entry.key !== card.key));
+      removeFlashcardSuggestion(noteId, card.key);
       onFlashcardKept?.();
     } catch (err) {
       setErrorText(message(err, translate('chat.keepCardFailed')));
@@ -382,7 +398,7 @@ export function AIPanel({
       for (const card of suggestions) {
         await CreateFlashcard(noteId, card.front, card.back);
         kept += 1;
-        setSuggestions((current) => current.filter((entry) => entry.key !== card.key));
+        removeFlashcardSuggestion(noteId, card.key);
       }
     } catch (err) {
       setErrorText(message(err, translate('chat.keepCardFailed')));
@@ -463,9 +479,9 @@ export function AIPanel({
         <div className="lb-pb lb-arrive">
           {!ollamaReady ? <p className="lb-lbl">{t('chat.localNotReady')}</p> : null}
 
-          {errorText ? (
+          {shownError ? (
             <p className="lb-alert" role="alert">
-              {errorText}
+              {shownError}
             </p>
           ) : null}
 
@@ -509,14 +525,14 @@ export function AIPanel({
             </div>
           </section>
 
-          {progressText || busy ? (
+          {progressText || busy || cards.running ? (
             <div className="lb-pgen" data-testid="ai-panel-working">
               <p className="lb-pwork" role="status">
                 <TypingDots />
-                {progressText || t('chat.panelWorking')}
+                {progressText || (cards.running ? phaseLabel('draft_flashcards') : t('chat.panelWorking'))}
               </p>
               {/* Only the model writes text; saving has nothing to draw. */}
-              {progressText ? <Skeleton lines={4} /> : null}
+              {progressText || cards.running ? <Skeleton lines={4} /> : null}
             </div>
           ) : null}
 
@@ -548,7 +564,6 @@ export function AIPanel({
                   <MarkdownView markdown={draft.markdown} />
                 </div>
               )}
-              {hasSavedSummary ? <p className="lb-lbl">{t('chat.oneSummary')}</p> : null}
               <div className="lb-sca">
                 <button
                   className="lb-ib"
@@ -588,16 +603,58 @@ export function AIPanel({
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
               <div className="lb-psh">
                 <h2 id={`${tabsId}-sel`}>{selectionResult.title}</h2>
-                <span className="lb-lbl">{t('chat.notSaved')}</span>
+                <span className="lb-lbl">
+                  {selectionResult.kind === 'summarize' ? t('chat.notSavedYet') : t('chat.notSaved')}
+                </span>
               </div>
-              <div className="lb-pmd">
-                <MarkdownView markdown={selectionResult.markdown} />
-              </div>
+              {selectionResult.kind === 'summarize' && editingSelection ? (
+                <textarea
+                  className="lb-in"
+                  aria-label={t('chat.summaryDraft')}
+                  rows={8}
+                  value={selectionResult.markdown}
+                  onChange={(event) => setSelectionResult({...selectionResult, markdown: event.target.value})}
+                />
+              ) : (
+                <div className="lb-pmd">
+                  <MarkdownView markdown={selectionResult.markdown} />
+                </div>
+              )}
               <div className="lb-sca">
-                <button className="lb-btn g" type="button" onClick={() => setSelectionResult(null)}>
+                {selectionResult.kind === 'summarize' ? (
+                  <button
+                    className="lb-ib"
+                    type="button"
+                    aria-label={t('chat.editSummary')}
+                    title={t('chat.editSummary')}
+                    aria-pressed={editingSelection}
+                    onClick={() => setEditingSelection((editing) => !editing)}
+                  >
+                    <Icon name="pencil" small />
+                  </button>
+                ) : null}
+                <button
+                  className="lb-btn g"
+                  type="button"
+                  onClick={() => {
+                    setSelectionResult(null);
+                    setEditingSelection(false);
+                  }}
+                >
                   <Icon name="close" small />
                   {t('chat.dismiss')}
                 </button>
+                {selectionResult.kind === 'summarize' ? (
+                  <button
+                    className="lb-btn p"
+                    type="button"
+                    disabled={busy || !selectionResult.markdown.trim()}
+                    onClick={() => void saveSelectionSummary()}
+                  >
+                    <Icon name="check" small />
+                    {t('chat.save')}
+                  </button>
+                ) : null}
               </div>
             </section>
           ) : null}
@@ -615,7 +672,7 @@ export function AIPanel({
                     <MarkdownView markdown={unreadCards} />
                   </div>
                   <div className="lb-sca">
-                    <button className="lb-btn g" type="button" onClick={() => setUnreadCards('')}>
+                    <button className="lb-btn g" type="button" onClick={() => dismissUnreadFlashcards(noteId)}>
                       <Icon name="close" small />
                       {t('chat.dismiss')}
                     </button>
@@ -636,7 +693,7 @@ export function AIPanel({
                       className="lb-btn g"
                       type="button"
                       disabled={busy}
-                      onClick={() => setSuggestions((current) => current.filter((entry) => entry.key !== card.key))}
+                      onClick={() => removeFlashcardSuggestion(noteId, card.key)}
                     >
                       <Icon name="close" small />
                       {t('chat.dismiss')}
@@ -651,7 +708,12 @@ export function AIPanel({
               {suggestions.length > 0 ? (
                 <div className="lb-sca">
                   {suggestions.length > 1 ? (
-                    <button className="lb-btn g" type="button" disabled={busy} onClick={() => setSuggestions([])}>
+                    <button
+                      className="lb-btn g"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => dismissFlashcardSuggestions(noteId)}
+                    >
                       <Icon name="close" small />
                       {t('chat.dismissAll')}
                     </button>
@@ -679,16 +741,9 @@ export function AIPanel({
         />
       ) : null}
 
-      <SideChat
-        noteId={noteId}
-        open={open}
-        ollamaReady={ollamaReady}
-        selection={selection}
-        noteBody={noteBody}
-        composerOnly={activeTab === 'study'}
-        onSent={() => setActiveTab('chat')}
-        onGenerateQuiz={askForChatQuiz}
-      />
+      {activeTab === 'chat' ? (
+        <SideChat noteId={noteId} open={open} ollamaReady={ollamaReady} selection={selection} />
+      ) : null}
     </aside>
   );
 }

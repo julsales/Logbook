@@ -58,6 +58,9 @@ var migration016 string
 //go:embed 017_quiz_question_origin.sql
 var migration017 string
 
+//go:embed 018_multiple_note_summaries.sql
+var migration018 string
+
 var Migrations = []Migration{
 	{Version: 1, SQL: migration001},
 	{Version: 2, SQL: migration002},
@@ -76,4 +79,5 @@ var Migrations = []Migration{
 	{Version: 15, SQL: migration015},
 	{Version: 16, SQL: migration016},
 	{Version: 17, SQL: migration017},
+	{Version: 18, SQL: migration018},
 }
