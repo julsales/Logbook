@@ -118,6 +118,20 @@
     max-height: 360px;
     overflow-y: auto;
   }
+  .lb-stl .lb-stall {
+    max-height: 420px;
+    overflow-y: auto;
+  }
+  .lb-sttog {
+    border-top: 1px solid var(--border);
+    color: var(--text2);
+  }
+  .lb-sttog:hover {
+    color: var(--text);
+  }
+  .lb-sttog[aria-expanded='true'] > .lb-i {
+    transform: rotate(180deg);
+  }
   .lb-strv > li {
     border-top: 1px solid var(--border);
   }
@@ -179,6 +193,86 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* ---------- Metrics ---------- */
+  .lb-mts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    overflow: hidden;
+    border-radius: var(--r-box);
+    background: var(--border);
+    box-shadow: var(--sbox);
+  }
+  .lb-mt {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 24px;
+    background: var(--card);
+  }
+  .lb-mt .lb-stn {
+    font-size: 32px;
+  }
+  .lb-mt p {
+    margin: 0;
+  }
+  .lb-stl .lb-days {
+    height: 180px;
+    display: flex;
+    gap: 2px;
+    padding: 24px 16px 0;
+  }
+  .lb-days li {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .lb-days li:hover {
+    background: var(--elevated);
+  }
+  .lb-dayb {
+    width: 100%;
+    max-width: 24px;
+    min-height: 2px;
+    border-radius: 4px 4px 0 0;
+    background: var(--primary);
+  }
+  .lb-dayb.none {
+    background: var(--line);
+  }
+  .lb-dayx {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 16px 16px;
+  }
+  .lb-mtw {
+    overflow-x: auto;
+  }
+  .lb-mtb {
+    width: 100%;
+    border-collapse: collapse;
+    font: 400 16px var(--ui);
+    font-variant-numeric: tabular-nums;
+  }
+  .lb-mtb :is(th, td) {
+    padding: 12px 16px;
+    text-align: left;
+  }
+  .lb-mtb thead th {
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--text2);
+  }
+  .lb-mtb tbody th {
+    font-weight: 600;
+  }
+  .lb-mtb tbody tr {
+    border-top: 1px solid var(--border);
   }
   .lb-stempty {
     padding: 24px 16px;
@@ -610,6 +704,9 @@
 
   /* ---------- Narrow windows ---------- */
   @media (max-width: 820px) {
+    .lb-mts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
     .lb-stsum {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -663,6 +760,9 @@
     }
   }
   @media (max-width: 640px) {
+    .lb-mts {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .lb-focus,
     .lb-chat {
       padding: 16px;

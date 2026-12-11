@@ -17,6 +17,7 @@
   --border: #d0d7d7;
   --bar: #d4dbdb;
   --line: #afbaba;
+  --tab-on: #ffffff;
 
   /* Paper marks: the ruled line, the margin line and the highlighter */
   --rule: #c6dfe0;
@@ -133,6 +134,7 @@
   --border: #343e40;
   --bar: #384244;
   --line: #4a5658;
+  --tab-on: #343e40;
 
   --rule: #2a3d42;
   --margin: #8f5240;

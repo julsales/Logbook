@@ -31,6 +31,7 @@ import (
 	"logbook/internal/sourcedocs"
 	"logbook/internal/steer"
 	"logbook/internal/studyactions"
+	"logbook/internal/studymetrics"
 	"logbook/internal/studytools"
 	"logbook/internal/summaries"
 	"logbook/internal/tags"
@@ -78,6 +79,7 @@ type App struct {
 	sourcedocs    *sourcedocs.Service
 	aiStudy       *appinfra.AIStudy
 	studyactions  *studyactions.Service
+	studymetrics  *studymetrics.Service
 	studystats    *studystats.Service
 	summaries     *summaries.Service
 	tags          *tags.Service
@@ -150,6 +152,7 @@ func newApp(logger *slog.Logger) *App {
 		runtime:       ai.NewDefaultRuntime(appDataRoot, logger),
 		sourcedocs:    sourcedocsService,
 		studyactions:  studyactionsService,
+		studymetrics:  studymetrics.NewService(workspaces),
 		studystats:    studystats.NewService(workspaces),
 		summaries:     summaries.NewService(workspaces, noteService, aiCompleter, logger),
 		tags:          tags.NewService(workspaces),
@@ -707,6 +710,11 @@ func (a *App) ListDueCardsForNotes(noteIDs []int64, limit int) ([]review.DueCard
 // CountDueCardsByNote counts the due cards of each note, however many there are.
 func (a *App) CountDueCardsByNote() (map[int64]int, error) {
 	return a.review.CountDueByNote()
+}
+
+// StudyMetrics reports the student's reviews, quizzes and study days.
+func (a *App) StudyMetrics() (studymetrics.Report, error) {
+	return a.studymetrics.Report()
 }
 
 // SetNoteInReview puts one note in or out of the flashcard review.

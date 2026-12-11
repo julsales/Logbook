@@ -1,6 +1,6 @@
 # 0020. Study indicators per ENEM area
 
-- Status: Accepted
+- Status: Superseded by [0069](0069-study-metrics-are-pages-of-study.md)
 - Date: 2026-11-08
 
 ## Context

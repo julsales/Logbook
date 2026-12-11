@@ -662,6 +662,10 @@ export function StudyIndicators() {
   return window['go']['main']['App']['StudyIndicators']();
 }
 
+export function StudyMetrics() {
+  return window['go']['main']['App']['StudyMetrics']();
+}
+
 export function SubmitQuizAnswer(arg1, arg2, arg3) {
   return window['go']['main']['App']['SubmitQuizAnswer'](arg1, arg2, arg3);
 }

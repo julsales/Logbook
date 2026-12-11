@@ -215,6 +215,12 @@ export const SCREENS_PT = [
     ],
   },
   {
+    name: 'study-metrics',
+    ...pt,
+    steps: [...STUDY, ['tab', 'Métricas gerais']],
+    visible: [['heading', 'Métricas gerais']],
+  },
+  {
     name: 'review-front',
     ...pt,
     steps: [...STUDY, ['button', 'Iniciar revisão']],

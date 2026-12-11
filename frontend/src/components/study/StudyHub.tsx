@@ -1,7 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {t as translate, useT} from '../../i18n';
 import {ListNotesOutOfReview, SetNoteInReview} from '../../../wailsjs/go/main/App';
-import {StudyIndicators} from '../../ml/StudyIndicators';
 import type {Notebook, NotePlacement} from '../../lib/notebooks';
 import {notebookTitle} from '../../lib/notebooks';
 import {countDueByNote, dueByNotebook, listDueCards, notebookNoteIds, totalDue} from '../../lib/review';
@@ -13,7 +12,7 @@ import {Loading, Skeleton, SkeletonRows} from '../ui/Skeleton';
 import {NotePickerDialog} from './NotePickerDialog';
 import {ReviewChoice} from './ReviewChoice';
 
-type StudyHubProps = {
+export type StudyHubProps = {
   notes: NoteSummary[];
   notebooks: Notebook[];
   placements: Map<number, NotePlacement>;
@@ -30,8 +29,8 @@ type StudyHubProps = {
   onError?: (message: string) => void;
 };
 
-/** The rows of To review; the rest are counted under the list. */
-const LISTED_CARDS = 12;
+/** The rows of To review before the rest is opened. */
+const PREVIEW_CARDS = 4;
 
 async function readLeftOutNotes(): Promise<number[]> {
   return (await ListNotesOutOfReview()) ?? [];
@@ -65,6 +64,8 @@ export function StudyHub({
   const [leftOutNotes, setLeftOutNotes] = useState<Set<number> | undefined>(undefined);
   /** Bumped when the choice of what to review changes, to read the cards again. */
   const [choice, setChoice] = useState(0);
+  /** True when To review lists every card, not only the first ones. */
+  const [listOpen, setListOpen] = useState(false);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
@@ -240,8 +241,8 @@ export function StudyHub({
             {due !== undefined ? <span className="lb-lbl">{t('common.card', {count: due})}</span> : null}
           </div>
           {cards && cards.length > 0 ? (
-            <ul>
-              {cards.slice(0, LISTED_CARDS).map((card) => {
+            <ul id="study-cards" className={listOpen ? 'lb-stall' : undefined}>
+              {cards.slice(0, listOpen ? undefined : PREVIEW_CARDS).map((card) => {
                 const placement = placements.get(card.noteId);
                 const noteTitle = titles.get(card.noteId) ?? t('study.thisNote');
                 return (
@@ -269,14 +270,26 @@ export function StudyHub({
           ) : (
             <p className="lb-lbl lb-stempty">{cards === undefined ? t('study.cardsNotRead') : t('study.noCardDue')}</p>
           )}
-          {cards && due !== undefined && due > LISTED_CARDS ? (
+          {cards && listOpen && due !== undefined && due > cards.length ? (
             <p className="lb-lbl lb-stmore">
-              {t('study.andMore', {cards: t('common.moreCard', {count: due - LISTED_CARDS})})}
+              {t('study.andMore', {cards: t('common.moreCard', {count: due - cards.length})})}
             </p>
           ) : null}
+          {cards && cards.length > PREVIEW_CARDS ? (
+            <button
+              className="lb-strow lb-sttog"
+              type="button"
+              aria-expanded={listOpen}
+              aria-controls="study-cards"
+              onClick={() => setListOpen((open) => !open)}
+            >
+              <Icon name="chevronDown" small />
+              {listOpen
+                ? t('study.showFewer')
+                : t('study.showMore', {cards: t('common.moreCard', {count: (due ?? cards.length) - PREVIEW_CARDS})})}
+            </button>
+          ) : null}
         </section>
-
-        <StudyIndicators />
       </div>
 
       {picking ? (

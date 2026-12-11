@@ -11,8 +11,6 @@ const mocks = vi.hoisted(() => ({
   countDueCardsByNote: vi.fn(),
   listDueCards: vi.fn(),
   listDueCardsForNotes: vi.fn(),
-  studyIndicators: vi.fn(),
-  enemModelStatus: vi.fn(),
   listNotesOutOfReview: vi.fn(),
   setNoteInReview: vi.fn(),
 }));
@@ -21,8 +19,6 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CountDueCardsByNote: mocks.countDueCardsByNote,
   ListDueCards: mocks.listDueCards,
   ListDueCardsForNotes: mocks.listDueCardsForNotes,
-  StudyIndicators: mocks.studyIndicators,
-  ENEMModelStatus: mocks.enemModelStatus,
   ListNotesOutOfReview: mocks.listNotesOutOfReview,
   SetNoteInReview: mocks.setNoteInReview,
 }));
@@ -75,17 +71,6 @@ beforeEach(() => {
   mocks.setNoteInReview.mockResolvedValue(undefined);
   mocks.listDueCards.mockResolvedValue(due);
   mocks.countDueCardsByNote.mockResolvedValue(countsOf(due));
-  mocks.studyIndicators.mockResolvedValue({
-    areas: [],
-    fsrs: {reviews: 0, logLoss: 0, constantLogLoss: 0, real: true},
-    real: true,
-  });
-  mocks.enemModelStatus.mockResolvedValue({
-    published: true,
-    installed: true,
-    questions: 393,
-    classifier: 'logistic C=1',
-  });
 });
 
 afterEach(() => {
@@ -142,7 +127,8 @@ describe('StudyHub', () => {
     const handlers = renderHub();
 
     const rows = within(await screen.findByRole('region', {name: 'To review'}));
-    expect(await rows.findAllByRole('listitem')).toHaveLength(5);
+    await user.click(await rows.findByRole('button', {name: 'Show 1 more card'}));
+    expect(rows.getAllByRole('listitem')).toHaveLength(5);
     expect(rows.getByRole('button', {name: /What does ATP synthase do\?/})).toHaveTextContent('Biology · Cells');
     expect(rows.getByRole('button', {name: /Which book comes first\?/})).toHaveTextContent('Loose notes');
 
@@ -150,15 +136,19 @@ describe('StudyHub', () => {
     expect(handlers.onStartReview).toHaveBeenCalledWith({label: 'Mitochondria', noteIds: [3]}, 13);
   });
 
-  it('lists the first twelve cards and counts the rest', async () => {
+  it('previews four cards and opens the rest in place', async () => {
+    const user = userEvent.setup();
     const fifteen = Array.from({length: 15}, (_, index) => card(index + 1, 1, `Question ${index + 1}`));
     mocks.listDueCards.mockResolvedValue(fifteen);
     mocks.countDueCardsByNote.mockResolvedValue(countsOf(fifteen));
     renderHub();
 
     const rows = within(await screen.findByRole('region', {name: 'To review'}));
-    expect(await rows.findAllByRole('listitem')).toHaveLength(12);
-    expect(rows.getByText(/And 3 more cards\./)).toBeInTheDocument();
+    expect(await rows.findAllByRole('listitem')).toHaveLength(4);
+    await user.click(rows.getByRole('button', {name: 'Show 11 more cards', expanded: false}));
+    expect(rows.getAllByRole('listitem')).toHaveLength(15);
+    await user.click(rows.getByRole('button', {name: 'Show fewer', expanded: true}));
+    expect(rows.getAllByRole('listitem')).toHaveLength(4);
   });
 
   it('offers to continue a paused review', async () => {
@@ -193,7 +183,8 @@ describe('StudyHub', () => {
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Review Biology, 700 cards due', 'Review History, 30 cards due']);
-    expect(screen.getByText(/And 718 more cards\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Show 726 more cards'}));
+    expect(screen.getByText(/And 230 more cards\./)).toBeInTheDocument();
   });
 
   it('says so and holds Start review when nothing is due', async () => {
@@ -361,55 +352,5 @@ describe('StudyHub', () => {
 
     expect(screen.getByRole('button', {name: 'New flashcards'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Manage flashcards'})).toBeDisabled();
-  });
-
-  it('shows ENEM indicators per area and the FSRS log loss when there is real study data', async () => {
-    mocks.studyIndicators.mockResolvedValue({
-      areas: [
-        {
-          area: 'natureza',
-          cards: 2,
-          reviews: 3,
-          retention: 2 / 3,
-          meanRetrievability: 0.91,
-          quizAnswered: 4,
-          quizCorrect: 3,
-          quizAccuracy: 0.75,
-        },
-        {
-          area: 'matematica',
-          cards: 0,
-          reviews: 0,
-          retention: 0,
-          meanRetrievability: 0,
-          quizAnswered: 1,
-          quizCorrect: 0,
-          quizAccuracy: 0,
-        },
-      ],
-      fsrs: {reviews: 2, logLoss: 0.31, constantLogLoss: 0.45, real: true},
-      real: true,
-    });
-    renderHub();
-
-    const panel = await screen.findByRole('region', {name: 'Study indicators'});
-    expect(panel).toHaveTextContent('real use');
-    const natureza = screen.getByRole('row', {name: /Natureza/});
-    expect(natureza).toHaveTextContent('67%');
-    expect(natureza).toHaveTextContent('91%');
-    expect(natureza).toHaveTextContent('75%');
-    const matematica = screen.getByRole('row', {name: /Matemática/});
-    expect(matematica).toHaveTextContent('—');
-    expect(matematica).toHaveTextContent('0%');
-    expect(panel).toHaveTextContent(
-      'FSRS log loss 0.310 vs constant 0.450 over 2 repeated reviews — FSRS predicts better.',
-    );
-  });
-
-  it('hides the indicators when there is no study data', async () => {
-    renderHub();
-
-    await screen.findByLabelText('Cards due');
-    expect(screen.queryByRole('region', {name: 'Study indicators'})).not.toBeInTheDocument();
   });
 });

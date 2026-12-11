@@ -81,6 +81,8 @@ export function installStubs(scenario) {
           'Oxygen is the final electron acceptor. Without it the chain backs up, the proton gradient collapses and ATP synthase stops, so the cell falls back on fermentation, which yields far less ATP per glucose.',
         ),
         card(4, 5, 'When did the Estates General meet?', 'May 1789.'),
+        card(5, 5, 'Who wrote What Is the Third Estate?', 'Sieyès.'),
+        card(6, 5, 'What was the Tennis Court Oath?', 'A vow to write a constitution.'),
       ];
   const body = [
     '# Glycolysis',
@@ -445,6 +447,10 @@ export function installStubs(scenario) {
     ListTagsForNote: async () => [{id: 1, name: 'biology'}],
     ListNotesOutOfReview: async () => [],
     NoteReviewChoice: async () => ({inReview: true, notebookInReview: true}),
+    CountDueCardsByNote: async () =>
+      due.reduce((counts, item) => ({...counts, [item.noteId]: (counts[item.noteId] || 0) + 1}), {}),
+    ListENEMDerivedQuestions: async () =>
+      scenario.enem ? [{id: 1, noteId: 1, area: 'natureza', question: 'Q?', answer: 'A', filterDecision: 'approved'}] : [],
     ListDueCards: async () => due,
     ListDueCardsForNotes: async (ids) => due.filter((item) => ids.includes(item.noteId)),
     RateCard: async (id, rating) => {
@@ -539,7 +545,43 @@ export function installStubs(scenario) {
     GetRAGStatus: async () => ({IndexedNotes: 6, PendingSources: 0}),
     OllamaReady: async () => scenario.ai !== false,
     OllamaVersionStatus: async () => ({checked: true, version: '0.12.0', minimum: '0.9.0', outdated: false}),
-    ENEMModelStatus: async () => ({published: true, installed: false, questions: 0, classifier: ''}),
+    ENEMModelStatus: async () => ({
+      published: true,
+      installed: Boolean(scenario.enem),
+      questions: 0,
+      classifier: '',
+    }),
+    StudyMetrics: async () => ({
+      cards: 128,
+      reviewedCards: 96,
+      reviews: 1240,
+      retention: 0.87,
+      meanRetrievability: 0.91,
+      quizzesDone: 14,
+      quizAnswered: 140,
+      quizCorrect: 112,
+      quizAccuracy: 0.8,
+      studyDays: 42,
+      streakDays: 6,
+      activity: [12, 0, 8, 22, 31, 0, 4, 9, 18, 27, 14, 6, 20, 11].map((reviews, index) => ({
+        date: `2026-11-${String(index + 10)}`,
+        reviews,
+      })),
+    }),
+    StudyIndicators: async () => ({
+      areas: ['humanas', 'natureza'].map((area) => ({
+        area,
+        cards: 12,
+        reviews: 30,
+        retention: 0.82,
+        meanRetrievability: 0.9,
+        quizAnswered: 10,
+        quizCorrect: 8,
+        quizAccuracy: 0.8,
+      })),
+      fsrs: {reviews: 21, logLoss: 0.183, constantLogLoss: 0.658, real: true},
+      real: true,
+    }),
     SocraticModelStatus: async () => ({id: 'socratic', published: true, installed: false, weightGB: 2}),
     MachineSummary: async () => ({ramGB: 15.6, vramGB: 8}),
     ListDownloadableModels: async () =>

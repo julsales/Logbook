@@ -2,9 +2,10 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {ConfirmENEMFlashcards} from '../../wailsjs/go/main/App';
 import {t as translate, useT} from '../i18n';
 import {Dialog} from '../components/Dialog';
-import {Icon} from '../components/ui/Icon';
 import {primaryButton, scrollArea, secondaryButton} from '../components/classes';
 import {areaLabel, loadDerivedQuestions, type ENEMDerivedQuestion} from './enemQuestions';
+import {Icon} from '../components/ui/Icon';
+import {Menu} from '../components/ui/Menu';
 import {MLBadge} from './MLBadge';
 import {useENEMModel} from './useENEMModel';
 
@@ -83,11 +84,22 @@ export function ENEMFlashcardsAction({noteId, refreshKey, onCreated, onError}: E
   const label = t('ml.fromEnem', {count: pending.length});
   return (
     <>
-      <button className="lb-btn" type="button" aria-label={label} onClick={openDialog}>
-        <Icon name="sparkle" small />
-        {label}
-        <MLBadge />
-      </button>
+      <Menu label={t('ml.moreFlashcardActions')}>
+        {(close) => (
+          <button
+            type="button"
+            role="menuitem"
+            aria-label={label}
+            onClick={() => {
+              close();
+              openDialog();
+            }}
+          >
+            <Icon name="sparkle" small />
+            {label} <MLBadge />
+          </button>
+        )}
+      </Menu>
       <Dialog title={t('ml.createFromEnemTitle')} open={open} onClose={() => setOpen(false)}>
         <p className="m-0 mb-3 text-[0.8125rem] text-[var(--text-secondary)]">{t('ml.createFromEnemHint')}</p>
         <ul className={`${scrollArea} m-0 mb-4 max-h-72 list-none overflow-y-auto p-0`}>

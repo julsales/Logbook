@@ -253,7 +253,6 @@ export function FlashcardEditor({
           ) : null}
         </div>
         <div className="lb-pha">
-          <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
           {onGenerate ? (
             <button
               className={`lb-btn${!loading && cards.length === 0 ? ' p' : ''}`}
@@ -270,6 +269,7 @@ export function FlashcardEditor({
               {t('note.reviewDue')}
             </button>
           ) : null}
+          <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
         </div>
       </header>
 
