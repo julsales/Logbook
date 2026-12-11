@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"logbook/internal/ai"
@@ -66,6 +67,8 @@ type App struct {
 	quizzes       *quizzes.Service
 	quizgen       *quizgen.Service
 	rag           *rag.Service
+	purges        sync.WaitGroup
+	purgeExpired  func() (int, error)
 	ragSync       *rag.AutoSync
 	review        *review.Service
 	runtime       *ai.Runtime
@@ -190,6 +193,9 @@ func newApp(logger *slog.Logger) *App {
 	// were waiting for it can be embedded.
 	app.models.SetOnInstalled(ragSync.OnModelInstalled)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
+	if app.trash != nil {
+		app.purgeExpired = app.trash.PurgeExpired
+	}
 	return app
 }
 
@@ -233,6 +239,7 @@ func (a *App) shutdown(ctx context.Context) {
 		_ = a.runtime.UnloadUsed(context.WithoutCancel(ctx), a.usedModels)
 		_ = a.runtime.Shutdown(ctx)
 	}
+	a.purges.Wait()
 	_ = a.workspaces.Close()
 	a.logger.Info("app stopped")
 }
@@ -277,6 +284,7 @@ func (a *App) DefaultWorkspacePath() (string, error) {
 }
 
 func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, error) {
+	a.purges.Wait()
 	metadata, err := a.workspaces.CreateDefaultWorkspace(name)
 	if err != nil {
 		return metadata, err
@@ -289,6 +297,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 	if err := a.requirePickedPath(filesDir); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.purges.Wait()
 	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
 	if err != nil {
 		return metadata, err
@@ -298,6 +307,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 }
 
 func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
+	a.purges.Wait()
 	metadata, err := a.workspaces.OpenDefaultWorkspace()
 	if err != nil {
 		return metadata, err
@@ -310,6 +320,7 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 	if err := a.requirePickedWorkspacePath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.purges.Wait()
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
 	if err != nil {
 		return metadata, err
@@ -322,6 +333,7 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 	if err := a.requirePickedWorkspacePath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.purges.Wait()
 	metadata, err := a.workspaces.OpenWorkspace(path)
 	if err != nil {
 		return metadata, err
@@ -341,6 +353,7 @@ func (a *App) CloseWorkspace() error {
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
+	a.purges.Wait()
 	return a.workspaces.Close()
 }
 
@@ -1487,13 +1500,17 @@ func (a *App) EmptyTrash() (int, error) {
 }
 
 // purgeTrashInBackground deletes forever the items older than 30 days without
-// holding up the workspace opening.
+// holding up the workspace opening. Closing or switching the workspace waits
+// for it (a.purges): a query still in flight would close its connection late
+// and lock the database file while the next opening checks it.
 func (a *App) purgeTrashInBackground() {
-	if a.trash == nil {
+	if a.purgeExpired == nil {
 		return
 	}
+	a.purges.Add(1)
 	go func() {
-		purged, err := a.trash.PurgeExpired()
+		defer a.purges.Done()
+		purged, err := a.purgeExpired()
 		if err != nil {
 			a.logger.Warn("purge expired trash", "error", err.Error())
 			return
