@@ -1081,9 +1081,8 @@
   }
 
   /* ---------- Beside the open AI panel ----------
-     The panel lies over the note's text. The header's controls and the
-     Summaries, Flashcards and Quiz pages move clear of it, so nothing a
-     person can click or tab to sits underneath. */
+     When the AI panel is open, the header, note sheet, Summaries, Flashcards
+     and Quiz pages shift clear of it, and return to full width once closed. */
   @media (min-width: 641px) {
     .lb-main:has(> .lb-panel) .lb-nh {
       flex-wrap: nowrap;
@@ -1101,9 +1100,11 @@
       flex: none;
       padding: 0;
     }
-    .lb-main:has(> .lb-panel) .lb-nview > .lb-scroll,
-    .lb-main:has(> .lb-panel) .lb-nb.sums {
+    .lb-main:has(> .lb-panel) .lb-nview > .lb-scroll {
       padding-right: 400px;
+    }
+    .lb-main:has(> .lb-panel) .lb-nb {
+      padding-right: 432px;
     }
   }
   @media (min-width: 641px) and (max-width: 1100px) {
@@ -1114,6 +1115,21 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+    .lb-main:has(> .lb-panel) .lb-nb {
+      padding-left: 16px;
+      padding-right: 416px;
+    }
+    .lb-main:has(> .lb-panel) .lb-sheet {
+      --mx: 24px;
+      padding-left: calc(var(--mx) + 12px);
+    }
+    .lb-main:has(> .lb-panel) .lb-sheet:not(.sum) {
+      padding-right: 24px;
+    }
+    .lb-main:has(> .lb-panel) .lb-sheet.holes::before,
+    .lb-main:has(> .lb-panel) .lb-mline {
+      display: none;
     }
   }
 
