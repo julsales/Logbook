@@ -1,26 +1,18 @@
 import {useCallback, useEffect, useId, useRef, useState} from 'react';
-import {
-  CreateQuiz,
-  DeleteQuiz,
-  ListQuizAttempts,
-  ListQuizzes,
-  QuizGenerationStatus,
-} from '../../../wailsjs/go/main/App';
+import {CreateQuiz, DeleteQuiz, ListQuizAttempts, ListQuizzes} from '../../../wailsjs/go/main/App';
 import {t as translate, useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, quizCountsLabel} from '../../lib/quiz';
 import type {QuizAttempt, QuizItemType, QuizKind, QuizSummary} from '../../lib/quiz';
-import {ENEMJudgeDialog} from '../../ml/ENEMJudgeDialog';
-import {enemJudgeBlock, type JudgeBlock} from '../../ml/enemJudge';
-import {forgetFinishedDownload} from '../../ml/enemJudgeDownload';
-import {ENEMQuizSection} from '../../ml/ENEMQuizSection';
-import {useENEMGeneration} from '../../ml/useENEMGeneration';
+import {useStudyActionRunning} from '../../lib/studyBusy';
+import {MLBadge} from '../../ml/MLBadge';
+import {useENEMQuizStart} from '../../ml/useENEMQuizStart';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
-import {ENEMQuizDialog} from './ENEMQuizDialog';
 import {GenerateQuizDialog} from './GenerateQuizDialog';
 import {QuizEditor} from './QuizEditor';
+import {useAnyQuizGeneration} from './quizGeneration';
 import type {QuizRunSource} from './QuizRun';
 
 type QuizTabProps = {
@@ -34,13 +26,7 @@ type QuizTabProps = {
   onRun: (source: QuizRunSource) => void;
 };
 
-type OpenDialog =
-  | 'new'
-  | 'generate'
-  | 'enem'
-  | {judge: JudgeBlock; run: () => void}
-  | {remove: {id: number; title: string}}
-  | null;
+type OpenDialog = 'new' | 'generate' | {remove: {id: number; title: string}} | null;
 
 /**
  * The Quiz tab of a note: its saved quizzes, the two ways to have the model
@@ -53,15 +39,16 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
-  const [checkingENEM, setCheckingENEM] = useState(false);
-  const quizzesId = useId();
   const attemptsId = useId();
   const noteIdRef = useRef(noteId);
   noteIdRef.current = noteId;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const reportError = useCallback((message: string) => onErrorRef.current?.(message), []);
-  const enemGeneration = useENEMGeneration(noteId, reportError);
+  const enemQuiz = useENEMQuizStart(() => onGenerate?.('enem'), reportError);
+  const quizGenerating = useAnyQuizGeneration();
+  const studyRunning = useStudyActionRunning();
+  const generationBusy = quizGenerating || studyRunning;
 
   const refresh = useCallback(async () => {
     const requested = noteId;
@@ -89,34 +76,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
     void refresh();
   }, [refresh, refreshKey]);
 
-  /** Writes ENEM questions, after saying what the judge that checks them needs. */
-  async function withJudge(run: () => void) {
-    try {
-      const judge = await enemJudgeBlock();
-      if (judge?.kind === 'missing') forgetFinishedDownload(judge.model);
-      setDialog(judge ? {judge, run} : null);
-      if (!judge) run();
-    } catch (err) {
-      setDialog(null);
-      reportError(errorMessage(err, translate('ml.enemGenerateFailed')));
-    }
-  }
-
-  /** An ENEM quiz needs the ENEM model; without it the dialog offers the download. */
-  async function createENEM() {
-    if (checkingENEM) return;
-    setCheckingENEM(true);
-    try {
-      const status = await QuizGenerationStatus();
-      if (status?.enemAvailable) await withJudge(() => onGenerate?.('enem'));
-      else setDialog('enem');
-    } catch {
-      setDialog('enem');
-    } finally {
-      setCheckingENEM(false);
-    }
-  }
-
   async function create(title: string): Promise<string | void> {
     try {
       const created = await CreateQuiz(noteId, title);
@@ -140,7 +99,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   }
 
   const removing = dialog && typeof dialog === 'object' && 'remove' in dialog ? dialog.remove : null;
-  const judging = dialog && typeof dialog === 'object' && 'judge' in dialog ? dialog : null;
   const titles = new Map(quizList.map((quiz) => [quiz.id, quiz.title]));
   const empty = !loading && quizList.length === 0;
 
@@ -156,23 +114,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
         />
       ) : null}
       {dialog === 'new' ? <NewQuizDialog onCreate={create} onClose={() => setDialog(null)} /> : null}
-      {dialog === 'enem' ? (
-        <ENEMQuizDialog
-          onCreate={() => void withJudge(() => onGenerate?.('enem'))}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
-      {judging ? (
-        <ENEMJudgeDialog
-          block={judging.judge}
-          onCreate={() => void withJudge(judging.run)}
-          onUseOriginals={() => {
-            setDialog(null);
-            judging.run();
-          }}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
+      {enemQuiz.dialogs}
       {removing ? (
         <ConfirmDialog
           title={t('quiz.deleteTitle')}
@@ -211,32 +153,44 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
       <header className="lb-ph">
         <div className="lb-pht">
           <h1 className="lb-h1">{t('quiz.title')}</h1>
-          <p className="lb-lbl">{t('quiz.practiceLead')}</p>
+          {!loading && quizList.length > 0 ? (
+            <p className="lb-lbl">
+              {quizList.length === 1 ? t('quiz.oneSaved') : t('quiz.manySaved', {count: quizList.length})}
+            </p>
+          ) : null}
         </div>
-        {onGenerate ? (
-          <>
-            <button className={`lb-btn${empty ? ' p' : ''}`} type="button" onClick={() => setDialog('generate')}>
-              <Icon name="sparkle" small />
-              {t('quiz.createQuiz')}
-            </button>
-            <button className="lb-btn" type="button" disabled={checkingENEM} onClick={() => void createENEM()}>
-              <Icon name="sparkle" small />
-              {t('quiz.createEnemQuiz')}
-            </button>
-          </>
-        ) : null}
-      </header>
-
-      <section className="lb-qsec" aria-labelledby={quizzesId}>
-        <div className="lb-hsh">
-          <h2 className="lb-h2" id={quizzesId}>
-            {t('quiz.quizzes')}
-          </h2>
+        <div className="lb-pha">
           <button className="lb-btn g" type="button" onClick={() => setDialog('new')}>
             <Icon name="plus" small />
             {t('quiz.newQuiz')}
           </button>
+          {onGenerate ? (
+            <>
+              <button
+                className="lb-btn"
+                type="button"
+                disabled={generationBusy || enemQuiz.checking}
+                onClick={() => void enemQuiz.start()}
+              >
+                <Icon name="sparkle" small />
+                {t('quiz.generateEnem')}
+                <MLBadge />
+              </button>
+              <button
+                className={`lb-btn${empty ? ' p' : ''}`}
+                type="button"
+                disabled={generationBusy}
+                onClick={() => setDialog('generate')}
+              >
+                <Icon name="sparkle" small />
+                {t('quiz.generate')}
+              </button>
+            </>
+          ) : null}
         </div>
+      </header>
+
+      <section className="lb-qsec" aria-label={t('quiz.quizzes')}>
         {loading ? (
           <p className="lb-lbl" role="status">
             {t('quiz.loadingQuizzes')}
@@ -253,9 +207,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
                   <b>
                     {quiz.title || t('quiz.untitledQuiz')}
                     {quiz.kind === 'enem' ? <span className="lb-fctag">ENEM</span> : null}
-                    {quiz.multipleChoiceCount > 0 ? (
-                      <span className="lb-fctag">{t('quiz.multipleChoice')}</span>
-                    ) : null}
+                    {quiz.multipleChoiceCount > 0 ? <span className="lb-fctag">{t('quiz.multipleChoice')}</span> : null}
                     {quiz.typedCount > 0 ? <span className="lb-fctag">{t('quiz.openAnswer')}</span> : null}
                   </b>
                   <span className="lb-lbl">
@@ -301,11 +253,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
           <Icon name="bolt" small />
           {t('quiz.quickQuiz')}
         </button>
-        <ENEMQuizSection
-          generation={{...enemGeneration, generate: () => withJudge(() => void enemGeneration.generate())}}
-          loading={false}
-          onStartQuiz={() => onRun({kind: 'enem'})}
-        />
       </section>
 
       {attempts.length > 0 ? (

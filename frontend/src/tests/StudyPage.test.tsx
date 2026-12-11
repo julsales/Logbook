@@ -199,7 +199,7 @@ describe('the title bar tabs', () => {
     const tab = (name: string) => screen.getByRole('tab', {name}).parentElement!;
     expect(tab('Note 1')).toHaveClass('lb-n2');
     expect(tab('Note 2').className).not.toMatch(/lb-n\d/);
-    expect(css).toMatch(/\.lb-tab\.on \{[^}]*var\(--nbc, transparent\)/);
+    expect(css).not.toMatch(/\.lb-tab\.on \{[^}]*inset 0 2px/);
   });
 });
 

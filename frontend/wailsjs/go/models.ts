@@ -1000,6 +1000,7 @@ export namespace quizzes {
 	    correct: boolean;
 	    sortOrder: number;
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Question(source);
@@ -1020,6 +1021,7 @@ export namespace quizzes {
 	        this.correct = source["correct"];
 	        this.sortOrder = source["sortOrder"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1090,6 +1092,7 @@ export namespace quizzes {
 	    alternatives: string[];
 	    sortOrder: number;
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new QuestionView(source);
@@ -1104,6 +1107,7 @@ export namespace quizzes {
 	        this.alternatives = source["alternatives"];
 	        this.sortOrder = source["sortOrder"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	}
 	export class AttemptView {
@@ -1139,10 +1143,12 @@ export namespace quizzes {
 		}
 	}
 	export class PreviewItem {
+	    id: number;
 	    type: string;
 	    prompt: string;
 	    alternatives: string[];
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PreviewItem(source);
@@ -1150,10 +1156,12 @@ export namespace quizzes {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
 	        this.type = source["type"];
 	        this.prompt = source["prompt"];
 	        this.alternatives = source["alternatives"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	}
 	export class DraftPreview {
@@ -1203,6 +1211,7 @@ export namespace quizzes {
 	    answer: string;
 	    explanation: string;
 	    area?: string;
+	    origin?: string;
 	    sortOrder: number;
 	
 	    static createFrom(source: any = {}) {
@@ -1219,6 +1228,7 @@ export namespace quizzes {
 	        this.answer = source["answer"];
 	        this.explanation = source["explanation"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	        this.sortOrder = source["sortOrder"];
 	    }
 	
@@ -1247,6 +1257,7 @@ export namespace quizzes {
 	    answer: string;
 	    explanation: string;
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ItemInput(source);
@@ -1260,6 +1271,7 @@ export namespace quizzes {
 	        this.answer = source["answer"];
 	        this.explanation = source["explanation"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1548,6 +1560,25 @@ export namespace sourcedocs {
 
 }
 
+export namespace steer {
+	
+	export class Pending {
+	    jobId: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Pending(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.jobId = source["jobId"];
+	        this.message = source["message"];
+	    }
+	}
+
+}
+
 export namespace studyactions {
 	
 	export class Artifact {
@@ -1734,9 +1765,12 @@ export namespace studystats {
 export namespace summaries {
 	
 	export class Summary {
+	    ID: number;
 	    NoteID: number;
+	    Scope: string;
 	    Markdown: string;
 	    SourceHash: string;
+	    CreatedAt: string;
 	    UpdatedAt: string;
 	    Stale: boolean;
 	
@@ -1746,9 +1780,12 @@ export namespace summaries {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
 	        this.NoteID = source["NoteID"];
+	        this.Scope = source["Scope"];
 	        this.Markdown = source["Markdown"];
 	        this.SourceHash = source["SourceHash"];
+	        this.CreatedAt = source["CreatedAt"];
 	        this.UpdatedAt = source["UpdatedAt"];
 	        this.Stale = source["Stale"];
 	    }

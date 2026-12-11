@@ -115,6 +115,12 @@
   .lb-nview[data-active] {
     z-index: 1;
   }
+  /* Note tabs (Summaries, Flashcards, Quiz) share the sheet column and header position. */
+  .lb-nview > .lb-scroll > .lb-page {
+    max-width: 1040px;
+    padding: 40px 32px 72px;
+    gap: 32px;
+  }
   .lb-nview[data-active='in'] {
     animation: lb-nview-in var(--t-view) var(--ease-out);
   }
@@ -641,14 +647,14 @@
     color: var(--text2);
   }
 
-  /* ---------- AI panel: 340px over the note ---------- */
+  /* ---------- AI panel: 400px over the note ---------- */
   .lb-panel {
     position: absolute;
     z-index: 3;
     top: 0;
     right: 0;
     bottom: 0;
-    width: 340px;
+    width: 400px;
     max-width: 100%;
     display: flex;
     flex-direction: column;
@@ -772,7 +778,16 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 16px 12px 0 20px;
+    padding: 16px 20px 0;
+  }
+  .lb-pchat.empty {
+    flex: 0 1 auto;
+    margin-top: auto;
+    padding: 16px 20px 8px;
+    text-align: center;
+  }
+  .lb-pchat.empty .lb-chat-hero {
+    margin-bottom: 4px;
   }
   .lb-pacts {
     flex: none;
@@ -794,6 +809,10 @@
     flex: none;
     padding: 8px;
   }
+  .lb-pf.empty {
+    margin-bottom: auto;
+    padding: 8px 16px 16px;
+  }
   .lb-composer {
     display: flex;
     flex-direction: column;
@@ -801,9 +820,9 @@
   }
   .lb-cbox {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     gap: 8px;
-    padding: 8px;
+    padding: 4px 6px 4px 10px;
     border: 1px solid var(--border);
     border-radius: var(--r-box);
     background: var(--card);
@@ -815,10 +834,10 @@
   .lb-cbox textarea {
     flex: 1 1 auto;
     min-width: 0;
-    min-height: 44px;
+    min-height: 40px;
     max-height: 132px;
     display: block;
-    padding: 10px 4px 10px 8px;
+    padding: 8px 4px;
     border: 0;
     background: transparent;
     color: var(--text);
@@ -846,6 +865,7 @@
   .lb-chip {
     position: relative;
     min-width: 0;
+    max-width: 100%;
     height: 36px;
     display: inline-flex;
     align-items: center;
@@ -861,6 +881,12 @@
   .lb-chip:hover,
   .lb-chip[aria-expanded='true'] {
     background: var(--elevated);
+  }
+  span.lb-chip {
+    cursor: default;
+  }
+  span.lb-chip:hover {
+    background: transparent;
   }
   .lb-chip:disabled {
     opacity: 0.5;
@@ -1061,13 +1087,12 @@
   }
 
   /* ---------- Beside the open AI panel ----------
-     The panel lies over the note's text. The header's controls and the
-     Summaries, Flashcards and Quiz pages move clear of it, so nothing a
-     person can click or tab to sits underneath. */
+     When the AI panel is open, the header, note sheet, Summaries, Flashcards
+     and Quiz pages shift clear of it, and return to full width once closed. */
   @media (min-width: 641px) {
     .lb-main:has(> .lb-panel) .lb-nh {
       flex-wrap: nowrap;
-      padding-right: 348px;
+      padding-right: 408px;
     }
     .lb-main:has(> .lb-panel) .lb-vt {
       overflow: auto hidden;
@@ -1081,9 +1106,11 @@
       flex: none;
       padding: 0;
     }
-    .lb-main:has(> .lb-panel) .lb-nview > .lb-scroll,
-    .lb-main:has(> .lb-panel) .lb-nb.sums {
-      padding-right: 340px;
+    .lb-main:has(> .lb-panel) .lb-nview > .lb-scroll {
+      padding-right: 400px;
+    }
+    .lb-main:has(> .lb-panel) .lb-nb {
+      padding-right: 432px;
     }
   }
   @media (min-width: 641px) and (max-width: 1100px) {
@@ -1094,6 +1121,21 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
+    }
+    .lb-main:has(> .lb-panel) .lb-nb {
+      padding-left: 16px;
+      padding-right: 416px;
+    }
+    .lb-main:has(> .lb-panel) .lb-sheet {
+      --mx: 24px;
+      padding-left: calc(var(--mx) + 12px);
+    }
+    .lb-main:has(> .lb-panel) .lb-sheet:not(.sum) {
+      padding-right: 24px;
+    }
+    .lb-main:has(> .lb-panel) .lb-sheet.holes::before,
+    .lb-main:has(> .lb-panel) .lb-mline {
+      display: none;
     }
   }
 
@@ -1143,6 +1185,10 @@
     }
     .lb-nb {
       padding: 16px 8px 40px;
+    }
+    .lb-nview > .lb-scroll > .lb-page {
+      padding: 16px 12px 40px;
+      gap: 20px;
     }
     .lb-sheet {
       --mx: 24px;

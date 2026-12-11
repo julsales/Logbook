@@ -252,19 +252,25 @@ export function FlashcardEditor({
             </>
           ) : null}
         </div>
-        {onGenerate ? (
-          <button className={`lb-btn${!loading && cards.length === 0 ? ' p' : ''}`} type="button" onClick={onGenerate}>
-            <Icon name="sparkle" small />
-            {t('note.generate')}
-          </button>
-        ) : null}
-        {onStartReview && cards.length > 0 ? (
-          <button className="lb-btn p" type="button" onClick={onStartReview}>
-            <Icon name="study" small />
-            {t('note.reviewDue')}
-          </button>
-        ) : null}
-        <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
+        <div className="lb-pha">
+          {onGenerate ? (
+            <button
+              className={`lb-btn${!loading && cards.length === 0 ? ' p' : ''}`}
+              type="button"
+              onClick={onGenerate}
+            >
+              <Icon name="sparkle" small />
+              {t('note.generate')}
+            </button>
+          ) : null}
+          {onStartReview && cards.length > 0 ? (
+            <button className="lb-btn p" type="button" onClick={onStartReview}>
+              <Icon name="study" small />
+              {t('note.reviewDue')}
+            </button>
+          ) : null}
+          <ENEMFlashcardsAction noteId={noteId} refreshKey={cards} onCreated={refresh} onError={onError} />
+        </div>
       </header>
 
       {loading ? (

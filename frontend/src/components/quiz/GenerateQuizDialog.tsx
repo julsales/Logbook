@@ -26,7 +26,7 @@ export function GenerateQuizDialog({onCreate, onClose}: GenerateQuizDialogProps)
     <Modal labelledBy={`${id}-title`} onClose={onClose} onSubmit={() => onCreate(type)}>
       <div className="lb-dlgh">
         <h2 className="lb-h2" id={`${id}-title`}>
-          {t('quiz.createQuiz')}
+          {t('quiz.generateQuiz')}
         </h2>
         <button
           className="lb-ib"
@@ -58,7 +58,7 @@ export function GenerateQuizDialog({onCreate, onClose}: GenerateQuizDialogProps)
       <div className="lb-dlga">
         <button className="lb-btn p" type="submit">
           <Icon name="sparkle" small />
-          {t('quiz.createQuiz')}
+          {t('quiz.generateQuiz')}
         </button>
         <button className="lb-btn g" type="button" onClick={onClose}>
           {t('common.cancel')}

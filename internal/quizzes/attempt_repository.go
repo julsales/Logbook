@@ -36,8 +36,8 @@ func (r *repository) insertQuestion(attemptID int64, item Item, sortOrder int) (
 		return Question{}, err
 	}
 	result, err := r.db.Exec(
-		`INSERT INTO quiz_questions (attempt_id, item_id, item_type, prompt, alternatives, answer, explanation, user_answer, chosen_index, correct, sort_order, enem_area) VALUES (?, ?, ?, ?, ?, ?, ?, '', -1, 0, ?, ?)`,
-		attemptID, item.ID, string(item.Type), item.Prompt, encoded, item.Answer, item.Explanation, sortOrder, item.Area,
+		`INSERT INTO quiz_questions (attempt_id, item_id, item_type, prompt, alternatives, answer, explanation, user_answer, chosen_index, correct, sort_order, enem_area, enem_origin) VALUES (?, ?, ?, ?, ?, ?, ?, '', -1, 0, ?, ?, ?)`,
+		attemptID, item.ID, string(item.Type), item.Prompt, encoded, item.Answer, item.Explanation, sortOrder, item.Area, item.Origin,
 	)
 	if err != nil {
 		return Question{}, fmt.Errorf("insert quiz question: %w", err)
@@ -46,7 +46,7 @@ func (r *repository) insertQuestion(attemptID int64, item Item, sortOrder int) (
 	if err != nil {
 		return Question{}, fmt.Errorf("resolve quiz question id: %w", err)
 	}
-	return Question{ID: id, AttemptID: attemptID, ItemID: item.ID, Type: item.Type, Prompt: item.Prompt, Alternatives: item.Alternatives, Answer: item.Answer, Explanation: item.Explanation, ChosenIndex: -1, SortOrder: sortOrder, Area: item.Area}, nil
+	return Question{ID: id, AttemptID: attemptID, ItemID: item.ID, Type: item.Type, Prompt: item.Prompt, Alternatives: item.Alternatives, Answer: item.Answer, Explanation: item.Explanation, ChosenIndex: -1, SortOrder: sortOrder, Area: item.Area, Origin: item.Origin}, nil
 }
 
 func (r *repository) getAttempt(id int64) (Attempt, error) {
@@ -64,7 +64,7 @@ func (r *repository) getAttempt(id int64) (Attempt, error) {
 
 func (r *repository) listQuestions(attemptID int64) ([]Question, error) {
 	rows, err := r.db.Query(
-		`SELECT id, attempt_id, COALESCE(item_id, 0), item_type, prompt, alternatives, answer, explanation, COALESCE(user_answer, ''), chosen_index, correct, sort_order, enem_area FROM quiz_questions WHERE attempt_id = ? ORDER BY sort_order ASC, id ASC`,
+		`SELECT id, attempt_id, COALESCE(item_id, 0), item_type, prompt, alternatives, answer, explanation, COALESCE(user_answer, ''), chosen_index, correct, sort_order, enem_area, enem_origin FROM quiz_questions WHERE attempt_id = ? ORDER BY sort_order ASC, id ASC`,
 		attemptID,
 	)
 	if err != nil {
@@ -77,7 +77,7 @@ func (r *repository) listQuestions(attemptID int64) ([]Question, error) {
 		var q Question
 		var itemType, alternatives string
 		var correct int
-		if err := rows.Scan(&q.ID, &q.AttemptID, &q.ItemID, &itemType, &q.Prompt, &alternatives, &q.Answer, &q.Explanation, &q.UserAnswer, &q.ChosenIndex, &correct, &q.SortOrder, &q.Area); err != nil {
+		if err := rows.Scan(&q.ID, &q.AttemptID, &q.ItemID, &itemType, &q.Prompt, &alternatives, &q.Answer, &q.Explanation, &q.UserAnswer, &q.ChosenIndex, &correct, &q.SortOrder, &q.Area, &q.Origin); err != nil {
 			return nil, fmt.Errorf("scan quiz question: %w", err)
 		}
 		q.Type = ItemType(itemType)

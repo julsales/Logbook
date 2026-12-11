@@ -122,12 +122,46 @@ func TestDiverseFlagsTriplesThatRepeatTheSameAnswer(t *testing.T) {
 	}
 }
 
-func TestInstructionsAskForSelfContainedMultipleChoiceItems(t *testing.T) {
+func TestInstructionsAskForENEMStyleMultipleChoiceItems(t *testing.T) {
 	text := Instructions()
-	for _, want := range []string{"contexto", "respostas diferentes", "aspectos diferentes", "5 alternativas", "uma única alternativa correta", "distratores", `"correta"`} {
+	for _, want := range []string{"texto-base", "contexto", "respostas diferentes", "aspectos diferentes", "5 alternativas", "uma única alternativa correta", "distratores", `"correta"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("Instructions() missing %q", want)
 		}
+	}
+}
+
+func TestSplitStemAndComposeStemPreserveBaseText(t *testing.T) {
+	stem := "As Brigadas Internacionais lutaram na Espanha. SOUZA, I. História Viva, 2009.\nA formação dessas unidades evidenciou o(a)"
+	baseText, command := SplitStem(stem)
+	if baseText != "As Brigadas Internacionais lutaram na Espanha. SOUZA, I. História Viva, 2009." {
+		t.Fatalf("baseText = %q", baseText)
+	}
+	if command != "A formação dessas unidades evidenciou o(a)" {
+		t.Fatalf("command = %q", command)
+	}
+	composed := ComposeStem(stem, "De acordo com o texto, qual foi a composição política dessas unidades?")
+	want := baseText + "\n\nDe acordo com o texto, qual foi a composição política dessas unidades?"
+	if composed != want {
+		t.Fatalf("ComposeStem() = %q, want %q", composed, want)
+	}
+	// Do not duplicate the base text if the model already included it.
+	if again := ComposeStem(stem, composed); again != composed {
+		t.Fatalf("ComposeStem(already prefixed) = %q, want %q", again, composed)
+	}
+	// Single-line stem with two sentences splits at the last sentence boundary.
+	singleLine := "A água bruta tem sólidos suspensos. Para torná-la potável, qual etapa remove esses sólidos?"
+	b2, c2 := SplitStem(singleLine)
+	if b2 != "A água bruta tem sólidos suspensos." || c2 != "Para torná-la potável, qual etapa remove esses sólidos?" {
+		t.Fatalf("SplitStem(singleLine) = (%q, %q)", b2, c2)
+	}
+	// Short one-sentence stem has no separate base text.
+	b3, c3 := SplitStem("Qual organela produz ATP?")
+	if b3 != "" || c3 != "Qual organela produz ATP?" {
+		t.Fatalf("SplitStem(one sentence) = (%q, %q)", b3, c3)
+	}
+	if got := ComposeStem("Qual organela produz ATP?", "Onde ocorre a respiração?"); got != "Onde ocorre a respiração?" {
+		t.Fatalf("ComposeStem(one sentence) = %q", got)
 	}
 }
 

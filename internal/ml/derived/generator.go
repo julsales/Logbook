@@ -2,6 +2,7 @@ package derived
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"logbook/internal/ml/enem"
@@ -12,6 +13,25 @@ type Completer interface {
 	Complete(ctx context.Context, modelID, instructions, document string) (string, error)
 }
 
+// SchemaCompleter is a Completer that can constrain the reply to a JSON
+// schema, as Ollama's format does.
+type SchemaCompleter interface {
+	CompleteSchema(ctx context.Context, modelID, instructions, document string, schema json.RawMessage) (string, error)
+}
+
+// FormatError values for a reply that never came, as opposed to one the
+// parser could not read.
+const (
+	FormatErrorTimeout = "timeout"
+	FormatErrorModel   = "model error"
+)
+
+// ModelFailed reports whether the model gave no reply at all (an error or
+// a timeout), rather than a reply in the wrong format.
+func (g Generation) ModelFailed() bool {
+	return g.FormatError == FormatErrorTimeout || g.FormatError == FormatErrorModel
+}
+
 // Generator asks a local model for derived questions and checks the result.
 type Generator struct {
 	Completer Completer
@@ -19,6 +39,16 @@ type Generator struct {
 	// Timeout bounds one generation (0 = none). A timed-out generation is
 	// recorded as a model failure so one stalled request cannot hold the batch.
 	Timeout time.Duration
+}
+
+// complete asks for the reply in ReplySchema when the completer can
+// constrain it, so a small model cannot write the alternatives as one
+// string or leave out the key.
+func (g Generator) complete(ctx context.Context, model, document string) (string, error) {
+	if constrained, ok := g.Completer.(SchemaCompleter); ok {
+		return constrained.CompleteSchema(ctx, model, Instructions(), document, ReplySchema())
+	}
+	return g.Completer.Complete(ctx, model, Instructions(), document)
 }
 
 // Generate runs one model on one base question. A model or format failure is
@@ -43,17 +73,17 @@ func (g Generator) Generate(ctx context.Context, base enem.Question, split, mode
 		defer cancel()
 	}
 	started := now()
-	reply, err := g.Completer.Complete(callCtx, model, Instructions(), document)
+	reply, err := g.complete(callCtx, model, document)
 	result.Seconds = now().Sub(started).Seconds()
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return Generation{}, ctxErr
 	}
 	if callCtx.Err() != nil {
-		result.FormatError = "timeout"
+		result.FormatError = FormatErrorTimeout
 		return result, nil
 	}
 	if err != nil {
-		result.FormatError = "model error"
+		result.FormatError = FormatErrorModel
 		return result, nil
 	}
 	pairs, err := ParseReply(reply)

@@ -13,7 +13,7 @@ export const primaryButton =
 export const scrollArea = 'paper-scrollbar';
 
 export const indexCard =
-  'rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-1)] transition hover:border-[color-mix(in_srgb,var(--warning)_35%,var(--border))]';
+  'rounded-[6px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-1)] transition hover:border-[color-mix(in_srgb,var(--accent)_35%,var(--border))]';
 
 export const indexCardAccent = 'border-l-[3px] border-l-[var(--warning)]';
 
@@ -28,8 +28,7 @@ export const statusDotMissing = 'h-2 w-2 shrink-0 rounded-full bg-[var(--warning
 // gets a muted dot instead of the danger colour.
 export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[var(--text-secondary)] bg-transparent';
 
-export const chatMessages =
-  'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
+export const chatMessages = 'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto';
 
 // The visible title of a Settings section, under the tabs.
 export const settingsSectionTitle = 'lb-h2 mb-6';
@@ -96,16 +95,16 @@ export const modelDownloadFlag = 'w-24 shrink-0 text-right text-[0.8125rem] text
 export const modelRowAction = 'flex w-[7.5rem] shrink-0 items-center justify-end';
 
 export const modelDownloadButton =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)] disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--elevated)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40';
 
 // Exactly one filled button is on screen at a time: the download that unblocks
 // chat while the selection is missing, and the hardware pick once it is not.
 export const modelDownloadButtonPrimary =
   'inline-flex min-h-11 items-center gap-1.5 rounded-[4px] border border-[var(--primary)] bg-[var(--primary)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--on-primary)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40';
 
-export const modelProgressTrack = 'h-1.5 w-full overflow-hidden rounded-[4px] bg-[var(--elevated)]';
+export const modelProgressTrack = 'h-1.5 w-full overflow-hidden rounded-[6px] bg-[var(--bar)]';
 
-export const modelProgressFill = 'h-full bg-[var(--warning)] transition-[width]';
+export const modelProgressFill = 'h-full bg-[var(--accent)] transition-[width]';
 
 export const modelProgressRow = 'flex items-center gap-3 border-b border-[var(--border)] px-6 pb-3 last:border-b-0';
 
@@ -131,7 +130,7 @@ export const settingsWarningButton =
   'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--warning)] bg-transparent px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--warn-text)] transition hover:bg-[color-mix(in_srgb,var(--warning)_12%,transparent)]';
 
 export const settingsInlineButton =
-  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:border-[var(--warning)]';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-[4px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[0.8125rem] font-semibold text-[var(--text)] transition hover:border-[var(--accent)]';
 
 export const installedModelList = 'm-0 flex list-none flex-col p-0';
 

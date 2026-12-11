@@ -171,7 +171,7 @@ func (r *repository) execOne(query, action string, args ...any) error {
 	return nil
 }
 
-const itemColumns = `id, quiz_id, type, prompt, alternatives, answer, explanation, enem_area, sort_order`
+const itemColumns = `id, quiz_id, type, prompt, alternatives, answer, explanation, enem_area, enem_origin, sort_order`
 
 func (r *repository) insertItem(quizID int64, input ItemInput, sortOrder int) (Item, error) {
 	encoded, err := encodeAlternatives(input.Alternatives)
@@ -180,8 +180,8 @@ func (r *repository) insertItem(quizID int64, input ItemInput, sortOrder int) (I
 	}
 	stamp := now()
 	result, err := r.db.Exec(
-		`INSERT INTO quiz_items (quiz_id, type, prompt, alternatives, answer, explanation, enem_area, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		quizID, string(input.Type), input.Prompt, encoded, input.Answer, input.Explanation, input.Area, sortOrder, stamp, stamp,
+		`INSERT INTO quiz_items (quiz_id, type, prompt, alternatives, answer, explanation, enem_area, enem_origin, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		quizID, string(input.Type), input.Prompt, encoded, input.Answer, input.Explanation, input.Area, input.Origin, sortOrder, stamp, stamp,
 	)
 	if err != nil {
 		return Item{}, fmt.Errorf("insert quiz item: %w", err)
@@ -239,7 +239,7 @@ func (r *repository) getItem(id int64) (Item, error) {
 func scanItem(rows *sql.Rows) (Item, error) {
 	var item Item
 	var itemType, alternatives string
-	if err := rows.Scan(&item.ID, &item.QuizID, &itemType, &item.Prompt, &alternatives, &item.Answer, &item.Explanation, &item.Area, &item.SortOrder); err != nil {
+	if err := rows.Scan(&item.ID, &item.QuizID, &itemType, &item.Prompt, &alternatives, &item.Answer, &item.Explanation, &item.Area, &item.Origin, &item.SortOrder); err != nil {
 		return Item{}, fmt.Errorf("scan quiz item: %w", err)
 	}
 	item.Type = ItemType(itemType)
@@ -283,12 +283,26 @@ func (r *repository) setItemOrder(id int64, order int) error {
 	return nil
 }
 
+func (r *repository) moveItemToQuiz(id, quizID int64, sortOrder int) error {
+	result, err := r.db.Exec(
+		`UPDATE quiz_items SET quiz_id = ?, sort_order = ?, updated_at = ? WHERE id = ?`,
+		quizID, sortOrder, now(), id,
+	)
+	if err != nil {
+		return fmt.Errorf("move quiz item: %w", err)
+	}
+	if affected, err := result.RowsAffected(); err != nil || affected == 0 {
+		return ErrItemNotFound
+	}
+	return nil
+}
+
 func itemFromInput(id, quizID int64, input ItemInput, sortOrder int) Item {
 	alternatives := input.Alternatives
 	if alternatives == nil {
 		alternatives = []Alternative{}
 	}
-	return Item{ID: id, QuizID: quizID, Type: input.Type, Prompt: input.Prompt, Alternatives: alternatives, Answer: input.Answer, Explanation: input.Explanation, Area: input.Area, SortOrder: sortOrder}
+	return Item{ID: id, QuizID: quizID, Type: input.Type, Prompt: input.Prompt, Alternatives: alternatives, Answer: input.Answer, Explanation: input.Explanation, Area: input.Area, Origin: input.Origin, SortOrder: sortOrder}
 }
 
 func encodeAlternatives(alternatives []Alternative) (string, error) {

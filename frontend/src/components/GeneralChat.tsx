@@ -5,6 +5,7 @@ import {
   ListGeneralChats,
   NewGeneralChat,
   OpenGeneralChat,
+  RunningGeneralChat,
   SelectedChatModel,
   StartGeneralChat,
   SteerGeneralChat,
@@ -21,7 +22,8 @@ import {MarkdownView} from './MarkdownView';
 import {KnowledgeIndexStatus} from './KnowledgeIndexStatus';
 import {ModelPicker} from './ModelPicker';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
-import {useChatGeneration} from './useChatGeneration';
+import {lookupRunningReply, useChatGeneration} from './useChatGeneration';
+import type {Outcome} from './useChatGeneration';
 import {ChatModeMenu} from './ChatModeMenu';
 import {t as translate, useT} from '../i18n';
 import {chatModeOptions} from './chatModes';
@@ -78,6 +80,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
+  const [activeModelID, setActiveModelID] = useState('');
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -95,7 +98,18 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   /** False while the messages of the open conversation are being read. */
   const [transcriptLoaded, setTranscriptLoaded] = useState(false);
-  const {status, error: stopError, blocked, begin, started, failed, finish, stop, idle} = useChatGeneration('general');
+  const {
+    status,
+    error: stopError,
+    blocked,
+    begin,
+    started,
+    failed,
+    finish,
+    stop,
+    idle,
+    resume,
+  } = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
   const loadEpochRef = useRef(0);
   const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages);
@@ -134,6 +148,30 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     }
   }, []);
 
+  /** What a reply's end does to the question it answers. */
+  const replyOutcome = useCallback(
+    (pendingUserId: number, text: string, refreshHistory: boolean) => (outcome: Outcome) => {
+      if (outcome.stopped && outcome.kind !== 'done') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) {
+          setInput((current) => current || text);
+          setNotice(translate('chat.replyStopped'));
+        }
+        return;
+      }
+      if (outcome.kind === 'error') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
+      }
+      // Token events are unordered, so show the persisted transcript once a reply ends.
+      if (outcome.kind === 'done' && outcome.current) {
+        void loadMessages();
+        if (refreshHistory) void loadConversations();
+      }
+    },
+    [loadConversations, loadMessages, removePendingUserMessage],
+  );
+
   useEffect(() => {
     let active = true;
     void Promise.resolve(SelectedChatModel())
@@ -141,12 +179,23 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         if (active && model) setModelID(model);
       })
       .catch(() => {});
-    void loadMessages();
+    // Leaving the chat does not stop its reply: show the one still generating.
+    const adopt = resume();
+    void (async () => {
+      const running = await lookupRunningReply(() => RunningGeneralChat());
+      if (!active) return;
+      await loadMessages();
+      if (!active) return;
+      const pendingUserId = -++pendingSeqRef.current;
+      if (adopt(running.jobId, replyOutcome(pendingUserId, running.message, false)) && running.message) {
+        setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: running.message}]);
+      }
+    })();
     return () => {
       active = false;
       loadEpochRef.current += 1;
     };
-  }, [loadMessages]);
+  }, [loadMessages, resume, replyOutcome]);
 
   useEffect(() => {
     function onChanged(event: Event) {
@@ -211,25 +260,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     const text = input.trim();
     if (!text || !ollamaReady || transcriptFailed) return;
     const pendingUserId = -++pendingSeqRef.current;
-    const run = begin((outcome) => {
-      if (outcome.stopped && outcome.kind !== 'done') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) {
-          setInput((current) => current || text);
-          setNotice(translate('chat.replyStopped'));
-        }
-        return;
-      }
-      if (outcome.kind === 'error') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
-      }
-      // Token events are unordered, so show the persisted transcript once a reply ends.
-      if (outcome.kind === 'done' && outcome.current) {
-        void loadMessages();
-        if (historyOpen) void loadConversations();
-      }
-    });
+    const run = begin(replyOutcome(pendingUserId, text, historyOpen));
     if (!run) return;
     const steerJob = run.previousJobId;
     followNext();
@@ -240,9 +271,11 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     setTranscriptLoaded(true);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
+      const sendModel = activeModelID || modelID;
       const jobId = String(
-        (await (steerJob ? SteerGeneralChat(steerJob, modelID, mode, text) : StartGeneralChat(modelID, mode, text))) ??
-          '',
+        (await (steerJob
+          ? SteerGeneralChat(steerJob, sendModel, mode, text)
+          : StartGeneralChat(sendModel, mode, text))) ?? '',
       );
       started(run, jobId);
     } catch (err) {
@@ -338,8 +371,14 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     );
   }
 
+  const isEmpty = transcriptLoaded && messages.length === 0 && status === 'idle' && !errorText;
+
   return (
-    <section className="lb-chat" aria-label={t('chat.generalChat')} data-testid="general-chat-page">
+    <section
+      className={`lb-chat${isEmpty ? ' empty' : ''}`}
+      aria-label={t('chat.generalChat')}
+      data-testid="general-chat-page"
+    >
       <h1 className="lb-vh">{t('chat.chat')}</h1>
       <div className="lb-chath">
         <KnowledgeIndexStatus />
@@ -416,7 +455,10 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
             </div>
           </Loading>
         ) : messages.length === 0 && !errorText ? (
-          <p className="lb-lbl">{t('chat.emptyGeneral')}</p>
+          <div className="lb-chat-hero">
+            <h2 className="lb-h1">{t('chat.emptyGeneralHeading')}</h2>
+            <p className="lb-lbl">{t('chat.emptyGeneral')}</p>
+          </div>
         ) : (
           messages.map((message) => (
             <div key={message.id} className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`} data-role={message.role}>
@@ -451,7 +493,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       >
         <div className="lb-cbox">
           <textarea
-            rows={2}
+            rows={1}
             placeholder={t('chat.searchPlaceholder')}
             aria-label={t('chat.generalMessage')}
             value={input}
@@ -477,7 +519,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         </div>
         <div className="lb-cbar">
           <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
-          <ModelPicker />
+          <ModelPicker mode={mode} onModelChange={setActiveModelID} />
         </div>
       </form>
       {dialog}

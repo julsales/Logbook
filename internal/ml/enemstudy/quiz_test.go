@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"logbook/internal/ml/derived"
+	"logbook/internal/ml/enem"
 	"logbook/internal/ml/enemmodel"
 	"logbook/internal/quizgen"
 	"logbook/internal/quizzes"
@@ -64,12 +66,13 @@ func TestENEMQuizDraftIsMultipleChoiceFromTheSiblingGenerator(t *testing.T) {
 }
 
 func TestENEMQuizNeedsTheModelAndReportsFailures(t *testing.T) {
-	h := newPayloadHarness(t, "not json", nil)
+	h := newPayloadHarness(t, validReply, nil)
+	h.service.generator = derived.Generator{Completer: failingCompleter{}}
 	if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.jobs.wait(t); err == nil {
-		t.Fatal("job succeeded with an unusable reply")
+		t.Fatal("job succeeded with a model that did not answer")
 	}
 	if len(h.events) != 1 || h.events[0] != quizgen.EventGenerationError {
 		t.Fatalf("events = %v", h.events)
@@ -112,5 +115,138 @@ func TestENEMQuizServesTheNextCandidateWhenTheBestFailsTheQuizChecks(t *testing.
 		if len(done.Draft.Items) != 1 || done.Draft.Items[0].Prompt != c.prompt || done.Rejected != c.rejected {
 			t.Fatalf("done = %+v, want %q with %d left out", done, c.prompt, c.rejected)
 		}
+	}
+}
+
+func TestENEMQuizMarksEachQuestionAsGeneratedOrOriginal(t *testing.T) {
+	generated := newPayloadHarness(t, validReply, rejectSecond{})
+	if _, err := generated.service.StartQuizGeneration(generated.noteID, "qwen3:1.7b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := generated.jobs.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	done := generated.payloads[0].(quizgen.GenerationDone)
+	if len(done.Draft.Items) != 1 || done.Draft.Items[0].Origin != quizzes.OriginGenerated {
+		t.Fatalf("generated draft = %+v, want origin %q", done.Draft.Items, quizzes.OriginGenerated)
+	}
+
+	fallback := newPayloadHarness(t, "not json at all", nil)
+	if _, err := fallback.service.StartQuizGeneration(fallback.noteID, "qwen3:1.7b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fallback.jobs.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	done = fallback.payloads[0].(quizgen.GenerationDone)
+	if len(done.Draft.Items) != 1 || done.Draft.Items[0].Origin != quizzes.OriginENEM || done.Draft.Items[0].Prompt != baseQuestion.Stem {
+		t.Fatalf("fallback draft = %+v, want original with origin %q", done.Draft.Items, quizzes.OriginENEM)
+	}
+}
+
+func TestENEMQuizTreatsAWordForWordCopyOfTheBaseAsTheOriginal(t *testing.T) {
+	// Candidate 0 repeats baseQuestion.Stem ("Qual processo libera O2?") word for
+	// word with different case and punctuation.
+	copyFirstReply := `[{"pergunta":"  qual processo libera o2  ","alternativas":["Fotossíntese", "Respiração", "Fermentação", "Digestão", "Osmose"],"correta":"A"},{"pergunta":"Onde ocorre a fotossíntese?","alternativas":["Mitocôndria", "Núcleo", "Cloroplasto", "Ribossomo", "Vacúolo"],"correta":"C"},{"pergunta":"Qual gás a fotossíntese consome?","alternativas":["O2", "N2", "H2", "CH4", "CO2"],"correta":"E"}]`
+
+	t.Run("prefers a genuine new candidate over a word-for-word copy", func(t *testing.T) {
+		h := newPayloadHarness(t, copyFirstReply, scoredFilter{0.05, 0.2, 0.9})
+		if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.jobs.wait(t); err != nil {
+			t.Fatal(err)
+		}
+		done := h.payloads[0].(quizgen.GenerationDone)
+		if len(done.Draft.Items) != 1 || done.Draft.Items[0].Prompt != "Onde ocorre a fotossíntese?" || done.Draft.Items[0].Origin != quizzes.OriginGenerated {
+			t.Fatalf("draft = %+v, want the new question as generated", done.Draft.Items)
+		}
+	})
+
+	t.Run("serves the original ENEM question when no genuine candidate passes", func(t *testing.T) {
+		h := newPayloadHarness(t, copyFirstReply, scoredFilter{0.05, 0.9, 0.9})
+		if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.jobs.wait(t); err != nil {
+			t.Fatal(err)
+		}
+		done := h.payloads[0].(quizgen.GenerationDone)
+		if len(done.Draft.Items) != 1 || done.Draft.Items[0].Prompt != baseQuestion.Stem || done.Draft.Items[0].Origin != quizzes.OriginENEM {
+			t.Fatalf("draft = %+v, want the original with origin %q", done.Draft.Items, quizzes.OriginENEM)
+		}
+		usable, err := h.service.ListUsable(h.noteID)
+		if err != nil || len(usable) != 1 || usable[0].Model != originalModel {
+			t.Fatalf("usable = %+v, %v, want model %q", usable, err, originalModel)
+		}
+	})
+}
+
+func TestENEMQuizDropsRepeatedQuestionsAcrossBaseQuestions(t *testing.T) {
+	h := newPayloadHarness(t, validReply, nil)
+	secondBase := enem.Question{
+		ID:           "2023-101",
+		Year:         2023,
+		Number:       101,
+		Area:         enem.AreaNatureza,
+		Stem:         "Qual organela realiza a respiração celular?",
+		Alternatives: []string{"Mitocôndria", "Cloroplasto", "Núcleo", "Ribossomo", "Vacúolo"},
+		AnswerKey:    "A",
+	}
+	if _, err := h.fixture.DB().Exec(`INSERT INTO enem_questions (id, year, number, area, stem, alternatives_json, answer_key) VALUES (?, ?, ?, ?, ?, '[]', ?)`,
+		secondBase.ID, secondBase.Year, secondBase.Number, secondBase.Area, secondBase.Stem, secondBase.AnswerKey); err != nil {
+		t.Fatalf("insert second base question: %v", err)
+	}
+	h.service.dataset = fakeDataset{hits: []enem.Hit{{Question: baseQuestion, Score: 0.9}, {Question: secondBase, Score: 0.8}}}
+	if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.jobs.wait(t); err != nil {
+		t.Fatal(err)
+	}
+	done := h.payloads[0].(quizgen.GenerationDone)
+	if len(done.Draft.Items) != 1 {
+		t.Fatalf("draft items = %+v, want repeated question kept once", done.Draft.Items)
+	}
+}
+
+func TestENEMQuizPreservesBaseTextAboveGeneratedCommand(t *testing.T) {
+	baseText := "Três décadas — de 1884 a 1914 — separam a corrida imperialista na África da Primeira Guerra Mundial. ARENDT, H. As origens do totalitarismo, 2012."
+	origCommand := "O processo histórico citado contribuiu para a eclosão da guerra na medida em que"
+	enemBase := enem.Question{
+		ID:           "2014-23",
+		Year:         2014,
+		Number:       23,
+		Area:         enem.AreaHumanas,
+		Stem:         baseText + "\n" + origCommand,
+		Alternatives: []string{"acirrou disputas territoriais", "extinguiu alianças", "reduziu exércitos", "unificou moedas", "impediu o comércio"},
+		AnswerKey:    "A",
+	}
+	reply := `[{"pergunta":"` + origCommand + `","alternativas":["A","B","C","D","E"],"correta":"A"},{"pergunta":"Considerando o fragmento, qual característica marcou a transição entre os séculos XIX e XX?","alternativas":["A corrida imperialista sobre a África e a Ásia","A dissolução imediata das potências europeias","O fim definitivo das disputas coloniais","A criação de um governo único mundial","A ausência de movimentos nacionalistas"],"correta":"A"},{"pergunta":"De acordo com o texto, qual evento encerra o período de 1884 a 1914?","alternativas":["A Revolução Industrial","A Primeira Guerra Mundial","A Guerra Fria","A Independência do Brasil","A Queda do Muro de Berlim"],"correta":"B"}]`
+
+	h := newPayloadHarness(t, reply, scoredFilter{0.05, 0.2, 0.8})
+	if _, err := h.fixture.DB().Exec(`INSERT INTO enem_questions (id, year, number, area, stem, alternatives_json, answer_key) VALUES (?, ?, ?, ?, ?, '[]', ?)`,
+		enemBase.ID, enemBase.Year, enemBase.Number, enemBase.Area, enemBase.Stem, enemBase.AnswerKey); err != nil {
+		t.Fatalf("insert enem base: %v", err)
+	}
+	h.service.dataset = fakeDataset{hits: []enem.Hit{{Question: enemBase, Score: 0.9}}}
+
+	if _, err := h.service.StartQuizGeneration(h.noteID, "gemma3:4b"); err != nil {
+		t.Fatalf("StartQuizGeneration() error = %v", err)
+	}
+	if err := h.jobs.wait(t); err != nil {
+		t.Fatalf("job error = %v", err)
+	}
+	done := h.payloads[0].(quizgen.GenerationDone)
+	if len(done.Draft.Items) != 1 {
+		t.Fatalf("draft items = %+v, want 1 item", done.Draft.Items)
+	}
+	item := done.Draft.Items[0]
+	wantPrompt := baseText + "\n\nConsiderando o fragmento, qual característica marcou a transição entre os séculos XIX e XX?"
+	if item.Prompt != wantPrompt {
+		t.Fatalf("prompt = %q, want %q", item.Prompt, wantPrompt)
+	}
+	if item.Origin != quizzes.OriginGenerated {
+		t.Fatalf("origin = %q, want %q", item.Origin, quizzes.OriginGenerated)
 	}
 }

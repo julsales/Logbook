@@ -1,4 +1,4 @@
-# 0065. Study metrics are pages of Study
+# 0069. Study metrics are pages of Study
 
 - Status: Accepted
 - Date: 2026-12-11
