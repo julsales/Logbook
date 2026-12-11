@@ -214,27 +214,14 @@ h2 {
 }
 
 .chat-scrollbar {
-  scrollbar-width: auto;
-  scrollbar-color: var(--line) var(--surface);
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .chat-scrollbar::-webkit-scrollbar {
-  width: 12px;
-}
-
-.chat-scrollbar::-webkit-scrollbar-track {
-  background: var(--surface);
-}
-
-.chat-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--line);
-  border-radius: 999px;
-  border: 2px solid var(--surface);
-}
-
-.chat-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: var(--text2);
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .paper-scrollbar::-webkit-scrollbar-thumb:hover {

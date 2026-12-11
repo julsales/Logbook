@@ -15,6 +15,9 @@ import {
 } from '../lib/chatModel';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {WORKSPACE_OPENED_EVENT} from '../lib/workspaceEvents';
+import {MLBadge} from '../ml/MLBadge';
+import {loadSocraticModel, NO_SOCRATIC_MODEL, type SocraticModelState} from '../ml/socraticModel';
+import type {ChatMode} from './chatModes';
 
 function normalizeChoice(raw: unknown): ChatModelChoice | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -56,15 +59,26 @@ function groupChoices(choices: ChatModelChoice[]) {
   return groups.filter((group) => group.items.length > 0);
 }
 
+function socraticShortName(id: string): string {
+  const leaf = id.split('/').pop() || id;
+  return leaf.replace(/:[^:]+$/, '') || leaf;
+}
+
+type ModelPickerProps = {
+  /** Current chat mode; when 'socratic' and the Socratic model is installed, it is shown as active. */
+  mode?: ChatMode;
+};
+
 /**
  * The chat model, as a chip under a chat box: the list opens upwards. It is
  * the one place a model is switched outside Settings.
  */
-export function ModelPicker() {
+export function ModelPicker({mode}: ModelPickerProps = {}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [modelID, setModelID] = useState('');
   const [choices, setChoices] = useState<ChatModelChoice[]>([]);
+  const [socratic, setSocratic] = useState<SocraticModelState>(NO_SOCRATIC_MODEL);
   /** False until the models were read once: an open list shows it is loading. */
   const [loaded, setLoaded] = useState(false);
   const [chooseError, setChooseError] = useState('');
@@ -129,6 +143,24 @@ export function ModelPicker() {
       window.removeEventListener(AI_LANGUAGE_EVENT, onWorkspaceOpened);
     };
   }, []);
+
+  useEffect(() => {
+    if (mode !== 'socratic') return;
+    let active = true;
+    const refresh = () => {
+      void loadSocraticModel().then((next) => {
+        if (active) setSocratic(next);
+      });
+    };
+    refresh();
+    const unsubscribe = onWailsEvent<{status?: string}>('model:pull', (payload) => {
+      if (payload?.status === 'done') refresh();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [mode]);
 
   useEffect(() => {
     if (!open) return;
@@ -207,6 +239,19 @@ export function ModelPicker() {
     if (delta === null) return;
     event.preventDefault();
     moveFocus(id, delta);
+  }
+
+  if (mode === 'socratic' && socratic.installed && socratic.id) {
+    const shortName = socraticShortName(socratic.id);
+    const activeLabel = t('ai.socraticModelActive', {model: shortName});
+    return (
+      <div className="lb-mpw" ref={rootRef}>
+        <span className="lb-chip" role="status" aria-label={activeLabel} title={activeLabel}>
+          <span className="machine-text truncate">{shortName}</span>
+          <MLBadge />
+        </span>
+      </div>
+    );
   }
 
   return (

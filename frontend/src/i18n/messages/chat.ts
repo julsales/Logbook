@@ -11,8 +11,10 @@ export default defineMessages({
     sendFailed: 'Could not send message.',
     newChatFailed: 'Could not start a new chat.',
     openConversationFailed: 'Could not open the conversation.',
+    emptyGeneralHeading: 'Where should we begin?',
     emptyGeneral:
       'Ask anything about your study material. Citations show which notes and references informed each answer.',
+    emptyNoteHeading: 'Ask about this note',
     emptyNote: "Ask a question about the note you're reading.",
     chat: 'Chat',
     generalChat: 'General chat',
@@ -140,8 +142,10 @@ export default defineMessages({
     sendFailed: 'Não foi possível enviar a mensagem.',
     newChatFailed: 'Não foi possível iniciar um novo chat.',
     openConversationFailed: 'Não foi possível abrir a conversa.',
+    emptyGeneralHeading: 'Por onde vamos começar?',
     emptyGeneral:
       'Pergunte qualquer coisa sobre o seu material de estudo. As citações mostram quais notas e referências embasaram cada resposta.',
+    emptyNoteHeading: 'Pergunte sobre esta nota',
     emptyNote: 'Faça uma pergunta sobre a nota que você está lendo.',
     chat: 'Chat',
     generalChat: 'Chat geral',
