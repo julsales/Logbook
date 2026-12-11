@@ -69,7 +69,7 @@ export function ContextSettings() {
         </label>
         <select
           id="ai-context-size"
-          className="min-w-[10rem] rounded-[4px] border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-2 pr-2 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)]"
+          className="min-w-[10rem] rounded-[4px] border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-2 pr-2 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--accent)]"
           value={String(preference?.selected ?? 0)}
           disabled={!preference || saving}
           onChange={(event) => {

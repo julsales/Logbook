@@ -74,7 +74,7 @@ export function LanguageSettings() {
         </label>
         <select
           id="ai-output-language"
-          className="min-w-[10rem] appearance-none rounded-[4px] border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-2 pr-7 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--warning)] [background-image:linear-gradient(45deg,transparent_50%,var(--text-muted)_50%),linear-gradient(135deg,var(--text-muted)_50%,transparent_50%)] [background-position:calc(100%-14px)_50%,calc(100%-9px)_50%] [background-repeat:no-repeat] [background-size:5px_5px]"
+          className="min-w-[10rem] appearance-none rounded-[4px] border border-[var(--border)] bg-[var(--bg)] py-1.5 pl-2 pr-7 text-[0.8125rem] text-[var(--text)] outline-none focus:border-[var(--accent)] [background-image:linear-gradient(45deg,transparent_50%,var(--text-muted)_50%),linear-gradient(135deg,var(--text-muted)_50%,transparent_50%)] [background-position:calc(100%-14px)_50%,calc(100%-9px)_50%] [background-repeat:no-repeat] [background-size:5px_5px]"
           value={preference?.selected ?? ''}
           disabled={!preference || saving}
           onChange={(event) => {
