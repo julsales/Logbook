@@ -8,11 +8,19 @@ type Completer interface {
 	Complete(ctx context.Context, modelID, instructions, document string) (string, error)
 }
 
-// Summary is a cached note summary stored in SQLite.
+const (
+	ScopeNote      = "note"
+	ScopeSelection = "selection"
+)
+
+// Summary is a saved summary of a note or a selected passage, stored in SQLite.
 type Summary struct {
+	ID         int64
 	NoteID     int64
+	Scope      string
 	Markdown   string
 	SourceHash string
+	CreatedAt  string
 	UpdatedAt  string
 	Stale      bool
 }

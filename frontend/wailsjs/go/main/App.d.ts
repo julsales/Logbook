@@ -85,6 +85,8 @@ export function DeleteQuiz(arg1:number):Promise<void>;
 
 export function DeleteQuizItem(arg1:number):Promise<void>;
 
+export function DeleteSummary(arg1:number):Promise<void>;
+
 export function DetachTag(arg1:number,arg2:number):Promise<void>;
 
 export function DismissChatStudyProposal(arg1:number,arg2:number):Promise<void>;
@@ -174,6 +176,8 @@ export function ListFlashcards(arg1:number):Promise<Array<flashcards.Flashcard>>
 export function ListGeneralChatMessages():Promise<Array<generalchat.Message>>;
 
 export function ListGeneralChats():Promise<Array<generalchat.Conversation>>;
+
+export function ListNoteSummaries(arg1:number):Promise<Array<summaries.Summary>>;
 
 export function ListNotebooks():Promise<Array<notebooks.Notebook>>;
 
@@ -271,6 +275,8 @@ export function RestoreFromTrash(arg1:Array<number>):Promise<Array<trash.Restore
 
 export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
 
+export function SaveSelectionSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
+
 export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;
 
 export function SearchGeneralChats(arg1:string):Promise<Array<generalchat.Conversation>>;
@@ -360,3 +366,5 @@ export function UpdateNoteSummary(arg1:number,arg2:string):Promise<summaries.Sum
 export function UpdateNoteWithHash(arg1:notes.SaveRequest):Promise<notes.SaveResult>;
 
 export function UpdateQuizItem(arg1:number,arg2:quizzes.ItemInput):Promise<quizzes.Item>;
+
+export function UpdateSummary(arg1:number,arg2:string):Promise<summaries.Summary>;

@@ -33,11 +33,25 @@ func (a *AIStudy) GetNoteSummary(noteID int64) (summaries.Summary, error) {
 	return a.summaries.Get(noteID)
 }
 
+func (a *AIStudy) ListNoteSummaries(noteID int64) ([]summaries.Summary, error) {
+	if a == nil || a.summaries == nil {
+		return nil, errors.New("summary service is not ready")
+	}
+	return a.summaries.List(noteID)
+}
+
 func (a *AIStudy) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
 	if a == nil || a.summaries == nil {
 		return summaries.Summary{}, errors.New("summary service is not ready")
 	}
 	return a.summaries.Update(noteID, markdown)
+}
+
+func (a *AIStudy) UpdateSummary(summaryID int64, markdown string) (summaries.Summary, error) {
+	if a == nil || a.summaries == nil {
+		return summaries.Summary{}, errors.New("summary service is not ready")
+	}
+	return a.summaries.UpdateByID(summaryID, markdown)
 }
 
 func (a *AIStudy) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
@@ -66,11 +80,25 @@ func (a *AIStudy) SaveNoteSummary(noteID int64, markdown, sourceHash string) (su
 	return a.summaries.Save(noteID, markdown, sourceHash)
 }
 
+func (a *AIStudy) SaveSelectionSummary(noteID int64, markdown string) (summaries.Summary, error) {
+	if a == nil || a.summaries == nil {
+		return summaries.Summary{}, errors.New("summary service is not ready")
+	}
+	return a.summaries.SaveSelection(noteID, markdown)
+}
+
 func (a *AIStudy) DeleteNoteSummary(noteID int64) error {
 	if a == nil || a.summaries == nil {
 		return errors.New("summary service is not ready")
 	}
 	return a.summaries.Delete(noteID)
+}
+
+func (a *AIStudy) DeleteSummary(summaryID int64) error {
+	if a == nil || a.summaries == nil {
+		return errors.New("summary service is not ready")
+	}
+	return a.summaries.DeleteByID(summaryID)
 }
 
 func (a *AIStudy) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {

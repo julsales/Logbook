@@ -1673,9 +1673,12 @@ export namespace studystats {
 export namespace summaries {
 	
 	export class Summary {
+	    ID: number;
 	    NoteID: number;
+	    Scope: string;
 	    Markdown: string;
 	    SourceHash: string;
+	    CreatedAt: string;
 	    UpdatedAt: string;
 	    Stale: boolean;
 	
@@ -1685,9 +1688,12 @@ export namespace summaries {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
 	        this.NoteID = source["NoteID"];
+	        this.Scope = source["Scope"];
 	        this.Markdown = source["Markdown"];
 	        this.SourceHash = source["SourceHash"];
+	        this.CreatedAt = source["CreatedAt"];
 	        this.UpdatedAt = source["UpdatedAt"];
 	        this.Stale = source["Stale"];
 	    }

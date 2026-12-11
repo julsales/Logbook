@@ -947,12 +947,20 @@ func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
 	return a.aiStudy.GetNoteSummary(noteID)
 }
 
+func (a *App) ListNoteSummaries(noteID int64) ([]summaries.Summary, error) {
+	return a.aiStudy.ListNoteSummaries(noteID)
+}
+
 func (a *App) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
 	return a.aiStudy.GenerateNoteSummary(noteID, modelID)
 }
 
 func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
 	return a.aiStudy.UpdateNoteSummary(noteID, markdown)
+}
+
+func (a *App) UpdateSummary(summaryID int64, markdown string) (summaries.Summary, error) {
+	return a.aiStudy.UpdateSummary(summaryID, markdown)
 }
 
 func (a *App) DraftNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
@@ -963,8 +971,16 @@ func (a *App) SaveNoteSummary(noteID int64, markdown string, sourceHash string) 
 	return a.aiStudy.SaveNoteSummary(noteID, markdown, sourceHash)
 }
 
+func (a *App) SaveSelectionSummary(noteID int64, markdown string) (summaries.Summary, error) {
+	return a.aiStudy.SaveSelectionSummary(noteID, markdown)
+}
+
 func (a *App) DeleteNoteSummary(noteID int64) error {
 	return a.aiStudy.DeleteNoteSummary(noteID)
+}
+
+func (a *App) DeleteSummary(summaryID int64) error {
+	return a.aiStudy.DeleteSummary(summaryID)
 }
 
 func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {

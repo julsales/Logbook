@@ -50,7 +50,7 @@ func (s *Service) Get(noteID int64) (Summary, error) {
 		return Summary{}, err
 	}
 
-	cached, found, err := newRepository(current.DB()).get(noteID)
+	cached, found, err := newRepository(current.DB()).getLatest(noteID)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -62,7 +62,29 @@ func (s *Service) Get(noteID int64) (Summary, error) {
 	return cached, nil
 }
 
-// Generate writes a summary of the note and saves it over the saved one.
+// List returns every saved summary of the note, newest first.
+func (s *Service) List(noteID int64) ([]Summary, error) {
+	note, err := s.notes.Get(noteID)
+	if err != nil {
+		return nil, err
+	}
+
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return nil, err
+	}
+
+	list, err := newRepository(current.DB()).list(noteID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].Stale = list[i].SourceHash != "" && list[i].SourceHash != note.ContentHash
+	}
+	return list, nil
+}
+
+// Generate writes a summary of the note and saves it.
 func (s *Service) Generate(ctx context.Context, noteID int64, modelID string) (Summary, error) {
 	draft, err := s.Draft(ctx, noteID, modelID)
 	if err != nil {
@@ -73,7 +95,7 @@ func (s *Service) Generate(ctx context.Context, noteID int64, modelID string) (S
 	if err != nil {
 		return Summary{}, err
 	}
-	return newRepository(current.DB()).upsert(noteID, draft.Markdown, draft.SourceHash)
+	return newRepository(current.DB()).insert(noteID, ScopeNote, draft.Markdown, draft.SourceHash)
 }
 
 // Draft writes a summary of the note and returns it without saving it: the
@@ -111,10 +133,19 @@ func (s *Service) Draft(ctx context.Context, noteID int64, modelID string) (Summ
 	return Summary{NoteID: noteID, Markdown: markdown, SourceHash: note.ContentHash}, nil
 }
 
-// Save stores markdown as the note's summary, replacing the saved one.
-// sourceHash is the note content the summary was written from; empty means
-// the note as it is now.
+// Save stores markdown as a saved whole-note summary without overwriting
+// earlier summaries. sourceHash is the note content the summary was written
+// from; empty means the note as it is now.
 func (s *Service) Save(noteID int64, markdown, sourceHash string) (Summary, error) {
+	return s.saveWithScope(noteID, ScopeNote, markdown, sourceHash)
+}
+
+// SaveSelection stores markdown as a saved selection summary of noteID.
+func (s *Service) SaveSelection(noteID int64, markdown string) (Summary, error) {
+	return s.saveWithScope(noteID, ScopeSelection, markdown, "")
+}
+
+func (s *Service) saveWithScope(noteID int64, scope, markdown, sourceHash string) (Summary, error) {
 	if strings.TrimSpace(markdown) == "" {
 		return Summary{}, ErrEmptySummary
 	}
@@ -132,7 +163,7 @@ func (s *Service) Save(noteID int64, markdown, sourceHash string) (Summary, erro
 		return Summary{}, err
 	}
 
-	summary, err := newRepository(current.DB()).upsert(noteID, markdown, sourceHash)
+	summary, err := newRepository(current.DB()).insert(noteID, scope, markdown, sourceHash)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -140,13 +171,22 @@ func (s *Service) Save(noteID int64, markdown, sourceHash string) (Summary, erro
 	return summary, nil
 }
 
-// Delete removes the note's saved summary. A note without one is not an error.
+// Delete removes every saved summary of noteID. A note without one is not an error.
 func (s *Service) Delete(noteID int64) error {
 	current, err := s.currentWorkspace()
 	if err != nil {
 		return err
 	}
-	return newRepository(current.DB()).delete(noteID)
+	return newRepository(current.DB()).deleteAll(noteID)
+}
+
+// DeleteByID removes one saved summary by id. A missing id is not an error.
+func (s *Service) DeleteByID(summaryID int64) error {
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return err
+	}
+	return newRepository(current.DB()).deleteByID(summaryID)
 }
 
 func (s *Service) Update(noteID int64, markdown string) (Summary, error) {
@@ -160,11 +200,44 @@ func (s *Service) Update(noteID int64, markdown string) (Summary, error) {
 		return Summary{}, err
 	}
 
-	summary, err := newRepository(current.DB()).updateMarkdown(noteID, markdown)
+	repo := newRepository(current.DB())
+	latest, found, err := repo.getLatest(noteID)
+	if err != nil {
+		return Summary{}, err
+	}
+	if !found {
+		return Summary{}, fmt.Errorf("note summary not found")
+	}
+
+	summary, err := repo.updateByID(latest.ID, markdown)
 	if err != nil {
 		return Summary{}, err
 	}
 
+	summary.Stale = summary.SourceHash != "" && summary.SourceHash != note.ContentHash
+	return summary, nil
+}
+
+// UpdateByID updates the markdown of one saved summary.
+func (s *Service) UpdateByID(summaryID int64, markdown string) (Summary, error) {
+	if strings.TrimSpace(markdown) == "" {
+		return Summary{}, ErrEmptySummary
+	}
+
+	current, err := s.currentWorkspace()
+	if err != nil {
+		return Summary{}, err
+	}
+
+	summary, err := newRepository(current.DB()).updateByID(summaryID, markdown)
+	if err != nil {
+		return Summary{}, err
+	}
+
+	note, err := s.notes.Get(summary.NoteID)
+	if err != nil {
+		return Summary{}, err
+	}
 	summary.Stale = summary.SourceHash != "" && summary.SourceHash != note.ContentHash
 	return summary, nil
 }
