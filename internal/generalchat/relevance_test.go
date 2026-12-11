@@ -323,3 +323,51 @@ func TestSend_regressionSmallTalkAndFollowUpsStayOnTheConversation(t *testing.T)
 		t.Fatalf("a hit under the floor was sent: %q", final)
 	}
 }
+
+func TestSend_doesNotExpandQueryAfterUncitedSmallTalkOrSearchSingleRepeatedLetters(t *testing.T) {
+	var queries []string
+	retriever := &queryRecorderRetriever{
+		fn: func(query string) []rag.Hit {
+			queries = append(queries, query)
+			// Simulate nomic-embed-text: "oi" and "io" score under floor, but concatenating
+			// the previous uncited reply ("Oi. Como você está hoje?") pushes score over 0.60.
+			if strings.Contains(query, "Como você está") {
+				return []rag.Hit{{SourceKind: rag.SourceKindNote, SourceID: 1, Title: "2 Guerra mundial", Text: "GUERRA", Score: 0.65}}
+			}
+			return []rag.Hit{{SourceKind: rag.SourceKindNote, SourceID: 1, Title: "2 Guerra mundial", Text: "GUERRA", Score: 0.53}}
+		},
+	}
+	completer := &fakeCompleter{reply: "Oi. Como você está hoje?"}
+	service, _, _ := newTestService(t, retriever, completer, nil)
+
+	if _, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, "oi"); err != nil {
+		t.Fatalf("Send(oi) = %v", err)
+	}
+	got, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, "io")
+	if err != nil {
+		t.Fatalf("Send(io) = %v", err)
+	}
+	if len(queries) != 2 || queries[1] != "io" {
+		t.Fatalf("queries = %q, want second query to be just %q without uncited reply", queries, "io")
+	}
+	if len(got.Citations) != 0 || completer.lastDocument != noSourcesDocument {
+		t.Fatalf("Send(io) pulled notes %+v / %q; want none", got.Citations, completer.lastDocument)
+	}
+
+	// Single-letter noise without cited context must not query notes at all.
+	before := len(queries)
+	if _, err := service.Send(context.Background(), "llama3.2:3b", ModeAsk, "a"); err != nil {
+		t.Fatalf("Send(a) = %v", err)
+	}
+	if len(queries) != before {
+		t.Fatalf("Send(a) queried retriever (%q), want no search for single-letter noise without cited context", queries[before:])
+	}
+}
+
+type queryRecorderRetriever struct {
+	fn func(query string) []rag.Hit
+}
+
+func (r *queryRecorderRetriever) Retrieve(_ context.Context, query string, _ int) ([]rag.Hit, error) {
+	return r.fn(query), nil
+}

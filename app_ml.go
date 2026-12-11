@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"logbook/internal/ai"
@@ -127,11 +128,40 @@ func (a *App) RemoveSocraticModel() error {
 	return a.RemoveModel(socratic.ModelID)
 }
 
-// chatModelFor routes Socratic mode to the Socratic model and leaves every
-// other mode on the model the student selected.
+// chatModelFor routes Socratic mode to the Socratic model by default when
+// installed, honors an explicit non-Socratic model chosen in the picker, and
+// falls back to the selected general chat model if the Socratic model is not
+// installed.
 func (a *App) chatModelFor(mode, selected string) (string, error) {
 	if mode != socratic.Mode {
 		return selected, nil
 	}
-	return socratic.ChatModel(mode, selected, a.installedModels())
+	modelID, err := socratic.ChatModel(mode, selected, a.installedModels())
+	if err != nil || modelID != "" {
+		return modelID, err
+	}
+	fallback, err := a.SelectedChatModel()
+	if err != nil {
+		return selected, nil
+	}
+	return strings.TrimSpace(fallback), nil
+}
+
+// summaryModelFor returns the model used by chatmemory compaction. The
+// fine-tuned Socratic model always replies with a Socratic question rather than
+// a bullet summary, so compaction uses the user's selected general chat model
+// (or skips compaction when none is available).
+func (a *App) summaryModelFor(modelID string) string {
+	if !socratic.IsModel(modelID) {
+		return modelID
+	}
+	selected, err := a.SelectedChatModel()
+	if err != nil {
+		return ""
+	}
+	selected = strings.TrimSpace(selected)
+	if selected == "" || socratic.IsModel(selected) {
+		return ""
+	}
+	return selected
 }

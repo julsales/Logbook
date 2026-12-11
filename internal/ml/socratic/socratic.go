@@ -21,7 +21,23 @@ const (
 	// Published turns the download on once the GGUF is published in ModelID's
 	// repository (see Logbook-ML docs/README.md, "Publishing the predictive models").
 	Published = true
+	// RepeatPenalty counters the Modelfile's repeat_penalty=1 so the fine-tuned
+	// 1.7B model does not lock into verbatim copy loops across turns.
+	RepeatPenalty = 1.15
 )
+
+// IsModel reports whether modelID refers to the downloadable Socratic model.
+func IsModel(modelID string) bool {
+	return strings.EqualFold(strings.TrimSpace(modelID), ModelID)
+}
+
+// RepeatPenaltyFor returns the repetition penalty for modelID (0 means model default).
+func RepeatPenaltyFor(modelID string) float64 {
+	if IsModel(modelID) {
+		return RepeatPenalty
+	}
+	return 0
+}
 
 // Installed reports whether the Socratic model is among the installed Ollama tags.
 func Installed(installed []string) bool {
@@ -33,15 +49,22 @@ func Installed(installed []string) bool {
 	return false
 }
 
-// ChatModel returns the model a chat turn in mode must use: the Socratic
-// model in Socratic mode when it is installed, otherwise the selected one.
-// Without the Socratic model, Socratic mode keeps working with the selected
-// chat model and the current Socratic instruction (ADR 0030).
+// ChatModel returns the model a chat turn in mode should use: in Socratic mode
+// it defaults empty or Socratic requests to ModelID when installed, honors any
+// explicit non-Socratic model the user chose, and returns empty when ModelID is
+// requested without being installed so the caller can fall back.
 func ChatModel(mode, selected string, installed []string) (string, error) {
-	if mode != Mode || !Installed(installed) {
-		return selected, nil
+	chosen := strings.TrimSpace(selected)
+	if mode != Mode {
+		return chosen, nil
 	}
-	return ModelID, nil
+	if chosen == "" || IsModel(chosen) {
+		if Installed(installed) {
+			return ModelID, nil
+		}
+		return "", nil
+	}
+	return chosen, nil
 }
 
 // Status describes the downloadable Socratic model to the UI.

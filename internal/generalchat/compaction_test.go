@@ -9,6 +9,7 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/chatmemory"
+	"logbook/internal/ml/socratic"
 	"logbook/internal/rag"
 )
 
@@ -16,17 +17,19 @@ var errSummaryDown = errors.New("summary model down")
 
 // compactingCompleter answers summary calls and reply calls separately.
 type compactingCompleter struct {
-	reply      string
-	summary    string
-	summaryErr error
-	summaries  []ai.Conversation
-	lastReply  ai.Conversation
-	replies    int
+	reply         string
+	summary       string
+	summaryErr    error
+	summaries     []ai.Conversation
+	summaryModels []string
+	lastReply     ai.Conversation
+	replies       int
 }
 
-func (c *compactingCompleter) Converse(_ context.Context, _ string, conv ai.Conversation, onDelta func(string)) (string, error) {
+func (c *compactingCompleter) Converse(_ context.Context, modelID string, conv ai.Conversation, onDelta func(string)) (string, error) {
 	if conv.System == chatmemory.SummarizerSystem {
 		c.summaries = append(c.summaries, conv)
+		c.summaryModels = append(c.summaryModels, modelID)
 		if onDelta != nil {
 			return "", errors.New("summary calls must not stream into the reply")
 		}
@@ -241,5 +244,49 @@ func TestFitNotes_dropsLowestRankedNotesPastTheBudget(t *testing.T) {
 	}
 	if all := fitNotes(hits, notesBudgetRunes); len(all) != 3 {
 		t.Fatalf("fitNotes dropped notes under the budget: %d", len(all))
+	}
+}
+
+func TestSend_compactionUsesConfiguredSummaryModelAndAppliesSocraticRepeatPenalty(t *testing.T) {
+	if err := ai.AllowModel(socratic.ModelID); err != nil {
+		t.Fatalf("AllowModel(socratic) = %v", err)
+	}
+	completer := &compactingCompleter{reply: "Pergunta?", summary: "- Tópico: fotossíntese."}
+	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
+	service.SetSummaryModel(func(modelID string) string {
+		if socratic.IsModel(modelID) {
+			return "gemma3:4b"
+		}
+		return modelID
+	})
+
+	for i := 1; i <= 12; i++ {
+		if _, err := service.Send(context.Background(), socratic.ModelID, ModeSocratic, fmt.Sprintf("m%d", i)); err != nil {
+			t.Fatalf("Send(m%d) error = %v", i, err)
+		}
+	}
+	if len(completer.summaryModels) != 1 || completer.summaryModels[0] != "gemma3:4b" {
+		t.Fatalf("summary models = %v, want [gemma3:4b]", completer.summaryModels)
+	}
+	if completer.lastReply.RepeatPenalty != socratic.RepeatPenalty {
+		t.Fatalf("RepeatPenalty = %v, want %v", completer.lastReply.RepeatPenalty, socratic.RepeatPenalty)
+	}
+}
+
+func TestSend_skipsCompactionWhenNoSummaryModelIsAvailable(t *testing.T) {
+	if err := ai.AllowModel(socratic.ModelID); err != nil {
+		t.Fatalf("AllowModel(socratic) = %v", err)
+	}
+	completer := &compactingCompleter{reply: "Pergunta?", summary: "poison"}
+	service, _, _ := newTestService(t, &fakeRetriever{}, completer, nil)
+	service.SetSummaryModel(func(string) string { return "" })
+
+	for i := 1; i <= 12; i++ {
+		if _, err := service.Send(context.Background(), socratic.ModelID, ModeSocratic, fmt.Sprintf("m%d", i)); err != nil {
+			t.Fatalf("Send(m%d) error = %v", i, err)
+		}
+	}
+	if len(completer.summaries) != 0 {
+		t.Fatalf("summaries = %d, want 0 when summary model is empty", len(completer.summaries))
 	}
 }

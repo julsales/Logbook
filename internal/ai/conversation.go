@@ -49,6 +49,8 @@ type Conversation struct {
 	Message      string
 	// Format, when set, is a JSON schema Ollama constrains the reply to.
 	Format json.RawMessage
+	// RepeatPenalty, when positive, is passed to Ollama's repeat_penalty option.
+	RepeatPenalty float64
 }
 
 func composeSystemPrompt(conv Conversation, languageDirective string) string {

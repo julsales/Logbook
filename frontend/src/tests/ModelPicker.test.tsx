@@ -387,21 +387,38 @@ describe('ModelPicker', () => {
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
   });
 
-  it('shows the installed Socratic model in Socratic mode and restores the chat model picker in other modes', async () => {
+  it('defaults to the installed Socratic model in Socratic mode while allowing switching to another model', async () => {
     mocks.socraticModelStatus.mockResolvedValue({
       id: 'hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M',
       installed: true,
+      weightGB: 1.1,
     });
-    const {rerender} = render(<ModelPicker mode="socratic" />);
-    const status = await screen.findByRole('status', {
-      name: 'Socratic mode uses logbook-socratic-qwen3-1.7b automatically',
-    });
-    expect(status).toHaveTextContent('logbook-socratic-qwen3-1.7b');
-    expect(within(status).getByText('ML')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /^Chat model/})).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const {rerender} = render(<ModelPicker mode="socratic" onModelChange={(id) => seen.push(id)} />);
 
-    rerender(<ModelPicker mode="ask" />);
+    const chip = await screen.findByRole('button', {name: 'Chat model logbook-socratic-qwen3-1.7b'});
+    expect(within(chip).getByText('ML')).toBeInTheDocument();
+    expect(seen.at(-1)).toBe('hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M');
+
+    // User can open the picker in Socratic mode and choose a general model without overwriting SelectedChatModel.
+    await user.click(chip);
+    expect(screen.getByRole('group', {name: 'Socratic model'})).toBeInTheDocument();
+    await user.click(screen.getByRole('option', {name: /qwen3:8b/i}));
+    expect(mocks.setSelectedChatModel).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', {name: 'Chat model qwen3:8b'})).toBeInTheDocument();
+    expect(seen.at(-1)).toBe('qwen3:8b');
+
+    // Switching back to the Socratic model works too.
+    await user.click(screen.getByRole('button', {name: 'Chat model qwen3:8b'}));
+    await user.click(screen.getByRole('option', {name: /logbook-socratic-qwen3-1\.7b/i}));
+    expect(await screen.findByRole('button', {name: 'Chat model logbook-socratic-qwen3-1.7b'})).toBeInTheDocument();
+    expect(seen.at(-1)).toBe('hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M');
+
+    // Leaving Socratic mode restores the general chat model.
+    rerender(<ModelPicker mode="ask" onModelChange={(id) => seen.push(id)} />);
     expect(await screen.findByRole('button', {name: /^Chat model qwen3:8b/})).toBeInTheDocument();
+    expect(seen.at(-1)).toBe('qwen3:8b');
   });
 
   it('keeps the regular chat model picker in Socratic mode when the Socratic model is not installed', async () => {
@@ -411,6 +428,6 @@ describe('ModelPicker', () => {
     });
     render(<ModelPicker mode="socratic" />);
     expect(await screen.findByRole('button', {name: /^Chat model qwen3:8b/})).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('ML')).not.toBeInTheDocument();
   });
 });
