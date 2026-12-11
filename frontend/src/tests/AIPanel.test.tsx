@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {AIPanel} from '../components/AIPanel';
 import {resetQuizGeneration} from '../components/quiz/quizGeneration';
+import {resetStudyActions} from '../lib/studyBusy';
 import {Titlebar} from '../components/Titlebar';
 import {emitWailsEvent, resetWailsEventMock} from './wailsEventMock';
 
@@ -83,6 +84,7 @@ afterEach(() => {
   vi.clearAllMocks();
   resetWailsEventMock();
   resetQuizGeneration();
+  resetStudyActions();
   mocks.getNoteSummary.mockResolvedValue({NoteID: 41, Markdown: '', Stale: false});
   mocks.enemModelStatus.mockResolvedValue({published: true, installed: false, questions: 0, classifier: ''});
   mocks.enemJudgeStatus.mockResolvedValue({required: false});
@@ -177,6 +179,10 @@ describe('AIPanel suggested quiz', () => {
       expect.objectContaining({noteId: 41, kind: 'general', multipleChoice: 8, typed: 0}),
     );
     expect(screen.getByRole('button', {name: 'Generate quiz'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Generate flashcards'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Summarize note'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Summarize selection'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Explain selection'})).toBeDisabled();
 
     act(() => emitWailsEvent('quiz:generation:done', {jobId: 'job-quiz', noteId: 41, draft, rejected: 1}));
 
@@ -658,6 +664,50 @@ describe('AIPanel suggested flashcards', () => {
     expect(section).toHaveTextContent('Here are some ideas to study.');
     expect(within(section).queryByRole('button', {name: 'Keep'})).not.toBeInTheDocument();
   });
+
+  it('accepts all suggested flashcards from the bottom button', async () => {
+    mocks.draftFlashcards.mockResolvedValue({ID: 3, Markdown: 'Q: Term\nA: Definition\nQ: Second\nA: Other'});
+    const onFlashcardKept = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <AIPanel
+        noteId={41}
+        open
+        ollamaReady
+        selection="Selected concept"
+        onClose={() => {}}
+        onFlashcardKept={onFlashcardKept}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+    const section = await screen.findByRole('region', {name: 'Suggested flashcards'});
+
+    await user.click(within(section).getByRole('button', {name: 'Accept all'}));
+
+    await waitFor(() => expect(mocks.createFlashcard).toHaveBeenCalledTimes(2));
+    expect(mocks.createFlashcard).toHaveBeenNthCalledWith(1, 41, 'Term', 'Definition');
+    expect(mocks.createFlashcard).toHaveBeenNthCalledWith(2, 41, 'Second', 'Other');
+    expect(onFlashcardKept).toHaveBeenCalled();
+    expect(screen.queryByRole('region', {name: 'Suggested flashcards'})).not.toBeInTheDocument();
+  });
+
+  it('disables quiz and ENEM quiz buttons while another study action is running', async () => {
+    mocks.enemModelStatus.mockResolvedValue({published: true, installed: true, questions: 180, classifier: 'lr'});
+    let resolve!: (value: {ID: number; Markdown: string}) => void;
+    mocks.draftFlashcards.mockReturnValue(new Promise((r) => (resolve = r)));
+    const user = userEvent.setup();
+    render(<AIPanel noteId={41} open ollamaReady selection="ATP" onClose={() => {}} />);
+
+    await screen.findByRole('button', {name: /^Generate ENEM quiz/});
+    await user.click(screen.getByRole('button', {name: 'Generate flashcards'}));
+
+    expect(screen.getByRole('button', {name: 'Generate quiz'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: /^Generate ENEM quiz/})).toBeDisabled();
+
+    resolve({ID: 3, Markdown: 'Q: Term\nA: Definition'});
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Generate quiz'})).toBeEnabled());
+  });
 });
 
 describe('AIPanel progress', () => {
@@ -682,6 +732,8 @@ describe('AIPanel progress', () => {
     await user.click(await screen.findByRole('button', {name: 'Summarize note'}));
 
     const working = await screen.findByTestId('ai-panel-working');
+    const actions = screen.getByRole('region', {name: 'Study actions'});
+    expect(actions.compareDocumentPosition(working) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const status = within(working).getByRole('status');
     expect(status).toHaveTextContent('Writing a summary…');
     expect(working.querySelector('.lb-dots')).toHaveAttribute('aria-hidden', 'true');

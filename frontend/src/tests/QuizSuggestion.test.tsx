@@ -88,7 +88,12 @@ describe('QuizSuggestion', () => {
     expect(mocks.startQuizGeneration).toHaveBeenCalledWith(
       expect.objectContaining({noteId: 41, modelId: 'gemma3:4b', kind: 'general'}),
     );
-    expect(screen.getByText('Writing a quiz…')).toBeInTheDocument();
+    const working = screen.getByTestId('quiz-suggestion-working');
+    expect(within(working).getByRole('status')).toHaveTextContent('Writing a quiz…');
+    expect(working.querySelector('.lb-dots')).toHaveAttribute('aria-hidden', 'true');
+    expect(working.querySelector('.lb-sk')).toHaveAttribute('aria-hidden', 'true');
+    expect(working.querySelectorAll('.lb-skl')).toHaveLength(4);
+    expect(working.querySelector('.lb-spin')).toBeNull();
 
     await userEvent.setup().click(screen.getByRole('button', {name: 'Stop'}));
     expect(mocks.cancelOperation).toHaveBeenCalledWith('job-quiz');
@@ -232,5 +237,21 @@ describe('QuizSuggestion', () => {
     const rows = within(screen.getByRole('region', {name: 'Suggested quiz'})).getAllByRole('listitem');
     expect(within(rows[0]).getByText('Original ENEM')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Generated')).toBeInTheDocument();
+  });
+
+  it('accepts and saves the quiz without starting it on Accept all', async () => {
+    const onStarted = vi.fn();
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    render(<QuizSuggestion noteId={41} onStarted={onStarted} onSaved={onSaved} />);
+    await generate();
+
+    await user.click(screen.getByRole('button', {name: 'Accept all'}));
+
+    await waitFor(() => expect(mocks.confirmQuizDraft).toHaveBeenCalledWith(77));
+    expect(onSaved).toHaveBeenCalled();
+    expect(mocks.startQuizAttempt).not.toHaveBeenCalled();
+    expect(onStarted).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', {name: 'Suggested quiz'})).not.toBeInTheDocument();
   });
 });

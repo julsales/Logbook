@@ -4,6 +4,7 @@ import {t as translate, useT} from '../../i18n';
 import {errorMessage, itemTypeLabel, promptText, questionOriginLabel} from '../../lib/quiz';
 import {areaLabel} from '../../ml/enemQuestions';
 import {Icon} from '../ui/Icon';
+import {Skeleton, TypingDots} from '../ui/Skeleton';
 import {cancelQuizGeneration, confirmQuizDraft, dismissQuizDraft, useQuizGeneration} from './quizGeneration';
 
 type QuizSuggestionProps = {
@@ -45,6 +46,20 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
     }
   }
 
+  async function accept() {
+    if (busy) return;
+    setBusy(true);
+    setStartError('');
+    try {
+      await confirmQuizDraft(noteId);
+      onSaved?.();
+    } catch (err) {
+      setStartError(errorMessage(err, translate('quiz.saveQuizFailed')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function dismiss() {
     if (busy) return;
     setBusy(true);
@@ -64,13 +79,16 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
       </div>
 
       {job ? (
-        <p className="lb-pwork" aria-live="polite">
-          <span className="lb-spin" aria-hidden="true" />
-          {kind === 'enem' ? t('quiz.writingEnem') : t('quiz.writingQuiz')}
-          <button className="lb-btn" type="button" onClick={() => cancelQuizGeneration(noteId)}>
-            {t('quiz.stop')}
-          </button>
-        </p>
+        <div className="lb-pgen" data-testid="quiz-suggestion-working">
+          <div className="lb-pwork" role="status" aria-live="polite">
+            <TypingDots />
+            <span>{kind === 'enem' ? t('quiz.writingEnem') : t('quiz.writingQuiz')}</span>
+            <button className="lb-btn" type="button" onClick={() => cancelQuizGeneration(noteId)}>
+              {t('quiz.stop')}
+            </button>
+          </div>
+          <Skeleton lines={4} />
+        </div>
       ) : null}
 
       {problem ? (
@@ -110,6 +128,10 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
             <button className="lb-btn g" type="button" disabled={busy} onClick={() => void dismiss()}>
               <Icon name="close" small />
               {t('quiz.dismiss')}
+            </button>
+            <button className="lb-btn" type="button" disabled={busy} onClick={() => void accept()}>
+              <Icon name="check" small />
+              {t('quiz.acceptAll')}
             </button>
             <button className="lb-btn p" type="button" disabled={busy} onClick={() => void start()}>
               <Icon name="quiz" small />

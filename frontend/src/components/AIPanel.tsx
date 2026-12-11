@@ -16,12 +16,13 @@ import {aiErrorMessage} from '../lib/errors';
 import {parseFlashcardDrafts} from '../lib/flashcardDrafts';
 import type {FlashcardDraft} from '../lib/flashcardDrafts';
 import {normalizeNoteSummary} from '../lib/noteSummary';
+import {beginStudyAction, useStudyActionRunning} from '../lib/studyBusy';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {MarkdownView} from './MarkdownView';
 import {GenerateQuizDialog} from './quiz/GenerateQuizDialog';
 import {QuizSuggestion} from './quiz/QuizSuggestion';
 import type {QuizItemType} from '../lib/quiz';
-import {startQuizGeneration, useQuizGeneration} from './quiz/quizGeneration';
+import {startQuizGeneration, useAnyQuizGeneration} from './quiz/quizGeneration';
 import {SideChat} from './SideChat';
 import {MLBadge} from '../ml/MLBadge';
 import {useENEMModel} from '../ml/useENEMModel';
@@ -113,6 +114,7 @@ export function AIPanel({
   const t = useT();
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
   const [busy, setBusy] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [progressText, setProgressText] = useState('');
   const [hint, setHint] = useState('');
   const [errorText, setErrorText] = useState('');
@@ -152,6 +154,7 @@ export function AIPanel({
     setErrorText('');
     setProgressText('');
     setBusy(false);
+    setGenerating(false);
     setQuizSource(null);
     closeENEMQuiz();
   }, [noteId]);
@@ -215,13 +218,22 @@ export function AIPanel({
   }, [open]);
 
   const trimmedSelection = selection.trim();
-  const generationDisabled = !ollamaReady || busy;
-  const writingQuiz = useQuizGeneration(noteId).job !== '';
+  const writingQuiz = useAnyQuizGeneration();
+  const studyRunning = useStudyActionRunning();
+
+  useEffect(() => {
+    if (!generating) return;
+    return beginStudyAction();
+  }, [generating]);
+
+  const generationBusy = !ollamaReady || busy || writingQuiz || studyRunning;
+  const generationDisabled = generationBusy || enemQuiz.checking;
 
   /** The quiz is written in the background; its preview shows up below. */
   function generateQuiz(kind: 'general' | 'enem', type?: QuizItemType, source?: string) {
-    if (!ollamaReady) return;
+    if (generationBusy) return;
     setHint('');
+    setSavedNotice('');
     void startQuizGeneration(noteId, kind, type, source);
   }
 
@@ -241,6 +253,7 @@ export function AIPanel({
     if (generationDisabled) return;
     const startedRun = ++runSeq.current;
     setBusy(true);
+    setGenerating(true);
     setHint('');
     setErrorText('');
     setSavedNotice('');
@@ -254,6 +267,7 @@ export function AIPanel({
     } finally {
       if (runSeq.current === startedRun) {
         setBusy(false);
+        setGenerating(false);
         setProgressText('');
       }
     }
@@ -359,6 +373,25 @@ export function AIPanel({
     }
   }
 
+  async function keepAllCards() {
+    if (busy || suggestions.length === 0) return;
+    setBusy(true);
+    setErrorText('');
+    let kept = 0;
+    try {
+      for (const card of suggestions) {
+        await CreateFlashcard(noteId, card.front, card.back);
+        kept += 1;
+        setSuggestions((current) => current.filter((entry) => entry.key !== card.key));
+      }
+    } catch (err) {
+      setErrorText(message(err, translate('chat.keepCardFailed')));
+    } finally {
+      if (kept > 0) onFlashcardKept?.();
+      setBusy(false);
+    }
+  }
+
   if (!open) return null;
 
   return (
@@ -430,17 +463,6 @@ export function AIPanel({
         <div className="lb-pb lb-arrive">
           {!ollamaReady ? <p className="lb-lbl">{t('chat.localNotReady')}</p> : null}
 
-          {progressText || busy ? (
-            <div className="lb-pgen" data-testid="ai-panel-working">
-              <p className="lb-pwork" role="status">
-                <TypingDots />
-                {progressText || t('chat.panelWorking')}
-              </p>
-              {/* Only the model writes text; saving has nothing to draw. */}
-              {progressText ? <Skeleton lines={4} /> : null}
-            </div>
-          ) : null}
-
           {errorText ? (
             <p className="lb-alert" role="alert">
               {errorText}
@@ -452,6 +474,60 @@ export function AIPanel({
               {savedNotice}
             </p>
           ) : null}
+
+          <section className="lb-ps" aria-labelledby={`${tabsId}-act`}>
+            <h2 id={`${tabsId}-act`}>{t('chat.studyActionsTitle')}</h2>
+            {hint ? <p className="lb-lbl">{hint}</p> : null}
+            <div className="lb-pa">
+              <button type="button" disabled={generationDisabled} onClick={summarizeNote}>
+                <Icon name="lines" small />
+                {t('chat.summarizeNote')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('summarize')}>
+                <Icon name="lines" small />
+                {t('chat.summarizeSelection')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('explain')}>
+                <Icon name="bookOpen" small />
+                {t('chat.explainSelection')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={suggestFlashcards}>
+                <Icon name="study" small />
+                {t('chat.generateFlashcards')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => setQuizSource('')}>
+                <Icon name="quiz" small />
+                {t('chat.generateQuiz')}
+              </button>
+              {enemInstalled ? (
+                <button type="button" disabled={generationDisabled} onClick={() => void enemQuiz.start()}>
+                  <Icon name="quiz" small />
+                  {t('chat.generateEnemQuiz')}
+                  <MLBadge />
+                </button>
+              ) : null}
+            </div>
+          </section>
+
+          {progressText || busy ? (
+            <div className="lb-pgen" data-testid="ai-panel-working">
+              <p className="lb-pwork" role="status">
+                <TypingDots />
+                {progressText || t('chat.panelWorking')}
+              </p>
+              {/* Only the model writes text; saving has nothing to draw. */}
+              {progressText ? <Skeleton lines={4} /> : null}
+            </div>
+          ) : null}
+
+          <QuizSuggestion
+            noteId={noteId}
+            onStarted={onQuizStarted}
+            onSaved={() => {
+              setSavedNotice(translate('quiz.savedInQuizzes'));
+              onQuizSaved?.();
+            }}
+          />
 
           {draft ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sum`}>
@@ -496,7 +572,7 @@ export function AIPanel({
                   {t('chat.dismiss')}
                 </button>
                 <button
-                  className="lb-btn"
+                  className="lb-btn p"
                   type="button"
                   disabled={busy || !draft.markdown.trim()}
                   onClick={() => void saveDraft()}
@@ -507,46 +583,6 @@ export function AIPanel({
               </div>
             </section>
           ) : null}
-
-          <section className="lb-ps" aria-labelledby={`${tabsId}-act`}>
-            <h2 id={`${tabsId}-act`}>{t('chat.studyActionsTitle')}</h2>
-            {hint ? <p className="lb-lbl">{hint}</p> : null}
-            <div className="lb-pa">
-              <button type="button" disabled={generationDisabled} onClick={summarizeNote}>
-                <Icon name="lines" small />
-                {t('chat.summarizeNote')}
-              </button>
-              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('summarize')}>
-                <Icon name="lines" small />
-                {t('chat.summarizeSelection')}
-              </button>
-              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('explain')}>
-                <Icon name="bookOpen" small />
-                {t('chat.explainSelection')}
-              </button>
-              <button type="button" disabled={generationDisabled} onClick={suggestFlashcards}>
-                <Icon name="study" small />
-                {t('chat.generateFlashcards')}
-              </button>
-              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => setQuizSource('')}>
-                <Icon name="quiz" small />
-                {t('chat.generateQuiz')}
-              </button>
-              {enemInstalled ? (
-                <button
-                  type="button"
-                  disabled={!ollamaReady || writingQuiz || enemQuiz.checking}
-                  onClick={() => void enemQuiz.start()}
-                >
-                  <Icon name="quiz" small />
-                  {t('chat.generateEnemQuiz')}
-                  <MLBadge />
-                </button>
-              ) : null}
-            </div>
-          </section>
-
-          <QuizSuggestion noteId={noteId} onStarted={onQuizStarted} onSaved={onQuizSaved} />
 
           {selectionResult ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
@@ -599,6 +635,7 @@ export function AIPanel({
                     <button
                       className="lb-btn g"
                       type="button"
+                      disabled={busy}
                       onClick={() => setSuggestions((current) => current.filter((entry) => entry.key !== card.key))}
                     >
                       <Icon name="close" small />
@@ -611,6 +648,20 @@ export function AIPanel({
                   </div>
                 </div>
               ))}
+              {suggestions.length > 0 ? (
+                <div className="lb-sca">
+                  {suggestions.length > 1 ? (
+                    <button className="lb-btn g" type="button" disabled={busy} onClick={() => setSuggestions([])}>
+                      <Icon name="close" small />
+                      {t('chat.dismissAll')}
+                    </button>
+                  ) : null}
+                  <button className="lb-btn p" type="button" disabled={busy} onClick={() => void keepAllCards()}>
+                    <Icon name="check" small />
+                    {t('chat.acceptAll')}
+                  </button>
+                </div>
+              ) : null}
             </section>
           ) : null}
         </div>
