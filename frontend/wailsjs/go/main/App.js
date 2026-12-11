@@ -510,6 +510,18 @@ export function RestoreFromTrash(arg1) {
   return window['go']['main']['App']['RestoreFromTrash'](arg1);
 }
 
+export function RunningChat(arg1) {
+  return window['go']['main']['App']['RunningChat'](arg1);
+}
+
+export function RunningChatAction(arg1) {
+  return window['go']['main']['App']['RunningChatAction'](arg1);
+}
+
+export function RunningGeneralChat() {
+  return window['go']['main']['App']['RunningGeneralChat']();
+}
+
 export function SaveNoteSummary(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveNoteSummary'](arg1, arg2, arg3);
 }

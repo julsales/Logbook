@@ -321,9 +321,19 @@ func (s *Service) startSend(ctx context.Context, modelID, mode, message string, 
 		return "", err
 	}
 	// Register before the ID reaches the UI so a steer cannot miss this run.
-	s.runs.Begin(id, strings.TrimSpace(message))
+	s.runs.Begin(runKey, id, strings.TrimSpace(message))
 	idCh <- id
 	return id, nil
+}
+
+// runKey is the registry key of every general-chat reply: one runs at a time,
+// always in the current conversation (switching is refused meanwhile).
+const runKey = "general"
+
+// RunningReply returns the reply still being generated, or an empty Pending,
+// so the chat opened again shows it and Stop can cancel it.
+func (s *Service) RunningReply() steer.Pending {
+	return s.runs.Pending(runKey)
 }
 
 // NewConversation starts an empty conversation. Earlier conversations stay in
