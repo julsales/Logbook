@@ -27,7 +27,7 @@
 - Study actions live in the AI panel's Study tab rather than inside the Chat tab ([0068](../../docs/decisions/0068-a-note-keeps-multiple-summaries-and-study-and-chat-stay-separate-in-the-ai-panel.md)).
 - Study actions may be produced through native model tool calling or schema-constrained JSON, but both protocols feed one shared validator and preview flow.
 - Chat pre-prompts affect chat only.
-- Note chat and general chat follow the newest streamed content. Assistant Markdown uses the same body size as user messages, and general chat uses the wider column with a stable scroll gutter.
+- Note chat and general chat follow the newest streamed content. Before the first message, both chats center the prompt and message box vertically; once a message is sent (or a conversation with messages is opened), the message box moves to the bottom. Assistant replies sit directly on the page surface without an outer box or shadow, using the same body size as user messages, and the chat scrollbar stays visually hidden while keeping vertical scrolling active.
 - Sending while a reply is generating steers it in both chats. The in-flight completion is canceled. Its partial text is kept in the transcript with an `_(interrupted)_` marker. The next request carries the earlier request and the new message as instructions; the partial answer is model output, so it travels inside the delimited reference material, never in the instructions. Nothing is queued behind the canceled reply.
 
 ## General chat and retrieval

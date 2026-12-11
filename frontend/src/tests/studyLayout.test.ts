@@ -72,11 +72,15 @@ describe('Study, review and chat at a narrow window', () => {
     expect(rule('.lb-rq')).toMatch(/var\(--line\) var\(--note\)/);
   });
 
-  it('scrolls the chat messages in a wide column that keeps room for the scrollbar', () => {
+  it('scrolls the chat messages in a wide column with hidden scrollbar and borderless assistant replies', () => {
     expect(rule('.lb-chat')).toMatch(/max-width: 1200px/);
     const messages = rule('.lb-msgs');
     expect(messages).toMatch(/overflow: hidden auto/);
-    expect(messages).toMatch(/scrollbar-gutter: stable/);
+    const assistant = rule('.lb-m.a');
+    expect(assistant).toMatch(/background: transparent/);
+    expect(assistant).toMatch(/box-shadow: none/);
+    expect(rule('.lb-chat.empty .lb-composer')).toMatch(/margin: 0 auto auto/);
+    expect(rule('.chat-scrollbar')).toMatch(/scrollbar-width:\s*none/);
   });
 
   it('turns and slides the card only when motion is welcome', () => {

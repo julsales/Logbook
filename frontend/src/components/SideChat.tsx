@@ -250,10 +250,11 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
   if (!open) return null;
 
   const chatDisabledCopy = !ollamaReady ? <p className="lb-lbl">{translate('chat.localNotReady')}</p> : null;
+  const isEmpty = transcriptLoaded && messages.length === 0 && status === 'idle' && !errorText;
 
   return (
     <>
-      <div className="lb-pchat lb-arrive">
+      <div className={`lb-pchat lb-arrive${isEmpty ? ' empty' : ''}`}>
         {chatDisabledCopy}
 
         {errorText || stopError ? (
@@ -285,7 +286,10 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
               </div>
             </Loading>
           ) : messages.length === 0 ? (
-            <p className="lb-lbl">{t('chat.emptyNote')}</p>
+            <div className="lb-chat-hero">
+              <h2 className="lb-h2">{t('chat.emptyNoteHeading')}</h2>
+              <p className="lb-lbl">{t('chat.emptyNote')}</p>
+            </div>
           ) : (
             messages.map((message) => (
               <div key={message.id} className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`} data-role={message.role}>
@@ -303,7 +307,7 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
         </div>
       </div>
 
-      <div className="lb-pf">
+      <div className={`lb-pf${isEmpty ? ' empty' : ''}`}>
         <form
           className="lb-composer"
           onSubmit={(event) => {
