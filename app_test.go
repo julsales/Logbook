@@ -1568,3 +1568,43 @@ func TestTrashMethodsForwardToTheService(t *testing.T) {
 		t.Fatalf("EmptyTrash() = %d, %v", emptied, err)
 	}
 }
+
+// The trash purge runs in the background on the open workspace's database.
+// Closing or switching the workspace must wait for it: sql.DB.Close does not
+// wait for a query in flight, and that late connection, closing on its own,
+// locks the WAL file while the next opening runs its integrity check.
+func TestWorkspaceChangesWaitForTheBackgroundTrashPurge(t *testing.T) {
+	for _, change := range []struct {
+		name string
+		run  func(*App) error
+	}{
+		{"close", func(app *App) error { return app.CloseWorkspace() }},
+		{"reopen", func(app *App) error { _, err := app.OpenDefaultWorkspace(); return err }},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			app := newWorkspaceApp(t)
+			app.purges.Wait()
+			started, release := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			app.purgeExpired = func() (int, error) {
+				once.Do(func() { close(started) })
+				<-release
+				return 0, nil
+			}
+			app.purgeTrashInBackground()
+			<-started
+
+			done := make(chan error, 1)
+			go func() { done <- change.run(app) }()
+			select {
+			case err := <-done:
+				t.Fatalf("%s returned (err=%v) while the trash purge was still running", change.name, err)
+			case <-time.After(50 * time.Millisecond):
+			}
+			close(release)
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
