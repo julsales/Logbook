@@ -5,7 +5,24 @@ import {t} from '../i18n';
 
 type Status = 'idle' | 'starting' | 'generating' | 'stopping';
 type Terminal = {kind: 'done' | 'error' | 'operation'; message?: string};
-type Outcome = Terminal & {current: boolean; stopped: boolean};
+export type Outcome = Terminal & {current: boolean; stopped: boolean};
+/** Adopts a reply the backend is still generating; false when it is not shown as generating. */
+export type Adopt = (jobId: string, onTerminal: (outcome: Outcome) => void) => boolean;
+/** A reply the backend is still generating: its job and the question that asked for it. */
+export type RunningReply = {jobId: string; message: string};
+
+/** Asks the backend which reply is still generating; none when it cannot tell. */
+export async function lookupRunningReply(
+  lookup: () => Promise<{jobId?: string; message?: string} | null | undefined>,
+): Promise<RunningReply> {
+  try {
+    const pending = await lookup();
+    return {jobId: String(pending?.jobId ?? ''), message: String(pending?.message ?? '')};
+  } catch {
+    return {jobId: '', message: ''};
+  }
+}
+
 type Run = {
   jobId: string; previousJobId: string; stopping: boolean; done: boolean;
   abandoned: boolean; cancelSent: boolean;
@@ -18,6 +35,10 @@ type Run = {
 export function useChatGeneration(scope: string) {
   const current = useRef<Run | null>(null);
   const runs = useRef(new Map<string, Run>());
+  // Bumped when the scope changes, so a lookup started for another chat is ignored.
+  const generation = useRef(0);
+  // Terminals no run owned, seen while a resume looked its job up.
+  const watches = useRef(new Set<Map<string, Terminal>>());
   const [status, setStatus] = useState<Status>('idle');
   const [error, setError] = useState('');
 
@@ -79,17 +100,47 @@ export function useChatGeneration(scope: string) {
     return isCurrent;
   }, []);
 
+  const record = useCallback((jobId: string, terminal: Terminal) => {
+    for (const seen of watches.current) seen.set(jobId, terminal);
+  }, []);
+
   const finish = useCallback((jobId: string, terminal: Terminal) => {
     // Synchronous Send can emit id-less events. UI Start/Steer always returns
     // a job id, so those events cannot safely identify any UI-owned run.
     if (!jobId) return;
     const run = runs.current.get(jobId);
     if (run) {complete(run, terminal); return;}
+    record(jobId, terminal);
     const pending = current.current;
     if (pending && !pending.jobId && terminal.kind !== 'operation') {
       pending.early.set(jobId, terminal);
     }
-  }, [complete]);
+  }, [complete, record]);
+
+  // A chat opened again resumes the reply its backend is still generating
+  // (leaving does not stop it). Call resume before looking the job up and
+  // adopt it once the transcript is shown: a reply that ended in between goes
+  // to onTerminal instead of showing as generating.
+  const resume = useCallback((): Adopt => {
+    const lookup = generation.current;
+    const seen = new Map<string, Terminal>();
+    watches.current.add(seen);
+    return (jobId, onTerminal) => {
+      watches.current.delete(seen);
+      if (lookup !== generation.current || !jobId || current.current || runs.current.has(jobId)) return false;
+      const terminal = seen.get(jobId);
+      if (terminal) {onTerminal({...terminal, current: true, stopped: false}); return false;}
+      const run: Run = {
+        jobId, previousJobId: '', stopping: false, done: false, abandoned: false, cancelSent: false,
+        early: new Map(), onTerminal,
+      };
+      current.current = run;
+      runs.current.set(jobId, run);
+      setError('');
+      setStatus('generating');
+      return true;
+    };
+  }, []);
 
   const idle = useCallback(() => current.current === null, []);
   const stop = useCallback(() => {
@@ -116,6 +167,8 @@ export function useChatGeneration(scope: string) {
       }
       current.current = null;
       runs.current.clear();
+      generation.current += 1;
+      watches.current.clear();
     };
   }, [scope, cancel]);
 
@@ -124,7 +177,11 @@ export function useChatGeneration(scope: string) {
     // chat-specific early terminals; operation events require a known owner.
     const jobId = String(event.jobId ?? event.JobID ?? '');
     if (runs.current.has(jobId)) finish(jobId, {kind: 'operation'});
-  }), [finish]);
+    else if (jobId) record(jobId, {kind: 'operation'});
+  }), [finish, record]);
 
-  return {status, error, begin, started, failed, finish, stop, idle, blocked: status === 'starting' || status === 'stopping'};
+  return {
+    status, error, begin, started, failed, finish, stop, idle, resume,
+    blocked: status === 'starting' || status === 'stopping',
+  };
 }

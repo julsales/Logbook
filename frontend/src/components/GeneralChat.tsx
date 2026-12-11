@@ -5,6 +5,7 @@ import {
   ListGeneralChats,
   NewGeneralChat,
   OpenGeneralChat,
+  RunningGeneralChat,
   SelectedChatModel,
   StartGeneralChat,
   SteerGeneralChat,
@@ -21,7 +22,8 @@ import {MarkdownView} from './MarkdownView';
 import {KnowledgeIndexStatus} from './KnowledgeIndexStatus';
 import {ModelPicker} from './ModelPicker';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
-import {useChatGeneration} from './useChatGeneration';
+import {lookupRunningReply, useChatGeneration} from './useChatGeneration';
+import type {Outcome} from './useChatGeneration';
 import {ChatModeMenu} from './ChatModeMenu';
 import {t as translate, useT} from '../i18n';
 import {chatModeOptions} from './chatModes';
@@ -95,7 +97,18 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   /** False while the messages of the open conversation are being read. */
   const [transcriptLoaded, setTranscriptLoaded] = useState(false);
-  const {status, error: stopError, blocked, begin, started, failed, finish, stop, idle} = useChatGeneration('general');
+  const {
+    status,
+    error: stopError,
+    blocked,
+    begin,
+    started,
+    failed,
+    finish,
+    stop,
+    idle,
+    resume,
+  } = useChatGeneration('general');
   const pendingSeqRef = useRef(0);
   const loadEpochRef = useRef(0);
   const {ref: messagesContainerRef, onScroll: onMessagesScroll, followNext} = useStickToBottom(messages);
@@ -134,6 +147,30 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     }
   }, []);
 
+  /** What a reply's end does to the question it answers. */
+  const replyOutcome = useCallback(
+    (pendingUserId: number, text: string, refreshHistory: boolean) => (outcome: Outcome) => {
+      if (outcome.stopped && outcome.kind !== 'done') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) {
+          setInput((current) => current || text);
+          setNotice(translate('chat.replyStopped'));
+        }
+        return;
+      }
+      if (outcome.kind === 'error') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
+      }
+      // Token events are unordered, so show the persisted transcript once a reply ends.
+      if (outcome.kind === 'done' && outcome.current) {
+        void loadMessages();
+        if (refreshHistory) void loadConversations();
+      }
+    },
+    [loadConversations, loadMessages, removePendingUserMessage],
+  );
+
   useEffect(() => {
     let active = true;
     void Promise.resolve(SelectedChatModel())
@@ -141,12 +178,23 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         if (active && model) setModelID(model);
       })
       .catch(() => {});
-    void loadMessages();
+    // Leaving the chat does not stop its reply: show the one still generating.
+    const adopt = resume();
+    void (async () => {
+      const running = await lookupRunningReply(() => RunningGeneralChat());
+      if (!active) return;
+      await loadMessages();
+      if (!active) return;
+      const pendingUserId = -++pendingSeqRef.current;
+      if (adopt(running.jobId, replyOutcome(pendingUserId, running.message, false)) && running.message) {
+        setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: running.message}]);
+      }
+    })();
     return () => {
       active = false;
       loadEpochRef.current += 1;
     };
-  }, [loadMessages]);
+  }, [loadMessages, resume, replyOutcome]);
 
   useEffect(() => {
     function onChanged(event: Event) {
@@ -211,25 +259,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     const text = input.trim();
     if (!text || !ollamaReady || transcriptFailed) return;
     const pendingUserId = -++pendingSeqRef.current;
-    const run = begin((outcome) => {
-      if (outcome.stopped && outcome.kind !== 'done') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) {
-          setInput((current) => current || text);
-          setNotice(translate('chat.replyStopped'));
-        }
-        return;
-      }
-      if (outcome.kind === 'error') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
-      }
-      // Token events are unordered, so show the persisted transcript once a reply ends.
-      if (outcome.kind === 'done' && outcome.current) {
-        void loadMessages();
-        if (historyOpen) void loadConversations();
-      }
-    });
+    const run = begin(replyOutcome(pendingUserId, text, historyOpen));
     if (!run) return;
     const steerJob = run.previousJobId;
     followNext();

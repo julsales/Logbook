@@ -43,7 +43,7 @@ func TestInterrupt_cancelsRunWaitsForEndAndCarriesPartial(t *testing.T) {
 	t.Parallel()
 
 	var registry Registry
-	run := registry.Begin("job", "Explain mitochondria.")
+	run := registry.Begin("note", "job", "Explain mitochondria.")
 	ctx, cancel := run.Context(context.Background())
 	defer cancel()
 	ended := make(chan struct{})
@@ -90,7 +90,7 @@ func TestComplete_fallsBackToPlainCompleter(t *testing.T) {
 	t.Parallel()
 
 	var registry Registry
-	run := registry.Begin("job", "q")
+	run := registry.Begin("note", "job", "q")
 	reply, err := Complete(context.Background(), plainCompleter{}, run, "m", "i", "d")
 	if err != nil || reply != "plain" {
 		t.Fatalf("Complete() = %q, %v", reply, err)
@@ -123,7 +123,7 @@ func TestInterrupt_beforeRequestStartsCancelsItsContext(t *testing.T) {
 	t.Parallel()
 
 	var registry Registry
-	run := registry.Begin("job", "Explain mitochondria.")
+	run := registry.Begin("note", "job", "Explain mitochondria.")
 	interrupted := make(chan Continuation, 1)
 	go func() {
 		cont, _ := registry.Interrupt("job", "Focus on ATP.")
@@ -150,6 +150,45 @@ func TestContinuationDocument_withoutPartialKeepsDocument(t *testing.T) {
 	if got := (Continuation{Instruction: "x"}).Document("Note body."); got != "Note body." {
 		t.Fatalf("Document() = %q", got)
 	}
+}
+
+func TestPending_returnsTheLatestRunOfTheKeyUntilItEnds(t *testing.T) {
+	t.Parallel()
+
+	var registry Registry
+	if got := registry.Pending("note-1"); got != (Pending{}) {
+		t.Fatalf("Pending() with no run = %+v, want empty", got)
+	}
+	registry.Begin("note-1", "job-a", "Explain mitochondria.")
+	registry.Begin("note-2", "job-other", "Elsewhere.")
+	registry.Begin("note-1", "job-b", "Focus on ATP.")
+	if got := registry.Pending("note-1"); got != (Pending{JobID: "job-b", Message: "Focus on ATP."}) {
+		t.Fatalf("Pending() = %+v, want the latest run of the key", got)
+	}
+	registry.End("job-b")
+	if got := registry.Pending("note-1"); got.JobID != "job-a" {
+		t.Fatalf("Pending() after the latest ended = %+v, want job-a", got)
+	}
+	registry.End("job-a")
+	if got := registry.Pending("note-1"); got != (Pending{}) {
+		t.Fatalf("Pending() after every run ended = %+v, want empty", got)
+	}
+	if got := registry.Pending("note-2"); got.JobID != "job-other" {
+		t.Fatalf("Pending(note-2) = %+v, want its own run", got)
+	}
+}
+
+func TestPending_skipsASteeredRun(t *testing.T) {
+	t.Parallel()
+
+	var registry Registry
+	run := registry.Begin("note", "job", "Explain mitochondria.")
+	go registry.Interrupt("job", "Focus on ATP.")
+	waitUntil(t, run.Steered)
+	if got := registry.Pending("note"); got != (Pending{}) {
+		t.Fatalf("Pending() of a steered run = %+v, want empty", got)
+	}
+	registry.End("job")
 }
 
 func waitUntil(t *testing.T, cond func() bool) {

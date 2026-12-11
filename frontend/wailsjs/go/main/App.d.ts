@@ -20,6 +20,7 @@ import {review} from '../models';
 import {generalchat} from '../models';
 import {trash} from '../models';
 import {quizgen} from '../models';
+import {steer} from '../models';
 import {socratic} from '../models';
 import {studystats} from '../models';
 
@@ -268,6 +269,12 @@ export function ReorderQuizItems(arg1:number,arg2:Array<number>):Promise<void>;
 export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
 export function RestoreFromTrash(arg1:Array<number>):Promise<Array<trash.Restored>>;
+
+export function RunningChat(arg1:number):Promise<steer.Pending>;
+
+export function RunningChatAction(arg1:number):Promise<string>;
+
+export function RunningGeneralChat():Promise<steer.Pending>;
 
 export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
 

@@ -5,6 +5,8 @@ import {
   ConfirmChatStudyFlashcards,
   DismissChatStudyProposal,
   ListChatMessages,
+  RunningChat,
+  RunningChatAction,
   ProposeChatAction,
   SelectedChatModel,
   StartChatAction,
@@ -26,7 +28,8 @@ import {useAnyQuizGeneration} from './quiz/quizGeneration';
 import {Icon} from './ui/Icon';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {Loading, Skeleton} from './ui/Skeleton';
-import {useChatGeneration} from './useChatGeneration';
+import {lookupRunningReply, useChatGeneration} from './useChatGeneration';
+import type {Outcome} from './useChatGeneration';
 
 type ChatMessage = {
   id: number;
@@ -159,6 +162,7 @@ export function SideChat({
     failed,
     finish,
     stop,
+    resume,
   } = useChatGeneration(`${noteId}:${open}`);
   const [proposal, setProposal] = useState<ProposalState | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
@@ -195,6 +199,41 @@ export function SideChat({
     }
   }, [noteId, open]);
 
+  /** What a reply's end does to the question it answers, asked in sentFor's chat. */
+  const replyOutcome = useCallback(
+    (pendingUserId: number, text: string, sentFor: number) => (outcome: Outcome) => {
+      if (outcome.stopped && outcome.kind !== 'done') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) {
+          setInput((current) => current || text);
+          setNotice(translate('chat.replyStopped'));
+        }
+        return;
+      }
+      if (outcome.kind === 'error') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
+      }
+      // Token events are unordered, so show the persisted transcript once a reply ends.
+      if (outcome.kind === 'done' && outcome.current && noteIdRef.current === sentFor) void loadMessages();
+    },
+    [loadMessages, removePendingUserMessage],
+  );
+
+  /** Follows a study-tool job until its chat:action event arrives (or has arrived). */
+  const followAction = useCallback((jobID: string) => {
+    actionJobRef.current = jobID;
+    const outcome = actionOutcomeRef.current.get(jobID);
+    if (!outcome) return;
+    actionOutcomeRef.current.delete(jobID);
+    actionJobRef.current = '';
+    setActionBusy(false);
+    setActionStatus('');
+    if (outcome.error)
+      setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || translate('chat.chatActionFailed'));
+    else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
+  }, []);
+
   useEffect(() => {
     actionRequestRef.current += 1;
     actionJobRef.current = '';
@@ -209,17 +248,38 @@ export function SideChat({
     setActionStatus('');
     if (!open) return;
     let active = true;
+    const actionRequest = actionRequestRef.current;
     void SelectedChatModel()
       .then((model) => {
         if (active && model) setModelID(model);
       })
       .catch(() => {});
-    void loadMessages();
+    // Leaving the chat does not stop its reply or study tool: show the ones
+    // still running for this note.
+    const adopt = resume();
+    void (async () => {
+      const running = await lookupRunningReply(() => RunningChat(noteId));
+      if (!active) return;
+      await loadMessages();
+      if (!active) return;
+      const pendingUserId = -++pendingSeqRef.current;
+      if (adopt(running.jobId, replyOutcome(pendingUserId, running.message, noteId)) && running.message) {
+        setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: running.message}]);
+      }
+    })();
+    void Promise.resolve(RunningChatAction(noteId))
+      .then((jobID) => {
+        if (!active || !jobID || actionRequestRef.current !== actionRequest || actionJobRef.current) return;
+        setActionBusy(true);
+        setActionStatus(translate('chat.generatingFlashcards'));
+        followAction(String(jobID));
+      })
+      .catch(() => {});
     return () => {
       active = false;
       loadEpochRef.current += 1;
     };
-  }, [loadMessages, open, noteId]);
+  }, [loadMessages, open, noteId, resume, replyOutcome, followAction]);
 
   useEffect(() => {
     function onChanged(event: Event) {
@@ -362,22 +422,7 @@ export function SideChat({
     }
     const pendingUserId = -++pendingSeqRef.current;
     const sentFor = noteId;
-    const run = begin((outcome) => {
-      if (outcome.stopped && outcome.kind !== 'done') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) {
-          setInput((current) => current || text);
-          setNotice(translate('chat.replyStopped'));
-        }
-        return;
-      }
-      if (outcome.kind === 'error') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
-      }
-      // Token events are unordered, so show the persisted transcript once a reply ends.
-      if (outcome.kind === 'done' && outcome.current && noteIdRef.current === sentFor) void loadMessages();
-    });
+    const run = begin(replyOutcome(pendingUserId, text, sentFor));
     if (!run) return;
     onSent?.();
     followNext();
@@ -412,22 +457,13 @@ export function SideChat({
     setErrorText('');
     setActionBusy(true);
     setActionStatus(translate('chat.generatingFlashcards'));
-    const request = actionRequestRef.current;
+    // A new request: a running draft looked up on opening is no longer adopted.
+    const request = ++actionRequestRef.current;
     try {
       const jobID = String((await StartChatAction(noteId, modelID, 'draft_flashcards', draftSource)) ?? '');
       if (actionRequestRef.current !== request) return;
       if (!jobID) throw new Error(translate('chat.draftFlashcardsFailed'));
-      actionJobRef.current = jobID;
-      const outcome = actionOutcomeRef.current.get(jobID);
-      if (outcome) {
-        actionOutcomeRef.current.delete(jobID);
-        actionJobRef.current = '';
-        setActionBusy(false);
-        setActionStatus('');
-        if (outcome.error)
-          setErrorText(String(outcome.message ?? outcome.Message ?? '').trim() || translate('chat.chatActionFailed'));
-        else setProposal(normalizeProposal(outcome.proposal ?? outcome.Proposal ?? outcome));
-      }
+      followAction(jobID);
     } catch (err) {
       if (actionRequestRef.current === request) {
         actionJobRef.current = '';
