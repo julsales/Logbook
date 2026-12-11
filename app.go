@@ -163,6 +163,8 @@ func newApp(logger *slog.Logger) *App {
 	})
 	chatService.SetContextWindow(contextWindow.TokensFor)
 	generalChatService.SetContextWindow(contextWindow.TokensFor)
+	chatService.SetSummaryModel(app.summaryModelFor)
+	generalChatService.SetSummaryModel(app.summaryModelFor)
 	ragSync.SetEmit(app.emitEvent)
 	// Any start that reuses an outdated system Ollama (startup or a later
 	// model download) tells the UI, once per version.

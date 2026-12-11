@@ -9,21 +9,24 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/chatmemory"
+	"logbook/internal/ml/socratic"
 	"logbook/internal/notes"
 	"logbook/internal/testing/dbtest"
 )
 
 // memoryCompleter answers summary calls and reply calls separately.
 type memoryCompleter struct {
-	summary    string
-	summaryErr error
-	summaries  []ai.Conversation
-	lastReply  ai.Conversation
+	summary       string
+	summaryErr    error
+	summaries     []ai.Conversation
+	summaryModels []string
+	lastReply     ai.Conversation
 }
 
-func (c *memoryCompleter) Converse(_ context.Context, _ string, conv ai.Conversation, onDelta func(string)) (string, error) {
+func (c *memoryCompleter) Converse(_ context.Context, modelID string, conv ai.Conversation, onDelta func(string)) (string, error) {
 	if conv.System == chatmemory.SummarizerSystem {
 		c.summaries = append(c.summaries, conv)
+		c.summaryModels = append(c.summaryModels, modelID)
 		if onDelta != nil {
 			return "", errors.New("summary calls must not stream into the reply")
 		}
@@ -206,5 +209,35 @@ func TestSend_largeNoteDoesNotTriggerCompaction(t *testing.T) {
 	sendNote(t, service, note.ID, 1, 11)
 	if len(completer.summaries) != 0 {
 		t.Fatalf("summary calls = %d with a large note, want 0", len(completer.summaries))
+	}
+}
+
+func TestSend_noteChatCompactionUsesSummaryModelAndAppliesSocraticRepeatPenalty(t *testing.T) {
+	if err := ai.AllowModel(socratic.ModelID); err != nil {
+		t.Fatalf("AllowModel(socratic) = %v", err)
+	}
+	completer := &memoryCompleter{summary: "- Resumo da conversa."}
+	noteService, service, _ := newMemoryService(t, completer)
+	service.SetSummaryModel(func(modelID string) string {
+		if socratic.IsModel(modelID) {
+			return "gemma3:4b"
+		}
+		return modelID
+	})
+	note, err := noteService.Create("A", "Note A.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+
+	for i := 1; i <= 12; i++ {
+		if _, err := service.Send(context.Background(), note.ID, socratic.ModelID, ModeSocratic, fmt.Sprintf("m%d", i), ""); err != nil {
+			t.Fatalf("Send(m%d) error = %v", i, err)
+		}
+	}
+	if len(completer.summaryModels) != 1 || completer.summaryModels[0] != "gemma3:4b" {
+		t.Fatalf("summary models = %v, want [gemma3:4b]", completer.summaryModels)
+	}
+	if completer.lastReply.RepeatPenalty != socratic.RepeatPenalty {
+		t.Fatalf("RepeatPenalty = %v, want %v", completer.lastReply.RepeatPenalty, socratic.RepeatPenalty)
 	}
 }

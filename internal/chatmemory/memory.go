@@ -95,7 +95,7 @@ func (m Memory) Recall(ctx context.Context, store Store, modelID string, context
 	limits := LimitsFor(contextTokens)
 	lastReply := latestReply(messages)
 	summary := state.Summary
-	if needsCompaction(messages, limits) {
+	if needsCompaction(messages, limits) && strings.TrimSpace(modelID) != "" {
 		older := messages[:len(messages)-verbatimTail(messages, limits)]
 		if updated, ok := m.summarize(ctx, store, modelID, state, older); ok {
 			summary = updated

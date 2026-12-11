@@ -40,7 +40,8 @@ type ollamaChatRequest struct {
 }
 
 type ollamaChatOptions struct {
-	NumCtx int `json:"num_ctx"`
+	NumCtx        int     `json:"num_ctx"`
+	RepeatPenalty float64 `json:"repeat_penalty,omitempty"`
 }
 
 type ollamaChatChunk struct {

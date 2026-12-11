@@ -10,6 +10,7 @@ import (
 	"logbook/internal/ai"
 	"logbook/internal/chatmemory"
 	"logbook/internal/flashcards"
+	"logbook/internal/ml/socratic"
 	"logbook/internal/notes"
 	"logbook/internal/quizzes"
 	"logbook/internal/steer"
@@ -44,6 +45,10 @@ type Service struct {
 	// contextWindow returns the num_ctx the completer sends for a model, so
 	// history can grow with it. nil means ai.MinContextTokens.
 	contextWindow func(modelID string) int
+	// summaryModel returns which model compacts long chat history when a turn
+	// runs on modelID (e.g. using the general chat model instead of a
+	// fine-tuned Socratic model). nil uses modelID.
+	summaryModel func(modelID string) string
 }
 
 func NewService(workspaces workspaceProvider, noteService *notes.Service, completer Completer, logger *slog.Logger) *Service {
@@ -74,6 +79,18 @@ func (s *Service) contextTokens(modelID string) int {
 		return ai.MinContextTokens
 	}
 	return s.contextWindow(modelID)
+}
+
+// SetSummaryModel chooses which model compacts chat history for a turn on modelID.
+func (s *Service) SetSummaryModel(fn func(modelID string) string) {
+	s.summaryModel = fn
+}
+
+func (s *Service) summaryModelFor(modelID string) string {
+	if s.summaryModel == nil {
+		return modelID
+	}
+	return s.summaryModel(modelID)
 }
 
 func (s *Service) failSend(modelID string, noteID int64, jobID string, err error) (Message, error) {
@@ -157,18 +174,19 @@ func (s *Service) send(ctx context.Context, noteID int64, modelID, mode, message
 	// only this note's chat messages make up history and count toward
 	// compaction.
 	memory := chatmemory.Memory{Completer: s.completer, Logger: s.logger, Name: "chat"}
-	recall, err := memory.Recall(ctx, noteThread{db: current.DB(), noteID: noteID}, modelID, s.contextTokens(modelID))
+	recall, err := memory.Recall(ctx, noteThread{db: current.DB(), noteID: noteID}, s.summaryModelFor(modelID), s.contextTokens(modelID))
 	if err != nil {
 		return s.failSend(modelID, noteID, jobID, err)
 	}
 
 	reply, err := s.completer.Converse(ctx, modelID, ai.Conversation{
-		History:     recall.History,
-		System:      system,
-		Preferences: strings.TrimSpace(preprompt),
-		Summary:     recall.Summary,
-		Document:    cont.Document(chatCtx.Document),
-		Message:     prompt,
+		History:       recall.History,
+		System:        system,
+		Preferences:   strings.TrimSpace(preprompt),
+		Summary:       recall.Summary,
+		Document:      cont.Document(chatCtx.Document),
+		Message:       prompt,
+		RepeatPenalty: socratic.RepeatPenaltyFor(modelID),
 	}, run.OnDelta())
 	if run.Steered() {
 		reply, err = steer.Superseded(run.Partial()), nil

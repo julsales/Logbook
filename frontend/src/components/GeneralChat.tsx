@@ -78,6 +78,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
   const [mode, setMode] = useState<ChatMode>('ask');
   const [input, setInput] = useState('');
   const [modelID, setModelID] = useState('gemma3:4b');
+  const [activeModelID, setActiveModelID] = useState('');
   const [errorText, setErrorText] = useState('');
   const [notice, setNotice] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -240,9 +241,11 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     setTranscriptLoaded(true);
     setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: text}]);
     try {
+      const sendModel = activeModelID || modelID;
       const jobId = String(
-        (await (steerJob ? SteerGeneralChat(steerJob, modelID, mode, text) : StartGeneralChat(modelID, mode, text))) ??
-          '',
+        (await (steerJob
+          ? SteerGeneralChat(steerJob, sendModel, mode, text)
+          : StartGeneralChat(sendModel, mode, text))) ?? '',
       );
       started(run, jobId);
     } catch (err) {
@@ -486,7 +489,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         </div>
         <div className="lb-cbar">
           <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
-          <ModelPicker mode={mode} />
+          <ModelPicker mode={mode} onModelChange={setActiveModelID} />
         </div>
       </form>
       {dialog}
