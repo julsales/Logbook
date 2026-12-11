@@ -147,6 +147,7 @@
   }
   .lb-qel .lb-qzt b {
     font-weight: 400;
+    white-space: pre-line;
   }
   .lb-qadd {
     width: 100%;
@@ -255,6 +256,9 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
+  .lb-qpv li > span:first-child {
+    white-space: pre-line;
+  }
   .lb-pwork .lb-btn {
     height: 36px;
     margin-left: auto;
@@ -313,6 +317,7 @@
     margin: 0;
     font: 500 32px/1.35 var(--note);
     overflow-wrap: break-word;
+    white-space: pre-line;
   }
   /* A long question is written smaller, as a long flashcard is. */
   .lb-qq.long {

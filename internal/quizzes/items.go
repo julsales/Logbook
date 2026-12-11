@@ -11,7 +11,7 @@ import (
 const (
 	MinAlternatives     = 2
 	MaxAlternatives     = 5
-	MaxPromptRunes      = 2000
+	MaxPromptRunes      = 3000
 	MaxAlternativeRunes = 500
 	MaxAnswerRunes      = 500
 	MaxExplanationRunes = 2000

@@ -103,7 +103,7 @@ export type QuizItemErrors = {
 
 export const MIN_ALTERNATIVES = 2;
 export const MAX_ALTERNATIVES = 5;
-const MAX_PROMPT = 2000;
+const MAX_PROMPT = 3000;
 const MAX_SHORT = 500;
 const MAX_EXPLANATION = 2000;
 

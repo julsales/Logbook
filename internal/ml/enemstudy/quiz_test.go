@@ -209,3 +209,44 @@ func TestENEMQuizDropsRepeatedQuestionsAcrossBaseQuestions(t *testing.T) {
 		t.Fatalf("draft items = %+v, want repeated question kept once", done.Draft.Items)
 	}
 }
+
+func TestENEMQuizPreservesBaseTextAboveGeneratedCommand(t *testing.T) {
+	baseText := "Três décadas — de 1884 a 1914 — separam a corrida imperialista na África da Primeira Guerra Mundial. ARENDT, H. As origens do totalitarismo, 2012."
+	origCommand := "O processo histórico citado contribuiu para a eclosão da guerra na medida em que"
+	enemBase := enem.Question{
+		ID:           "2014-23",
+		Year:         2014,
+		Number:       23,
+		Area:         enem.AreaHumanas,
+		Stem:         baseText + "\n" + origCommand,
+		Alternatives: []string{"acirrou disputas territoriais", "extinguiu alianças", "reduziu exércitos", "unificou moedas", "impediu o comércio"},
+		AnswerKey:    "A",
+	}
+	reply := `[{"pergunta":"` + origCommand + `","alternativas":["A","B","C","D","E"],"correta":"A"},{"pergunta":"Considerando o fragmento, qual característica marcou a transição entre os séculos XIX e XX?","alternativas":["A corrida imperialista sobre a África e a Ásia","A dissolução imediata das potências europeias","O fim definitivo das disputas coloniais","A criação de um governo único mundial","A ausência de movimentos nacionalistas"],"correta":"A"},{"pergunta":"De acordo com o texto, qual evento encerra o período de 1884 a 1914?","alternativas":["A Revolução Industrial","A Primeira Guerra Mundial","A Guerra Fria","A Independência do Brasil","A Queda do Muro de Berlim"],"correta":"B"}]`
+
+	h := newPayloadHarness(t, reply, scoredFilter{0.05, 0.2, 0.8})
+	if _, err := h.fixture.DB().Exec(`INSERT INTO enem_questions (id, year, number, area, stem, alternatives_json, answer_key) VALUES (?, ?, ?, ?, ?, '[]', ?)`,
+		enemBase.ID, enemBase.Year, enemBase.Number, enemBase.Area, enemBase.Stem, enemBase.AnswerKey); err != nil {
+		t.Fatalf("insert enem base: %v", err)
+	}
+	h.service.dataset = fakeDataset{hits: []enem.Hit{{Question: enemBase, Score: 0.9}}}
+
+	if _, err := h.service.StartQuizGeneration(h.noteID, "gemma3:4b"); err != nil {
+		t.Fatalf("StartQuizGeneration() error = %v", err)
+	}
+	if err := h.jobs.wait(t); err != nil {
+		t.Fatalf("job error = %v", err)
+	}
+	done := h.payloads[0].(quizgen.GenerationDone)
+	if len(done.Draft.Items) != 1 {
+		t.Fatalf("draft items = %+v, want 1 item", done.Draft.Items)
+	}
+	item := done.Draft.Items[0]
+	wantPrompt := baseText + "\n\nConsiderando o fragmento, qual característica marcou a transição entre os séculos XIX e XX?"
+	if item.Prompt != wantPrompt {
+		t.Fatalf("prompt = %q, want %q", item.Prompt, wantPrompt)
+	}
+	if item.Origin != quizzes.OriginGenerated {
+		t.Fatalf("origin = %q, want %q", item.Origin, quizzes.OriginGenerated)
+	}
+}
