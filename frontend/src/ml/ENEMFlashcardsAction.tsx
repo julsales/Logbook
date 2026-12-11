@@ -106,19 +106,35 @@ export function ENEMFlashcardsAction({noteId, refreshKey, onCreated, onError}: E
           {pending.map((question) => (
             <li className="border-b border-[var(--border)] py-2 last:border-b-0" key={question.id}>
               <label className="flex cursor-pointer items-start gap-2 text-[0.8125rem]">
-                <input className="mt-1" type="checkbox" checked={chosen.has(question.id)} onChange={() => toggle(question.id)} />
+                <input
+                  className="mt-1"
+                  type="checkbox"
+                  checked={chosen.has(question.id)}
+                  onChange={() => toggle(question.id)}
+                />
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[var(--text)]">{question.question}</span>
                   <span className="text-[var(--text-secondary)]">{question.answer}</span>
-                  <span className="text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">{t('ml.enemArea', {area: areaLabel(question.area)})}</span>
+                  <span className="text-[0.625rem] font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
+                    {t('ml.enemArea', {area: areaLabel(question.area)})}
+                  </span>
                 </span>
               </label>
             </li>
           ))}
         </ul>
         <div className="flex justify-end gap-2">
-          <button className={secondaryButton} type="button" onClick={() => setOpen(false)}>{t('ml.cancel')}</button>
-          <button className={primaryButton} type="button" disabled={saving || chosen.size === 0} onClick={() => { void confirm(); }}>
+          <button className={secondaryButton} type="button" onClick={() => setOpen(false)}>
+            {t('ml.cancel')}
+          </button>
+          <button
+            className={primaryButton}
+            type="button"
+            disabled={saving || chosen.size === 0}
+            onClick={() => {
+              void confirm();
+            }}
+          >
             {saving ? t('ml.creating') : t('ml.createFlashcards', {count: chosen.size})}
           </button>
         </div>

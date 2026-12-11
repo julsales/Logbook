@@ -36,7 +36,10 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ConfirmChatFlashcards: mocks.confirmChatFlashcards,
   GetRAGStatus: mocks.getRAGStatus,
   ListChatMessages: mocks.listChatMessages,
+  RunningChat: vi.fn(async () => ({jobId: '', message: ''})),
+  RunningChatAction: vi.fn(async () => ''),
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
+  RunningGeneralChat: vi.fn(async () => ({jobId: '', message: ''})),
   NewGeneralChat: mocks.newGeneralChat,
   ListGeneralChats: mocks.listGeneralChats,
   OpenGeneralChat: mocks.openGeneralChat,
@@ -798,5 +801,18 @@ describe('GeneralChat width and scroll styling', () => {
     render(<GeneralChat ollamaReady />);
 
     expect(await screen.findByLabelText('General chat messages')).toHaveClass('lb-msgs', 'chat-scrollbar');
+  });
+
+  it('centers the composer when empty and moves it to the bottom once a message is sent', async () => {
+    const user = userEvent.setup();
+    render(<GeneralChat ollamaReady />);
+
+    const page = await screen.findByTestId('general-chat-page');
+    await waitFor(() => expect(page).toHaveClass('lb-chat', 'empty'));
+    expect(screen.getByRole('heading', {name: 'Where should we begin?'})).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('General chat message'), 'Hello{Enter}');
+
+    await waitFor(() => expect(page).not.toHaveClass('empty'));
   });
 });

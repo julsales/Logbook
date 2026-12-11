@@ -12,6 +12,7 @@ import (
 
 	"logbook/internal/ai"
 	"logbook/internal/chatmemory"
+	"logbook/internal/ml/socratic"
 	"logbook/internal/rag"
 	"logbook/internal/steer"
 	"logbook/internal/workspace"
@@ -73,6 +74,10 @@ type Service struct {
 	// contextWindow returns the num_ctx the completer sends for a model, so
 	// history can grow with it. nil means ai.MinContextTokens.
 	contextWindow func(modelID string) int
+	// summaryModel chooses which model compacts long history when a turn runs
+	// on modelID (so specialized models like the Socratic model are never asked
+	// to write a memory summary). nil uses modelID.
+	summaryModel func(modelID string) string
 }
 
 func NewService(workspaces workspaceProvider, retriever Retriever, completer Completer, logger *slog.Logger) *Service {
@@ -102,6 +107,18 @@ func (s *Service) contextTokens(modelID string) int {
 		return ai.MinContextTokens
 	}
 	return s.contextWindow(modelID)
+}
+
+// SetSummaryModel chooses which model compacts chat history for a turn on modelID.
+func (s *Service) SetSummaryModel(fn func(modelID string) string) {
+	s.summaryModel = fn
+}
+
+func (s *Service) summaryModelFor(modelID string) string {
+	if s.summaryModel == nil {
+		return modelID
+	}
+	return s.summaryModel(modelID)
 }
 
 func (s *Service) Send(ctx context.Context, modelID, mode, message string) (Message, error) {
@@ -162,7 +179,7 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 	}
 
 	memory := chatmemory.Memory{Completer: s.completer, Logger: s.logger, Name: "general chat"}
-	recall, err := memory.Recall(ctx, repo, modelID, s.contextTokens(modelID))
+	recall, err := memory.Recall(ctx, repo, s.summaryModelFor(modelID), s.contextTokens(modelID))
 	if err != nil {
 		return s.failSend(jobID, "general chat send failed", err)
 	}
@@ -170,28 +187,46 @@ func (s *Service) send(ctx context.Context, jobID, modelID, mode, message string
 
 	// Small talk ("kkkk", "valeu") goes through retrieval and scores under
 	// minNoteScore, so it gets no notes; only a message without words
-	// (emoji or punctuation) is not searched at all.
+	// (emoji or punctuation) is not searched at all. Short follow-ups only
+	// expand with earlier turns when the previous reply actually cited notes,
+	// so uncited greetings ("oi" -> "Oi. Como você está hoje?" -> "io") do not
+	// inflate embedding scores into pulling unrelated notes.
 	var hits []rag.Hit
 	document := noWordsDocument
 	if hasWords(trimmed) {
-		hits, err = s.retrieveHits(ctx, retrievalQuery(trimmed, history, recall.LastReply))
-		if err != nil {
-			if s.logger != nil {
-				s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
+		hasCited := false
+		if recall.ThreadID > 0 {
+			hasCited, err = repo.lastAssistantHadCitations(recall.ThreadID)
+			if err != nil {
+				return s.failSend(jobID, "general chat retrieve failed", err)
 			}
-			return s.failSend(jobID, "general chat retrieve failed", err)
 		}
-		hits = fitNotes(relevantHits(hits), notesBudgetRunes)
+		expandFollowUp := hasCited || len([]rune(strings.TrimSpace(recall.LastReply))) >= shortFollowUpRunes
+		if expandFollowUp || wordCharCount(trimmed) >= 2 {
+			query := trimmed
+			if expandFollowUp {
+				query = retrievalQuery(trimmed, history, recall.LastReply)
+			}
+			hits, err = s.retrieveHits(ctx, query)
+			if err != nil {
+				if s.logger != nil {
+					s.logger.Error("general chat retrieve failed", "model", modelID, "err", err)
+				}
+				return s.failSend(jobID, "general chat retrieve failed", err)
+			}
+			hits = fitNotes(relevantHits(hits), notesBudgetRunes)
+		}
 		document = buildDocument(hits)
 	}
 
 	reply, err := s.completer.Converse(ctx, modelID, ai.Conversation{
-		History:     history,
-		System:      system,
-		Preferences: strings.TrimSpace(preprompt),
-		Summary:     recall.Summary,
-		Document:    cont.Document(document),
-		Message:     prompt,
+		History:       history,
+		System:        system,
+		Preferences:   strings.TrimSpace(preprompt),
+		Summary:       recall.Summary,
+		Document:      cont.Document(document),
+		Message:       prompt,
+		RepeatPenalty: socratic.RepeatPenaltyFor(modelID),
 	}, run.OnDelta())
 	if run.Steered() {
 		ctx = context.WithoutCancel(ctx)
@@ -286,9 +321,19 @@ func (s *Service) startSend(ctx context.Context, modelID, mode, message string, 
 		return "", err
 	}
 	// Register before the ID reaches the UI so a steer cannot miss this run.
-	s.runs.Begin(id, strings.TrimSpace(message))
+	s.runs.Begin(runKey, id, strings.TrimSpace(message))
 	idCh <- id
 	return id, nil
+}
+
+// runKey is the registry key of every general-chat reply: one runs at a time,
+// always in the current conversation (switching is refused meanwhile).
+const runKey = "general"
+
+// RunningReply returns the reply still being generated, or an empty Pending,
+// so the chat opened again shows it and Stop can cancel it.
+func (s *Service) RunningReply() steer.Pending {
+	return s.runs.Pending(runKey)
 }
 
 // NewConversation starts an empty conversation. Earlier conversations stay in
@@ -425,6 +470,18 @@ func tailRunes(text string, limit int) string {
 // hasWords reports whether the message has a letter or digit.
 func hasWords(message string) bool {
 	return strings.IndexFunc(message, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0
+}
+
+// wordCharCount counts letters and digits in message, so single-character
+// messages ("a") without a cited conversation do not run a standalone search.
+func wordCharCount(message string) int {
+	n := 0
+	for _, r := range message {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			n++
+		}
+	}
+	return n
 }
 
 // relevantHits keeps the hits at or above minNoteScore and within

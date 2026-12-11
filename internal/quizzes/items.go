@@ -4,13 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
 const (
 	MinAlternatives     = 2
 	MaxAlternatives     = 5
-	MaxPromptRunes      = 2000
+	MaxPromptRunes      = 3000
 	MaxAlternativeRunes = 500
 	MaxAnswerRunes      = 500
 	MaxExplanationRunes = 2000
@@ -40,6 +41,10 @@ func NormalizeItem(input ItemInput) (ItemInput, error) {
 		Prompt:      strings.TrimSpace(input.Prompt),
 		Explanation: strings.TrimSpace(input.Explanation),
 		Area:        strings.TrimSpace(input.Area),
+		Origin:      input.Origin,
+	}
+	if out.Origin != "" && out.Origin != OriginENEM && out.Origin != OriginGenerated {
+		return ItemInput{}, fmt.Errorf("unknown question origin %q", out.Origin)
 	}
 	if out.Prompt == "" {
 		return ItemInput{}, ErrEmptyPrompt
@@ -132,4 +137,29 @@ func normalizeTitle(title string) (string, error) {
 		return "", errors.New("quiz title is too long")
 	}
 	return title, nil
+}
+
+// promptKey is a question's text with case, spacing and punctuation
+// ignored, so a question repeated word for word has the same key.
+func promptKey(prompt string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range strings.ToLower(prompt) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if space && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			space = false
+			b.WriteRune(r)
+		default:
+			space = true
+		}
+	}
+	return b.String()
+}
+
+// SamePrompt reports whether two questions are the same word for word.
+func SamePrompt(a, b string) bool {
+	return promptKey(a) == promptKey(b)
 }

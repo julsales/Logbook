@@ -1,11 +1,10 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {
   CreateFlashcard,
-  DraftFlashcards,
   DraftNoteSummary,
   ExplainSelection,
-  GetNoteSummary,
   SaveNoteSummary,
+  SaveSelectionSummary,
   SelectedChatModel,
   SummarizeSelection,
 } from '../../wailsjs/go/main/App';
@@ -13,16 +12,27 @@ import {t as translate, useT} from '../i18n';
 import type {MessageKey} from '../i18n';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {aiErrorMessage} from '../lib/errors';
-import {parseFlashcardDrafts} from '../lib/flashcardDrafts';
-import type {FlashcardDraft} from '../lib/flashcardDrafts';
 import {normalizeNoteSummary} from '../lib/noteSummary';
+import {beginStudyAction, useStudyActionRunning} from '../lib/studyBusy';
 import {onWailsEvent} from '../lib/wailsEvents';
+import {
+  clearFlashcardGenerationError,
+  dismissFlashcardSuggestions,
+  dismissUnreadFlashcards,
+  removeFlashcardSuggestion,
+  startFlashcardGeneration,
+  useFlashcardGeneration,
+} from './flashcardGeneration';
+import type {CardSuggestion} from './flashcardGeneration';
 import {MarkdownView} from './MarkdownView';
 import {GenerateQuizDialog} from './quiz/GenerateQuizDialog';
 import {QuizSuggestion} from './quiz/QuizSuggestion';
 import type {QuizItemType} from '../lib/quiz';
-import {startQuizGeneration, useQuizGeneration} from './quiz/quizGeneration';
+import {startQuizGeneration, useAnyQuizGeneration} from './quiz/quizGeneration';
 import {SideChat} from './SideChat';
+import {MLBadge} from '../ml/MLBadge';
+import {useENEMModel} from '../ml/useENEMModel';
+import {useENEMQuizStart} from '../ml/useENEMQuizStart';
 import {Icon} from './ui/Icon';
 import {Skeleton, TypingDots} from './ui/Skeleton';
 
@@ -66,11 +76,10 @@ type SummaryDraft = {
 };
 
 type SelectionResult = {
+  kind: 'summarize' | 'explain';
   title: string;
   markdown: string;
 };
-
-type CardSuggestion = FlashcardDraft & {key: number};
 
 /** What the panel says while the model works, by phase; read when needed so it follows the language. */
 function phaseLabel(phase: string): string | undefined {
@@ -88,7 +97,7 @@ function message(err: unknown, fallback: string): string {
 }
 
 /**
- * The AI panel of a note, 340px over the sheet. Study holds what the model
+ * The AI panel of a note, 400px over the sheet. Study holds what the model
  * writes until the person decides: a summary is a draft until Save, and a
  * suggested flashcard becomes a card only with Keep, and a suggested quiz is
  * saved only with Start quiz. Chat is the note's chat.
@@ -110,20 +119,21 @@ export function AIPanel({
   const t = useT();
   const [activeTab, setActiveTab] = useState<AIPanelTab>(initialTab);
   const [busy, setBusy] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [progressText, setProgressText] = useState('');
   const [hint, setHint] = useState('');
   const [errorText, setErrorText] = useState('');
+  const {installed: enemInstalled} = useENEMModel();
+  const enemQuiz = useENEMQuizStart(() => generateQuiz('enem'), setErrorText);
+  const closeENEMQuiz = enemQuiz.close;
   const [draft, setDraft] = useState<SummaryDraft | null>(null);
   const [editingDraft, setEditingDraft] = useState(false);
-  const [hasSavedSummary, setHasSavedSummary] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
   const [selectionResult, setSelectionResult] = useState<SelectionResult | null>(null);
-  const [suggestions, setSuggestions] = useState<CardSuggestion[]>([]);
-  const [unreadCards, setUnreadCards] = useState('');
+  const [editingSelection, setEditingSelection] = useState(false);
   /** Set while the quiz type is being chosen: the selected text to quiz on, or '' for the whole note. */
   const [quizSource, setQuizSource] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const suggestionSeq = useRef(0);
   // Counts the model runs: a reply from any run but the latest is dropped.
   const runSeq = useRef(0);
   // The saved model is read from the backend: actions wait for that read.
@@ -134,19 +144,22 @@ export function AIPanel({
 
   // What the model wrote belongs to one note: none of it follows to the next.
   // Closing the panel keeps it, and a run still going finishes into it.
+  // Suggested flashcards live in flashcardGeneration, so they also survive
+  // another note opening, or the note screen closing, while they are written.
   useEffect(() => {
     runSeq.current += 1;
     setDraft(null);
     setEditingDraft(false);
     setSavedNotice('');
     setSelectionResult(null);
-    setSuggestions([]);
-    setUnreadCards('');
+    setEditingSelection(false);
     setHint('');
     setErrorText('');
     setProgressText('');
     setBusy(false);
+    setGenerating(false);
     setQuizSource(null);
+    closeENEMQuiz();
   }, [noteId]);
 
   useEffect(() => {
@@ -156,22 +169,11 @@ export function AIPanel({
 
   useEffect(() => {
     if (!open || noteId <= 0) return;
-    let current = true;
     modelLoading.current = SelectedChatModel()
       .then((model) => {
         if (model) modelIDRef.current = model;
       })
       .catch(() => {});
-    void GetNoteSummary(noteId)
-      .then((raw) => {
-        if (current) setHasSavedSummary(normalizeNoteSummary(raw).markdown.trim() !== '');
-      })
-      .catch(() => {
-        if (current) setHasSavedSummary(false);
-      });
-    return () => {
-      current = false;
-    };
   }, [open, noteId]);
 
   useEffect(() => {
@@ -208,20 +210,32 @@ export function AIPanel({
   }, [open]);
 
   const trimmedSelection = selection.trim();
-  const generationDisabled = !ollamaReady || busy;
-  const writingQuiz = useQuizGeneration(noteId).job !== '';
+  const cards = useFlashcardGeneration(noteId);
+  const suggestions = cards.suggestions;
+  const unreadCards = cards.unread;
+  const shownError = errorText || cards.error;
+  const writingQuiz = useAnyQuizGeneration();
+  const studyRunning = useStudyActionRunning();
+
+  useEffect(() => {
+    if (!generating) return;
+    return beginStudyAction();
+  }, [generating]);
+
+  // The ai:progress that ends a draft can arrive while the panel is closed.
+  useEffect(() => {
+    if (!cards.running && !busy) setProgressText('');
+  }, [cards.running]);
+
+  const generationBusy = !ollamaReady || busy || writingQuiz || studyRunning || cards.running;
+  const generationDisabled = generationBusy || enemQuiz.checking;
 
   /** The quiz is written in the background; its preview shows up below. */
   function generateQuiz(kind: 'general' | 'enem', type?: QuizItemType, source?: string) {
-    if (!ollamaReady) return;
+    if (generationBusy) return;
     setHint('');
+    setSavedNotice('');
     void startQuizGeneration(noteId, kind, type, source);
-  }
-
-  /** A quiz asked from the chat is written like any other and previewed on the Study tab. */
-  function askForChatQuiz() {
-    if (writingQuiz) setActiveTab('study');
-    else setQuizSource(selection.trim());
   }
 
   /** Runs one model action; a reply from a run that was replaced is dropped. */
@@ -234,8 +248,10 @@ export function AIPanel({
     if (generationDisabled) return;
     const startedRun = ++runSeq.current;
     setBusy(true);
+    setGenerating(true);
     setHint('');
     setErrorText('');
+    clearFlashcardGenerationError(noteId);
     setSavedNotice('');
     setProgressText(label);
     try {
@@ -247,6 +263,7 @@ export function AIPanel({
     } finally {
       if (runSeq.current === startedRun) {
         setBusy(false);
+        setGenerating(false);
         setProgressText('');
       }
     }
@@ -279,11 +296,14 @@ export function AIPanel({
         summarize
           ? SummarizeSelection(noteId, model, trimmedSelection)
           : ExplainSelection(noteId, model, trimmedSelection),
-      (raw) =>
+      (raw) => {
         setSelectionResult({
+          kind,
           title: summarize ? translate('chat.selectionSummary') : translate('chat.explanation'),
           markdown: raw?.Markdown ?? '',
-        }),
+        });
+        setEditingSelection(false);
+      },
     );
   }
 
@@ -294,16 +314,17 @@ export function AIPanel({
       setHint(translate('chat.selectForSuggestions'));
       return;
     }
-    void run(
-      phaseLabel('draft_flashcards') ?? '',
-      translate('chat.suggestFailed'),
-      (model) => DraftFlashcards(noteId, model, source),
-      (raw) => {
-        const markdown = raw?.Markdown ?? '';
-        const cards = parseFlashcardDrafts(markdown);
-        setSuggestions(cards.map((card) => ({...card, key: ++suggestionSeq.current})));
-        setUnreadCards(cards.length === 0 ? markdown : '');
+    if (generationDisabled) return;
+    setHint('');
+    setErrorText('');
+    setSavedNotice('');
+    void startFlashcardGeneration(
+      noteId,
+      async () => {
+        await modelLoading.current;
+        return modelIDRef.current;
       },
+      source,
     );
   }
 
@@ -327,7 +348,23 @@ export function AIPanel({
       await SaveNoteSummary(noteId, draft.markdown, draft.sourceHash);
       setDraft(null);
       setEditingDraft(false);
-      setHasSavedSummary(true);
+      setSavedNotice(translate('chat.savedInSummaries'));
+      onSummarySaved?.();
+    } catch (err) {
+      setErrorText(message(err, translate('chat.saveSummaryFailed')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSelectionSummary() {
+    if (!selectionResult || selectionResult.kind !== 'summarize' || busy || !selectionResult.markdown.trim()) return;
+    setBusy(true);
+    setErrorText('');
+    try {
+      await SaveSelectionSummary(noteId, selectionResult.markdown);
+      setSelectionResult(null);
+      setEditingSelection(false);
       setSavedNotice(translate('chat.savedInSummaries'));
       onSummarySaved?.();
     } catch (err) {
@@ -343,11 +380,30 @@ export function AIPanel({
     setErrorText('');
     try {
       await CreateFlashcard(noteId, card.front, card.back);
-      setSuggestions((current) => current.filter((entry) => entry.key !== card.key));
+      removeFlashcardSuggestion(noteId, card.key);
       onFlashcardKept?.();
     } catch (err) {
       setErrorText(message(err, translate('chat.keepCardFailed')));
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keepAllCards() {
+    if (busy || suggestions.length === 0) return;
+    setBusy(true);
+    setErrorText('');
+    let kept = 0;
+    try {
+      for (const card of suggestions) {
+        await CreateFlashcard(noteId, card.front, card.back);
+        kept += 1;
+        removeFlashcardSuggestion(noteId, card.key);
+      }
+    } catch (err) {
+      setErrorText(message(err, translate('chat.keepCardFailed')));
+    } finally {
+      if (kept > 0) onFlashcardKept?.();
       setBusy(false);
     }
   }
@@ -363,7 +419,12 @@ export function AIPanel({
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         // An open menu or dialog inside the panel takes the first Esc.
-        if (quizSource !== null || panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+        if (
+          quizSource !== null ||
+          enemQuiz.open ||
+          panelRef.current?.querySelector('[aria-haspopup][aria-expanded="true"]')
+        )
+          return;
         onClose();
       }}
     >
@@ -418,20 +479,9 @@ export function AIPanel({
         <div className="lb-pb lb-arrive">
           {!ollamaReady ? <p className="lb-lbl">{t('chat.localNotReady')}</p> : null}
 
-          {progressText || busy ? (
-            <div className="lb-pgen" data-testid="ai-panel-working">
-              <p className="lb-pwork" role="status">
-                <TypingDots />
-                {progressText || t('chat.panelWorking')}
-              </p>
-              {/* Only the model writes text; saving has nothing to draw. */}
-              {progressText ? <Skeleton lines={4} /> : null}
-            </div>
-          ) : null}
-
-          {errorText ? (
+          {shownError ? (
             <p className="lb-alert" role="alert">
-              {errorText}
+              {shownError}
             </p>
           ) : null}
 
@@ -440,6 +490,60 @@ export function AIPanel({
               {savedNotice}
             </p>
           ) : null}
+
+          <section className="lb-ps" aria-labelledby={`${tabsId}-act`}>
+            <h2 id={`${tabsId}-act`}>{t('chat.studyActionsTitle')}</h2>
+            {hint ? <p className="lb-lbl">{hint}</p> : null}
+            <div className="lb-pa">
+              <button type="button" disabled={generationDisabled} onClick={summarizeNote}>
+                <Icon name="lines" small />
+                {t('chat.summarizeNote')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('summarize')}>
+                <Icon name="lines" small />
+                {t('chat.summarizeSelection')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('explain')}>
+                <Icon name="bookOpen" small />
+                {t('chat.explainSelection')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={suggestFlashcards}>
+                <Icon name="study" small />
+                {t('chat.generateFlashcards')}
+              </button>
+              <button type="button" disabled={generationDisabled} onClick={() => setQuizSource('')}>
+                <Icon name="quiz" small />
+                {t('chat.generateQuiz')}
+              </button>
+              {enemInstalled ? (
+                <button type="button" disabled={generationDisabled} onClick={() => void enemQuiz.start()}>
+                  <Icon name="quiz" small />
+                  {t('chat.generateEnemQuiz')}
+                  <MLBadge />
+                </button>
+              ) : null}
+            </div>
+          </section>
+
+          {progressText || busy || cards.running ? (
+            <div className="lb-pgen" data-testid="ai-panel-working">
+              <p className="lb-pwork" role="status">
+                <TypingDots />
+                {progressText || (cards.running ? phaseLabel('draft_flashcards') : t('chat.panelWorking'))}
+              </p>
+              {/* Only the model writes text; saving has nothing to draw. */}
+              {progressText || cards.running ? <Skeleton lines={4} /> : null}
+            </div>
+          ) : null}
+
+          <QuizSuggestion
+            noteId={noteId}
+            onStarted={onQuizStarted}
+            onSaved={() => {
+              setSavedNotice(translate('quiz.savedInQuizzes'));
+              onQuizSaved?.();
+            }}
+          />
 
           {draft ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sum`}>
@@ -460,7 +564,6 @@ export function AIPanel({
                   <MarkdownView markdown={draft.markdown} />
                 </div>
               )}
-              {hasSavedSummary ? <p className="lb-lbl">{t('chat.oneSummary')}</p> : null}
               <div className="lb-sca">
                 <button
                   className="lb-ib"
@@ -484,7 +587,7 @@ export function AIPanel({
                   {t('chat.dismiss')}
                 </button>
                 <button
-                  className="lb-btn"
+                  className="lb-btn p"
                   type="button"
                   disabled={busy || !draft.markdown.trim()}
                   onClick={() => void saveDraft()}
@@ -496,49 +599,62 @@ export function AIPanel({
             </section>
           ) : null}
 
-          <section className="lb-ps" aria-labelledby={`${tabsId}-act`}>
-            <h2 id={`${tabsId}-act`}>{t('chat.studyActionsTitle')}</h2>
-            {hint ? <p className="lb-lbl">{hint}</p> : null}
-            <div className="lb-pa">
-              <button type="button" disabled={generationDisabled} onClick={summarizeNote}>
-                <Icon name="lines" small />
-                {t('chat.summarizeNote')}
-              </button>
-              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('summarize')}>
-                <Icon name="lines" small />
-                {t('chat.summarizeSelection')}
-              </button>
-              <button type="button" disabled={generationDisabled} onClick={() => selectionAction('explain')}>
-                <Icon name="bookOpen" small />
-                {t('chat.explainSelection')}
-              </button>
-              <button type="button" disabled={generationDisabled} onClick={suggestFlashcards}>
-                <Icon name="study" small />
-                {t('chat.generateFlashcards')}
-              </button>
-              <button type="button" disabled={!ollamaReady || writingQuiz} onClick={() => setQuizSource('')}>
-                <Icon name="quiz" small />
-                {t('chat.generateQuiz')}
-              </button>
-            </div>
-          </section>
-
-          <QuizSuggestion noteId={noteId} onStarted={onQuizStarted} onSaved={onQuizSaved} />
-
           {selectionResult ? (
             <section className="lb-ps" aria-labelledby={`${tabsId}-sel`}>
               <div className="lb-psh">
                 <h2 id={`${tabsId}-sel`}>{selectionResult.title}</h2>
-                <span className="lb-lbl">{t('chat.notSaved')}</span>
+                <span className="lb-lbl">
+                  {selectionResult.kind === 'summarize' ? t('chat.notSavedYet') : t('chat.notSaved')}
+                </span>
               </div>
-              <div className="lb-pmd">
-                <MarkdownView markdown={selectionResult.markdown} />
-              </div>
+              {selectionResult.kind === 'summarize' && editingSelection ? (
+                <textarea
+                  className="lb-in"
+                  aria-label={t('chat.summaryDraft')}
+                  rows={8}
+                  value={selectionResult.markdown}
+                  onChange={(event) => setSelectionResult({...selectionResult, markdown: event.target.value})}
+                />
+              ) : (
+                <div className="lb-pmd">
+                  <MarkdownView markdown={selectionResult.markdown} />
+                </div>
+              )}
               <div className="lb-sca">
-                <button className="lb-btn g" type="button" onClick={() => setSelectionResult(null)}>
+                {selectionResult.kind === 'summarize' ? (
+                  <button
+                    className="lb-ib"
+                    type="button"
+                    aria-label={t('chat.editSummary')}
+                    title={t('chat.editSummary')}
+                    aria-pressed={editingSelection}
+                    onClick={() => setEditingSelection((editing) => !editing)}
+                  >
+                    <Icon name="pencil" small />
+                  </button>
+                ) : null}
+                <button
+                  className="lb-btn g"
+                  type="button"
+                  onClick={() => {
+                    setSelectionResult(null);
+                    setEditingSelection(false);
+                  }}
+                >
                   <Icon name="close" small />
                   {t('chat.dismiss')}
                 </button>
+                {selectionResult.kind === 'summarize' ? (
+                  <button
+                    className="lb-btn p"
+                    type="button"
+                    disabled={busy || !selectionResult.markdown.trim()}
+                    onClick={() => void saveSelectionSummary()}
+                  >
+                    <Icon name="check" small />
+                    {t('chat.save')}
+                  </button>
+                ) : null}
               </div>
             </section>
           ) : null}
@@ -556,7 +672,7 @@ export function AIPanel({
                     <MarkdownView markdown={unreadCards} />
                   </div>
                   <div className="lb-sca">
-                    <button className="lb-btn g" type="button" onClick={() => setUnreadCards('')}>
+                    <button className="lb-btn g" type="button" onClick={() => dismissUnreadFlashcards(noteId)}>
                       <Icon name="close" small />
                       {t('chat.dismiss')}
                     </button>
@@ -576,7 +692,8 @@ export function AIPanel({
                     <button
                       className="lb-btn g"
                       type="button"
-                      onClick={() => setSuggestions((current) => current.filter((entry) => entry.key !== card.key))}
+                      disabled={busy}
+                      onClick={() => removeFlashcardSuggestion(noteId, card.key)}
                     >
                       <Icon name="close" small />
                       {t('chat.dismiss')}
@@ -588,11 +705,31 @@ export function AIPanel({
                   </div>
                 </div>
               ))}
+              {suggestions.length > 0 ? (
+                <div className="lb-sca">
+                  {suggestions.length > 1 ? (
+                    <button
+                      className="lb-btn g"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => dismissFlashcardSuggestions(noteId)}
+                    >
+                      <Icon name="close" small />
+                      {t('chat.dismissAll')}
+                    </button>
+                  ) : null}
+                  <button className="lb-btn p" type="button" disabled={busy} onClick={() => void keepAllCards()}>
+                    <Icon name="check" small />
+                    {t('chat.acceptAll')}
+                  </button>
+                </div>
+              ) : null}
             </section>
           ) : null}
         </div>
       ) : null}
 
+      {enemQuiz.dialogs}
       {quizSource !== null ? (
         <GenerateQuizDialog
           onCreate={(type) => {
@@ -604,16 +741,9 @@ export function AIPanel({
         />
       ) : null}
 
-      <SideChat
-        noteId={noteId}
-        open={open}
-        ollamaReady={ollamaReady}
-        selection={selection}
-        noteBody={noteBody}
-        composerOnly={activeTab === 'study'}
-        onSent={() => setActiveTab('chat')}
-        onGenerateQuiz={askForChatQuiz}
-      />
+      {activeTab === 'chat' ? (
+        <SideChat noteId={noteId} open={open} ollamaReady={ollamaReady} selection={selection} />
+      ) : null}
     </aside>
   );
 }

@@ -167,6 +167,42 @@ copy_webkit_helpers() {
 }
 copy_webkit_helpers
 
+# Release builds of WebKitGTK ignore WEBKIT_EXEC_PATH: libwebkit2gtk starts
+# WebKitWebProcess and the other helpers, and loads the injected bundle,
+# from the absolute directory it was compiled with. On a host that has its
+# own WebKitGTK, that runs the host's helpers (another WebKit version)
+# against the bundled library, and they abort. Rewrite the directory, in
+# place and at the same length, to ././…/webkit2gtk-4.1; the AppRun hook
+# changes to usr/lib, where the bundled helpers are.
+relocate_webkit_helpers() {
+  local lib="$APPDIR/usr/lib/libwebkit2gtk-4.1.so.0"
+  if [[ ! -f "$lib" ]]; then
+    echo "error: $lib missing; cannot point WebKit at the bundled helpers" >&2
+    return 1
+  fi
+  python3 -I - "$lib" <<'PY'
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as fh:
+    data = fh.read()
+prefixes = [b"/usr/lib/x86_64-linux-gnu/", b"/usr/lib64/", b"/usr/lib/"]
+for prefix in prefixes:
+    old = prefix + b"webkit2gtk-4.1"
+    if old in data:
+        break
+else:
+    raise SystemExit("error: no compiled-in webkit2gtk-4.1 helper directory found")
+pad = b"./" * (len(prefix) // 2) + b"/" * (len(prefix) % 2)
+new = pad + b"webkit2gtk-4.1"
+assert len(new) == len(old)
+count = data.count(old)
+with open(path, "wb") as fh:
+    fh.write(data.replace(old, new))
+print(f"relocated {count} WebKit helper path(s): {old.decode()} -> {new.decode()}")
+PY
+}
+
 copy_soname() {
   local so="$1"
   local dest="$APPDIR/usr/lib/$so"
@@ -199,6 +235,13 @@ skip_host_lib() {
     linux-vdso.so*|ld-linux-x86-64.so*|libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libresolv.so*|libcrypt.so*)
       return 0 ;;
     libnvidia*|libcuda.so*|libGL.so*|libEGL.so*|libGLdispatch.so*|libGLX.so*|libOpenGL.so*|libdrm.so*|libgbm.so*)
+      return 0 ;;
+    # The C++ runtime is backward compatible and every supported host has a
+    # newer one than the build baseline. A bundled copy leaks into the host's
+    # WebKit helper processes through LD_LIBRARY_PATH (WebKitGTK ignores
+    # WEBKIT_EXEC_PATH outside developer builds) and crashes them when the
+    # host's ICU needs a newer CXXABI, as on Ubuntu 26.04.
+    libstdc++.so*|libgcc_s.so*)
       return 0 ;;
   esac
   return 1
@@ -314,6 +357,8 @@ EXCLUDE_LIBS=(
   --exclude-library 'libGLX_nvidia.so*'
   --exclude-library 'libGLESv2_nvidia.so*'
   --exclude-library 'libEGL_nvidia.so*'
+  --exclude-library 'libstdc++.so*'
+  --exclude-library 'libgcc_s.so*'
 )
 
 # linuxdeploy looks for plugins next to itself and on PATH.
@@ -346,8 +391,24 @@ EOF
   chmod 0755 "$APPDIR/AppRun"
 fi
 
+# linuxdeploy-plugin-gtk's hook forces GDK_BACKEND=x11, which runs the app
+# through XWayland on Plasma and GNOME Wayland and makes it sluggish
+# (worse on NVIDIA, where the dma-buf renderer is already off). Leave the
+# backend to the session, as logbook-desktop.sh intends.
+unforce_x11_backend() {
+  local hook="$APPDIR/apprun-hooks/linuxdeploy-plugin-gtk.sh"
+  [[ -f "$hook" ]] || return 0
+  sed -i '/^export GDK_BACKEND=x11/d' "$hook"
+  if grep -q 'GDK_BACKEND=x11' "$hook"; then
+    echo "error: $hook still forces GDK_BACKEND=x11" >&2
+    return 1
+  fi
+}
+unforce_x11_backend
+
 # Re-copy helpers after linuxdeploy in case the plugin pruned them.
 copy_webkit_helpers
+relocate_webkit_helpers
 copy_font_stack
 bundle_ldd_deps
 require_bundled \
@@ -357,6 +418,18 @@ require_bundled \
   libgraphite2.so.3 \
   libfontconfig.so.1
 verify_loader_finds_bundled_libs
+
+# See skip_host_lib: the host's C++ runtime must win.
+refuse_bundled_host_runtime() {
+  local so found=0
+  for so in "$APPDIR"/usr/lib/libstdc++.so* "$APPDIR"/usr/lib/libgcc_s.so*; do
+    [[ -e "$so" ]] || continue
+    echo "error: $so must not be bundled; the host's C++ runtime is used" >&2
+    found=1
+  done
+  [[ "$found" -eq 0 ]]
+}
+refuse_bundled_host_runtime
 
 VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo 0.0.0)}"
 export VERSION

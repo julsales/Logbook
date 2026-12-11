@@ -147,6 +147,7 @@ func (s *Service) judgeAll(ctx context.Context, checking plan, generator string,
 	if len(items) == 0 {
 		return nil
 	}
+	emit(0, len(items), "checking ENEM questions")
 	verdicts, err := s.judging.Runner.Run(ctx, checking.judge, checking.reasoning, checking.blind, generator, items, func(done, total int) {
 		emit(done, total, "checking ENEM questions")
 	})

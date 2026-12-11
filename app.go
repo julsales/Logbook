@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"logbook/internal/ai"
@@ -28,6 +29,7 @@ import (
 	"logbook/internal/rag"
 	"logbook/internal/review"
 	"logbook/internal/sourcedocs"
+	"logbook/internal/steer"
 	"logbook/internal/studyactions"
 	"logbook/internal/studymetrics"
 	"logbook/internal/studytools"
@@ -67,6 +69,8 @@ type App struct {
 	quizzes       *quizzes.Service
 	quizgen       *quizgen.Service
 	rag           *rag.Service
+	purges        sync.WaitGroup
+	purgeExpired  func() (int, error)
 	ragSync       *rag.AutoSync
 	review        *review.Service
 	runtime       *ai.Runtime
@@ -166,6 +170,8 @@ func newApp(logger *slog.Logger) *App {
 	})
 	chatService.SetContextWindow(contextWindow.TokensFor)
 	generalChatService.SetContextWindow(contextWindow.TokensFor)
+	chatService.SetSummaryModel(app.summaryModelFor)
+	generalChatService.SetSummaryModel(app.summaryModelFor)
 	ragSync.SetEmit(app.emitEvent)
 	// Any start that reuses an outdated system Ollama (startup or a later
 	// model download) tells the UI, once per version.
@@ -193,6 +199,9 @@ func newApp(logger *slog.Logger) *App {
 	// were waiting for it can be embedded.
 	app.models.SetOnInstalled(ragSync.OnModelInstalled)
 	app.watcher = notes.NewWatcher(noteService, app.emitEvent, logger)
+	if app.trash != nil {
+		app.purgeExpired = app.trash.PurgeExpired
+	}
 	return app
 }
 
@@ -236,6 +245,7 @@ func (a *App) shutdown(ctx context.Context) {
 		_ = a.runtime.UnloadUsed(context.WithoutCancel(ctx), a.usedModels)
 		_ = a.runtime.Shutdown(ctx)
 	}
+	a.purges.Wait()
 	_ = a.workspaces.Close()
 	a.logger.Info("app stopped")
 }
@@ -280,6 +290,7 @@ func (a *App) DefaultWorkspacePath() (string, error) {
 }
 
 func (a *App) CreateDefaultWorkspace(name string) (workspace.WorkspaceMetadata, error) {
+	a.purges.Wait()
 	metadata, err := a.workspaces.CreateDefaultWorkspace(name)
 	if err != nil {
 		return metadata, err
@@ -292,6 +303,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 	if err := a.requirePickedPath(filesDir); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.purges.Wait()
 	metadata, err := a.workspaces.CreateDefaultWorkspaceWithFilesDir(name, filesDir)
 	if err != nil {
 		return metadata, err
@@ -301,6 +313,7 @@ func (a *App) CreateDefaultWorkspaceWithFilesDir(name string, filesDir string) (
 }
 
 func (a *App) OpenDefaultWorkspace() (workspace.WorkspaceMetadata, error) {
+	a.purges.Wait()
 	metadata, err := a.workspaces.OpenDefaultWorkspace()
 	if err != nil {
 		return metadata, err
@@ -313,6 +326,7 @@ func (a *App) CreateWorkspace(path string, name string) (workspace.WorkspaceMeta
 	if err := a.requirePickedWorkspacePath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.purges.Wait()
 	metadata, err := a.workspaces.CreateWorkspace(path, name)
 	if err != nil {
 		return metadata, err
@@ -325,6 +339,7 @@ func (a *App) OpenWorkspace(path string) (workspace.WorkspaceMetadata, error) {
 	if err := a.requirePickedWorkspacePath(path); err != nil {
 		return workspace.WorkspaceMetadata{}, err
 	}
+	a.purges.Wait()
 	metadata, err := a.workspaces.OpenWorkspace(path)
 	if err != nil {
 		return metadata, err
@@ -344,6 +359,7 @@ func (a *App) CloseWorkspace() error {
 	if a.watcher != nil {
 		a.watcher.Stop()
 	}
+	a.purges.Wait()
 	return a.workspaces.Close()
 }
 
@@ -847,6 +863,24 @@ func (a *App) SteerChat(noteID int64, jobID, modelID, mode, message, selection s
 	return a.chat.StartSteer(context.Background(), noteID, jobID, modelID, mode, message, selection)
 }
 
+// RunningChat returns the reply still being generated in the note's chat, or
+// an empty Pending when there is none.
+func (a *App) RunningChat(noteID int64) (steer.Pending, error) {
+	if a.chat == nil {
+		return steer.Pending{}, fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.RunningReply(noteID), nil
+}
+
+// RunningChatAction returns the job of the study tool running for the note,
+// or "" when there is none.
+func (a *App) RunningChatAction(noteID int64) (string, error) {
+	if a.chat == nil {
+		return "", fmt.Errorf("chat service is not ready")
+	}
+	return a.chat.RunningAction(noteID), nil
+}
+
 func (a *App) ListChatMessages(noteID int64) ([]chat.Message, error) {
 	if a.chat == nil {
 		return nil, fmt.Errorf("chat service is not ready")
@@ -874,6 +908,15 @@ func (a *App) SteerGeneralChat(jobID, modelID, mode, message string) (string, er
 		return "", err
 	}
 	return a.generalchat.StartSteer(context.Background(), jobID, modelID, mode, message)
+}
+
+// RunningGeneralChat returns the general-chat reply still being generated, or
+// an empty Pending when there is none.
+func (a *App) RunningGeneralChat() (steer.Pending, error) {
+	if a.generalchat == nil {
+		return steer.Pending{}, fmt.Errorf("general chat service is not ready")
+	}
+	return a.generalchat.RunningReply(), nil
 }
 
 // NewGeneralChat starts a new, empty general-chat conversation.
@@ -955,12 +998,20 @@ func (a *App) GetNoteSummary(noteID int64) (summaries.Summary, error) {
 	return a.aiStudy.GetNoteSummary(noteID)
 }
 
+func (a *App) ListNoteSummaries(noteID int64) ([]summaries.Summary, error) {
+	return a.aiStudy.ListNoteSummaries(noteID)
+}
+
 func (a *App) GenerateNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
 	return a.aiStudy.GenerateNoteSummary(noteID, modelID)
 }
 
 func (a *App) UpdateNoteSummary(noteID int64, markdown string) (summaries.Summary, error) {
 	return a.aiStudy.UpdateNoteSummary(noteID, markdown)
+}
+
+func (a *App) UpdateSummary(summaryID int64, markdown string) (summaries.Summary, error) {
+	return a.aiStudy.UpdateSummary(summaryID, markdown)
 }
 
 func (a *App) DraftNoteSummary(noteID int64, modelID string) (summaries.Summary, error) {
@@ -971,8 +1022,16 @@ func (a *App) SaveNoteSummary(noteID int64, markdown string, sourceHash string) 
 	return a.aiStudy.SaveNoteSummary(noteID, markdown, sourceHash)
 }
 
+func (a *App) SaveSelectionSummary(noteID int64, markdown string) (summaries.Summary, error) {
+	return a.aiStudy.SaveSelectionSummary(noteID, markdown)
+}
+
 func (a *App) DeleteNoteSummary(noteID int64) error {
 	return a.aiStudy.DeleteNoteSummary(noteID)
+}
+
+func (a *App) DeleteSummary(summaryID int64) error {
+	return a.aiStudy.DeleteSummary(summaryID)
 }
 
 func (a *App) SummarizeSelection(noteID int64, modelID, selection string) (studyactions.Artifact, error) {
@@ -1415,6 +1474,18 @@ func (a *App) DismissQuizDraft(quizID int64) error {
 	return a.quizzes.DismissDraft(quizID)
 }
 
+// KeepQuizDraftItem moves one question from a generated draft into a saved quiz
+// (creating one if targetQuizID is 0) and deletes the draft when empty.
+func (a *App) KeepQuizDraftItem(draftQuizID, itemID, targetQuizID int64) (quizzes.QuizSummary, error) {
+	return a.quizzes.KeepDraftItem(draftQuizID, itemID, targetQuizID)
+}
+
+// DismissQuizDraftItem deletes one question from a generated draft and removes
+// the draft when no questions remain.
+func (a *App) DismissQuizDraftItem(draftQuizID, itemID int64) error {
+	return a.quizzes.DismissDraftItem(draftQuizID, itemID)
+}
+
 // StartQuizAttempt starts a saved quiz; the questions come without answers.
 func (a *App) StartQuizAttempt(quizID int64) (quizzes.AttemptView, error) {
 	return a.quizzes.StartAttempt(quizID)
@@ -1495,13 +1566,17 @@ func (a *App) EmptyTrash() (int, error) {
 }
 
 // purgeTrashInBackground deletes forever the items older than 30 days without
-// holding up the workspace opening.
+// holding up the workspace opening. Closing or switching the workspace waits
+// for it (a.purges): a query still in flight would close its connection late
+// and lock the database file while the next opening checks it.
 func (a *App) purgeTrashInBackground() {
-	if a.trash == nil {
+	if a.purgeExpired == nil {
 		return
 	}
+	a.purges.Add(1)
 	go func() {
-		purged, err := a.trash.PurgeExpired()
+		defer a.purges.Done()
+		purged, err := a.purgeExpired()
 		if err != nil {
 			a.logger.Warn("purge expired trash", "error", err.Error())
 			return

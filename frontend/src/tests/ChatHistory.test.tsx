@@ -30,6 +30,7 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   StartGeneralChat: vi.fn(),
   SteerGeneralChat: vi.fn(),
   ListGeneralChatMessages: mocks.listGeneralChatMessages,
+  RunningGeneralChat: vi.fn(async () => ({jobId: '', message: ''})),
   ListGeneralChats: mocks.listGeneralChats,
   SearchGeneralChats: mocks.searchGeneralChats,
   RenameGeneralChat: mocks.renameGeneralChat,

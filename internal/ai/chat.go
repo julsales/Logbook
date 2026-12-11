@@ -171,13 +171,24 @@ func buildUserContent(instructions, document string) string {
 }
 
 func marshalChatCompletionRequest(modelID string, conv Conversation, prompt string, stream bool, contextTokens int) ([]byte, error) {
-	return json.Marshal(ollamaChatRequest{
+	req := ollamaChatRequest{
 		Model:     modelID,
 		Messages:  conversationMessages(conv, prompt),
 		Stream:    stream,
 		KeepAlive: ChatKeepAlive,
-		Options:   ollamaChatOptions{NumCtx: contextTokens},
-	})
+		Options: ollamaChatOptions{
+			NumCtx:        contextTokens,
+			RepeatPenalty: conv.RepeatPenalty,
+		},
+		Format: conv.Format,
+	}
+	if len(conv.Format) > 0 {
+		// Schema-constrained generation discards hidden thinking; disabling it
+		// avoids spending minutes generating unseen reasoning tokens on Qwen3.
+		noThink := false
+		req.Think = &noThink
+	}
+	return json.Marshal(req)
 }
 
 func newChatCompletionRequest(ctx context.Context, completionURL string, payload []byte) (*http.Request, error) {

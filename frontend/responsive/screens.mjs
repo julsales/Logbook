@@ -296,9 +296,9 @@ export const SCREENS = [
     steps: QUIZ_TAB,
     visible: [
       ['heading', 'Quiz'],
-      ['button', 'Create quiz'],
-      ['button', 'Create ENEM quiz'],
       ['button', 'New quiz'],
+      ['button', /^Generate ENEM/],
+      ['button', 'Generate'],
       ['button', /^Start quiz: Cell respiration/],
       ['button', /^Edit quiz: Cell respiration/],
       ['button', /^Delete quiz: Cell respiration/],
@@ -314,15 +314,15 @@ export const SCREENS = [
     steps: QUIZ_TAB,
     visible: [
       ['heading', 'Quiz'],
-      ['button', 'Create quiz'],
-      ['button', 'Create ENEM quiz'],
       ['button', 'New quiz'],
+      ['button', /^Generate ENEM/],
+      ['button', 'Generate'],
       ['button', 'Quick quiz: fill in the blanks'],
     ],
   },
   {
     name: 'note-quiz-enem-dialog',
-    steps: [...QUIZ_TAB, ['button', 'Create ENEM quiz']],
+    steps: [...QUIZ_TAB, ['button', /^Generate ENEM/]],
     visible: [
       ['dialog', 'Download the ENEM model first'],
       ['button', 'Download ENEM model'],
@@ -342,9 +342,9 @@ export const SCREENS = [
   },
   {
     name: 'note-quiz-generate-dialog',
-    steps: [...QUIZ_TAB, ['button', 'Create quiz']],
+    steps: [...QUIZ_TAB, ['button', 'Generate']],
     visible: [
-      ['dialog', 'Create quiz'],
+      ['dialog', 'Generate quiz'],
       ['radio', 'Multiple choice'],
       ['radio', 'Open answer'],
       ['button', 'Cancel'],
@@ -414,15 +414,14 @@ export const SCREENS = [
   },
   {
     name: 'note-ai-quiz',
-    // The second Create quiz is the one of the dialog that asks the type.
-    steps: [...QUIZ_TAB, ['button', 'Create quiz'], ['key', 'Enter']],
+    // Enter submits the Generate quiz dialog that asks the type.
+    steps: [...QUIZ_TAB, ['button', 'Generate'], ['key', 'Enter']],
     visible: [
       ['button', 'Close AI panel'],
       ['button', 'Generate quiz'],
       ['heading', 'Suggested quiz'],
       ['button', 'Dismiss'],
       ['button', 'Start quiz'],
-      ['textbox', 'Chat message'],
     ],
   },
   {
@@ -644,7 +643,7 @@ export const SCREENS = [
   {
     name: 'model-picker-ai-panel',
     scenario: {ai: true},
-    steps: [...NOTE, ['button', 'Study with AI'], ['button', /^Chat model/]],
+    steps: [...NOTE, ['button', 'Study with AI'], ['tab', 'Chat'], ['button', /^Chat model/]],
     visible: [
       ['option', /^gemma3:4b/],
       ['option', /^qwen3:14b/],

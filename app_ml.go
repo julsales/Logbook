@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"logbook/internal/ai"
@@ -91,18 +92,8 @@ func (a *App) RemoveENEMModel() error {
 	return a.enemStudy.RemoveModel()
 }
 
-// StartENEMGeneration derives ENEM questions for the note in a background job;
-// results arrive through enem:generation:done / enem:generation:error.
-func (a *App) StartENEMGeneration(noteID int64, modelID string) (string, error) {
-	return a.enemStudy.StartGeneration(noteID, modelID)
-}
-
 func (a *App) ListENEMDerivedQuestions(noteID int64) ([]enemstudy.DerivedQuestion, error) {
 	return a.enemStudy.ListUsable(noteID)
-}
-
-func (a *App) StartENEMQuiz(noteID int64) (quizzes.StartResult, error) {
-	return a.enemStudy.StartQuiz(noteID)
 }
 
 func (a *App) ConfirmENEMFlashcards(noteID int64, derivedIDs []int64) ([]flashcards.Flashcard, error) {
@@ -137,11 +128,40 @@ func (a *App) RemoveSocraticModel() error {
 	return a.RemoveModel(socratic.ModelID)
 }
 
-// chatModelFor routes Socratic mode to the Socratic model and leaves every
-// other mode on the model the student selected.
+// chatModelFor routes Socratic mode to the Socratic model by default when
+// installed, honors an explicit non-Socratic model chosen in the picker, and
+// falls back to the selected general chat model if the Socratic model is not
+// installed.
 func (a *App) chatModelFor(mode, selected string) (string, error) {
 	if mode != socratic.Mode {
 		return selected, nil
 	}
-	return socratic.ChatModel(mode, selected, a.installedModels())
+	modelID, err := socratic.ChatModel(mode, selected, a.installedModels())
+	if err != nil || modelID != "" {
+		return modelID, err
+	}
+	fallback, err := a.SelectedChatModel()
+	if err != nil {
+		return selected, nil
+	}
+	return strings.TrimSpace(fallback), nil
+}
+
+// summaryModelFor returns the model used by chatmemory compaction. The
+// fine-tuned Socratic model always replies with a Socratic question rather than
+// a bullet summary, so compaction uses the user's selected general chat model
+// (or skips compaction when none is available).
+func (a *App) summaryModelFor(modelID string) string {
+	if !socratic.IsModel(modelID) {
+		return modelID
+	}
+	selected, err := a.SelectedChatModel()
+	if err != nil {
+		return ""
+	}
+	selected = strings.TrimSpace(selected)
+	if selected == "" || socratic.IsModel(selected) {
+		return ""
+	}
+	return selected
 }

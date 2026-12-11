@@ -126,6 +126,10 @@ export function DeleteQuizItem(arg1) {
   return window['go']['main']['App']['DeleteQuizItem'](arg1);
 }
 
+export function DeleteSummary(arg1) {
+  return window['go']['main']['App']['DeleteSummary'](arg1);
+}
+
 export function DetachTag(arg1, arg2) {
   return window['go']['main']['App']['DetachTag'](arg1, arg2);
 }
@@ -136,6 +140,10 @@ export function DismissChatStudyProposal(arg1, arg2) {
 
 export function DismissQuizDraft(arg1) {
   return window['go']['main']['App']['DismissQuizDraft'](arg1);
+}
+
+export function DismissQuizDraftItem(arg1, arg2) {
+  return window['go']['main']['App']['DismissQuizDraftItem'](arg1, arg2);
 }
 
 export function DraftFlashcards(arg1, arg2, arg3) {
@@ -270,6 +278,10 @@ export function InspectPDFImport(arg1) {
   return window['go']['main']['App']['InspectPDFImport'](arg1);
 }
 
+export function KeepQuizDraftItem(arg1, arg2, arg3) {
+  return window['go']['main']['App']['KeepQuizDraftItem'](arg1, arg2, arg3);
+}
+
 export function ListChatMessages(arg1) {
   return window['go']['main']['App']['ListChatMessages'](arg1);
 }
@@ -304,6 +316,10 @@ export function ListGeneralChatMessages() {
 
 export function ListGeneralChats() {
   return window['go']['main']['App']['ListGeneralChats']();
+}
+
+export function ListNoteSummaries(arg1) {
+  return window['go']['main']['App']['ListNoteSummaries'](arg1);
 }
 
 export function ListNotebooks() {
@@ -494,8 +510,24 @@ export function RestoreFromTrash(arg1) {
   return window['go']['main']['App']['RestoreFromTrash'](arg1);
 }
 
+export function RunningChat(arg1) {
+  return window['go']['main']['App']['RunningChat'](arg1);
+}
+
+export function RunningChatAction(arg1) {
+  return window['go']['main']['App']['RunningChatAction'](arg1);
+}
+
+export function RunningGeneralChat() {
+  return window['go']['main']['App']['RunningGeneralChat']();
+}
+
 export function SaveNoteSummary(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveNoteSummary'](arg1, arg2, arg3);
+}
+
+export function SaveSelectionSummary(arg1, arg2) {
+  return window['go']['main']['App']['SaveSelectionSummary'](arg1, arg2);
 }
 
 export function ScanImportFolder(arg1) {
@@ -570,16 +602,8 @@ export function StartChatQuiz(arg1, arg2) {
   return window['go']['main']['App']['StartChatQuiz'](arg1, arg2);
 }
 
-export function StartENEMGeneration(arg1, arg2) {
-  return window['go']['main']['App']['StartENEMGeneration'](arg1, arg2);
-}
-
 export function StartENEMModelDownload() {
   return window['go']['main']['App']['StartENEMModelDownload']();
-}
-
-export function StartENEMQuiz(arg1) {
-  return window['go']['main']['App']['StartENEMQuiz'](arg1);
 }
 
 export function StartExport(arg1, arg2) {
@@ -688,4 +712,8 @@ export function UpdateNoteWithHash(arg1) {
 
 export function UpdateQuizItem(arg1, arg2) {
   return window['go']['main']['App']['UpdateQuizItem'](arg1, arg2);
+}
+
+export function UpdateSummary(arg1, arg2) {
+  return window['go']['main']['App']['UpdateSummary'](arg1, arg2);
 }

@@ -8,7 +8,6 @@ import type {QuizRunSource} from '../components/quiz/QuizRun';
 const mocks = vi.hoisted(() => ({
   completeQuiz: vi.fn(),
   getQuizAttempt: vi.fn(),
-  startENEMQuiz: vi.fn(),
   startQuiz: vi.fn(),
   startQuizAttempt: vi.fn(),
   submitQuizAnswer: vi.fn(),
@@ -20,7 +19,6 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ENEMModelStatus: vi.fn(),
   GetQuizAttempt: mocks.getQuizAttempt,
   ListENEMDerivedQuestions: vi.fn(),
-  StartENEMQuiz: mocks.startENEMQuiz,
   StartQuiz: mocks.startQuiz,
   StartQuizAttempt: mocks.startQuizAttempt,
   SubmitQuizAnswer: mocks.submitQuizAnswer,
@@ -231,16 +229,15 @@ describe('QuizRun typed answers', () => {
   });
 
   it('gives a plain typed question a labelled field', async () => {
-    mocks.startENEMQuiz.mockResolvedValue({
+    const start = {
       attempt: {id: 14, quizId: 8, noteId: 1},
       questions: [
         {id: 41, attemptId: 14, prompt: 'Qual processo produz O2?', answer: 'Fotossíntese', area: 'natureza'},
       ],
-    });
-    render(<QuizRun noteId={1} source={{kind: 'enem'}} />);
+    };
+    render(<QuizRun noteId={1} source={{kind: 'started', start}} />);
 
     expect(await screen.findByLabelText('Your answer')).toHaveFocus();
-    expect(mocks.startENEMQuiz).toHaveBeenCalledWith(1);
     expect(screen.getByText('Question 1 of 1 · ENEM Natureza')).toBeInTheDocument();
     expect(screen.queryByText('Fotossíntese')).not.toBeInTheDocument();
   });
@@ -289,5 +286,63 @@ describe('QuizRun results and failures', () => {
     expect(await screen.findByText('What is ATP?')).toBeInTheDocument();
     expect(screen.queryByText('Energy')).not.toBeInTheDocument();
     expect(mocks.startQuizAttempt).not.toHaveBeenCalled();
+  });
+
+  it('labels ENEM questions as Original ENEM or Generated while answering and in results', async () => {
+    const user = userEvent.setup();
+    mocks.startQuizAttempt.mockResolvedValue({
+      attempt: {id: 30, quizId: 9, noteId: 1, score: 0, total: 2},
+      questions: [
+        {
+          id: 61,
+          attemptId: 30,
+          type: 'multiple_choice',
+          prompt: 'Qual processo libera O2?',
+          alternatives: ALTERNATIVES,
+          area: 'natureza',
+          origin: 'enem',
+          sortOrder: 0,
+        },
+        {
+          id: 62,
+          attemptId: 30,
+          type: 'multiple_choice',
+          prompt: 'Onde ocorre a fotossíntese?',
+          alternatives: ALTERNATIVES,
+          area: 'natureza',
+          origin: 'generated',
+          sortOrder: 1,
+        },
+      ],
+    });
+    mocks.completeQuiz.mockResolvedValue({
+      id: 30,
+      quizId: 9,
+      noteId: 1,
+      score: 2,
+      total: 2,
+      completedAt: '2026-11-03T10:00:00Z',
+      questions: [
+        {...checkedChoice(0), id: 61, prompt: 'Qual processo libera O2?', area: 'natureza', origin: 'enem'},
+        {...checkedChoice(0), id: 62, prompt: 'Onde ocorre a fotossíntese?', area: 'natureza', origin: 'generated'},
+      ],
+    });
+
+    render(<QuizRun noteId={1} source={{kind: 'quiz', quizId: 9}} />);
+    expect(await screen.findByText('Qual processo libera O2?')).toBeInTheDocument();
+    expect(screen.getByText('Original ENEM')).toBeInTheDocument();
+
+    await user.keyboard('a{Enter}');
+    await screen.findByRole('button', {name: 'Next question'});
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByText('Onde ocorre a fotossíntese?')).toBeInTheDocument();
+    expect(screen.getByText('Generated')).toBeInTheDocument();
+
+    await user.keyboard('a{Enter}');
+    await user.click(await screen.findByRole('button', {name: 'See result'}));
+    const rows = within(await screen.findByRole('list', {name: 'Questions'})).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Original ENEM')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Generated')).toBeInTheDocument();
   });
 });

@@ -25,6 +25,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CancelOperation: mocks.cancelOperation,
   ConfirmQuizDraft: mocks.confirmQuizDraft,
   DismissQuizDraft: mocks.dismissQuizDraft,
+  DismissQuizDraftItem: vi.fn(),
+  KeepQuizDraftItem: vi.fn(),
   SelectedChatModel: mocks.selectedChatModel,
   StartQuizGeneration: mocks.startQuizGeneration,
 }));
@@ -176,5 +178,54 @@ describe('quiz generation requests', () => {
     expect(state.result.current.error).toBe('');
     expect(state.result.current.job).toBe('starting');
     expect(mocks.cancelOperation).not.toHaveBeenCalled();
+  });
+
+  it('tracks operation:progress only for ENEM jobs and ignores other jobs', async () => {
+    mocks.startQuizGeneration.mockResolvedValueOnce('job-general').mockResolvedValueOnce('job-enem');
+    const state = renderHook(() => useQuizGeneration(NOTE));
+
+    await act(async () => {
+      await startQuizGeneration(NOTE, 'general');
+    });
+    expect(state.result.current.progress).toBeNull();
+    act(() =>
+      emitWailsEvent('operation:progress', {
+        JobID: 'job-general',
+        Current: 1,
+        Total: 4,
+        DisplayLabel: 'deriving ENEM questions',
+      }),
+    );
+    expect(state.result.current.progress).toBeNull();
+
+    act(() => cancelQuizGeneration(NOTE));
+
+    await act(async () => {
+      await startQuizGeneration(NOTE, 'enem');
+    });
+    expect(state.result.current.progress?.phase).toBe('starting');
+    act(() =>
+      emitWailsEvent('operation:progress', {
+        JobID: 'other-job',
+        Current: 2,
+        Total: 4,
+        DisplayLabel: 'deriving ENEM questions',
+      }),
+    );
+    expect(state.result.current.progress?.phase).toBe('starting');
+
+    act(() =>
+      emitWailsEvent('operation:progress', {
+        JobID: 'job-enem',
+        Current: 2,
+        Total: 4,
+        DisplayLabel: 'deriving ENEM questions',
+      }),
+    );
+    expect(state.result.current.progress?.phase).toBe('deriving');
+    expect(state.result.current.progress?.current).toBe(2);
+
+    act(() => cancelQuizGeneration(NOTE));
+    expect(state.result.current.progress).toBeNull();
   });
 });

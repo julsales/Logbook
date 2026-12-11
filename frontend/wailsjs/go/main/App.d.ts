@@ -20,6 +20,7 @@ import {review} from '../models';
 import {generalchat} from '../models';
 import {trash} from '../models';
 import {quizgen} from '../models';
+import {steer} from '../models';
 import {socratic} from '../models';
 import {studystats} from '../models';
 import {studymetrics} from '../models';
@@ -86,11 +87,15 @@ export function DeleteQuiz(arg1:number):Promise<void>;
 
 export function DeleteQuizItem(arg1:number):Promise<void>;
 
+export function DeleteSummary(arg1:number):Promise<void>;
+
 export function DetachTag(arg1:number,arg2:number):Promise<void>;
 
 export function DismissChatStudyProposal(arg1:number,arg2:number):Promise<void>;
 
 export function DismissQuizDraft(arg1:number):Promise<void>;
+
+export function DismissQuizDraftItem(arg1:number,arg2:number):Promise<void>;
 
 export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
 
@@ -158,6 +163,8 @@ export function IndexSourceDocument(arg1:number):Promise<void>;
 
 export function InspectPDFImport(arg1:string):Promise<ingest.PDFInfo>;
 
+export function KeepQuizDraftItem(arg1:number,arg2:number,arg3:number):Promise<quizzes.QuizSummary>;
+
 export function ListChatMessages(arg1:number):Promise<Array<chat.Message>>;
 
 export function ListChatModelChoices():Promise<Array<ai.ChatModelChoice>>;
@@ -175,6 +182,8 @@ export function ListFlashcards(arg1:number):Promise<Array<flashcards.Flashcard>>
 export function ListGeneralChatMessages():Promise<Array<generalchat.Message>>;
 
 export function ListGeneralChats():Promise<Array<generalchat.Conversation>>;
+
+export function ListNoteSummaries(arg1:number):Promise<Array<summaries.Summary>>;
 
 export function ListNotebooks():Promise<Array<notebooks.Notebook>>;
 
@@ -270,7 +279,15 @@ export function RestoreCachedCopy(arg1:number):Promise<notes.Note>;
 
 export function RestoreFromTrash(arg1:Array<number>):Promise<Array<trash.Restored>>;
 
+export function RunningChat(arg1:number):Promise<steer.Pending>;
+
+export function RunningChatAction(arg1:number):Promise<string>;
+
+export function RunningGeneralChat():Promise<steer.Pending>;
+
 export function SaveNoteSummary(arg1:number,arg2:string,arg3:string):Promise<summaries.Summary>;
+
+export function SaveSelectionSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
 
 export function ScanImportFolder(arg1:string):Promise<ingest.DirectoryPlan>;
 
@@ -308,11 +325,7 @@ export function StartChatAction(arg1:number,arg2:string,arg3:string,arg4:string)
 
 export function StartChatQuiz(arg1:number,arg2:number):Promise<quizzes.StartResult>;
 
-export function StartENEMGeneration(arg1:number,arg2:string):Promise<string>;
-
 export function StartENEMModelDownload():Promise<string>;
-
-export function StartENEMQuiz(arg1:number):Promise<quizzes.StartResult>;
 
 export function StartExport(arg1:number,arg2:string):Promise<string>;
 
@@ -367,3 +380,5 @@ export function UpdateNoteSummary(arg1:number,arg2:string):Promise<summaries.Sum
 export function UpdateNoteWithHash(arg1:notes.SaveRequest):Promise<notes.SaveResult>;
 
 export function UpdateQuizItem(arg1:number,arg2:quizzes.ItemInput):Promise<quizzes.Item>;
+
+export function UpdateSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
