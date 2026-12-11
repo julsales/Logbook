@@ -177,9 +177,10 @@ func (s *Service) StartGeneration(req Request) (string, error) {
 			s.emitEvent(EventGenerationError, GenerationError{JobID: id, NoteID: note.ID, Kind: quizzes.KindGeneral, Message: PublicMessage(err)})
 			return "", err
 		}
-		s.log("quiz generation finished", "note_id", note.ID, "model", req.ModelID, "items", len(result.Items), "rejected", result.Rejected, "failed_calls", result.FailedCalls)
-		s.emitEvent(EventGenerationDone, GenerationDone{JobID: id, NoteID: note.ID, Kind: quizzes.KindGeneral, Draft: preview, Rejected: result.Rejected})
-		return fmt.Sprintf("%d questions", len(result.Items)), nil
+		rejected := result.Rejected + len(result.Items) - len(preview.Items)
+		s.log("quiz generation finished", "note_id", note.ID, "model", req.ModelID, "items", len(preview.Items), "rejected", rejected, "failed_calls", result.FailedCalls)
+		s.emitEvent(EventGenerationDone, GenerationDone{JobID: id, NoteID: note.ID, Kind: quizzes.KindGeneral, Draft: preview, Rejected: rejected})
+		return fmt.Sprintf("%d questions", len(preview.Items)), nil
 	})
 	if err != nil {
 		return "", err

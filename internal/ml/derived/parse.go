@@ -110,3 +110,10 @@ func firstNonEmpty(values ...string) string {
 	}
 	return ""
 }
+
+// ReplySchema is the JSON schema of a reply: PerBase questions, each with a
+// question, five alternatives and the letter of the correct one, in the field
+// names the prompt asks for.
+func ReplySchema() json.RawMessage {
+	return json.RawMessage(fmt.Sprintf(`{"type":"array","minItems":%d,"maxItems":%d,"items":{"type":"object","properties":{"pergunta":{"type":"string"},"alternativas":{"type":"array","items":{"type":"string"},"minItems":5,"maxItems":5},"correta":{"type":"string","enum":["A","B","C","D","E"]}},"required":["pergunta","alternativas","correta"]}}`, PerBase, PerBase))
+}

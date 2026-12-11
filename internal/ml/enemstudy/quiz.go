@@ -55,12 +55,19 @@ func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note,
 		items = items[:quizSize]
 	}
 	preview, err := s.quizzes.CreateDraftOn(db, note.ID, enemQuizTitle(note.Title), quizzes.KindENEM, items)
-	return preview, rejected, err
+	if err != nil {
+		return quizzes.DraftPreview{}, rejected, err
+	}
+	return preview, rejected + len(items) - len(preview.Items), nil
 }
 
 // quizItem turns a derived pair into a multiple-choice item with its key
-// marked correct. Pairs that fail the quiz checks are left out.
-func quizItem(pair derived.Pair, area string) (quizzes.ItemInput, bool) {
+// marked correct. Pairs that fail the quiz checks, or repeat the base ENEM
+// question word for word, are left out.
+func quizItem(pair derived.Pair, base enem.Question) (quizzes.ItemInput, bool) {
+	if quizzes.SamePrompt(pair.Question, base.Stem) {
+		return quizzes.ItemInput{}, false
+	}
 	key := strings.Index("ABCDE", pair.Key)
 	if pair.Key == "" || key < 0 || key >= len(pair.Alternatives) {
 		return quizzes.ItemInput{}, false
@@ -69,7 +76,13 @@ func quizItem(pair derived.Pair, area string) (quizzes.ItemInput, bool) {
 	for i, text := range pair.Alternatives {
 		alternatives[i] = quizzes.Alternative{Text: text, Correct: i == key}
 	}
-	item, err := quizzes.ValidateGenerated(quizzes.ItemInput{Type: quizzes.ItemMultipleChoice, Prompt: pair.Question, Alternatives: alternatives, Area: area})
+	item, err := quizzes.ValidateGenerated(quizzes.ItemInput{
+		Type:         quizzes.ItemMultipleChoice,
+		Prompt:       pair.Question,
+		Alternatives: alternatives,
+		Area:         string(base.Area),
+		Origin:       quizzes.OriginGenerated,
+	})
 	return item, err == nil
 }
 
@@ -80,7 +93,13 @@ func originalItem(base enem.Question) (quizzes.ItemInput, bool) {
 	for i, text := range base.Alternatives {
 		alternatives[i] = quizzes.Alternative{Text: text, Correct: i < len(enem.AlternativeLetters) && enem.AlternativeLetters[i] == base.AnswerKey}
 	}
-	item, err := quizzes.NormalizeItem(quizzes.ItemInput{Type: quizzes.ItemMultipleChoice, Prompt: base.Stem, Alternatives: alternatives, Area: string(base.Area)})
+	item, err := quizzes.NormalizeItem(quizzes.ItemInput{
+		Type:         quizzes.ItemMultipleChoice,
+		Prompt:       base.Stem,
+		Alternatives: alternatives,
+		Area:         string(base.Area),
+		Origin:       quizzes.OriginENEM,
+	})
 	return item, err == nil
 }
 

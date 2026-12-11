@@ -1,7 +1,7 @@
 import {useId, useState} from 'react';
 import {StartQuizAttempt} from '../../../wailsjs/go/main/App';
 import {t as translate, useT} from '../../i18n';
-import {errorMessage, itemTypeLabel, promptText} from '../../lib/quiz';
+import {errorMessage, itemTypeLabel, promptText, questionOriginLabel} from '../../lib/quiz';
 import {areaLabel} from '../../ml/enemQuestions';
 import {Icon} from '../ui/Icon';
 import {cancelQuizGeneration, confirmQuizDraft, dismissQuizDraft, useQuizGeneration} from './quizGeneration';
@@ -90,15 +90,21 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
             </p>
           ) : null}
           <ol className="lb-qpv" aria-label={t('quiz.suggestedQuestions')}>
-            {draft.items.map((item, index) => (
-              <li key={index}>
-                <span>{promptText(item.prompt)}</span>
-                <span className="lb-lbl">
-                  {itemTypeLabel(item.type, item.prompt)}
-                  {item.area ? ` · ${t('ml.enemArea', {area: areaLabel(item.area)})}` : ''}
-                </span>
-              </li>
-            ))}
+            {draft.items.map((item, index) => {
+              const origin = questionOriginLabel(item.origin);
+              return (
+                <li key={index}>
+                  <span>{promptText(item.prompt)}</span>
+                  <span className="lb-qmeta lb-lbl">
+                    <span>
+                      {itemTypeLabel(item.type, item.prompt)}
+                      {item.area ? ` · ${t('ml.enemArea', {area: areaLabel(item.area)})}` : ''}
+                    </span>
+                    {origin ? <span className="lb-fctag">{origin}</span> : null}
+                  </span>
+                </li>
+              );
+            })}
           </ol>
           <div className="lb-sca">
             <button className="lb-btn g" type="button" disabled={busy} onClick={() => void dismiss()}>

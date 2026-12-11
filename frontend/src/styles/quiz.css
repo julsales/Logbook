@@ -64,11 +64,22 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
-  .lb-qzt .lb-fctag {
+  .lb-qzt .lb-fctag,
+  .lb-qmeta .lb-fctag {
     align-self: center;
     min-height: 24px;
     padding: 0 8px;
     font-size: 13px;
+  }
+  .lb-qmeta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+  }
+  .lb-fh .lb-qmeta {
+    justify-content: flex-end;
   }
   .lb-qza {
     flex: none;

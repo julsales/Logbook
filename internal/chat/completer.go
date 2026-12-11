@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 
 	"logbook/internal/ai"
 )
@@ -20,6 +21,11 @@ type ChatClientAdapter struct {
 
 func (a ChatClientAdapter) Complete(ctx context.Context, modelID, instructions, document string) (string, error) {
 	return a.Client.CompleteWithInstructions(ctx, modelID, instructions, document)
+}
+
+// CompleteSchema is Complete with the reply constrained to a JSON schema.
+func (a ChatClientAdapter) CompleteSchema(ctx context.Context, modelID, instructions, document string, schema json.RawMessage) (string, error) {
+	return a.Client.CompleteConversation(ctx, modelID, ai.Conversation{Instructions: instructions, Document: document, Format: schema}, nil)
 }
 
 func (a ChatClientAdapter) CompleteStream(ctx context.Context, modelID, instructions, document string, onDelta func(string)) (string, error) {

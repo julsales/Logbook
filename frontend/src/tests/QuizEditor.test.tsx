@@ -362,4 +362,21 @@ describe('QuizEditor', () => {
     await user.click(screen.getByRole('button', {name: 'Start quiz'}));
     expect(onStart).toHaveBeenCalledWith(5);
   });
+
+  it('labels ENEM items as Original ENEM or Generated', async () => {
+    mocks.getQuiz.mockResolvedValue({
+      id: 5,
+      noteId: 1,
+      title: 'ENEM: Cells',
+      kind: 'enem',
+      items: [
+        {...CHOICE, id: 1, area: 'natureza', origin: 'enem'},
+        {...CHOICE, id: 2, prompt: 'Second question?', area: 'natureza', origin: 'generated'},
+      ],
+    });
+    renderEditor();
+    const rows = within(await screen.findByRole('region', {name: 'Questions'})).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Original ENEM')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Generated')).toBeInTheDocument();
+  });
 });
