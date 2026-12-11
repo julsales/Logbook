@@ -343,7 +343,7 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
           </div>
           <div className="lb-cbar">
             <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
-            <ModelPicker />
+            <ModelPicker mode={mode} />
           </div>
         </form>
       </div>

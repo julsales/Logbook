@@ -19,12 +19,14 @@ const mocks = vi.hoisted(() => ({
   listChatModelChoices: vi.fn(),
   selectedChatModel: vi.fn(),
   setSelectedChatModel: vi.fn(),
+  socraticModelStatus: vi.fn(),
 }));
 
 vi.mock('../../wailsjs/go/main/App', () => ({
   ListChatModelChoices: mocks.listChatModelChoices,
   SelectedChatModel: mocks.selectedChatModel,
   SetSelectedChatModel: mocks.setSelectedChatModel,
+  SocraticModelStatus: mocks.socraticModelStatus,
 }));
 
 afterEach(() => {
@@ -38,6 +40,7 @@ afterEach(() => {
     {id: 'qwen3:14b', compatible: false, recommended: false, installed: false},
   ]);
   mocks.setSelectedChatModel.mockResolvedValue(undefined);
+  mocks.socraticModelStatus.mockResolvedValue({id: '', installed: false});
 });
 
 mocks.selectedChatModel.mockResolvedValue('qwen3:8b');
@@ -46,6 +49,7 @@ mocks.listChatModelChoices.mockResolvedValue([
   {id: 'qwen3:4b', compatible: true, recommended: false, installed: false},
   {id: 'qwen3:14b', compatible: false, recommended: false, installed: false},
 ]);
+mocks.socraticModelStatus.mockResolvedValue({id: '', installed: false});
 
 describe('ModelPicker', () => {
   it('reloads the model order when the AI language changes and ignores a late older response', async () => {
@@ -381,5 +385,32 @@ describe('ModelPicker', () => {
     await user.keyboard('{Home}{Enter}');
     await waitFor(() => expect(mocks.setSelectedChatModel).toHaveBeenCalledWith('qwen3:8b'));
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+  });
+
+  it('shows the installed Socratic model in Socratic mode and restores the chat model picker in other modes', async () => {
+    mocks.socraticModelStatus.mockResolvedValue({
+      id: 'hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M',
+      installed: true,
+    });
+    const {rerender} = render(<ModelPicker mode="socratic" />);
+    const status = await screen.findByRole('status', {
+      name: 'Socratic mode uses logbook-socratic-qwen3-1.7b automatically',
+    });
+    expect(status).toHaveTextContent('logbook-socratic-qwen3-1.7b');
+    expect(within(status).getByText('ML')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /^Chat model/})).not.toBeInTheDocument();
+
+    rerender(<ModelPicker mode="ask" />);
+    expect(await screen.findByRole('button', {name: /^Chat model qwen3:8b/})).toBeInTheDocument();
+  });
+
+  it('keeps the regular chat model picker in Socratic mode when the Socratic model is not installed', async () => {
+    mocks.socraticModelStatus.mockResolvedValue({
+      id: 'hf.co/julsales/logbook-socratic-qwen3-1.7b:Q4_K_M',
+      installed: false,
+    });
+    render(<ModelPicker mode="socratic" />);
+    expect(await screen.findByRole('button', {name: /^Chat model qwen3:8b/})).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

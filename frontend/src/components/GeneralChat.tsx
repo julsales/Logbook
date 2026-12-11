@@ -460,7 +460,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       >
         <div className="lb-cbox">
           <textarea
-            rows={2}
+            rows={1}
             placeholder={t('chat.searchPlaceholder')}
             aria-label={t('chat.generalMessage')}
             value={input}
@@ -486,7 +486,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         </div>
         <div className="lb-cbar">
           <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
-          <ModelPicker />
+          <ModelPicker mode={mode} />
         </div>
       </form>
       {dialog}

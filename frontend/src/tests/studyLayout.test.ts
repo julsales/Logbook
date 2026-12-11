@@ -72,13 +72,19 @@ describe('Study, review and chat at a narrow window', () => {
     expect(rule('.lb-rq')).toMatch(/var\(--line\) var\(--note\)/);
   });
 
-  it('scrolls the chat messages in a wide column with hidden scrollbar and borderless assistant replies', () => {
+  it('scrolls the chat messages in a centered reading column with hidden scrollbar, petrol user bubbles and borderless assistant replies', () => {
     expect(rule('.lb-chat')).toMatch(/max-width: 1200px/);
     const messages = rule('.lb-msgs');
     expect(messages).toMatch(/overflow: hidden auto/);
+    expect(messages).toMatch(/max-width: 780px/);
+    const userBubble = rule('.lb-m.u');
+    expect(userBubble).toMatch(/background: var\(--primary\)/);
+    expect(userBubble).toMatch(/color: var\(--on-primary\)/);
+    expect(userBubble).toMatch(/border-radius: 16px 4px 16px 16px/);
     const assistant = rule('.lb-m.a');
     expect(assistant).toMatch(/background: transparent/);
     expect(assistant).toMatch(/box-shadow: none/);
+    expect(assistant).toMatch(/max-width: 85%/);
     expect(rule('.lb-chat.empty .lb-composer')).toMatch(/margin: 0 auto auto/);
     expect(rule('.chat-scrollbar')).toMatch(/scrollbar-width:\s*none/);
   });
