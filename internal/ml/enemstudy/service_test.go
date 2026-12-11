@@ -235,13 +235,21 @@ func TestFlashcardsOnlyAfterConfirmationAndHistoryKeepsArea(t *testing.T) {
 	}
 }
 
+// failingCompleter is a model that does not answer.
+type failingCompleter struct{}
+
+func (failingCompleter) Complete(context.Context, string, string, string) (string, error) {
+	return "", errors.New("connection refused")
+}
+
 func TestGenerationFailureEmitsErrorAndStartQuizNeedsQuestions(t *testing.T) {
-	h := newHarness(t, "not json", nil)
+	h := newHarness(t, validReply, nil)
+	h.service.generator = derived.Generator{Completer: failingCompleter{}}
 	if _, err := h.service.StartGeneration(h.noteID, "qwen3:1.7b"); err != nil {
 		t.Fatalf("StartGeneration() error = %v", err)
 	}
 	if err := h.jobs.wait(t); err == nil {
-		t.Fatal("job succeeded with an unusable model reply")
+		t.Fatal("job succeeded with a model that did not answer")
 	}
 	if len(h.events) != 1 || h.events[0] != EventGenerationError {
 		t.Fatalf("events = %v, want error", h.events)

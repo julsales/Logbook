@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"logbook/internal/ml/derived"
 	"logbook/internal/ml/enemmodel"
 	"logbook/internal/quizgen"
 	"logbook/internal/quizzes"
@@ -64,12 +65,13 @@ func TestENEMQuizDraftIsMultipleChoiceFromTheSiblingGenerator(t *testing.T) {
 }
 
 func TestENEMQuizNeedsTheModelAndReportsFailures(t *testing.T) {
-	h := newPayloadHarness(t, "not json", nil)
+	h := newPayloadHarness(t, validReply, nil)
+	h.service.generator = derived.Generator{Completer: failingCompleter{}}
 	if _, err := h.service.StartQuizGeneration(h.noteID, "qwen3:1.7b"); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.jobs.wait(t); err == nil {
-		t.Fatal("job succeeded with an unusable reply")
+		t.Fatal("job succeeded with a model that did not answer")
 	}
 	if len(h.events) != 1 || h.events[0] != quizgen.EventGenerationError {
 		t.Fatalf("events = %v", h.events)

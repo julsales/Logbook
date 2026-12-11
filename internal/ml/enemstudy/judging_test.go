@@ -272,14 +272,15 @@ func TestASecondJobDoesNotGenerateWhileTheFirstIsJudging(t *testing.T) {
 	jobs := parallelJobs{done: make(chan error, 2)}
 	h.service.SetJobStarter(jobs)
 	h.service.SetEmit(func(string, any) {})
-	start := func() {
-		if _, err := h.service.StartGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+	// Two notes: a second start for the same note joins the first job.
+	start := func(noteID int64) {
+		if _, err := h.service.StartGeneration(noteID, "qwen3:1.7b"); err != nil {
 			t.Fatalf("StartGeneration() error = %v", err)
 		}
 	}
-	start()
+	start(h.noteID)
 	<-judging
-	start()
+	start(otherNote(t, h))
 	time.Sleep(200 * time.Millisecond)
 	if got := client.count("generate"); got != 1 {
 		t.Fatalf("generations while the first job judges = %d, want 1", got)
@@ -361,8 +362,9 @@ func TestAJobWaitingForItsTurnCanBeCanceled(t *testing.T) {
 	jobs := cancelableJobs{done: make(chan error, 2), cancels: make(chan context.CancelFunc, 2)}
 	h.service.SetJobStarter(jobs)
 	h.service.SetEmit(func(string, any) {})
-	for range 2 {
-		if _, err := h.service.StartGeneration(h.noteID, "qwen3:1.7b"); err != nil {
+	// Two notes: a second start for the same note joins the first job.
+	for _, noteID := range []int64{h.noteID, otherNote(t, h)} {
+		if _, err := h.service.StartGeneration(noteID, "qwen3:1.7b"); err != nil {
 			t.Fatal(err)
 		}
 		if len(jobs.cancels) == 1 {
@@ -454,4 +456,14 @@ func TestTheModelSaysWhetherItsJudgeReasons(t *testing.T) {
 	if !slices.Equal(client.think, []bool{true, true, true}) {
 		t.Fatalf("think = %v", client.think)
 	}
+}
+
+// otherNote creates a second note in the harness workspace.
+func otherNote(t *testing.T, h *harness) int64 {
+	t.Helper()
+	note, err := h.service.notes.Create("Respiração", "As células liberam energia pela respiração.")
+	if err != nil {
+		t.Fatalf("Create() note error = %v", err)
+	}
+	return note.ID
 }
