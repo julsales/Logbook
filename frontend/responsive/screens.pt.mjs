@@ -196,7 +196,7 @@ export const SCREENS_PT = [
     visible: [
       ['heading', 'Quiz'],
       ['button', 'Criar quiz'],
-      ['button', 'Criar quiz do ENEM'],
+      ['button', /^Criar quiz do ENEM/],
       ['button', 'Novo quiz'],
       ['button', /^Iniciar o quiz: Cell respiration/],
       ['button', 'Quiz rápido: complete as lacunas'],

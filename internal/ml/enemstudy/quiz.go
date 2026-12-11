@@ -30,6 +30,7 @@ func (s *Service) StartQuizGeneration(noteID int64, modelID string) (string, err
 	return s.startNoteJob(noteID, modelID, "quiz", func(ctx context.Context, id string, checking plan, db *sql.DB, note notes.Note, emit func(int, int, string)) (string, error) {
 		preview, rejected, err := s.generateQuiz(ctx, db, note, modelID, checking, emit)
 		if err != nil {
+			s.logFailure("quiz", err)
 			s.emitEvent(quizgen.EventGenerationError, quizgen.GenerationError{JobID: id, NoteID: noteID, Kind: quizzes.KindENEM, Message: publicMessage(err)})
 			return "", err
 		}

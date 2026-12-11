@@ -13,7 +13,7 @@
 - First-time engine/model installation is user-triggered work, not an unconditional app-start download.
 - If local AI is unavailable, AI surfaces fail gracefully without breaking non-AI study workflows.
 - A note keeps one saved summary, shown as a dated sheet in the note's Summaries tab, where it can be edited and deleted. A generated summary is a draft in the AI panel until the user saves it: Save stores it as the note's summary (replacing the saved one, which the panel says first) and opens the Summaries tab; Dismiss drops it; nothing is stored before that. When the note changes afterwards the saved summary only gets a notice and is never replaced by itself.
-- The AI panel of a note is 340px wide and lies over the note without moving its text. Its Study tab holds the summary draft, the study actions (summarize note, summarize or explain the selection, generate flashcards) and the suggested flashcards; its Chat tab is the note chat. The message box is under both tabs, with the chat mode menu and the chat model under it; sending from Study moves to Chat. Esc closes the panel.
+- The AI panel of a note is 340px wide and lies over the note without moving its text. Its Study tab holds the summary draft, the study actions (summarize note, summarize or explain the selection, generate flashcards, generate quiz, and generate ENEM quiz while the ENEM model is installed) and the suggested flashcards; its Chat tab is the note chat. The message box is under both tabs, with the chat mode menu and the chat model under it; sending from Study moves to Chat. Esc closes the panel.
 
 ## Note-specific chat
 
