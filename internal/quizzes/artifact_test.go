@@ -272,3 +272,52 @@ func TestLegacyStartSavesTheQuizItRuns(t *testing.T) {
 		t.Fatalf("ENEM quiz = %+v, %v", quiz, err)
 	}
 }
+
+func TestKeepAndDismissIndividualDraftItems(t *testing.T) {
+	f := newQuizFixture(t)
+	draft, err := f.service.CreateDraftOn(f.db.DB(), f.noteID, "ENEM: Bio", KindENEM, []ItemInput{
+		{Type: ItemTyped, Prompt: "Question 1", Answer: "A1", Area: "natureza", Origin: OriginENEM},
+		{Type: ItemTyped, Prompt: "Question 2", Answer: "A2", Area: "natureza", Origin: OriginGenerated},
+		{Type: ItemTyped, Prompt: "Question 3", Answer: "A3", Area: "natureza", Origin: OriginGenerated},
+	})
+	if err != nil {
+		t.Fatalf("CreateDraftOn() error = %v", err)
+	}
+	if len(draft.Items) != 3 || draft.Items[0].ID == 0 || draft.Items[1].ID == 0 || draft.Items[2].ID == 0 {
+		t.Fatalf("preview items missing IDs: %+v", draft.Items)
+	}
+
+	// Dismissing one item removes it from the draft and keeps the other two.
+	if err := f.service.DismissDraftItem(draft.QuizID, draft.Items[1].ID); err != nil {
+		t.Fatalf("DismissDraftItem() error = %v", err)
+	}
+	preview, err := f.service.DraftPreview(draft.QuizID)
+	if err != nil || len(preview.Items) != 2 {
+		t.Fatalf("DraftPreview() after dismiss = %+v, %v", preview, err)
+	}
+
+	// Keeping the first item creates a saved quiz with that item.
+	saved, err := f.service.KeepDraftItem(draft.QuizID, draft.Items[0].ID, 0)
+	if err != nil {
+		t.Fatalf("KeepDraftItem(first) error = %v", err)
+	}
+	if saved.ItemCount != 1 || saved.Kind != KindENEM || saved.Title != "ENEM: Bio" {
+		t.Fatalf("saved after first keep = %+v", saved)
+	}
+
+	// Keeping the last remaining item appends to the same saved quiz and deletes the empty draft.
+	saved, err = f.service.KeepDraftItem(draft.QuizID, draft.Items[2].ID, saved.ID)
+	if err != nil {
+		t.Fatalf("KeepDraftItem(last) error = %v", err)
+	}
+	if saved.ItemCount != 2 {
+		t.Fatalf("saved after second keep = %+v, want 2 items", saved)
+	}
+	if _, err := f.service.DraftPreview(draft.QuizID); !errors.Is(err, ErrQuizNotFound) {
+		t.Fatalf("DraftPreview() after draining draft = %v, want ErrQuizNotFound", err)
+	}
+	quiz, err := f.service.GetQuiz(saved.ID)
+	if err != nil || len(quiz.Items) != 2 || quiz.Items[0].Prompt != "Question 1" || quiz.Items[1].Prompt != "Question 3" {
+		t.Fatalf("saved quiz items = %+v, %v", quiz.Items, err)
+	}
+}

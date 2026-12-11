@@ -268,10 +268,103 @@ func (s *Service) DismissDraft(quizID int64) error {
 	return repo.deleteDraft(quizID)
 }
 
+// KeepDraftItem moves one question from a draft quiz into targetQuizID, or into
+// a new saved quiz with the draft's title and kind when targetQuizID is 0. When
+// the last question leaves the draft, the empty draft is deleted.
+func (s *Service) KeepDraftItem(draftQuizID, itemID, targetQuizID int64) (QuizSummary, error) {
+	var summary QuizSummary
+	err := s.inTx(func(repo *repository) error {
+		draft, err := repo.getQuiz(draftQuizID)
+		if err != nil {
+			return err
+		}
+		if draft.status != statusDraft {
+			return ErrQuizNotFound
+		}
+		item, err := repo.getItem(itemID)
+		if err != nil {
+			return err
+		}
+		if item.QuizID != draftQuizID {
+			return ErrItemNotFound
+		}
+		targetID := targetQuizID
+		if targetID == 0 {
+			created, err := repo.insertQuiz(draft.NoteID, draft.Title, draft.Kind, statusSaved)
+			if err != nil {
+				return err
+			}
+			targetID = created.ID
+		} else {
+			target, err := repo.getSavedQuiz(targetID)
+			if err != nil {
+				return err
+			}
+			if target.NoteID != draft.NoteID {
+				return ErrQuizNotFound
+			}
+		}
+		order, err := repo.nextSortOrder(targetID)
+		if err != nil {
+			return err
+		}
+		if err := repo.moveItemToQuiz(itemID, targetID, order); err != nil {
+			return err
+		}
+		if err := repo.touchQuiz(targetID); err != nil {
+			return err
+		}
+		remaining, err := repo.listItems(draftQuizID)
+		if err != nil {
+			return err
+		}
+		if len(remaining) == 0 {
+			if err := repo.deleteDraft(draftQuizID); err != nil {
+				return err
+			}
+		}
+		summary, err = repo.summary(targetID)
+		return err
+	})
+	return summary, err
+}
+
+// DismissDraftItem removes one question from a draft quiz and deletes the draft
+// if no questions remain.
+func (s *Service) DismissDraftItem(draftQuizID, itemID int64) error {
+	return s.inTx(func(repo *repository) error {
+		draft, err := repo.getQuiz(draftQuizID)
+		if err != nil {
+			return err
+		}
+		if draft.status != statusDraft {
+			return ErrQuizNotFound
+		}
+		item, err := repo.getItem(itemID)
+		if err != nil {
+			return err
+		}
+		if item.QuizID != draftQuizID {
+			return ErrItemNotFound
+		}
+		if err := repo.deleteItem(itemID); err != nil {
+			return err
+		}
+		remaining, err := repo.listItems(draftQuizID)
+		if err != nil {
+			return err
+		}
+		if len(remaining) == 0 {
+			return repo.deleteDraft(draftQuizID)
+		}
+		return nil
+	})
+}
+
 func previewOf(quiz Quiz) DraftPreview {
 	preview := DraftPreview{QuizID: quiz.ID, NoteID: quiz.NoteID, Title: quiz.Title, Kind: quiz.Kind, Items: make([]PreviewItem, len(quiz.Items))}
 	for i, item := range quiz.Items {
-		preview.Items[i] = PreviewItem{Type: item.Type, Prompt: item.Prompt, Alternatives: alternativeTexts(item.Alternatives), Area: item.Area, Origin: item.Origin}
+		preview.Items[i] = PreviewItem{ID: item.ID, Type: item.Type, Prompt: item.Prompt, Alternatives: alternativeTexts(item.Alternatives), Area: item.Area, Origin: item.Origin}
 	}
 	return preview
 }

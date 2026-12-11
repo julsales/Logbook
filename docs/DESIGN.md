@@ -411,7 +411,7 @@ ink), or plain `text` beside a coloured border.
 A notebook has one of six colours, in three complementary pairs: petrol and
 coral, plum and moss, kraft and slate. `notebook-neutral` is for Loose notes.
 The Dark desk values are lighter so the icons stay visible. Notebook colours
-tint a notebook's icon, tab stripe and card band; they are never used for
+tint a notebook's icon and card band; they are never used for
 actions or status.
 
 ## Typography
@@ -532,8 +532,7 @@ still).
   dot always has its words beside it ("Not on this machine yet") and a legend
   under the list. Arrow keys, Home and End move between rows, Enter picks,
   Esc closes and returns focus to the chip.
-  The active tab is a card with a 2px top stripe in the notebook colour
-  (petrol when the note has no notebook).
+  The active tab is a lighter raised card with no coloured stripe.
 - `rail`, `rail-item-current`: icon buttons with a tooltip and an accessible
   name; the current screen has the `elevated` background.
 - `button-primary`: one per screen. `button-secondary` is the same shape with

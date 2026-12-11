@@ -467,3 +467,36 @@ func otherNote(t *testing.T, h *harness) int64 {
 	}
 	return note.ID
 }
+
+func TestJudgeAllEmitsInitialZeroProgressBeforeChecking(t *testing.T) {
+	client := &judgeClient{good: "Onde ocorre a fotossíntese?"}
+	h := judgedHarness(t, client, "llama3.1:8b")
+	planned := mustPlan(t, h)
+	note := mustNote(t, h)
+	ws, err := h.service.currentWorkspace()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type step struct {
+		cur, tot int
+		label    string
+	}
+	var got []step
+	_, _, err = h.service.generate(context.Background(), ws.DB(), note, "qwen3:1.7b", planned, func(cur, tot int, label string) {
+		if label == "checking ENEM questions" {
+			got = append(got, step{cur, tot, label})
+		}
+	})
+	if err != nil {
+		t.Fatalf("generate() error = %v", err)
+	}
+	want := []step{
+		{0, 3, "checking ENEM questions"},
+		{1, 3, "checking ENEM questions"},
+		{2, 3, "checking ENEM questions"},
+		{3, 3, "checking ENEM questions"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("checking progress = %+v, want %+v", got, want)
+	}
+}

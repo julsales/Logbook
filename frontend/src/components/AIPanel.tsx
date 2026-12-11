@@ -97,7 +97,7 @@ function message(err: unknown, fallback: string): string {
 }
 
 /**
- * The AI panel of a note, 340px over the sheet. Study holds what the model
+ * The AI panel of a note, 400px over the sheet. Study holds what the model
  * writes until the person decides: a summary is a draft until Save, and a
  * suggested flashcard becomes a card only with Keep, and a suggested quiz is
  * saved only with Start quiz. Chat is the note's chat.

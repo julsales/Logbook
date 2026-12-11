@@ -20,7 +20,7 @@
      in it changes, which lifts the text of the note sheet off its rules for
      a frame (SelectionBar sets data-selbar instead). */
   .lb-panel ~ .lb-toasts {
-    right: 356px;
+    right: 416px;
   }
   .lb-main[data-selbar] > .lb-toasts {
     bottom: 84px;

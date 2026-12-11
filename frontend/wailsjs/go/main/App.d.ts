@@ -94,6 +94,8 @@ export function DismissChatStudyProposal(arg1:number,arg2:number):Promise<void>;
 
 export function DismissQuizDraft(arg1:number):Promise<void>;
 
+export function DismissQuizDraftItem(arg1:number,arg2:number):Promise<void>;
+
 export function DraftFlashcards(arg1:number,arg2:string,arg3:string):Promise<studyactions.Artifact>;
 
 export function DraftNoteSummary(arg1:number,arg2:string):Promise<summaries.Summary>;
@@ -159,6 +161,8 @@ export function ImportSourceDocument(arg1:string):Promise<sourcedocs.Document>;
 export function IndexSourceDocument(arg1:number):Promise<void>;
 
 export function InspectPDFImport(arg1:string):Promise<ingest.PDFInfo>;
+
+export function KeepQuizDraftItem(arg1:number,arg2:number,arg3:number):Promise<quizzes.QuizSummary>;
 
 export function ListChatMessages(arg1:number):Promise<Array<chat.Message>>;
 

@@ -37,6 +37,7 @@ type ollamaChatRequest struct {
 	KeepAlive string                  `json:"keep_alive,omitempty"`
 	Options   ollamaChatOptions       `json:"options"`
 	Format    json.RawMessage         `json:"format,omitempty"`
+	Think     *bool                   `json:"think,omitempty"`
 }
 
 type ollamaChatOptions struct {

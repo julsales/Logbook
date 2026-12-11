@@ -66,6 +66,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   CancelOperation: vi.fn(),
   ConfirmQuizDraft: mocks.confirmQuizDraft,
   DismissQuizDraft: mocks.dismissQuizDraft,
+  DismissQuizDraftItem: vi.fn(),
+  KeepQuizDraftItem: vi.fn(),
   StartQuizAttempt: mocks.startQuizAttempt,
   StartQuizGeneration: mocks.startQuizGeneration,
   ENEMModelStatus: mocks.enemModelStatus,
@@ -205,7 +207,9 @@ describe('AIPanel suggested quiz', () => {
     );
 
     await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
-    await user.click(screen.getByRole('button', {name: 'Create quiz'}));
+    await user.click(
+      within(screen.getByRole('dialog', {name: 'Generate quiz'})).getByRole('button', {name: 'Generate quiz'}),
+    );
     expect(await screen.findByText('Writing a quiz…')).toBeInTheDocument();
     expect(mocks.startQuizGeneration).toHaveBeenCalledWith(
       expect.objectContaining({noteId: 41, kind: 'general', multipleChoice: 8, typed: 0}),
@@ -243,7 +247,7 @@ describe('AIPanel suggested quiz', () => {
 });
 
 describe('AIPanel panel', () => {
-  it('is a 340px panel over the note with Study and Chat tabs separated', async () => {
+  it('is a 400px panel over the note with Study and Chat tabs separated', async () => {
     const user = userEvent.setup();
     render(<AIPanel noteId={41} open ollamaReady onClose={() => {}} />);
 
@@ -330,7 +334,7 @@ describe('AIPanel panel', () => {
 
     await user.click(enem);
 
-    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'Generate quiz'})).not.toBeInTheDocument();
     await waitFor(() =>
       expect(mocks.startQuizGeneration).toHaveBeenCalledWith(expect.objectContaining({noteId: 41, kind: 'enem'})),
     );
@@ -348,11 +352,11 @@ describe('AIPanel panel', () => {
     const user = userEvent.setup();
     const {rerender} = render(<AIPanel noteId={41} open ollamaReady selection="ATP" onClose={() => {}} />);
     await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
-    expect(screen.getByRole('dialog', {name: 'Create quiz'})).toBeInTheDocument();
+    expect(screen.getByRole('dialog', {name: 'Generate quiz'})).toBeInTheDocument();
 
     rerender(<AIPanel noteId={42} open ollamaReady selection="" onClose={() => {}} />);
 
-    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'Generate quiz'})).not.toBeInTheDocument();
     expect(mocks.startQuizGeneration).not.toHaveBeenCalled();
   });
 
@@ -364,7 +368,7 @@ describe('AIPanel panel', () => {
     await user.click(screen.getByRole('button', {name: 'Generate quiz'}));
     await user.keyboard('{Escape}');
 
-    expect(screen.queryByRole('dialog', {name: 'Create quiz'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'Generate quiz'})).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
