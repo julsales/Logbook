@@ -13,8 +13,6 @@ export type ENEMDerivedQuestion = {
   flashcardId: number;
 };
 
-export const ENEM_GENERATION_DONE_EVENT = 'enem:generation:done';
-export const ENEM_GENERATION_ERROR_EVENT = 'enem:generation:error';
 /** Carries the new ENEMModelState after a download or removal. */
 export const ENEM_MODEL_INSTALLED_EVENT = 'enem:model:installed';
 /** Progress and terminal events of every background job (internal/app.Operations). */
