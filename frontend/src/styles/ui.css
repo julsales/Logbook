@@ -1598,6 +1598,8 @@
     width: 44%;
     padding-top: 16px;
     padding-bottom: 16px;
+    background: var(--elevated);
+    color: var(--text);
   }
   .lb-skchat .lb-m.a {
     width: 68%;

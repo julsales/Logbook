@@ -368,8 +368,14 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
     );
   }
 
+  const isEmpty = transcriptLoaded && messages.length === 0 && status === 'idle' && !errorText;
+
   return (
-    <section className="lb-chat" aria-label={t('chat.generalChat')} data-testid="general-chat-page">
+    <section
+      className={`lb-chat${isEmpty ? ' empty' : ''}`}
+      aria-label={t('chat.generalChat')}
+      data-testid="general-chat-page"
+    >
       <h1 className="lb-vh">{t('chat.chat')}</h1>
       <div className="lb-chath">
         <KnowledgeIndexStatus />
@@ -446,7 +452,10 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
             </div>
           </Loading>
         ) : messages.length === 0 && !errorText ? (
-          <p className="lb-lbl">{t('chat.emptyGeneral')}</p>
+          <div className="lb-chat-hero">
+            <h2 className="lb-h1">{t('chat.emptyGeneralHeading')}</h2>
+            <p className="lb-lbl">{t('chat.emptyGeneral')}</p>
+          </div>
         ) : (
           messages.map((message) => (
             <div key={message.id} className={`lb-m ${message.role === 'user' ? 'u' : 'a'}`} data-role={message.role}>
@@ -481,7 +490,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
       >
         <div className="lb-cbox">
           <textarea
-            rows={2}
+            rows={1}
             placeholder={t('chat.searchPlaceholder')}
             aria-label={t('chat.generalMessage')}
             value={input}
@@ -507,7 +516,7 @@ export function GeneralChat({ollamaReady, onOpenNote}: GeneralChatProps) {
         </div>
         <div className="lb-cbar">
           <ChatModeMenu options={chatModeOptions()} value={mode} disabled={!ollamaReady} onChange={setMode} />
-          <ModelPicker />
+          <ModelPicker mode={mode} />
         </div>
       </form>
       {dialog}

@@ -450,12 +450,51 @@
   .lb-msgs {
     flex: 1 1 auto;
     min-height: 0;
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 4px 16px 4px 4px;
+    gap: 12px;
+    padding: 4px 0;
     overflow: hidden auto;
-    scrollbar-gutter: stable;
+  }
+  .lb-chat .lb-composer {
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto;
+  }
+  .chat-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .chat-scrollbar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  .lb-chat.empty .lb-msgs {
+    flex: 0 1 auto;
+    margin-top: auto;
+    align-items: center;
+    text-align: center;
+    overflow: visible;
+  }
+  .lb-chat-hero {
+    max-width: 560px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .lb-chat-hero .lb-h1 {
+    font-size: 32px;
+  }
+  .lb-chat.empty .lb-composer {
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto auto;
   }
   .lb-m {
     max-width: 72%;
@@ -469,13 +508,19 @@
   }
   .lb-m.u {
     align-self: flex-end;
-    background: var(--elevated);
+    padding: 10px 14px;
+    border-radius: 16px 4px 16px 16px;
+    background: var(--primary);
+    color: var(--on-primary);
     white-space: pre-wrap;
   }
   .lb-m.a {
     align-self: flex-start;
-    background: var(--card);
-    box-shadow: var(--sbox);
+    max-width: 85%;
+    padding: 4px 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
   /* The reply that is still being written: what is happening, and Stop. */
   .lb-m.gen {
@@ -483,7 +528,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 16px;
-    padding: 8px 8px 8px 16px;
+    padding: 4px 0;
     color: var(--text2);
   }
   .lb-m.gen p {
@@ -509,10 +554,14 @@
     padding: 8px 12px;
     font-size: 15px;
   }
+  .lb-pchat .lb-m.a {
+    max-width: 100%;
+    padding: 4px 0;
+  }
   .lb-pchat .lb-m.gen {
     max-width: 100%;
     gap: 8px 12px;
-    padding: 4px 4px 4px 12px;
+    padding: 4px 0;
   }
   .lb-pchat .lb-m.gen.wait {
     width: 100%;
@@ -535,7 +584,7 @@
     padding: 0 12px;
     border: 1px solid var(--border);
     border-radius: var(--r-ctl);
-    background: var(--bg);
+    background: var(--card);
     color: var(--text);
     font: 400 15px var(--ui);
     text-align: left;
@@ -557,9 +606,6 @@
   }
   button.lb-cite:active {
     transform: translateY(1px);
-  }
-  .lb-chat .lb-cbox textarea {
-    min-height: 56px;
   }
 
   /* ---------- Narrow windows ---------- */

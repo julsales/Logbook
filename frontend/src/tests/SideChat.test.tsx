@@ -115,11 +115,18 @@ describe('SideChat disabled state', () => {
 });
 
 describe('SideChat empty state', () => {
-  it('shows empty state when ListChatMessages returns no rows', async () => {
+  it('shows centered empty state when ListChatMessages returns no rows and drops it on send', async () => {
+    const user = userEvent.setup();
     render(<SideChat noteId={41} open ollamaReady selection="" noteBody="" />);
 
     expect(await screen.findByText("Ask a question about the note you're reading.")).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Ask about this note'})).toBeInTheDocument();
     expect(mocks.listChatMessages).toHaveBeenCalledWith(41);
+    const composer = screen.getByLabelText('Chat message').closest('.lb-pf');
+    expect(composer).toHaveClass('empty');
+
+    await user.type(screen.getByLabelText('Chat message'), 'What is ATP?{Enter}');
+    await waitFor(() => expect(composer).not.toHaveClass('empty'));
   });
 });
 

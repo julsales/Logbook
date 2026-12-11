@@ -28,8 +28,7 @@ export const statusDotMissing = 'h-2 w-2 shrink-0 rounded-full bg-[var(--warning
 // gets a muted dot instead of the danger colour.
 export const statusDotStandby = 'h-2 w-2 shrink-0 rounded-full border border-[var(--text-secondary)] bg-transparent';
 
-export const chatMessages =
-  'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-4 [scrollbar-gutter:stable]';
+export const chatMessages = 'chat-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto';
 
 // The visible title of a Settings section, under the tabs.
 export const settingsSectionTitle = 'lb-h2 mb-6';
