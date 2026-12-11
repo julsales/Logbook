@@ -91,18 +91,8 @@ func (a *App) RemoveENEMModel() error {
 	return a.enemStudy.RemoveModel()
 }
 
-// StartENEMGeneration derives ENEM questions for the note in a background job;
-// results arrive through enem:generation:done / enem:generation:error.
-func (a *App) StartENEMGeneration(noteID int64, modelID string) (string, error) {
-	return a.enemStudy.StartGeneration(noteID, modelID)
-}
-
 func (a *App) ListENEMDerivedQuestions(noteID int64) ([]enemstudy.DerivedQuestion, error) {
 	return a.enemStudy.ListUsable(noteID)
-}
-
-func (a *App) StartENEMQuiz(noteID int64) (quizzes.StartResult, error) {
-	return a.enemStudy.StartQuiz(noteID)
 }
 
 func (a *App) ConfirmENEMFlashcards(noteID int64, derivedIDs []int64) ([]flashcards.Flashcard, error) {

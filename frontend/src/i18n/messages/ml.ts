@@ -36,7 +36,6 @@ export default defineMessages({
     stop: 'Stop',
     remove: 'Remove',
     download: 'Download',
-    enemGenerationFailed: 'ENEM question generation failed.',
     enemGenerateFailed: 'Could not generate ENEM questions.',
     indicators: 'Study indicators',
     indicatorsTitle: 'ENEM progress · real use',
@@ -78,13 +77,6 @@ export default defineMessages({
     judgeMinimumModel: 'The checker is {judge}, which needs about {memory} GB of memory for itself.',
     judgeNoneYet: 'A checker has to come from another model family than {generator}, and this ENEM model has none yet.',
     judgeUseOriginals: 'Use the original questions',
-    enemSection: 'ENEM questions',
-    enemDerived:
-      '{count} ENEM question for this note: written by the selected local model, or the original when none passed the check.|{count} ENEM questions for this note: written by the selected local model, or the original when none passed the check.',
-    enemNone: 'No ENEM-derived questions for this note yet. Generate them with the selected local model.',
-    generating: 'Generating…',
-    generateFromEnem: 'Generate from ENEM questions',
-    cancelGeneration: 'Cancel generation',
     cancel: 'Cancel',
   },
   'pt-BR': {
@@ -123,7 +115,6 @@ export default defineMessages({
     stop: 'Parar',
     remove: 'Remover',
     download: 'Baixar',
-    enemGenerationFailed: 'A geração de questões do ENEM falhou.',
     enemGenerateFailed: 'Não foi possível gerar questões do ENEM.',
     indicators: 'Indicadores de estudo',
     indicatorsTitle: 'Progresso no ENEM · uso real',
@@ -165,13 +156,6 @@ export default defineMessages({
     judgeMinimumModel: 'O conferidor é o {judge}, que precisa de cerca de {memory} GB de memória só para ele.',
     judgeNoneYet: 'O conferidor precisa ser de uma família diferente da de {generator}, e este modelo do ENEM ainda não tem um.',
     judgeUseOriginals: 'Usar as questões originais',
-    enemSection: 'Questões do ENEM',
-    enemDerived:
-      '{count} questão do ENEM para esta nota: escrita pelo modelo local selecionado, ou a original quando nenhuma passou na conferência.|{count} questões do ENEM para esta nota: escritas pelo modelo local selecionado, ou a original quando nenhuma passou na conferência.',
-    enemNone: 'Ainda não há questões derivadas do ENEM para esta nota. Gere-as com o modelo local selecionado.',
-    generating: 'Gerando…',
-    generateFromEnem: 'Gerar a partir de questões do ENEM',
-    cancelGeneration: 'Cancelar a geração',
     cancel: 'Cancelar',
   },
 });

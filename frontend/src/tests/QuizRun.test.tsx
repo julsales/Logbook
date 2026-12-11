@@ -8,7 +8,6 @@ import type {QuizRunSource} from '../components/quiz/QuizRun';
 const mocks = vi.hoisted(() => ({
   completeQuiz: vi.fn(),
   getQuizAttempt: vi.fn(),
-  startENEMQuiz: vi.fn(),
   startQuiz: vi.fn(),
   startQuizAttempt: vi.fn(),
   submitQuizAnswer: vi.fn(),
@@ -20,7 +19,6 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   ENEMModelStatus: vi.fn(),
   GetQuizAttempt: mocks.getQuizAttempt,
   ListENEMDerivedQuestions: vi.fn(),
-  StartENEMQuiz: mocks.startENEMQuiz,
   StartQuiz: mocks.startQuiz,
   StartQuizAttempt: mocks.startQuizAttempt,
   SubmitQuizAnswer: mocks.submitQuizAnswer,
@@ -231,16 +229,15 @@ describe('QuizRun typed answers', () => {
   });
 
   it('gives a plain typed question a labelled field', async () => {
-    mocks.startENEMQuiz.mockResolvedValue({
+    const start = {
       attempt: {id: 14, quizId: 8, noteId: 1},
       questions: [
         {id: 41, attemptId: 14, prompt: 'Qual processo produz O2?', answer: 'Fotossíntese', area: 'natureza'},
       ],
-    });
-    render(<QuizRun noteId={1} source={{kind: 'enem'}} />);
+    };
+    render(<QuizRun noteId={1} source={{kind: 'started', start}} />);
 
     expect(await screen.findByLabelText('Your answer')).toHaveFocus();
-    expect(mocks.startENEMQuiz).toHaveBeenCalledWith(1);
     expect(screen.getByText('Question 1 of 1 · ENEM Natureza')).toBeInTheDocument();
     expect(screen.queryByText('Fotossíntese')).not.toBeInTheDocument();
   });

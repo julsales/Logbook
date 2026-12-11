@@ -53,8 +53,9 @@ jobs:
           mv dist/Logbook-x86_64.AppImage "dist/Logbook-${VERSION}-x86_64.AppImage"
           chmod +x "dist/Logbook-${VERSION}-x86_64.AppImage"
           mv dist/logbook-amd64-installer.exe "dist/Logbook-${VERSION}-amd64-installer.exe"
-          sha256sum "dist/Logbook-${VERSION}-x86_64.AppImage" | tee "dist/Logbook-${VERSION}-x86_64.AppImage.sha256"
-          sha256sum "dist/Logbook-${VERSION}-amd64-installer.exe" | tee "dist/Logbook-${VERSION}-amd64-installer.exe.sha256"
+          cd dist
+          sha256sum "Logbook-${VERSION}-x86_64.AppImage" | tee "Logbook-${VERSION}-x86_64.AppImage.sha256"
+          sha256sum "Logbook-${VERSION}-amd64-installer.exe" | tee "Logbook-${VERSION}-amd64-installer.exe.sha256"
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:

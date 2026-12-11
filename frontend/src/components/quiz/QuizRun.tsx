@@ -2,7 +2,6 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {
   CompleteQuiz,
   GetQuizAttempt,
-  StartENEMQuiz,
   StartQuiz,
   StartQuizAttempt,
   SubmitQuizAnswer,
@@ -28,8 +27,6 @@ export type QuizRunSource =
   | {kind: 'quiz'; quizId: number}
   /** The offline quiz that blanks a word of the note. */
   | {kind: 'offline'}
-  /** The note's questions derived from ENEM. */
-  | {kind: 'enem'}
   /** An attempt something else already started, as the app returned it. */
   | {kind: 'started'; start: unknown}
   | {kind: 'result'; attemptId: number};
@@ -46,7 +43,6 @@ type QuizRunProps = {
 async function begin(noteId: number, source: QuizRunSource): Promise<unknown> {
   if (source.kind === 'quiz') return StartQuizAttempt(source.quizId);
   if (source.kind === 'offline') return StartQuiz(noteId);
-  if (source.kind === 'enem') return StartENEMQuiz(noteId);
   if (source.kind === 'started') return source.start;
   return null;
 }

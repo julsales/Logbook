@@ -12,6 +12,19 @@ type Completer interface {
 	Complete(ctx context.Context, modelID, instructions, document string) (string, error)
 }
 
+// FormatError values for a reply that never came, as opposed to one the
+// parser could not read.
+const (
+	FormatErrorTimeout = "timeout"
+	FormatErrorModel   = "model error"
+)
+
+// ModelFailed reports whether the model gave no reply at all (an error or
+// a timeout), rather than a reply in the wrong format.
+func (g Generation) ModelFailed() bool {
+	return g.FormatError == FormatErrorTimeout || g.FormatError == FormatErrorModel
+}
+
 // Generator asks a local model for derived questions and checks the result.
 type Generator struct {
 	Completer Completer
@@ -49,11 +62,11 @@ func (g Generator) Generate(ctx context.Context, base enem.Question, split, mode
 		return Generation{}, ctxErr
 	}
 	if callCtx.Err() != nil {
-		result.FormatError = "timeout"
+		result.FormatError = FormatErrorTimeout
 		return result, nil
 	}
 	if err != nil {
-		result.FormatError = "model error"
+		result.FormatError = FormatErrorModel
 		return result, nil
 	}
 	pairs, err := ParseReply(reply)

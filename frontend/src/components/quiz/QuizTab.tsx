@@ -1,24 +1,14 @@
 import {useCallback, useEffect, useId, useRef, useState} from 'react';
-import {
-  CreateQuiz,
-  DeleteQuiz,
-  ListQuizAttempts,
-  ListQuizzes,
-  QuizGenerationStatus,
-} from '../../../wailsjs/go/main/App';
+import {CreateQuiz, DeleteQuiz, ListQuizAttempts, ListQuizzes} from '../../../wailsjs/go/main/App';
 import {t as translate, useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
 import {errorMessage, lastScoreLabel, normalizeAttempt, normalizeQuizSummary, quizCountsLabel} from '../../lib/quiz';
 import type {QuizAttempt, QuizItemType, QuizKind, QuizSummary} from '../../lib/quiz';
-import {ENEMJudgeDialog} from '../../ml/ENEMJudgeDialog';
-import {enemJudgeBlock, type JudgeBlock} from '../../ml/enemJudge';
-import {forgetFinishedDownload} from '../../ml/enemJudgeDownload';
-import {ENEMQuizSection} from '../../ml/ENEMQuizSection';
-import {useENEMGeneration} from '../../ml/useENEMGeneration';
+import {MLBadge} from '../../ml/MLBadge';
+import {useENEMQuizStart} from '../../ml/useENEMQuizStart';
 import {ConfirmDialog} from '../ui/ConfirmDialog';
 import {Icon} from '../ui/Icon';
 import {Modal} from '../ui/Modal';
-import {ENEMQuizDialog} from './ENEMQuizDialog';
 import {GenerateQuizDialog} from './GenerateQuizDialog';
 import {QuizEditor} from './QuizEditor';
 import type {QuizRunSource} from './QuizRun';
@@ -34,13 +24,7 @@ type QuizTabProps = {
   onRun: (source: QuizRunSource) => void;
 };
 
-type OpenDialog =
-  | 'new'
-  | 'generate'
-  | 'enem'
-  | {judge: JudgeBlock; run: () => void}
-  | {remove: {id: number; title: string}}
-  | null;
+type OpenDialog = 'new' | 'generate' | {remove: {id: number; title: string}} | null;
 
 /**
  * The Quiz tab of a note: its saved quizzes, the two ways to have the model
@@ -53,7 +37,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
-  const [checkingENEM, setCheckingENEM] = useState(false);
   const quizzesId = useId();
   const attemptsId = useId();
   const noteIdRef = useRef(noteId);
@@ -61,7 +44,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const reportError = useCallback((message: string) => onErrorRef.current?.(message), []);
-  const enemGeneration = useENEMGeneration(noteId, reportError);
+  const enemQuiz = useENEMQuizStart(() => onGenerate?.('enem'), reportError);
 
   const refresh = useCallback(async () => {
     const requested = noteId;
@@ -89,34 +72,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
     void refresh();
   }, [refresh, refreshKey]);
 
-  /** Writes ENEM questions, after saying what the judge that checks them needs. */
-  async function withJudge(run: () => void) {
-    try {
-      const judge = await enemJudgeBlock();
-      if (judge?.kind === 'missing') forgetFinishedDownload(judge.model);
-      setDialog(judge ? {judge, run} : null);
-      if (!judge) run();
-    } catch (err) {
-      setDialog(null);
-      reportError(errorMessage(err, translate('ml.enemGenerateFailed')));
-    }
-  }
-
-  /** An ENEM quiz needs the ENEM model; without it the dialog offers the download. */
-  async function createENEM() {
-    if (checkingENEM) return;
-    setCheckingENEM(true);
-    try {
-      const status = await QuizGenerationStatus();
-      if (status?.enemAvailable) await withJudge(() => onGenerate?.('enem'));
-      else setDialog('enem');
-    } catch {
-      setDialog('enem');
-    } finally {
-      setCheckingENEM(false);
-    }
-  }
-
   async function create(title: string): Promise<string | void> {
     try {
       const created = await CreateQuiz(noteId, title);
@@ -140,7 +95,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
   }
 
   const removing = dialog && typeof dialog === 'object' && 'remove' in dialog ? dialog.remove : null;
-  const judging = dialog && typeof dialog === 'object' && 'judge' in dialog ? dialog : null;
   const titles = new Map(quizList.map((quiz) => [quiz.id, quiz.title]));
   const empty = !loading && quizList.length === 0;
 
@@ -156,23 +110,7 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
         />
       ) : null}
       {dialog === 'new' ? <NewQuizDialog onCreate={create} onClose={() => setDialog(null)} /> : null}
-      {dialog === 'enem' ? (
-        <ENEMQuizDialog
-          onCreate={() => void withJudge(() => onGenerate?.('enem'))}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
-      {judging ? (
-        <ENEMJudgeDialog
-          block={judging.judge}
-          onCreate={() => void withJudge(judging.run)}
-          onUseOriginals={() => {
-            setDialog(null);
-            judging.run();
-          }}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
+      {enemQuiz.dialogs}
       {removing ? (
         <ConfirmDialog
           title={t('quiz.deleteTitle')}
@@ -219,9 +157,10 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
               <Icon name="sparkle" small />
               {t('quiz.createQuiz')}
             </button>
-            <button className="lb-btn" type="button" disabled={checkingENEM} onClick={() => void createENEM()}>
+            <button className="lb-btn" type="button" disabled={enemQuiz.checking} onClick={() => void enemQuiz.start()}>
               <Icon name="sparkle" small />
               {t('quiz.createEnemQuiz')}
+              <MLBadge />
             </button>
           </>
         ) : null}
@@ -301,11 +240,6 @@ export function QuizTab({noteId, refreshKey, onError, onGenerate, onRun}: QuizTa
           <Icon name="bolt" small />
           {t('quiz.quickQuiz')}
         </button>
-        <ENEMQuizSection
-          generation={{...enemGeneration, generate: () => withJudge(() => void enemGeneration.generate())}}
-          loading={false}
-          onStartQuiz={() => onRun({kind: 'enem'})}
-        />
       </section>
 
       {attempts.length > 0 ? (

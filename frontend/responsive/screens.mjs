@@ -297,7 +297,7 @@ export const SCREENS = [
     visible: [
       ['heading', 'Quiz'],
       ['button', 'Create quiz'],
-      ['button', 'Create ENEM quiz'],
+      ['button', /^Create ENEM quiz/],
       ['button', 'New quiz'],
       ['button', /^Start quiz: Cell respiration/],
       ['button', /^Edit quiz: Cell respiration/],
@@ -315,14 +315,14 @@ export const SCREENS = [
     visible: [
       ['heading', 'Quiz'],
       ['button', 'Create quiz'],
-      ['button', 'Create ENEM quiz'],
+      ['button', /^Create ENEM quiz/],
       ['button', 'New quiz'],
       ['button', 'Quick quiz: fill in the blanks'],
     ],
   },
   {
     name: 'note-quiz-enem-dialog',
-    steps: [...QUIZ_TAB, ['button', 'Create ENEM quiz']],
+    steps: [...QUIZ_TAB, ['button', /^Create ENEM quiz/]],
     visible: [
       ['dialog', 'Download the ENEM model first'],
       ['button', 'Download ENEM model'],
