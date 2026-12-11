@@ -147,6 +147,7 @@
   }
   .lb-qel .lb-qzt b {
     font-weight: 400;
+    white-space: pre-line;
   }
   .lb-qadd {
     width: 100%;
@@ -255,11 +256,44 @@
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
+  .lb-qpv li > span:first-child {
+    white-space: pre-line;
+  }
+  .lb-qpvf {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .lb-qpva {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .lb-qpva .lb-ib {
+    width: 36px;
+    height: 36px;
+  }
+  .lb-qpva .lb-ib.ok:hover {
+    color: var(--ok-text);
+  }
   .lb-pwork .lb-btn {
     height: 36px;
     margin-left: auto;
     padding: 0 12px;
     font-size: 15px;
+  }
+  .lb-qprog {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lb-qprogm {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
   }
 
   /* ---------- Attempt: one question at a time ---------- */
@@ -313,6 +347,7 @@
     margin: 0;
     font: 500 32px/1.35 var(--note);
     overflow-wrap: break-word;
+    white-space: pre-line;
   }
   /* A long question is written smaller, as a long flashcard is. */
   .lb-qq.long {
@@ -561,6 +596,9 @@
 
   /* ---------- Motion ---------- */
   @media (prefers-reduced-motion: no-preference) {
+    .lb-qprog .lb-progv {
+      transition: width 240ms ease-out;
+    }
     .lb-qt li {
       transition: background-color 200ms ease-out;
     }

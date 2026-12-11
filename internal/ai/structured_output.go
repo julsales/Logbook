@@ -43,11 +43,13 @@ func (c *ChatClient) CompleteStructured(ctx context.Context, modelID, instructio
 	if err != nil {
 		return "", err
 	}
+	noThink := false
 	payload := studyToolChatRequest{
 		Model:     modelID,
 		Messages:  studyToolMessages(instructions, document, prompt),
 		Stream:    false,
 		Format:    schema,
+		Think:     &noThink,
 		Options:   studyToolOptions{Temperature: structuredTemperature, NumCtx: c.contextTokens(modelID)},
 		KeepAlive: ChatKeepAlive,
 	}

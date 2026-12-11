@@ -103,10 +103,12 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
           </p>
         </div>
         {onGenerate ? (
-          <button className={`lb-btn${loaded && count === 0 ? ' p' : ''}`} type="button" onClick={onGenerate}>
-            <Icon name="sparkle" small />
-            {t('note.generate')}
-          </button>
+          <div className="lb-pha">
+            <button className={`lb-btn${loaded && count === 0 ? ' p' : ''}`} type="button" onClick={onGenerate}>
+              <Icon name="sparkle" small />
+              {t('note.generate')}
+            </button>
+          </div>
         ) : null}
       </header>
       {!loaded ? (
@@ -140,7 +142,7 @@ export function SummariesTab({noteId, revision = 0, onGenerate, onError}: Summar
                   <Icon name="pencil" small />
                 </button>
                 <button
-                  className="lb-ib"
+                  className="lb-ib del"
                   type="button"
                   aria-label={t('note.deleteSummary')}
                   title={t('note.deleteSummary')}

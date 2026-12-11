@@ -123,9 +123,13 @@ describe('what a quiz shows before it is answered', () => {
       noteId: 1,
       title: 'Cells',
       kind: 'enem',
-      items: [{type: 'multiple_choice', prompt: 'Pick', alternatives: ['A', 'B'], answer: 'A', explanation: 'x'}],
+      items: [
+        {id: 11, type: 'multiple_choice', prompt: 'Pick', alternatives: ['A', 'B'], answer: 'A', explanation: 'x'},
+      ],
     });
-    expect(draft.items).toEqual([{type: 'multiple_choice', prompt: 'Pick', alternatives: ['A', 'B'], area: undefined}]);
+    expect(draft.items).toEqual([
+      {id: 11, type: 'multiple_choice', prompt: 'Pick', alternatives: ['A', 'B'], area: undefined, origin: undefined},
+    ]);
   });
 });
 

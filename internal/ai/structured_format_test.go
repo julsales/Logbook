@@ -15,12 +15,15 @@ func TestAConversationWithAFormatConstrainsTheReply(t *testing.T) {
 	if !strings.Contains(string(payload), `"format":{"type":"array"}`) {
 		t.Fatalf("payload = %s, want the schema as format", payload)
 	}
+	if !strings.Contains(string(payload), `"think":false`) {
+		t.Fatalf("payload = %s, want think:false on schema-constrained generation", payload)
+	}
 	plain, err := marshalChatCompletionRequest("gemma3:4b", Conversation{Document: "x"}, "system", false, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(plain), `"format"`) {
-		t.Fatalf("payload = %s, want no format without a schema", plain)
+	if strings.Contains(string(plain), `"format"`) || strings.Contains(string(plain), `"think"`) {
+		t.Fatalf("payload = %s, want no format or think without a schema", plain)
 	}
 }
 

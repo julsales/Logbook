@@ -75,6 +75,7 @@ export type QuizAttempt = {
 export type QuizAttemptStart = {attemptId: number; quizId: number; questions: QuizQuestionView[]};
 
 export type QuizPreviewItem = {
+  id: number;
   type: QuizItemType;
   prompt: string;
   alternatives: string[];
@@ -103,7 +104,7 @@ export type QuizItemErrors = {
 
 export const MIN_ALTERNATIVES = 2;
 export const MAX_ALTERNATIVES = 5;
-const MAX_PROMPT = 2000;
+const MAX_PROMPT = 3000;
 const MAX_SHORT = 500;
 const MAX_EXPLANATION = 2000;
 
@@ -257,6 +258,7 @@ export function normalizeQuizDraft(raw: unknown): QuizDraft {
     items: list(rec.items).map((entry) => {
       const item = record(entry);
       return {
+        id: Number(item.id ?? 0),
         type: itemType(item.type),
         prompt: String(item.prompt ?? ''),
         alternatives: list(item.alternatives).map(alternativeText),

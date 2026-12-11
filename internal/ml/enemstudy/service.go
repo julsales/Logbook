@@ -470,7 +470,7 @@ func (s *Service) serve(ctx context.Context, db *sql.DB, noteID int64, modelID s
 		if !rejected && i != best {
 			continue
 		}
-		row := DerivedQuestion{Area: area, Model: modelID, Question: pair.Question, Answer: pair.Answer, FilterDecision: verdicts[i].Decision, FilterModel: verdicts[i].Model}
+		row := DerivedQuestion{Area: area, Model: modelID, Question: derived.ComposeStem(d.base.Stem, pair.Question), Answer: pair.Answer, FilterDecision: verdicts[i].Decision, FilterModel: verdicts[i].Model}
 		if verdicts[i].Decision != DecisionUnfiltered {
 			p := verdicts[i].PInvalid
 			row.PInvalid = &p

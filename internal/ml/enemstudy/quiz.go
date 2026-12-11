@@ -62,10 +62,12 @@ func (s *Service) generateQuiz(ctx context.Context, db *sql.DB, note notes.Note,
 }
 
 // quizItem turns a derived pair into a multiple-choice item with its key
-// marked correct. Pairs that fail the quiz checks, or repeat the base ENEM
-// question word for word, are left out.
+// marked correct, keeping the ENEM base text (texto-base) above the derived
+// command. Pairs that fail the quiz checks, or repeat the base ENEM stem or
+// command word for word, are left out.
 func quizItem(pair derived.Pair, base enem.Question) (quizzes.ItemInput, bool) {
-	if quizzes.SamePrompt(pair.Question, base.Stem) {
+	_, baseCommand := derived.SplitStem(base.Stem)
+	if quizzes.SamePrompt(pair.Question, base.Stem) || (baseCommand != "" && quizzes.SamePrompt(pair.Question, baseCommand)) {
 		return quizzes.ItemInput{}, false
 	}
 	key := strings.Index("ABCDE", pair.Key)
@@ -76,9 +78,20 @@ func quizItem(pair derived.Pair, base enem.Question) (quizzes.ItemInput, bool) {
 	for i, text := range pair.Alternatives {
 		alternatives[i] = quizzes.Alternative{Text: text, Correct: i == key}
 	}
-	item, err := quizzes.ValidateGenerated(quizzes.ItemInput{
+	// Check the derived command itself for answer leaks before prepending the
+	// ENEM base passage, whose text may legitimately mention terms from the options.
+	if _, err := quizzes.ValidateGenerated(quizzes.ItemInput{
 		Type:         quizzes.ItemMultipleChoice,
 		Prompt:       pair.Question,
+		Alternatives: alternatives,
+		Area:         string(base.Area),
+		Origin:       quizzes.OriginGenerated,
+	}); err != nil {
+		return quizzes.ItemInput{}, false
+	}
+	item, err := quizzes.NormalizeItem(quizzes.ItemInput{
+		Type:         quizzes.ItemMultipleChoice,
+		Prompt:       derived.ComposeStem(base.Stem, pair.Question),
 		Alternatives: alternatives,
 		Area:         string(base.Area),
 		Origin:       quizzes.OriginGenerated,

@@ -283,6 +283,20 @@ func (r *repository) setItemOrder(id int64, order int) error {
 	return nil
 }
 
+func (r *repository) moveItemToQuiz(id, quizID int64, sortOrder int) error {
+	result, err := r.db.Exec(
+		`UPDATE quiz_items SET quiz_id = ?, sort_order = ?, updated_at = ? WHERE id = ?`,
+		quizID, sortOrder, now(), id,
+	)
+	if err != nil {
+		return fmt.Errorf("move quiz item: %w", err)
+	}
+	if affected, err := result.RowsAffected(); err != nil || affected == 0 {
+		return ErrItemNotFound
+	}
+	return nil
+}
+
 func itemFromInput(id, quizID int64, input ItemInput, sortOrder int) Item {
 	alternatives := input.Alternatives
 	if alternatives == nil {
