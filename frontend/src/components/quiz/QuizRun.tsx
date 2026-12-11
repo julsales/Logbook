@@ -14,6 +14,7 @@ import {
   normalizeAttempt,
   normalizeAttemptStart,
   normalizeQuestionResult,
+  questionOriginLabel,
 } from '../../lib/quiz';
 import type {QuizAttempt, QuizAttemptStart, QuizQuestionResult} from '../../lib/quiz';
 import {t as translate, tRich, useT} from '../../i18n';
@@ -272,6 +273,7 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
   const multipleChoice = question.type === 'multiple_choice';
   const count = question.alternatives.length;
   const position = t('quiz.questionOf', {index: index + 1, total});
+  const origin = questionOriginLabel(question.origin);
 
   return (
     <div className="lb-focus">
@@ -285,10 +287,13 @@ export function QuizRun({noteId, source, onError, onExit, onOpenNote}: QuizRunPr
         ) : (
           <span />
         )}
-        <p className="lb-lbl">
-          {position}
-          {question.area ? ` · ${t('ml.enemArea', {area: areaLabel(question.area)})}` : ''}
-        </p>
+        <div className="lb-qmeta">
+          <p className="lb-lbl">
+            {position}
+            {question.area ? ` · ${t('ml.enemArea', {area: areaLabel(question.area)})}` : ''}
+          </p>
+          {origin ? <span className="lb-fctag">{origin}</span> : null}
+        </div>
       </div>
       <ol className="lb-qt" aria-hidden="true">
         {run.questions.map((entry, at) => {

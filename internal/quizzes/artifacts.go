@@ -110,6 +110,7 @@ func (s *Service) UpdateItem(itemID int64, input ItemInput) (Item, error) {
 			return err
 		}
 		updated = itemFromInput(itemID, current.QuizID, item, current.SortOrder)
+		updated.Origin = current.Origin
 		return repo.touchQuiz(current.QuizID)
 	})
 	return updated, err
@@ -200,12 +201,21 @@ func (s *Service) CreateDraftOn(db *sql.DB, noteID int64, title string, kind Kin
 		if err != nil {
 			return err
 		}
-		for order, input := range items {
+		seen := map[string]bool{}
+		order := 0
+		for _, input := range items {
 			item, err := NormalizeItem(input)
 			if err != nil {
 				return err
 			}
+			// A question repeated word for word is asked once.
+			key := promptKey(item.Prompt)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
 			stored, err := repo.insertItem(quiz.ID, item, order)
+			order++
 			if err != nil {
 				return err
 			}
@@ -261,7 +271,7 @@ func (s *Service) DismissDraft(quizID int64) error {
 func previewOf(quiz Quiz) DraftPreview {
 	preview := DraftPreview{QuizID: quiz.ID, NoteID: quiz.NoteID, Title: quiz.Title, Kind: quiz.Kind, Items: make([]PreviewItem, len(quiz.Items))}
 	for i, item := range quiz.Items {
-		preview.Items[i] = PreviewItem{Type: item.Type, Prompt: item.Prompt, Alternatives: alternativeTexts(item.Alternatives), Area: item.Area}
+		preview.Items[i] = PreviewItem{Type: item.Type, Prompt: item.Prompt, Alternatives: alternativeTexts(item.Alternatives), Area: item.Area, Origin: item.Origin}
 	}
 	return preview
 }

@@ -1000,6 +1000,7 @@ export namespace quizzes {
 	    correct: boolean;
 	    sortOrder: number;
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Question(source);
@@ -1020,6 +1021,7 @@ export namespace quizzes {
 	        this.correct = source["correct"];
 	        this.sortOrder = source["sortOrder"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1090,6 +1092,7 @@ export namespace quizzes {
 	    alternatives: string[];
 	    sortOrder: number;
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new QuestionView(source);
@@ -1104,6 +1107,7 @@ export namespace quizzes {
 	        this.alternatives = source["alternatives"];
 	        this.sortOrder = source["sortOrder"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	}
 	export class AttemptView {
@@ -1143,6 +1147,7 @@ export namespace quizzes {
 	    prompt: string;
 	    alternatives: string[];
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PreviewItem(source);
@@ -1154,6 +1159,7 @@ export namespace quizzes {
 	        this.prompt = source["prompt"];
 	        this.alternatives = source["alternatives"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	}
 	export class DraftPreview {
@@ -1203,6 +1209,7 @@ export namespace quizzes {
 	    answer: string;
 	    explanation: string;
 	    area?: string;
+	    origin?: string;
 	    sortOrder: number;
 	
 	    static createFrom(source: any = {}) {
@@ -1219,6 +1226,7 @@ export namespace quizzes {
 	        this.answer = source["answer"];
 	        this.explanation = source["explanation"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	        this.sortOrder = source["sortOrder"];
 	    }
 	
@@ -1247,6 +1255,7 @@ export namespace quizzes {
 	    answer: string;
 	    explanation: string;
 	    area?: string;
+	    origin?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ItemInput(source);
@@ -1260,6 +1269,7 @@ export namespace quizzes {
 	        this.answer = source["answer"];
 	        this.explanation = source["explanation"];
 	        this.area = source["area"];
+	        this.origin = source["origin"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

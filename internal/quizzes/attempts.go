@@ -20,7 +20,7 @@ func (s *Service) StartAttempt(quizID int64) (AttemptView, error) {
 		}
 		view = AttemptView{Attempt: attempt, Questions: make([]QuestionView, len(questions))}
 		for i, q := range questions {
-			view.Questions[i] = QuestionView{ID: q.ID, AttemptID: q.AttemptID, Type: q.Type, Prompt: q.Prompt, Alternatives: alternativeTexts(q.Alternatives), SortOrder: q.SortOrder, Area: q.Area}
+			view.Questions[i] = QuestionView{ID: q.ID, AttemptID: q.AttemptID, Type: q.Type, Prompt: q.Prompt, Alternatives: alternativeTexts(q.Alternatives), SortOrder: q.SortOrder, Area: q.Area, Origin: q.Origin}
 		}
 		return nil
 	})

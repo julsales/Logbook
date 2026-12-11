@@ -5,6 +5,7 @@ import {shortDate} from './notebooks';
 
 export type QuizItemType = 'multiple_choice' | 'typed';
 export type QuizKind = 'general' | 'enem';
+export type QuizQuestionOrigin = 'enem' | 'generated';
 
 export type QuizAlternative = {text: string; correct: boolean};
 
@@ -17,6 +18,7 @@ export type QuizItem = {
   answer: string;
   explanation: string;
   area?: string;
+  origin?: QuizQuestionOrigin;
 };
 
 export type Quiz = {id: number; noteId: number; title: string; kind: QuizKind; items: QuizItem[]};
@@ -42,6 +44,7 @@ export type QuizQuestionView = {
   prompt: string;
   alternatives: string[];
   area?: string;
+  origin?: QuizQuestionOrigin;
 };
 
 /** A question after it was checked. */
@@ -56,6 +59,7 @@ export type QuizQuestionResult = {
   chosenIndex: number;
   correct: boolean;
   area?: string;
+  origin?: QuizQuestionOrigin;
 };
 
 export type QuizAttempt = {
@@ -70,7 +74,13 @@ export type QuizAttempt = {
 
 export type QuizAttemptStart = {attemptId: number; quizId: number; questions: QuizQuestionView[]};
 
-export type QuizPreviewItem = {type: QuizItemType; prompt: string; alternatives: string[]; area?: string};
+export type QuizPreviewItem = {
+  type: QuizItemType;
+  prompt: string;
+  alternatives: string[];
+  area?: string;
+  origin?: QuizQuestionOrigin;
+};
 
 export type QuizDraft = {quizId: number; noteId: number; title: string; kind: QuizKind; items: QuizPreviewItem[]};
 
@@ -119,6 +129,10 @@ function kind(raw: unknown): QuizKind {
   return raw === 'enem' ? 'enem' : 'general';
 }
 
+function questionOrigin(raw: unknown): QuizQuestionOrigin | undefined {
+  return raw === 'enem' || raw === 'generated' ? raw : undefined;
+}
+
 function alternative(raw: unknown): QuizAlternative {
   const rec = record(raw);
   return {text: String(rec.text ?? ''), correct: Boolean(rec.correct)};
@@ -157,6 +171,7 @@ export function normalizeQuizItem(raw: unknown): QuizItem {
     answer: String(rec.answer ?? ''),
     explanation: String(rec.explanation ?? ''),
     area: String(rec.area ?? '') || undefined,
+    origin: questionOrigin(rec.origin),
   };
 }
 
@@ -181,6 +196,7 @@ function questionView(raw: unknown): QuizQuestionView {
     prompt: String(rec.prompt ?? ''),
     alternatives,
     area: String(rec.area ?? '') || undefined,
+    origin: questionOrigin(rec.origin),
   };
 }
 
@@ -213,6 +229,7 @@ export function normalizeQuestionResult(raw: unknown): QuizQuestionResult {
     chosenIndex: typeof chosen === 'number' ? chosen : -1,
     correct: Boolean(rec.correct),
     area: String(rec.area ?? '') || undefined,
+    origin: questionOrigin(rec.origin),
   };
 }
 
@@ -244,6 +261,7 @@ export function normalizeQuizDraft(raw: unknown): QuizDraft {
         prompt: String(item.prompt ?? ''),
         alternatives: list(item.alternatives).map(alternativeText),
         area: String(item.area ?? '') || undefined,
+        origin: questionOrigin(item.origin),
       };
     }),
   };
@@ -290,6 +308,12 @@ export function promptText(prompt: string, fill?: string): string {
 export function itemTypeLabel(type: QuizItemType, prompt = ''): string {
   if (type === 'multiple_choice') return t('quiz.typeMultipleChoice');
   return hasBlank(prompt) ? t('quiz.typeFillBlank') : t('quiz.typeTyped');
+}
+
+export function questionOriginLabel(origin?: QuizQuestionOrigin): string {
+  if (origin === 'enem') return t('quiz.originEnem');
+  if (origin === 'generated') return t('quiz.originGenerated');
+  return '';
 }
 
 /** "5 questions: 3 multiple choice, 2 typed", or "3 typed questions" when all are alike. */

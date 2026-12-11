@@ -1,7 +1,7 @@
 import {useEffect, useId, useRef} from 'react';
 import {useT} from '../../i18n';
 import {shortDate} from '../../lib/notebooks';
-import {promptText} from '../../lib/quiz';
+import {promptText, questionOriginLabel} from '../../lib/quiz';
 import type {QuizAttempt, QuizQuestionResult} from '../../lib/quiz';
 import {Icon} from '../ui/Icon';
 
@@ -44,6 +44,7 @@ export function QuizResult({attempt, past = false, busy = false, onRetake, onDon
         <ul className="lb-qres" aria-label={t('quiz.questions')}>
           {attempt.questions.map((question) => {
             const answered = given(question);
+            const origin = questionOriginLabel(question.origin);
             return (
               <li className={question.correct ? 'ok' : 'no'} key={question.id}>
                 <Icon name={question.correct ? 'check' : 'close'} small />
@@ -54,6 +55,11 @@ export function QuizResult({attempt, past = false, busy = false, onRetake, onDon
                     </span>
                     {question.correct ? promptText(question.prompt, question.answer) : promptText(question.prompt)}
                   </span>
+                  {origin ? (
+                    <span className="lb-qmeta">
+                      <span className="lb-fctag">{origin}</span>
+                    </span>
+                  ) : null}
                   {question.correct ? null : (
                     <span className="lb-lbl">
                       {answered ? t('quiz.youAnswered', {answer: answered}) : t('quiz.noAnswer')}

@@ -58,6 +58,13 @@ type QuizSummary struct {
 	LastCompletedAt string `json:"lastCompletedAt"`
 }
 
+// Origin of an ENEM quiz question, so the student sees whether it is the
+// exam's own or one the local model wrote. Empty for other questions.
+const (
+	OriginENEM      = "enem"
+	OriginGenerated = "generated"
+)
+
 // Item is one question of a quiz. A multiple-choice item has 2 to 5
 // alternatives with exactly one correct, and Answer repeats the correct
 // alternative's text; a typed item has Answer and no alternatives.
@@ -70,7 +77,9 @@ type Item struct {
 	Answer       string        `json:"answer"`
 	Explanation  string        `json:"explanation"`
 	// Area is the ENEM area of an ENEM item; empty otherwise.
-	Area      string `json:"area,omitempty"`
+	Area string `json:"area,omitempty"`
+	// Origin is OriginENEM or OriginGenerated for an ENEM item; empty otherwise.
+	Origin    string `json:"origin,omitempty"`
 	SortOrder int    `json:"sortOrder"`
 }
 
@@ -82,6 +91,8 @@ type ItemInput struct {
 	Answer       string        `json:"answer"`
 	Explanation  string        `json:"explanation"`
 	Area         string        `json:"area,omitempty"`
+	// Origin is set by generation; editing an item keeps the stored one.
+	Origin string `json:"origin,omitempty"`
 }
 
 // DraftPreview shows a generated quiz before it is saved: the questions and
@@ -100,6 +111,7 @@ type PreviewItem struct {
 	Prompt       string   `json:"prompt"`
 	Alternatives []string `json:"alternatives"`
 	Area         string   `json:"area,omitempty"`
+	Origin       string   `json:"origin,omitempty"`
 }
 
 type Attempt struct {
@@ -130,7 +142,8 @@ type Question struct {
 	Correct     bool `json:"correct"`
 	SortOrder   int  `json:"sortOrder"`
 	// Area is the ENEM area of a derived question; empty for note quizzes.
-	Area string `json:"area,omitempty"`
+	Area   string `json:"area,omitempty"`
+	Origin string `json:"origin,omitempty"`
 }
 
 // AttemptView starts an attempt without revealing any answer.
@@ -147,6 +160,7 @@ type QuestionView struct {
 	Alternatives []string `json:"alternatives"`
 	SortOrder    int      `json:"sortOrder"`
 	Area         string   `json:"area,omitempty"`
+	Origin       string   `json:"origin,omitempty"`
 }
 
 // StartResult is the earlier one-step start (offline note quiz, chat quiz,

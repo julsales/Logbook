@@ -193,4 +193,44 @@ describe('QuizSuggestion', () => {
     expect(screen.getByText('Writing a quiz…')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start quiz'})).not.toBeInTheDocument();
   });
+
+  it('labels each ENEM draft question as Original ENEM or Generated', async () => {
+    render(<QuizSuggestion noteId={41} />);
+    await act(async () => {
+      await startQuizGeneration(41, 'enem');
+    });
+    act(() =>
+      emitWailsEvent('quiz:generation:done', {
+        jobId: 'job-quiz',
+        noteId: 41,
+        kind: 'enem',
+        draft: {
+          quizId: 78,
+          noteId: 41,
+          title: 'ENEM: Fotossíntese',
+          kind: 'enem',
+          items: [
+            {
+              type: 'multiple_choice',
+              prompt: 'Qual processo libera O2?',
+              alternatives: ['A', 'B', 'C', 'D', 'E'],
+              area: 'natureza',
+              origin: 'enem',
+            },
+            {
+              type: 'multiple_choice',
+              prompt: 'Onde ocorre a fotossíntese?',
+              alternatives: ['A', 'B', 'C', 'D', 'E'],
+              area: 'natureza',
+              origin: 'generated',
+            },
+          ],
+        },
+      }),
+    );
+
+    const rows = within(screen.getByRole('region', {name: 'Suggested quiz'})).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Original ENEM')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Generated')).toBeInTheDocument();
+  });
 });

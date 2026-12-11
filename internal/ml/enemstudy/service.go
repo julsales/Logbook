@@ -456,7 +456,7 @@ func (s *Service) serve(ctx context.Context, db *sql.DB, noteID int64, modelID s
 	// A candidate the quiz cannot show does not compete.
 	items, showable := make([]quizzes.ItemInput, len(d.pairs)), make([]bool, len(d.pairs))
 	for i, pair := range d.pairs {
-		items[i], showable[i] = quizItem(pair, area)
+		items[i], showable[i] = quizItem(pair, d.base)
 	}
 	best := bestCandidate(verdicts, showable, checking.judge != "")
 	var rows []DerivedQuestion
