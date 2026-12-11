@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
+	"sync"
 
 	"logbook/internal/ai"
 	"logbook/internal/chatmemory"
@@ -42,6 +44,9 @@ type Service struct {
 	emit               func(event string, payload any)
 	jobs               JobStarter
 	runs               steer.Registry
+	// actions holds the study-tool job running for each note.
+	actionsMu sync.Mutex
+	actions   map[int64]string
 	// contextWindow returns the num_ctx the completer sends for a model, so
 	// history can grow with it. nil means ai.MinContextTokens.
 	contextWindow func(modelID string) int
@@ -275,9 +280,19 @@ func (s *Service) startSend(ctx context.Context, noteID int64, modelID, mode, me
 		return "", err
 	}
 	// Register before the ID reaches the UI so a steer cannot miss this run.
-	s.runs.Begin(id, strings.TrimSpace(message))
+	s.runs.Begin(noteKey(noteID), id, strings.TrimSpace(message))
 	idCh <- id
 	return id, nil
+}
+
+// RunningReply returns the reply still being generated for noteID, or an
+// empty Pending, so a chat opened again shows it and Stop can cancel it.
+func (s *Service) RunningReply(noteID int64) steer.Pending {
+	return s.runs.Pending(noteKey(noteID))
+}
+
+func noteKey(noteID int64) string {
+	return strconv.FormatInt(noteID, 10)
 }
 
 func (s *Service) ListMessages(noteID int64) ([]Message, error) {
