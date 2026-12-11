@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useStickToBottom} from '../lib/chatScroll';
-import {ListChatMessages, SelectedChatModel, StartChat, SteerChat} from '../../wailsjs/go/main/App';
+import {ListChatMessages, RunningChat, SelectedChatModel, StartChat, SteerChat} from '../../wailsjs/go/main/App';
 import {onWailsEvent} from '../lib/wailsEvents';
 import {CHAT_MODEL_EVENT} from '../lib/chatModel';
 import {chatMessages} from './classes';
@@ -13,7 +13,8 @@ import {ModelPicker} from './ModelPicker';
 import {Icon} from './ui/Icon';
 import {ChatGenerationStatus} from './ChatGenerationStatus';
 import {Loading, Skeleton} from './ui/Skeleton';
-import {useChatGeneration} from './useChatGeneration';
+import {lookupRunningReply, useChatGeneration} from './useChatGeneration';
+import type {Outcome} from './useChatGeneration';
 
 type ChatMessage = {
   id: number;
@@ -82,6 +83,7 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
     failed,
     finish,
     stop,
+    resume,
   } = useChatGeneration(`${noteId}:${open}`);
   /** False while the messages of this note's chat are being read. */
   const [transcriptLoaded, setTranscriptLoaded] = useState(false);
@@ -111,6 +113,27 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
     }
   }, [noteId, open]);
 
+  /** What a reply's end does to the question it answers, asked in sentFor's chat. */
+  const replyOutcome = useCallback(
+    (pendingUserId: number, text: string, sentFor: number) => (outcome: Outcome) => {
+      if (outcome.stopped && outcome.kind !== 'done') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) {
+          setInput((current) => current || text);
+          setNotice(translate('chat.replyStopped'));
+        }
+        return;
+      }
+      if (outcome.kind === 'error') {
+        removePendingUserMessage(pendingUserId);
+        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
+      }
+      // Token events are unordered, so show the persisted transcript once a reply ends.
+      if (outcome.kind === 'done' && outcome.current && noteIdRef.current === sentFor) void loadMessages();
+    },
+    [loadMessages, removePendingUserMessage],
+  );
+
   useEffect(() => {
     loadEpochRef.current += 1;
     setErrorText('');
@@ -123,12 +146,23 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
         if (active && model) setModelID(model);
       })
       .catch(() => {});
-    void loadMessages();
+    // Leaving the chat does not stop its reply: show the one still running for this note.
+    const adopt = resume();
+    void (async () => {
+      const running = await lookupRunningReply(() => RunningChat(noteId));
+      if (!active) return;
+      await loadMessages();
+      if (!active) return;
+      const pendingUserId = -++pendingSeqRef.current;
+      if (adopt(running.jobId, replyOutcome(pendingUserId, running.message, noteId)) && running.message) {
+        setMessages((current) => [...current, {id: pendingUserId, role: 'user', body: running.message}]);
+      }
+    })();
     return () => {
       active = false;
       loadEpochRef.current += 1;
     };
-  }, [loadMessages, open, noteId]);
+  }, [loadMessages, open, noteId, resume, replyOutcome]);
 
   useEffect(() => {
     function onChanged(event: Event) {
@@ -209,22 +243,7 @@ export function SideChat({noteId, open, ollamaReady, selection = ''}: SideChatPr
     if (!text || !ollamaReady) return;
     const pendingUserId = -++pendingSeqRef.current;
     const sentFor = noteId;
-    const run = begin((outcome) => {
-      if (outcome.stopped && outcome.kind !== 'done') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) {
-          setInput((current) => current || text);
-          setNotice(translate('chat.replyStopped'));
-        }
-        return;
-      }
-      if (outcome.kind === 'error') {
-        removePendingUserMessage(pendingUserId);
-        if (outcome.current) setErrorText(outcome.message ?? translate('chat.chatFailed'));
-      }
-      // Token events are unordered, so show the persisted transcript once a reply ends.
-      if (outcome.kind === 'done' && outcome.current && noteIdRef.current === sentFor) void loadMessages();
-    });
+    const run = begin(replyOutcome(pendingUserId, text, sentFor));
     if (!run) return;
     followNext();
     const steerJob = run.previousJobId;

@@ -54,6 +54,8 @@ vi.mock('../../wailsjs/go/main/App', () => ({
   GenerateNoteSummary: mocks.generateNoteSummary,
   GetNoteSummary: mocks.getNoteSummary,
   ListChatMessages: mocks.listChatMessages,
+  RunningChat: vi.fn(async () => ({jobId: '', message: ''})),
+  RunningChatAction: vi.fn(async () => ''),
   OllamaReady: mocks.ollamaReady,
   RecommendedChatModel: mocks.recommendedChatModel,
   SelectedChatModel: mocks.selectedChatModel,
