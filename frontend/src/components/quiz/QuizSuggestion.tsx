@@ -5,7 +5,42 @@ import {errorMessage, itemTypeLabel, promptText, questionOriginLabel} from '../.
 import {areaLabel} from '../../ml/enemQuestions';
 import {Icon} from '../ui/Icon';
 import {Skeleton, TypingDots} from '../ui/Skeleton';
-import {cancelQuizGeneration, confirmQuizDraft, dismissQuizDraft, useQuizGeneration} from './quizGeneration';
+import {
+  cancelQuizGeneration,
+  confirmQuizDraft,
+  dismissQuizDraft,
+  useQuizGeneration,
+  type QuizProgress,
+} from './quizGeneration';
+
+/** Maps ENEM deriving (0–20%) and checking (20–98%) onto one progress bar. */
+function enemProgressPercent(progress: QuizProgress): number | null {
+  if (progress.phase === 'starting' || progress.total <= 0) return null;
+  const ratio = Math.min(1, Math.max(0, progress.current / progress.total));
+  if (progress.phase === 'deriving') return Math.max(4, Math.round(ratio * 20));
+  return Math.min(98, 20 + Math.round(ratio * 78));
+}
+
+function enemStageLabel(progress: QuizProgress, t: ReturnType<typeof useT>): string {
+  if (progress.total <= 0) return '';
+  if (progress.phase === 'deriving') {
+    return t('quiz.enemPhaseDeriving', {current: progress.current, total: progress.total});
+  }
+  if (progress.phase === 'checking') {
+    return t('quiz.enemPhaseChecking', {current: progress.current, total: progress.total});
+  }
+  return '';
+}
+
+function enemEtaLabel(progress: QuizProgress, t: ReturnType<typeof useT>): string {
+  const sec = progress.etaSeconds;
+  if (sec === null) return t('quiz.enemEstimatedInitial');
+  if (sec <= 10) return t('quiz.enemEtaAlmostDone');
+  const roundedSec = Math.ceil(sec / 5) * 5;
+  if (roundedSec < 60) return t('quiz.enemEtaSeconds', {seconds: roundedSec});
+  const minutes = Math.max(1, Math.round(sec / 60));
+  return minutes === 1 ? t('quiz.enemEtaOneMinute') : t('quiz.enemEtaMinutes', {minutes});
+}
 
 type QuizSuggestionProps = {
   noteId: number;
@@ -23,7 +58,7 @@ type QuizSuggestionProps = {
 export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps) {
   const t = useT();
   const headingId = useId();
-  const {job, kind, draft, rejected, error} = useQuizGeneration(noteId);
+  const {job, kind, progress, draft, rejected, error} = useQuizGeneration(noteId);
   const [busy, setBusy] = useState(false);
   const [startError, setStartError] = useState('');
 
@@ -71,6 +106,10 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
   const problem = startError || error;
   if (!job && !draft && !problem) return null;
 
+  const enemPercent = kind === 'enem' && progress ? enemProgressPercent(progress) : null;
+  const enemStage = kind === 'enem' && progress ? enemStageLabel(progress, t) : '';
+  const enemEta = kind === 'enem' && progress ? enemEtaLabel(progress, t) : '';
+
   return (
     <section className="lb-ps" aria-labelledby={headingId}>
       <div className="lb-psh">
@@ -87,6 +126,24 @@ export function QuizSuggestion({noteId, onStarted, onSaved}: QuizSuggestionProps
               {t('quiz.stop')}
             </button>
           </div>
+          {kind === 'enem' && progress ? (
+            <div className="lb-qprog" data-testid="enem-quiz-progress">
+              <div
+                className={enemPercent === null ? 'lb-progt ind' : 'lb-progt'}
+                role="progressbar"
+                aria-label={t('quiz.writingEnem')}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={enemPercent ?? undefined}
+              >
+                <span className="lb-progv" style={enemPercent === null ? undefined : {width: `${enemPercent}%`}} />
+              </div>
+              <div className="lb-qprogm lb-lbl">
+                {enemStage ? <span>{enemStage}</span> : null}
+                <span>{enemEta}</span>
+              </div>
+            </div>
+          ) : null}
           <Skeleton lines={4} />
         </div>
       ) : null}

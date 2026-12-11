@@ -94,6 +94,8 @@ describe('QuizSuggestion', () => {
     expect(working.querySelector('.lb-sk')).toHaveAttribute('aria-hidden', 'true');
     expect(working.querySelectorAll('.lb-skl')).toHaveLength(4);
     expect(working.querySelector('.lb-spin')).toBeNull();
+    // Only ENEM quizzes show the stage progress bar and time estimate.
+    expect(screen.queryByTestId('enem-quiz-progress')).not.toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('button', {name: 'Stop'}));
     expect(mocks.cancelOperation).toHaveBeenCalledWith('job-quiz');
@@ -253,5 +255,94 @@ describe('QuizSuggestion', () => {
     expect(mocks.startQuizAttempt).not.toHaveBeenCalled();
     expect(onStarted).not.toHaveBeenCalled();
     expect(screen.queryByRole('region', {name: 'Suggested quiz'})).not.toBeInTheDocument();
+  });
+
+  it('shows stage progress and a time estimate while an ENEM quiz is being written', async () => {
+    let now = 10_000;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const {unmount} = render(<QuizSuggestion noteId={41} />);
+      await act(async () => {
+        await startQuizGeneration(41, 'enem');
+      });
+
+      const progress = screen.getByTestId('enem-quiz-progress');
+      expect(within(progress).getByRole('progressbar')).toHaveClass('ind');
+      expect(progress).toHaveTextContent('Usually takes 1–3 min');
+
+      // Deriving phase updates the bar into 0-20% and keeps the upfront estimate.
+      now += 6_000;
+      act(() =>
+        emitWailsEvent('operation:progress', {
+          JobID: 'job-quiz',
+          Current: 2,
+          Total: 4,
+          DisplayLabel: 'deriving ENEM questions',
+        }),
+      );
+      expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '10');
+      expect(progress).toHaveTextContent('Generating questions (2 of 4)');
+      expect(progress).toHaveTextContent('Usually takes 1–3 min');
+
+      // Checking phase starts at 0/12 (loading judge), still upfront estimate.
+      now += 6_000;
+      act(() =>
+        emitWailsEvent('operation:progress', {
+          JobID: 'job-quiz',
+          Current: 0,
+          Total: 12,
+          DisplayLabel: 'checking ENEM questions',
+        }),
+      );
+      expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '20');
+      expect(progress).toHaveTextContent('Checking questions (0 of 12)');
+      expect(progress).toHaveTextContent('Usually takes 1–3 min');
+
+      // Candidate 1 finishes after 15s (includes judge model load) -> ~3 min left (15s * 11 = 165s).
+      now += 15_000;
+      act(() =>
+        emitWailsEvent('operation:progress', {
+          JobID: 'job-quiz',
+          Current: 1,
+          Total: 12,
+          DisplayLabel: 'checking ENEM questions',
+        }),
+      );
+      expect(progress).toHaveTextContent('Checking questions (1 of 12)');
+      expect(progress).toHaveTextContent('~3 min left');
+
+      // Steady-state pace: 2 more items in 10s (5s each) -> 9 left * 5s = 45s.
+      now += 10_000;
+      act(() =>
+        emitWailsEvent('operation:progress', {
+          JobID: 'job-quiz',
+          Current: 3,
+          Total: 12,
+          DisplayLabel: 'checking ENEM questions',
+        }),
+      );
+      expect(progress).toHaveTextContent('Checking questions (3 of 12)');
+      expect(progress).toHaveTextContent('~45 s left');
+
+      // Progress survives closing and reopening the AI panel.
+      unmount();
+      render(<QuizSuggestion noteId={41} />);
+      expect(screen.getByTestId('enem-quiz-progress')).toHaveTextContent('Checking questions (3 of 12)');
+      expect(screen.getByTestId('enem-quiz-progress')).toHaveTextContent('~45 s left');
+
+      // Final item -> Almost done…
+      now += 45_000;
+      act(() =>
+        emitWailsEvent('operation:progress', {
+          JobID: 'job-quiz',
+          Current: 12,
+          Total: 12,
+          DisplayLabel: 'checking ENEM questions',
+        }),
+      );
+      expect(screen.getByTestId('enem-quiz-progress')).toHaveTextContent('Almost done…');
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });

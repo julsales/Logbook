@@ -265,6 +265,17 @@
     padding: 0 12px;
     font-size: 15px;
   }
+  .lb-qprog {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lb-qprogm {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+  }
 
   /* ---------- Attempt: one question at a time ---------- */
   .lb-qt {
@@ -566,6 +577,9 @@
 
   /* ---------- Motion ---------- */
   @media (prefers-reduced-motion: no-preference) {
+    .lb-qprog .lb-progv {
+      transition: width 240ms ease-out;
+    }
     .lb-qt li {
       transition: background-color 200ms ease-out;
     }
